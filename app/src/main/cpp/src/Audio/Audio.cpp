@@ -19,6 +19,7 @@
 
 #include <imgwz/audio.hpp>
 #include <imgwz/wz.hpp>
+#include <chrono>
 #include <utility>
 
 #include "../Configuration.h"
@@ -28,6 +29,14 @@ namespace {
 //! The blob is a 51-byte DirectSound GUID, one length byte, that many bytes of
 //! WAVEFORMATEX, then the audio. Only the payload is loadable.
 constexpr std::uint32_t guid_len = 51;
+
+//! One physical drop can reach the audio layer from several directions: the client's own request,
+//! the server's echo, the paired mod=0/mod=1 broadcasts for a single item, and a whole mob's loot
+//! burst. BASS opens an overlapping channel for every call, so the short "DropItem" clatter -
+//! already a handful of impacts on its own - turned into a rapid burst of what sounded like many
+//! throws. Gate ONLY this sample, and only for a window long enough to catch a network echo or a
+//! duplicated callback; a genuinely separate throw a moment later still sounds on its own.
+constexpr auto drop_sound_dedup = std::chrono::milliseconds(200);
 
 std::uint16_t le16(const std::uint8_t *p) {
     return static_cast<std::uint16_t>(p[0] | (p[1] << 8));
@@ -128,6 +137,22 @@ bool Sound::set_sfxvolume(uint8_t vol) {
 void Sound::play(size_t id, float volume) {
     if (!samples_.count(id)) {
         return;
+    }
+
+    // Final, call-site-independent gate. MapDrops already collapses the spawns it queues, but a
+    // local packet play, a duplicate UI callback, or a future caller would bypass that cooldown.
+    // Comparing against the DROP sample id keeps every other sound untouched.
+    if (id == soundids_[Name::DROP]) {
+        using Clock = std::chrono::steady_clock;
+        static Clock::time_point last_drop{};
+
+        const auto now = Clock::now();
+
+        if (now - last_drop < drop_sound_dedup) {
+            return;
+        }
+
+        last_drop = now;
     }
 
     auto channel =

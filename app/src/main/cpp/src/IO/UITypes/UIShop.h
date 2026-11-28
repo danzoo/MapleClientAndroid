@@ -103,6 +103,8 @@ private:
         ETC,
         SETUP,
         CASH,
+        SCROLL,
+        ORE,
         BUY0,
         BUY1,
         BUY2,

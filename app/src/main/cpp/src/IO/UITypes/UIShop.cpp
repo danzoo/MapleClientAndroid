@@ -94,6 +94,14 @@ UIShop::UIShop(const CharLook &in_charlook, const Inventory &in_inventory) :
             std::make_unique<TwoSpriteButton>(selldis[tabnum], sellen[tabnum]);
     }
 
+    // The scroll and ore tabs are named art nodes, not part of the numeric run above. Like the
+    // others they place themselves purely by canvas origin, which is what slides them in between
+    // etc and setup.
+    buttons_[Buttons::SCROLL] =
+        std::make_unique<TwoSpriteButton>(selldis["src"], sellen["src"]);
+    buttons_[Buttons::ORE] =
+        std::make_unique<TwoSpriteButton>(selldis["ore"], sellen["ore"]);
+
     int16_t item_y = 124;
     int16_t item_height = 36;
 
@@ -261,6 +269,14 @@ Button::State UIShop::button_pressed(uint16_t buttonid) {
             changeselltab(InventoryType::Id::CASH);
 
             return Button::State::IDENTITY;
+        case Buttons::SCROLL:
+            changeselltab(InventoryType::Id::SCROLL);
+
+            return Button::State::IDENTITY;
+        case Buttons::ORE:
+            changeselltab(InventoryType::Id::ORE);
+
+            return Button::State::IDENTITY;
     }
 
     return Button::State::PRESSED;
@@ -331,7 +347,7 @@ Cursor::State UIShop::send_cursor(bool clicked, Point<int16_t> cursorpos) {
             continue;
         }
 
-        if (i >= Buttons::OVERALL && i <= Buttons::CASH) {
+        if (i >= Buttons::OVERALL && i <= Buttons::ORE) {
             Sound(Sound::Name::TAB).play();
         } else {
             Sound(Sound::Name::BUTTON_CLICK).play();
@@ -582,6 +598,8 @@ uint16_t UIShop::tabbyinventory(InventoryType::Id type) {
         case InventoryType::Id::ETC: return Buttons::ETC;
         case InventoryType::Id::SETUP: return Buttons::SETUP;
         case InventoryType::Id::CASH: return Buttons::CASH;
+        case InventoryType::Id::SCROLL: return Buttons::SCROLL;
+        case InventoryType::Id::ORE: return Buttons::ORE;
         default: return 0;
     }
 }

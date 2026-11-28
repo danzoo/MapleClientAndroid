@@ -131,12 +131,20 @@ def export(resource, output_dir):
 def main():
     parser = argparse.ArgumentParser(
         description='导出 IMG 内的 Canvas 为 PNG。资源路径格式：IMG文件路径/节点路径。',
-        epilog='示例: python png_export.py "UIWindow2.img\\BestClassEvent\\backgrnd" "D:\\EXE\\WzComparerR2"')
-    parser.add_argument('resource', help='IMG 文件路径加节点路径')
-    parser.add_argument('output_dir', help='PNG 输出目录')
+        epilog='示例: python png_export.py -s "UIWindow2.img\\BestClassEvent\\backgrnd" -d "D:\\EXE\\WzComparerR2"')
+    parser.add_argument('-s', '--source', help='IMG 文件路径加节点路径')
+    parser.add_argument('-d', '--dest', help='PNG 输出目录')
+    parser.add_argument('arguments', nargs='*', metavar='SOURCE DEST')
     args = parser.parse_args()
+    positional = list(args.arguments)
+    source = args.source if args.source is not None else (positional.pop(0) if positional else None)
+    dest = args.dest if args.dest is not None else (positional.pop(0) if positional else None)
+    if positional:
+        parser.error('多余的位置参数: %s' % ' '.join(positional))
+    if not source or not dest:
+        parser.error('需要 -s 资源路径和 -d 输出目录')
     try:
-        export(args.resource, args.output_dir)
+        export(source, dest)
     except Exception as error:
         print('失败: %s' % error, file=sys.stderr)
         return 1

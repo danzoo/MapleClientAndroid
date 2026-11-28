@@ -112,7 +112,12 @@ public:
 class DropMesosPacket : public OutPacket {
 public:
     DropMesosPacket(int32_t amount) : OutPacket(OutPacket::Opcode::DROP_MESOS) {
-        Sound(Sound::Name::DROP).play();
+        // No sound here. The clatter belongs to the drop actually appearing in the world, which
+        // the server confirms with a DROP_LOOT packet: DropLootHandler marks that spawn as
+        // sounding and MapDrops plays it once (with a cooldown for loot bursts). Playing it here
+        // too made every throw clatter twice - once on the tap and again on the echo - and even
+        // sounded when the server rejected the amount. Item drops through MoveItemPacket never
+        // played a local sound either; mesos now follow the same rule.
         write_int(0);
         write_int(amount);
     }

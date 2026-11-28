@@ -55,7 +55,8 @@ void MapDrops::update(const Physics &physics) {
     // or two, so the items elapse across a few consecutive frames. Gating the clatter on a short
     // cooldown instead of "once per frame" collapses the whole burst into a single sound, while a
     // later, separate kill still clatters on its own. The cooldown is
-    // Constants::DROP_SOUND_COOLDOWN_MS.
+    // Constants::DROP_SOUND_COOLDOWN_MS. Sound::play() adds a final wall-clock gate on the DROP
+    // sample itself, so a play from outside this queue cannot stack another clatter on top.
 
     if (drop_sound_cooldown_ > 0) {
         drop_sound_cooldown_ -= Constants::TIMESTEP;

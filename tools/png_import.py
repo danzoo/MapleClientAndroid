@@ -85,6 +85,37 @@ def import_png(picture, resource, origin=None):
           (picture, img_path, node_path, old_width, old_height, canvas[0], canvas[1], origin_text))
 
 
+def add_png(picture, resource, origin=None):
+    canvas = png_canvas(picture)
+    img_path, parts = E.split_resource(resource)
+    props = I.read_img(str(img_path))
+
+    current = props
+    walked = []
+    for part in parts[:-1]:
+        walked.append(part)
+        node = next((item for item in current if item.name == part), None)
+        if node is None:
+            node = I.Prop(part, 'sub', None, [])
+            current.append(node)
+        elif node.kind != 'sub':
+            raise E.ResourceError('资源路径中间节点不是目录: %s (%s)' % ('/'.join(walked), node.kind))
+        current = node.props
+
+    node_path = '/'.join(parts)
+    if any(item.name == parts[-1] for item in current):
+        raise E.ResourceError('节点已存在，-a 只用于新增: %s:%s（去掉 -a 可覆盖导入）' % (img_path, node_path))
+
+    node = I.Prop(parts[-1], 'canvas', canvas)
+    if origin is not None:
+        set_origin(node, origin)
+    current.append(node)
+    save_props(img_path, props)
+    origin_text = '' if origin is None else '，origin=(%d,%d)' % origin
+    print('新增成功: %s -> %s:%s (%dx%d)%s，round-trip clean' %
+          (picture, img_path, node_path, canvas[0], canvas[1], origin_text))
+
+
 def update_origin(resource, origin):
     img_path, node_path, props, node = E.locate(resource)
     if node.kind != 'canvas':
@@ -100,32 +131,61 @@ def update_origin(resource, origin):
 
 def main():
     parser = argparse.ArgumentParser(
-        description='导入 PNG 并可选更新 origin，或只更新已有 Canvas 的 origin。',
-        usage='%(prog)s PNG RESOURCE [ORIGIN]\n       %(prog)s RESOURCE ORIGIN',
-        epilog='导入示例: python png_import.py "backgrnd.png" "UIWindow2.img\\BestClassEvent\\backgrnd" "(-23,90)"\n'
-               '仅改坐标: python png_import.py "UIWindow2.img\\BestClassEvent\\backgrnd" "(-12,23)"')
-    parser.add_argument('arguments', nargs='+', metavar='PATH_OR_ORIGIN')
+        description='导入 PNG 并可选更新 origin，只更新已有 Canvas 的 origin，或用 -a 新增 Canvas 节点。',
+        epilog='覆盖导入: python png_import.py -s "D:\\a.png" -d "UIWindow2.img\\BestClassEvent\\backgrnd" -c "(-23,90)"\n'
+               '新增节点: python png_import.py -a -s "D:\\a.png" -d "D:\\a.img\\item\\a" -c "(0,0)"\n'
+               '仅改坐标: python png_import.py -d "UIWindow2.img\\BestClassEvent\\backgrnd" -c "(-12,23)"')
+    parser.add_argument('-a', '--add', action='store_true',
+                        help='新增一个 Canvas 节点（节点已存在时报错，缺失的中间目录会自动创建）')
+    parser.add_argument('-s', '--source', help='PNG 文件路径')
+    parser.add_argument('-d', '--dest', help='目标资源: IMG 文件路径加节点路径')
+    parser.add_argument('-c', '--coord', help='origin 坐标, 格式 (x,y) 或 x,y')
+    parser.add_argument('arguments', nargs='*', metavar='PATH_OR_ORIGIN')
     args = parser.parse_args()
     try:
-        if len(args.arguments) == 2:
-            resource, origin_text = args.arguments
-            try:
-                origin = parse_origin(origin_text)
-            except argparse.ArgumentTypeError:
-                import_png(resource, origin_text)
-            else:
-                update_origin(resource, origin)
-        elif len(args.arguments) == 3:
-            picture, resource, origin_text = args.arguments
-            import_png(picture, resource, parse_origin(origin_text))
+        if args.arguments:
+            run_positional(parser, args)
         else:
-            parser.error('需要 2 个或 3 个参数')
+            run_flags(parser, args)
     except argparse.ArgumentTypeError as error:
         parser.error(str(error))
     except Exception as error:
         print('失败: %s' % error, file=sys.stderr)
         return 1
     return 0
+
+
+def run_flags(parser, args):
+    origin = parse_origin(args.coord) if args.coord is not None else None
+    if args.add:
+        if not args.source or not args.dest:
+            parser.error('-a 需要 -s PNG 文件和 -d 目标资源')
+        add_png(args.source, args.dest, origin)
+    elif args.source:
+        if not args.dest:
+            parser.error('导入需要 -d 目标资源')
+        import_png(args.source, args.dest, origin)
+    else:
+        if not args.dest or origin is None:
+            parser.error('仅改坐标需要 -d 目标资源和 -c 坐标')
+        update_origin(args.dest, origin)
+
+
+def run_positional(parser, args):
+    arguments = args.arguments
+    if len(arguments) == 2:
+        resource, origin_text = arguments
+        try:
+            origin = parse_origin(origin_text)
+        except argparse.ArgumentTypeError:
+            import_png(resource, origin_text)
+        else:
+            update_origin(resource, origin)
+    elif len(arguments) == 3:
+        picture, resource, origin_text = arguments
+        import_png(picture, resource, parse_origin(origin_text))
+    else:
+        parser.error('需要 2 个或 3 个位置参数')
 
 
 if __name__ == '__main__':
