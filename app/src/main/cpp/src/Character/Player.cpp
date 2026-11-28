@@ -39,6 +39,10 @@ auto fn_move_player = [](auto&&... args) {
 auto fn_use_item = [](auto&&... args) {
     UseItemPacket(std::forward<decltype(args)>(args)...).dispatch();
 };
+
+auto fn_use_chair = [](auto&&... args) {
+    UseChairPacket(std::forward<decltype(args)>(args)...).dispatch();
+};
 }  // namespace
 
 const PlayerNullState nullstate;
@@ -156,6 +160,13 @@ void Player::use_item(int32_t itemid) {
     if (int16_t slot = inventory_.find_item(type, itemid)) {
         if (type == InventoryType::Id::USE) {
             fn_use_item(slot, itemid);
+        } else if (type == InventoryType::Id::SETUP && itemid / 10000 == 301
+                   && can_use_chair()) {
+            // A chair bound to a key or quick slot uses the chair packet and the sit pose, not the
+            // consumable packet the USE gate sends.
+            fn_use_chair(itemid);
+            set_chair(itemid);
+            set_state(Char::State::SIT);
         }
     }
 }
@@ -240,6 +251,12 @@ void Player::set_channel_id(uint8_t ch) {
 void Player::set_state(State st) {
     if (!attacking_) {
         Char::set_state(st);
+
+        // Leaving the sit pose stands the player up off whatever chair they were on; map benches
+        // set SIT without a chair item, so only a non-sit state has to drop the recorded chair.
+        if (st != State::SIT) {
+            set_chair(0);
+        }
 
         const PlayerState *pst = get_state(st);
 

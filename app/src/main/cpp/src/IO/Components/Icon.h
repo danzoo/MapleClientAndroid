@@ -129,6 +129,10 @@ public:
 
     void set_count(int16_t count);
 
+    // Hide the quantity digits while keeping the logical count (non-stackables like chairs carry
+    // a count of 1 that must not be printed, but dropping still needs the real number).
+    void set_show_count(bool show);
+
     IconType get_type();
 
     void draw(Point<int16_t> position) const;

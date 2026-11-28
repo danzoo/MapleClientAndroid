@@ -238,6 +238,8 @@ public:
         CHANGE_CHANNEL = 39,
         ENTER_CASHSHOP = 40,
         MOVE_PLAYER = 41,
+        CANCEL_CHAIR = 42,
+        USE_CHAIR = 43,
         FACE_EXPRESSION = 51,
         CLOSE_ATTACK = 44,
         RANGED_ATTACK = 45,

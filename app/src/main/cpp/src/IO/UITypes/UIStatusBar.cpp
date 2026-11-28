@@ -1136,6 +1136,12 @@ void UIStatusBar::refresh_quickslots() {
                     mapping.type == KeyType::Id::ITEM
                         ? inventory.get_total_item_count(mapping.action)
                         : -1);
+
+                // Chairs never stack, so the quantity digits would only ever read "1".
+                if (mapping.type == KeyType::Id::ITEM
+                    && mapping.action / 10000 == 301) {
+                    quickslot_icons_[slot]->set_show_count(false);
+                }
             }
         }
 

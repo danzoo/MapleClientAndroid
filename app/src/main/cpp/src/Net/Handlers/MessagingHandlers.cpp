@@ -307,6 +307,11 @@ void ShowItemGainInChatHandler::handle(InPacket &recv) const {
     {
         recv.read_string();  // path
         recv.read_int();     // some int
+    } else if (mode1 == 10 || mode1 == 11)  // own HP / MP recovery
+    {
+        int8_t amount = recv.read_byte();
+
+        Stage::get().get_player().show_recovery(amount);
     } else                   // Buff effect
     {
         int32_t skillid = recv.read_int();

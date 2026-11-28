@@ -154,6 +154,10 @@ void Icon::set_count(int16_t c) {
     type_->set_count(c);
 }
 
+void Icon::set_show_count(bool show) {
+    show_count_ = show;
+}
+
 Icon::IconType Icon::get_type() {
     return type_->get_type();
 }

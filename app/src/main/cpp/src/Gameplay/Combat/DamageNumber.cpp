@@ -182,6 +182,15 @@ void DamageNumber::init() {
         true,
         img::wz::effect["BasicEff.img"]["NoViolet0"],
         Charset::Alignment::LEFT);
+    // Recovery pops are the classic blue set; it carries the digits 0-9 and never a Miss glyph.
+    charsets_[DamageNumber::Type::HEAL].set(
+        false,
+        img::wz::effect["BasicEff.img"]["NoBlue1"],
+        Charset::Alignment::LEFT);
+    charsets_[DamageNumber::Type::HEAL].set(
+        true,
+        img::wz::effect["BasicEff.img"]["NoBlue0"],
+        Charset::Alignment::LEFT);
 }
 
 std::array<BoolPair<Charset>, DamageNumber::NUM_TYPES> DamageNumber::charsets_;

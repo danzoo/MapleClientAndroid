@@ -133,6 +133,9 @@ public:
     // Display damage over the characters head.
     void show_damage(int32_t damage);
 
+    // Pop a healed amount over the character's head, as chairs and recovery effects report it.
+    void show_recovery(int32_t amount);
+
     // Display a chat bubble with the specified line in it.
     void speak(const std::string &line);
 
@@ -170,6 +173,16 @@ public:
 
     // Return if the char is in the Char::State::SIT state
     bool is_sitting() const;
+
+    // The chair item (301xxxx) this character is seated on, 0 for none. Map benches sit without a
+    // chair item, so the sprite is gated on this rather than on the sit state alone.
+    void set_chair(int32_t itemid);
+
+    int32_t get_chair() const;
+
+    // Mid-swing or bracing after a hit the character is committed to the fight, so a chair is
+    // refused. Callers fail silently; there is deliberately no dialog for this.
+    bool can_use_chair() const;
 
     // Return if the char is in the Char::LADDER or Char::ROPE state.
     bool is_climbing() const;
@@ -210,6 +223,8 @@ protected:
     State state_;
     bool attacking_;
     bool facing_right_;
+    int32_t chair_itemid_ = 0;
+    Animation chair_anim_;
 
 private:
     Text name_label_;

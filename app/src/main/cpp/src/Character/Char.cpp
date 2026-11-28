@@ -57,6 +57,14 @@ void Char::draw(double viewx, double viewy, float alpha) const {
         magnet_effect_->draw(magnet_follow_.get_absolute(viewx, viewy, alpha), alpha);
     }
 
+    // The chair a seated character sits on stands behind the whole look; its effect node carries
+    // z = -1. The anchor lifts the sprite so its legs meet the ground line at absp.
+    if (chair_itemid_ != 0 && is_sitting()) {
+        chair_anim_.draw(
+            DrawArgument(Point<int16_t>(absp.x(), absp.y() - 51), facing_right_),
+            alpha);
+    }
+
     Color color;
 
     if (invincible_) {
@@ -113,6 +121,10 @@ bool Char::update(const Physics &physics, float speed) {
 
     effects_.update();
     recurring_effects_.update();
+
+    if (chair_itemid_ != 0) {
+        chair_anim_.update();
+    }
 
     if (magnet_effect_) {
         magnet_follow_.update(physics, get_position(), is_climbing(),
@@ -295,6 +307,19 @@ void Char::show_damage(int32_t damage) {
 
     look_.set_alerted(5000);
     invincible_.set_for(2000);
+}
+
+void Char::show_recovery(int32_t amount) {
+    if (amount <= 0) {
+        return;
+    }
+
+    // Same head-relative placement as damage, without the alerted/invincible side effects a hit
+    // carries: a heal is not an attack.
+    damage_numbers_.emplace_back(DamageNumber::Type::HEAL,
+                                 amount,
+                                 phobj_.get_y() - 60,
+                                 phobj_.get_x() - 10);
 }
 
 void Char::speak(const std::string &line) {
@@ -496,6 +521,32 @@ bool Char::is_invincible() const {
 
 bool Char::is_sitting() const {
     return state_ == State::SIT;
+}
+
+void Char::set_chair(int32_t itemid) {
+    chair_itemid_ = itemid;
+
+    if (itemid == 0) {
+        chair_anim_ = Animation();
+        return;
+    }
+
+    // A chair's world sprite is its Install "effect" node; info/icon is only the tiny UI art.
+    std::string strprefix = "0" + std::to_string(itemid / 10000);
+    std::string strid = "0" + std::to_string(itemid);
+    chair_anim_ =
+        Animation(img::wz::item["Install"][strprefix + ".img"][strid]["effect"]);
+}
+
+int32_t Char::get_chair() const {
+    return chair_itemid_;
+}
+
+bool Char::can_use_chair() const {
+    // The alerted (brace) window covers both the swing itself and the few seconds after a hit, so
+    // it is the one test for "committed to the fight". A chair then would cancel the combat pose,
+    // and is refused silently rather than with a dialog.
+    return !look_.get_alerted();
 }
 
 bool Char::is_climbing() const {

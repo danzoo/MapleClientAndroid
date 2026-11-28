@@ -89,6 +89,16 @@ public:
     }
 };
 
+// A packet which requests to sit on a chair item. The server reads only the item id.
+// Opcode: USE_CHAIR(43)
+class UseChairPacket : public OutPacket {
+public:
+    explicit UseChairPacket(int32_t itemid) :
+        OutPacket(OutPacket::Opcode::USE_CHAIR) {
+        write_int(itemid);
+    }
+};
+
 // Requests using a scroll on an equip
 // Opcode: SCROLL_EQUIP(86)
 class ScrollEquipPacket : public OutPacket {

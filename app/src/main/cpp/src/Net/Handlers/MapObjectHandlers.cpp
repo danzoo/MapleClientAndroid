@@ -407,9 +407,13 @@ void ShowForeignEffectHandler::handle(InPacket &recv) const {
     if (effect == 0)  // level up
     {
         Stage::get().show_character_effect(cid, CharEffect::LEVEL_UP);
-    } else if (effect == 10)  // recovery
+    } else if (effect == 10 || effect == 11)  // HP / MP recovery
     {
-        recv.read_byte();     // 'amount'
+        int8_t amount = recv.read_byte();
+
+        if (auto character = Stage::get().get_character(cid)) {
+            character->get().show_recovery(amount);
+        }
     } else if (effect == 13)  // card effect
     {
         Stage::get().show_character_effect(cid, CharEffect::MONSTER_CARD);

@@ -421,9 +421,15 @@ namespace ms {
         if (type == KeyType::Id::ITEM) {
             int16_t count = inventory_.get_total_item_count(mapping.action);
 
-            return std::make_unique<Icon>(std::move(binding),
-                                          item_texture(mapping.action),
-                                          count);
+            auto icon = std::make_unique<Icon>(std::move(binding),
+                                               item_texture(mapping.action),
+                                               count);
+
+            if (mapping.action / 10000 == 301) {
+                icon->set_show_count(false);
+            }
+
+            return icon;
         }
 
         if (type == KeyType::Id::SKILL) {

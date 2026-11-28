@@ -42,6 +42,9 @@ auto fn_equip_item = []<typename... T>(T && ...args) {
 auto fn_use_item = []<typename... T>(T && ...args) {
     UseItemPacket(std::forward<T>(args)...).dispatch();
 };
+auto fn_use_chair = []<typename... T>(T && ...args) {
+    UseChairPacket(std::forward<T>(args)...).dispatch();
+};
 auto fn_move_item = []<typename... T>(T && ...args) {
     MoveItemPacket(std::forward<T>(args)...).dispatch();
 };
@@ -330,6 +333,11 @@ void UIItemInventory::update_slot(int16_t slot) {
                                                               cashitem),
                                    texture,
                                    count);
+
+        // Chairs never stack, so the quantity digits would only ever read "1".
+        if (item_id / 10000 == 301) {
+            icons_[slot]->set_show_count(false);
+        }
     } else if (icons_.count(slot)) {
         icons_.erase(slot);
     }
@@ -409,6 +417,16 @@ void UIItemInventory::doubleclick(Point<int16_t> cursorpos) {
                     }
                     break;
                 case InventoryType::Id::USE: fn_use_item(slot, item_id); break;
+                case InventoryType::Id::SETUP:
+                    // Chairs live on the setup tab. The server only broadcasts the sit to the
+                    // *other* players, so the local player has to drop into the sit pose here too.
+                    if (item_id / 10000 == 301
+                        && Stage::get().get_player().can_use_chair()) {
+                        fn_use_chair(item_id);
+                        Stage::get().get_player().set_chair(item_id);
+                        Stage::get().get_player().set_state(Char::State::SIT);
+                    }
+                    break;
             }
         }
     }

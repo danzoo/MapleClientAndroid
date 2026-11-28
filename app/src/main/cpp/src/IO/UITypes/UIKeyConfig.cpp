@@ -905,6 +905,10 @@ namespace ms {
                         std::make_unique<CountableMappingIcon>(mapping, count),
                         tx,
                         count);
+
+                if (item_id / 10000 == 301) {
+                    item_icons_[item_id]->set_show_count(false);
+                }
             }
         }
     }
@@ -1309,6 +1313,10 @@ namespace ms {
                         std::make_unique<CountableMappingIcon>(mapping, count),
                         tx,
                         count);
+
+                if (item_id / 10000 == 301) {
+                    item_icons_[item_id]->set_show_count(false);
+                }
             }
         } else if (mapping.type == KeyType::Id::SKILL) {
             int32_t skill_id = mapping.action;
