@@ -183,6 +183,17 @@ bool Animation::update() {
 }
 
 bool Animation::update(uint16_t timestep) {
+    // A single-frame node is a still picture: a lone a0/z0 on it is a constant alpha/scale, not the
+    // start of a fade. Integrating it over the default 100ms delay made static backdrops sawtooth to
+    // the complement and back about ten times a second -- a tiled light beam carrying a0=235 read as
+    // a 235->20 fade and blinked at ~10Hz. Hold it at its start value instead.
+    if (!animated_) {
+        opacity_.set(frames_[0].start_opacity());
+        xyscale_.set(frames_[0].start_scale());
+
+        return false;
+    }
+
     const Frame &framedata = get_frame();
 
     opacity_ += framedata.opcstep(timestep);
