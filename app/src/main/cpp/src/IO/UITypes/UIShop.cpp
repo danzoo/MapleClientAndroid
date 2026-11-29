@@ -21,7 +21,7 @@
 #include "../Audio/Audio.h"
 #include "../Components/AreaButton.h"
 #include "../Components/Charset.h"
-#include "../Components/MapleButton.h"
+#include "../Components/BigButton.h"
 #include "../Data/ItemData.h"
 #include "../Net/Packets/NpcInteractionPackets.h"
 #include "../UI.h"
@@ -75,9 +75,15 @@ UIShop::UIShop(const CharLook &in_charlook, const Inventory &in_inventory) :
     sprites_.emplace_back(src["backgrnd2"]);
     sprites_.emplace_back(src["backgrnd3"]);
 
-    buttons_[Buttons::BUY_ITEM] = std::make_unique<MapleButton>(src["BtBuy"]);
-    buttons_[Buttons::SELL_ITEM] = std::make_unique<MapleButton>(src["BtSell"]);
-    buttons_[Buttons::EXIT] = std::make_unique<MapleButton>(src["BtExit"]);
+    img::node big_orange = img::wz::ui["UIWindow2.img"]["BtBigOrange_104_36"];
+    img::node big_blue = img::wz::ui["UIWindow2.img"]["BtBigBlue_104_36"];
+
+    buttons_[Buttons::EXIT] = std::make_unique<BigButton>(
+        big_blue, 161, 12, Text::Font::A18M, Color::Name::WHITE, "EXIT");
+    buttons_[Buttons::BUY_ITEM] = std::make_unique<BigButton>(
+        big_orange, 161, 52, Text::Font::A18M, Color::Name::WHITE, "BUY");
+    buttons_[Buttons::SELL_ITEM] = std::make_unique<BigButton>(
+        big_orange, 478, 52, Text::Font::A18M, Color::Name::WHITE, "SELL");
 
     img::node buyen = src["TabBuy"]["enabled"];
     img::node buydis = src["TabBuy"]["disabled"];
@@ -202,6 +208,8 @@ void UIShop::draw(float alpha) const {
 }
 
 void UIShop::update() {
+    UIElement::update();
+
     npc_.update();
     portrait_.update(Constants::TIMESTEP);
 
@@ -239,7 +247,7 @@ Button::State UIShop::button_pressed(uint16_t buttonid) {
         return Button::State::NORMAL;
     }
     switch (buttonid) {
-        case Buttons::BUY_ITEM: buy_state_.buy(); return Button::State::NORMAL;
+        case Buttons::BUY_ITEM: buy_state_.buy(); return Button::State::PRESSED;
         case Buttons::SELL_ITEM:
             if (sell_state_.has_checked()) {
                 sell_state_.sell_checked();
@@ -247,7 +255,7 @@ Button::State UIShop::button_pressed(uint16_t buttonid) {
                 sell_state_.sell(false);
             }
 
-            return Button::State::NORMAL;
+            return Button::State::PRESSED;
         case Buttons::EXIT: exit_shop(); return Button::State::PRESSED;
         case Buttons::EQUIP:
             changeselltab(InventoryType::Id::EQUIP);

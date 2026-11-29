@@ -129,21 +129,67 @@ def update_origin(resource, origin):
           (img_path, node_path, old_text, origin[0], origin[1]))
 
 
+def delete_node(resource):
+    img_path, parts = E.split_resource(resource)
+    props = I.read_img(str(img_path))
+
+    current = props
+    walked = []
+    for part in parts[:-1]:
+        walked.append(part)
+        node = next((item for item in current if item.name == part), None)
+        if node is None:
+            raise E.ResourceError('资源节点不存在: %s' % '/'.join(walked))
+        if node.kind != 'sub':
+            raise E.ResourceError('资源路径中间节点不是目录: %s (%s)' % ('/'.join(walked), node.kind))
+        current = node.props
+
+    node_path = '/'.join(parts)
+    node = next((item for item in current if item.name == parts[-1]), None)
+    if node is None:
+        raise E.ResourceError('资源节点不存在: %s' % node_path)
+
+    def count_nodes(item):
+        return 1 + sum(count_nodes(child) for child in item.props)
+
+    node_count = count_nodes(node)
+    while True:
+        answer = input('将删除 %s:%s 及其下所有节点（共 %d 个），是否继续？[Y/N]: ' %
+                       (img_path, node_path, node_count)).strip().upper()
+        if answer in ('Y', 'N'):
+            break
+        print('请输入 Y 或 N')
+    if answer == 'N':
+        print('已取消删除')
+        return
+
+    current.remove(node)
+    save_props(img_path, props)
+    print('删除成功: %s:%s，共删除 %d 个节点，round-trip clean' %
+          (img_path, node_path, node_count))
+
+
 def main():
     parser = argparse.ArgumentParser(
-        description='导入 PNG 并可选更新 origin，只更新已有 Canvas 的 origin，或用 -a 新增 Canvas 节点。',
+        description='导入 PNG、更新 origin、新增 Canvas 节点，或删除节点及其所有子节点。',
         epilog='覆盖导入: python png_import.py -s "D:\\a.png" -d "UIWindow2.img\\BestClassEvent\\backgrnd" -c "(-23,90)"\n'
                '新增节点: python png_import.py -a -s "D:\\a.png" -d "D:\\a.img\\item\\a" -c "(0,0)"\n'
+               '删除节点: python png_import.py -del "D:\\a.img\\item\\a"\n'
                '仅改坐标: python png_import.py -d "UIWindow2.img\\BestClassEvent\\backgrnd" -c "(-12,23)"')
     parser.add_argument('-a', '--add', action='store_true',
                         help='新增一个 Canvas 节点（节点已存在时报错，缺失的中间目录会自动创建）')
     parser.add_argument('-s', '--source', help='PNG 文件路径')
     parser.add_argument('-d', '--dest', help='目标资源: IMG 文件路径加节点路径')
+    parser.add_argument('-del', '--delete', dest='delete', help='删除指定节点及其所有子节点，操作前需要确认')
     parser.add_argument('-c', '--coord', help='origin 坐标, 格式 (x,y) 或 x,y')
     parser.add_argument('arguments', nargs='*', metavar='PATH_OR_ORIGIN')
     args = parser.parse_args()
     try:
-        if args.arguments:
+        if args.delete:
+            if args.arguments or args.add or args.source or args.dest or args.coord is not None:
+                parser.error('-del 不能与位置参数、-a、-s、-d 或 -c 一起使用')
+            delete_node(args.delete)
+        elif args.arguments:
             run_positional(parser, args)
         else:
             run_flags(parser, args)

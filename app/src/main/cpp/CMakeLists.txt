@@ -65,6 +65,7 @@ add_library(OpenMapleClient SHARED
         src/Data/SkillData.cpp
         src/Data/WeaponData.cpp
         src/IO/Components/AreaButton.cpp
+        src/IO/Components/BigButton.cpp
         src/IO/Components/Button.cpp
         src/IO/Components/Charset.cpp
         src/IO/Components/ChatBalloon.cpp
