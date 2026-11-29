@@ -23,6 +23,8 @@
 namespace ms {
 class Job {
 public:
+    static constexpr uint16_t TEST_JOB = 999;
+
     enum Level : uint16_t { BEGINNER, FIRST, SECOND, THIRD, FOURTH };
 
     static Level get_next_level(Level level) {

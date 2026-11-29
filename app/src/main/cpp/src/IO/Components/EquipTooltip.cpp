@@ -17,6 +17,7 @@
 
 #include <imgwz/wz.hpp>
 
+#include "../../Character/Job.h"
 #include "../../Data/WeaponData.h"
 #include "../../Gameplay/Stage.h"
 
@@ -275,6 +276,8 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
             : inventory.get_equip(invtype, inv_pos_);
 
     const CharStats &stats = player.get_stats();
+    const bool test_job =
+        stats.get_stat(MapleStat::Id::JOB) == Job::TEST_JOB;
 
     if (invtype == InventoryType::Id::EQUIP) {
         const int32_t item_id = oequip->get().get_item_id();
@@ -310,7 +313,7 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
 
                 for (auto &ms : requirements_) {
                     can_equip_preview_[ms] =
-                        stats.get_stat(ms) >= equipdata.get_reqstat(ms);
+                        test_job || stats.get_stat(ms) >= equipdata.get_reqstat(ms);
                     std::string reqstr =
                         std::to_string(equipdata.get_reqstat(ms));
 
@@ -331,7 +334,7 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                 // The wear path lets GM and SuperGM wear anything; the panel must agree with it.
                 const std::string preview_jobname = stats.get_jobname();
 
-                if (preview_jobname == "GM" || preview_jobname == "SuperGM") {
+                if (test_job || preview_jobname == "GM" || preview_jobname == "SuperGM") {
                     can_equip_preview_[MapleStat::Id::JOB] = true;
                 }
 
@@ -518,7 +521,8 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
     item_icon_ = itemdata.get_icon(false);
 
     for (auto &ms : requirements_) {
-        can_equip_[ms] = stats.get_stat(ms) >= equipdata.get_reqstat(ms);
+        can_equip_[ms] =
+            test_job || stats.get_stat(ms) >= equipdata.get_reqstat(ms);
         std::string reqstr = std::to_string(equipdata.get_reqstat(ms));
 
         if (ms != MapleStat::Id::LEVEL) {
@@ -538,7 +542,7 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
     // The wear path lets GM and SuperGM wear anything; the panel must agree with it.
     const std::string jobname = stats.get_jobname();
 
-    if (jobname == "GM" || jobname == "SuperGM") {
+    if (test_job || jobname == "GM" || jobname == "SuperGM") {
         can_equip_[MapleStat::Id::JOB] = true;
     }
 

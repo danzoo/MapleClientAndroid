@@ -87,6 +87,10 @@ Job::Level Job::get_level() const {
 }
 
 std::string Job::get_name(uint16_t jid) const {
+    if (jid == TEST_JOB) {
+        return u8"神";
+    }
+
     return JobData::get(jid).get_job_name();
 }
 

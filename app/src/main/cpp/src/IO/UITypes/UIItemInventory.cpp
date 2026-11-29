@@ -19,6 +19,7 @@
 #include <string>
 
 #include "../../Constants.h"
+#include "../../Character/Job.h"
 #include "../../Data/EquipData.h"
 #include "../../Gameplay/Stage.h"
 #include "../../Net/Packets/InventoryPackets.h"
@@ -776,6 +777,10 @@ bool UIItemInventory::can_wear_equip(int16_t slot) const {
         UI::get().emplace<UIOk>("当前无法完成该操作。\\n请先躲避攻击后再试。",
                                 [](bool) {});
         return false;
+    }
+
+    if (stats.get_stat(MapleStat::Id::JOB) == Job::TEST_JOB) {
+        return true;
     }
 
     const int32_t item_id =
