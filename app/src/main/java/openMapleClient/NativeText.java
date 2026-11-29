@@ -21,8 +21,7 @@ public final class NativeText {
      */
     private static final int PAD = 1;
 
-    private static final String NORMAL_PATH = "fonts/PuHuiTi-Regular.otf";
-    private static final String BOLD_PATH = "fonts/PuHuiTi-Bold.otf";
+    private static final String FONT_PATH = "fonts/AlimamaShuHeiTi-Bold.otf";
 
     // Greyscale coverage only. Subpixel and linear-text hints are deliberately off: the client
     // uploads a glyph as a single coverage channel, so the horizontal colour weighting LCD text
@@ -51,15 +50,18 @@ public final class NativeText {
         }
 
         try {
-            Typeface regular = Typeface.createFromAsset(assets, NORMAL_PATH);
-            Typeface bold = Typeface.createFromAsset(assets, BOLD_PATH);
+            Typeface face = Typeface.createFromAsset(assets, FONT_PATH);
 
-            normalFace = regular;
-            boldFace = bold;
+            normalFace = face;
+            boldFace = face;
         } catch (Throwable thrown) {
             normalFace = null;
             boldFace = null;
         }
+    }
+
+    public static Typeface getTypeface() {
+        return normalFace != null ? normalFace : Typeface.DEFAULT;
     }
 
     /**

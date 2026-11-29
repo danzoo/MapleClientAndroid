@@ -89,6 +89,10 @@ public final class NativeNpcTalk {
 
     private static final Paint TEXT_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
 
+    static {
+        TEXT_PAINT.setTypeface(NativeText.getTypeface());
+    }
+
     private static Activity owner;
     private static WindowManager windows;
     private static Plate plate;

@@ -557,6 +557,7 @@ public final class NativeChat {
 
         for (int i = 0; i < TABS.length; ++i) {
             TextView label = new TextView(target);
+            label.setTypeface(NativeText.getTypeface());
             label.setText(TABS[i]);
             label.setTextSize(TypedValue.COMPLEX_UNIT_PX, pxF(11));
             label.setIncludeFontPadding(false);
@@ -801,6 +802,7 @@ public final class NativeChat {
         row.addView(handle, gripParams);
 
         barLine = new TextView(target);
+        barLine.setTypeface(NativeText.getTypeface());
         barLine.setTextSize(TypedValue.COMPLEX_UNIT_PX, pxF(11));
         barLine.setIncludeFontPadding(false);
         barLine.setSingleLine(true);
@@ -842,6 +844,7 @@ public final class NativeChat {
         row.setPadding(px(3), 0, px(3), 0);
 
         chatInput = new EditText(target);
+        chatInput.setTypeface(NativeText.getTypeface());
         chatInput.setHint("说点什么…");
         chatInput.setTextColor(TAB_LIT);
         chatInput.setHintTextColor(TAB_DIM);
@@ -1495,6 +1498,7 @@ public final class NativeChat {
 
     private static void addRow(Entry entry) {
         TextView row = new TextView(plate.getContext());
+        row.setTypeface(NativeText.getTypeface());
         row.setText(entry.text);
         row.setTextColor(entry.color);
         row.setTextSize(TypedValue.COMPLEX_UNIT_PX, pxF(11));
