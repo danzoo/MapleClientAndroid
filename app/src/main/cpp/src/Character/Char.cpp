@@ -98,7 +98,6 @@ void Char::draw(double viewx, double viewy, float alpha) const {
 
     // If ever changing code for namelabel confirm placements with map 10000
     name_label_.draw(absp + Point<int16_t>(0, -4));
-    chat_balloon_.draw(absp - Point<int16_t>(0, 85));
 
     effects_.drawabove(absp, alpha);
     recurring_effects_.drawabove(absp, alpha);
@@ -106,6 +105,11 @@ void Char::draw(double viewx, double viewy, float alpha) const {
     for (const auto &number : damage_numbers_) {
         number.draw(viewx, viewy, alpha);
     }
+}
+
+void Char::draw_chat_balloon(double viewx, double viewy, float alpha) const {
+    Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
+    chat_balloon_.draw(absp - Point<int16_t>(0, 85));
 }
 
 void Char::draw_preview(Point<int16_t> position, float alpha) const {

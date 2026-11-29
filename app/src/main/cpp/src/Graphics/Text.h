@@ -23,7 +23,21 @@
 namespace ms {
 class Text {
 public:
-    enum Font { A11M, A11B, A12M, A12B, A13M, A13B, A15B, A18M, NUM_FONTS };
+    enum Font {
+        A11M,
+        A11B,
+        A12M,
+        A12B,
+        A13M,
+        A13B,
+        A15B,
+        A18M,
+        A11_PUHUI,
+        A12_PUHUI,
+        NUM_FONTS
+    };
+
+    enum FontFamily { FONT_DEFAULT, FONT_CHAT_BALLOON };
 
     enum Alignment { LEFT, CENTER, RIGHT };
 
@@ -33,6 +47,9 @@ public:
     // preview that is handed to the platform instead of being painted out of the glyph atlas carries
     // these with it, because the platform has to be told how big to letter the same words.
     static void metrics(Font id, float &px, bool &bold);
+
+    // Family is independent of size and weight so both bubble layouts can share one font file.
+    static FontFamily font_family(Font id);
 
     class Layout {
     public:
@@ -113,9 +130,11 @@ public:
 
     void draw(const DrawArgument &args, const Range<int16_t> &vertical) const;
 
-    void change_text(const std::string &text);
+    void change_text(const std::string &text,
+                     const std::vector<Font> &fonts = {});
 
-    void change_text(const std::vector<uint32_t> &t);
+    void change_text(const std::vector<uint32_t> &t,
+                     const std::vector<Font> &fonts = {});
 
     // This text with only its first `shown` code points lettered, in the wrapping the whole of it was
     // laid out in: what a typewriter shows of a line without moving the words already on the screen.
@@ -173,6 +192,7 @@ private:
     bool formatted_;
     std::string text_;
     std::vector<uint32_t> text_as_values_;
+    std::vector<Font> fonts_;
     int16_t line_adj_;
 };
 }  // namespace ms

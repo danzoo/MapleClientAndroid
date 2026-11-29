@@ -30,6 +30,9 @@ public:
     // Draw all characters on a layer.
     void draw(Layer::Id layer, double viewx, double viewy, float alpha) const;
 
+    // Draw all character chat bubbles above map content.
+    void draw_chat_balloons(double viewx, double viewy, float alpha) const;
+
     // Update all characters.
     void update(const Physics &physics);
 

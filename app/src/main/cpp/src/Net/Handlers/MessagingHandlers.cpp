@@ -15,6 +15,9 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "MessagingHandlers.h"
 
+#include <array>
+#include <vector>
+
 #include "../../Data/ItemData.h"
 #include "../../Gameplay/Stage.h"
 #include "../../IO/UI.h"
@@ -22,6 +25,72 @@
 #include "../../IO/UITypes/UIStatusMessenger.h"
 
 namespace ms {
+namespace {
+std::vector<int32_t> read_party_members(InPacket &recv) {
+    std::array<int32_t, 6> ids;
+    std::array<int32_t, 6> channels;
+
+    for (int32_t &id : ids) {
+        id = recv.read_int();
+    }
+
+    recv.skip(6 * 13 + 6 * sizeof(int32_t) + 6 * sizeof(int32_t));
+
+    for (int32_t &channel : channels) {
+        channel = recv.read_int();
+    }
+
+    recv.skip(sizeof(int32_t) + 6 * sizeof(int32_t) + 6 * 4 * sizeof(int32_t));
+
+    std::vector<int32_t> online;
+    online.reserve(ids.size());
+
+    for (size_t i = 0; i < ids.size(); ++i) {
+        if (ids[i] != 0 && channels[i] >= 0) {
+            online.push_back(ids[i]);
+        }
+    }
+
+    return online;
+}
+
+std::vector<int32_t> read_guild_members(InPacket &recv) {
+    recv.skip(sizeof(int32_t));
+    recv.read_string();
+
+    for (int i = 0; i < 5; ++i) {
+        recv.read_string();
+    }
+
+    const uint8_t count = recv.read_ubyte();
+    std::vector<int32_t> ids;
+    ids.reserve(count);
+
+    for (uint8_t i = 0; i < count; ++i) {
+        ids.push_back(recv.read_int());
+    }
+
+    std::vector<int32_t> online;
+    online.reserve(count);
+
+    for (uint8_t i = 0; i < count; ++i) {
+        recv.skip(13 + 3 * sizeof(int32_t));
+        const int32_t is_online = recv.read_int();
+        recv.skip(2 * sizeof(int32_t));
+
+        if (is_online != 0) {
+            online.push_back(ids[i]);
+        }
+    }
+
+    recv.skip(sizeof(int32_t) + sizeof(int16_t) + 1 + sizeof(int16_t) + 1);
+    recv.read_string();
+    recv.skip(2 * sizeof(int32_t));
+
+    return online;
+}
+}  // namespace
+
 // Modes:
 // 0 - Item(0) or Meso(1)
 // 3 - Exp gain
@@ -207,18 +276,206 @@ void WeekEventMessageHandler::handle(InPacket &recv) const {
     NativeChat::send_line(message, NativeChat::LineType::YELLOW, NativeChat::NOTICE);
 }
 
+void BuddylistHandler::handle(InPacket &recv) const {
+    const uint8_t mode = recv.read_ubyte();
+
+    if (mode == 0x14) {
+        const int32_t id = recv.read_int();
+        recv.read_byte();
+        const int32_t channel = recv.read_int();
+        NativeChat::set_member_online(NativeChat::FRIEND, id, channel >= 0);
+        return;
+    }
+
+    if (mode != 7) {
+        return;
+    }
+
+    const uint8_t count = recv.read_ubyte();
+    std::vector<int32_t> ids;
+    ids.reserve(count);
+
+    for (uint8_t i = 0; i < count; i++) {
+        constexpr size_t entry_size = sizeof(int32_t) + 13 + 1 + sizeof(int32_t)
+                                      + 13 + sizeof(int32_t);
+
+        if (recv.length() < entry_size + sizeof(int32_t) * (count - i)) {
+            break;
+        }
+
+        const int32_t id = recv.read_int();
+        recv.read_padded_string(13);
+        recv.read_byte();
+        const int32_t channel = recv.read_int();
+        recv.read_padded_string(13);
+        recv.read_int();
+
+        if (channel >= 0) {
+            ids.push_back(id);
+        }
+    }
+
+    NativeChat::set_online_members(NativeChat::FRIEND, ids);
+}
+
+void PartyOperationHandler::handle(InPacket &recv) const {
+    const int8_t mode = recv.read_byte();
+
+    if (mode == 0x1B) {
+        return;
+    }
+
+    recv.skip(sizeof(int32_t));
+
+    if (mode == 0x0C) {
+        recv.skip(sizeof(int32_t));
+        const uint8_t disbanded = recv.read_ubyte();
+
+        if (disbanded == 0) {
+            recv.skip(sizeof(int32_t));
+            NativeChat::set_online_members(NativeChat::PARTY, {});
+            return;
+        }
+
+        recv.read_byte();
+        recv.read_string();
+    } else if (mode == 0x0F) {
+        recv.read_string();
+    } else if (mode != 0x07) {
+        return;
+    }
+
+    NativeChat::set_online_members(NativeChat::PARTY, read_party_members(recv));
+}
+
+void GuildOperationHandler::handle(InPacket &recv) const {
+    const int8_t mode = recv.read_byte();
+
+    if (mode == 0x1A) {
+        const uint8_t in_guild = recv.read_ubyte();
+
+        if (in_guild == 0) {
+            NativeChat::set_online_members(NativeChat::GUILD, {});
+            return;
+        }
+
+        NativeChat::set_online_members(NativeChat::GUILD, read_guild_members(recv));
+    } else if (mode == 0x3D) {
+        recv.skip(sizeof(int32_t));
+        const int32_t id = recv.read_int();
+        NativeChat::set_member_online(NativeChat::GUILD, id, recv.read_bool());
+    } else if (mode == 0x27) {
+        recv.skip(sizeof(int32_t));
+        const int32_t id = recv.read_int();
+        recv.skip(13 + 3 * sizeof(int32_t));
+        const int32_t online = recv.read_int();
+        NativeChat::set_member_online(NativeChat::GUILD, id, online != 0);
+    } else if (mode == 0x2C || mode == 0x2F) {
+        recv.skip(sizeof(int32_t));
+        const int32_t id = recv.read_int();
+        NativeChat::set_member_online(NativeChat::GUILD, id, false);
+    } else if (mode == 0x32) {
+        NativeChat::set_online_members(NativeChat::GUILD, {});
+    }
+}
+
+void AllianceOperationHandler::handle(InPacket &recv) const {
+    const int8_t mode = recv.read_byte();
+
+    if (mode == 0x1D) {
+        NativeChat::set_online_members(NativeChat::ALLIANCE, {});
+        return;
+    }
+
+    if (mode == 0x0E) {
+        recv.skip(2 * sizeof(int32_t));
+        const int32_t id = recv.read_int();
+        NativeChat::set_member_online(NativeChat::ALLIANCE, id, recv.read_bool());
+        return;
+    }
+
+    uint8_t count = 0;
+
+    if (mode == 0x0F) {
+        recv.skip(sizeof(int32_t));
+        recv.read_string();
+
+        for (int i = 0; i < 5; ++i) {
+            recv.read_string();
+        }
+
+        count = recv.read_ubyte();
+        recv.skip(count * sizeof(int32_t) + sizeof(int32_t) + sizeof(int16_t));
+    } else if (mode == 0x0D) {
+        count = recv.read_ubyte();
+    } else {
+        return;
+    }
+
+    std::vector<int32_t> online;
+
+    for (uint8_t i = 0; i < count; ++i) {
+        auto members = read_guild_members(recv);
+        online.insert(online.end(), members.begin(), members.end());
+    }
+
+    NativeChat::set_online_members(NativeChat::ALLIANCE, online);
+}
+
+void SpouseMapTransferHandler::handle(InPacket &recv) const {
+    recv.read_int();
+    const int32_t partner = recv.read_int();
+    NativeChat::set_spouse(partner, partner > 0);
+}
+
 void WhisperReceivedHandler::handle(InPacket &recv) const {
     recv.read_byte();  // 0x12
 
     std::string sender = recv.read_string();
 
-    int16_t ch = recv.read_short();
+    recv.read_short();
 
     std::string message = recv.read_string();
 
     NativeChat::send_line(sender + "<< " + message,
                                  NativeChat::LineType::GREEN,
                                  NativeChat::FRIEND);
+}
+
+void MultiChatReceivedHandler::handle(InPacket &recv) const {
+    const int8_t mode = recv.read_byte();
+    const std::string sender = recv.read_string();
+    const std::string message = recv.read_string();
+    NativeChat::Category category;
+    NativeChat::LineType type;
+
+    switch (mode) {
+        case 0: category = NativeChat::FRIEND; type = NativeChat::LineType::GREEN; break;
+        case 1: category = NativeChat::PARTY; type = NativeChat::LineType::LPARTY; break;
+        case 2: category = NativeChat::GUILD; type = NativeChat::LineType::LGUILD; break;
+        case 3: category = NativeChat::ALLIANCE; type = NativeChat::LineType::LALLIANCE; break;
+        default: return;
+    }
+
+    NativeChat::send_line(sender + ": " + message, type, category);
+}
+
+void SpouseChatReceivedHandler::handle(InPacket &recv) const {
+    const int8_t mode = recv.read_byte();
+
+    if (mode == 4) {
+        recv.read_byte();
+        NativeChat::set_spouse_online(false);
+        NativeChat::send_line(recv.read_string(),
+                                     NativeChat::LineType::RED,
+                                     NativeChat::SPOUSE);
+    } else if (mode == 5) {
+        const std::string sender = recv.read_string();
+        recv.read_byte();
+        NativeChat::send_line(sender + ": " + recv.read_string(),
+                                     NativeChat::LineType::LSPOUSE,
+                                     NativeChat::SPOUSE);
+    }
 }
 
 void ChatReceivedHandler::handle(InPacket &recv) const {

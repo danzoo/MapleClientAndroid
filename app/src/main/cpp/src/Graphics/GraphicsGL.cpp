@@ -418,9 +418,10 @@ namespace ms {
         float px;
         bool bold;
         Text::metrics(id, px, bold);
+        int font_family = static_cast<int>(Text::font_family(id));
 
         float advance = 0.0f;
-        AndroidText::measure(codepoint, px, bold, advance);
+        AndroidText::measure(codepoint, px, bold, font_family, advance);
 
         return advance_cache_.emplace(key,
                                       static_cast<int16_t>(std::lround(advance))).first->second;
@@ -439,11 +440,12 @@ namespace ms {
         float px;
         bool bold;
         Text::metrics(id, px, bold);
+        int font_family = static_cast<int>(Text::font_family(id));
 
         const float density = atlas.text_scale;
 
         GlyphBitmap bmp;
-        AndroidText::rasterize(codepoint, px * density, bold, bmp);
+        AndroidText::rasterize(codepoint, px * density, bold, font_family, bmp);
 
         GlyphRaster raster;
 
@@ -899,6 +901,7 @@ namespace ms {
 
     Text::Layout GraphicsGL::create_layout(
             const std::vector<uint32_t> &text_as_values,
+            const std::vector<Text::Font> &fonts,
             Text::Font id,
             Text::Alignment alignment,
             int16_t maxwidth,
@@ -910,27 +913,25 @@ namespace ms {
             return Text::Layout();
         }
 
-        LayoutBuilder builder(*this, id, alignment, maxwidth, formatted, line_adj);
+        LayoutBuilder builder(*this, fonts, id, alignment, maxwidth, formatted, line_adj);
 
         const auto *p_text = text_as_values.data();
 
         size_t first = 0;
         size_t offset = 0;
 
-        std::vector<uint32_t> to_find = {' ', '\\', '#'};
-
         while (offset < length) {
-            auto it = std::find_first_of(text_as_values.begin() + offset + 1,
-                                         text_as_values.end(),
-                                         to_find.begin(),
-                                         to_find.end());
-            size_t last = it - text_as_values.begin();
+            size_t last = offset + 1;
+            const Text::Font run_font = fonts[offset];
 
-            if (it == text_as_values.end()) {
-                last = length;
+            while (last < length && text_as_values[last] != ' '
+                   && text_as_values[last] != '\\' && text_as_values[last] != '#'
+                   && fonts[last] == run_font) {
+                last++;
             }
 
-            first = builder.add(p_text, first, offset, last);
+            const bool font_break = offset > 0 && fonts[offset] != fonts[offset - 1];
+            first = builder.add(p_text, first, offset, last, font_break);
             offset = last;
         }
 
@@ -949,13 +950,23 @@ namespace ms {
     size_t GraphicsGL::LayoutBuilder::add(const unsigned int *text,
                                           size_t prev,
                                           size_t first,
-                                          size_t last) {
+                                          size_t last,
+                                          bool font_break) {
         if (first == last) {
             return prev;
         }
 
+        const Text::Font run_font = fonts_[first];
         Text::Font last_font = font_id_;
         Color::Name last_color = color_;
+
+        if (font_break) {
+            add_word(prev, first, last_font, last_color);
+            prev = first;
+            font_id_ = run_font;
+            last_font = run_font;
+        }
+
         size_t skip = 0;
         bool linebreak = false;
 
@@ -1039,7 +1050,8 @@ namespace ms {
                 advances_.push_back(ax_);
             }
 
-            return add(text, content, content, last);
+            font_id_ = run_font;
+            return add(text, content, content, last, false);
         }
 
         if (!linebreak) {
@@ -1056,10 +1068,11 @@ namespace ms {
                     continue;
                 }
 
-                wordwidth += graphics_.glyph_advance(c, id_);
+                wordwidth += graphics_.glyph_advance(c, run_font);
 
                 if (wordwidth > max_width_) {
                     if (last - first == 1) {
+                        font_id_ = run_font;
                         return last;
                     }
 
@@ -1079,8 +1092,8 @@ namespace ms {
                         i = split;
                     }
 
-                    prev = add(text, prev, first, i);
-                    return add(text, prev, i, last);
+                    prev = add(text, prev, first, i, false);
+                    return add(text, prev, i, last, false);
                 }
             }
         }
@@ -1098,7 +1111,7 @@ namespace ms {
 
         for (size_t pos = first; pos < last; pos++) {
             auto c = text[pos];
-            const int16_t advance = graphics_.glyph_advance(c, id_);
+            const int16_t advance = graphics_.glyph_advance(c, run_font);
 
             advances_.push_back(ax_);
 
@@ -1117,6 +1130,8 @@ namespace ms {
             }
         }
 
+        font_id_ = run_font;
+
         if (newword || newline) {
             return first + skip;
         }
@@ -1125,18 +1140,20 @@ namespace ms {
     }
 
     GraphicsGL::LayoutBuilder::LayoutBuilder(GraphicsGL &graphics,
+                                             const std::vector<Text::Font> &fonts,
                                              Text::Font id,
                                              Text::Alignment a,
                                              int16_t mw,
                                              bool fm,
                                              int16_t la) :
             graphics_(graphics),
+            fonts_(fonts),
             id_(id),
             alignment_(a),
             max_width_(mw),
             formatted_(fm),
             line_adj_(la),
-            font_id_(Text::Font::NUM_FONTS),
+            font_id_(id),
             color_(Color::Name::NUM_COLORS),
             ax_(0),
             ay_(graphics.font_linespace(id)),
@@ -1441,8 +1458,11 @@ namespace ms {
             const int16_t baseline = line.position.y();
 
             for (const Text::Layout::Word &word: line.words) {
+                const Text::Font word_font =
+                        word.font < Text::Font::NUM_FONTS ? word.font : id;
+
                 for (size_t pos = word.first; pos < word.last; ++pos) {
-                    const Glyph &ch = get_glyph(text[pos], id);
+                    const Glyph &ch = get_glyph(text[pos], word_font);
 
                     if (ch.bw <= 0 || ch.bh <= 0) {
                         continue;
@@ -1476,8 +1496,11 @@ namespace ms {
         bool found = false;
 
         for (const Text::Layout::Word &word: line.words) {
+            const Text::Font word_font =
+                    word.font < Text::Font::NUM_FONTS ? word.font : id;
+
             for (size_t pos = word.first; pos < word.last; ++pos) {
-                const Glyph &ch = get_glyph(text[pos], id);
+                const Glyph &ch = get_glyph(text[pos], word_font);
 
                 if (ch.bw <= 0 || ch.bh <= 0) {
                     continue;
@@ -1633,10 +1656,12 @@ namespace ms {
 
                 Color abscolor =
                         color * Color(wordcolor[0], wordcolor[1], wordcolor[2], 1.0f);
+                const Text::Font word_font =
+                        word.font < Text::Font::NUM_FONTS ? word.font : id;
 
                 for (size_t pos = word.first; pos < word.last; ++pos) {
                     auto c = text[pos];
-                    const Glyph &ch = get_glyph(c, id);
+                    const Glyph &ch = get_glyph(c, word_font);
 
                     if (ax == 0 && c == ' ') {
                         continue;

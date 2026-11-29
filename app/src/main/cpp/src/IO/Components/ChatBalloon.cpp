@@ -15,9 +15,11 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "ChatBalloon.h"
 
+#include <algorithm>
 #include <imgwz/wz.hpp>
 
 #include "../Constants.h"
+#include "../Util/StringHandling.h"
 
 namespace ms {
 ChatBalloon::ChatBalloon(int8_t type) {
@@ -36,7 +38,7 @@ ChatBalloon::ChatBalloon(int8_t type) {
     arrow_ = src["arrow"];
     frame_ = src;
 
-    text_label_ = Text(Text::Font::A11M,
+    text_label_ = Text(Text::Font::A11_PUHUI,
                        Text::Alignment::CENTER,
                        Color::Name::BLACK,
                        "",
@@ -48,7 +50,18 @@ ChatBalloon::ChatBalloon(int8_t type) {
 ChatBalloon::ChatBalloon() : ChatBalloon(0) {}
 
 void ChatBalloon::change_text(const std::string &text) {
-    text_label_.change_text(text);
+    const size_t separator = text.find(": ");
+    std::vector<Text::Font> fonts(
+            string_conversion::to_utf8_vector(text).size(),
+            Text::Font::A11_PUHUI);
+
+    if (separator != std::string::npos) {
+        const size_t prefix_length = string_conversion::to_utf8_vector(
+                text.substr(0, separator + 1)).size();
+        std::fill(fonts.begin(), fonts.begin() + prefix_length, Text::Font::A11M);
+    }
+
+    text_label_.change_text(text, fonts);
 
     duration_ = DURATION;
 }
@@ -95,7 +108,7 @@ ChatBalloonHorizontal::ChatBalloonHorizontal() {
     xtile_ = std::max<int16_t>(north_.width(), 1);
     ytile_ = std::max<int16_t>(west_.height(), 1);
 
-    text_label_ = Text(Text::Font::A12B,
+    text_label_ = Text(Text::Font::A12_PUHUI,
                        Text::Alignment::LEFT,
                        Color::Name::BLACK,
                        "",

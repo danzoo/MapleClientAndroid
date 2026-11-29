@@ -45,13 +45,21 @@ public:
     // bridge is usable.
     static bool init(GLFMDisplay *display);
 
-    // Rasterize one code point at the given pixel size. Returns false for blank glyphs (e.g. a
-    // space, where only out.advance is meaningful) or if the bridge is unavailable.
-    static bool rasterize(uint32_t codepoint, float px_size, bool bold, GlyphBitmap &out);
+    // Rasterize one code point at the given pixel size and font family. Returns false for blank
+    // glyphs (e.g. a space, where only out.advance is meaningful) or if the bridge is unavailable.
+    static bool rasterize(uint32_t codepoint,
+                          float px_size,
+                          bool bold,
+                          int font_family,
+                          GlyphBitmap &out);
 
-    // The advance the platform renderer gives a code point at the given pixel size, without
-    // drawing it. Returns false if the bridge is unavailable.
-    static bool measure(uint32_t codepoint, float px_size, bool bold, float &advance);
+    // The advance the platform renderer gives a code point at the given pixel size and font family,
+    // without drawing it. Returns false if the bridge is unavailable.
+    static bool measure(uint32_t codepoint,
+                        float px_size,
+                        bool bold,
+                        int font_family,
+                        float &advance);
 
     static bool available();
 };

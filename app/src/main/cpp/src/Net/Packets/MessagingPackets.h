@@ -15,6 +15,9 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <cstdint>
+#include <vector>
+
 #include "../OutPacket.h"
 
 namespace ms {
@@ -26,6 +29,32 @@ public:
         OutPacket(OutPacket::Opcode::GENERAL_CHAT) {
         write_string(message);
         write_byte(show);
+    }
+};
+
+class MultiChatPacket : public OutPacket {
+public:
+    MultiChatPacket(int8_t mode,
+                    const std::vector<int32_t> &recipients,
+                    const std::string &message) :
+        OutPacket(OutPacket::Opcode::MULTI_CHAT) {
+        write_byte(mode);
+        write_byte(static_cast<int8_t>(recipients.size()));
+
+        for (int32_t recipient : recipients) {
+            write_int(recipient);
+        }
+
+        write_string(message);
+    }
+};
+
+class SpouseChatPacket : public OutPacket {
+public:
+    SpouseChatPacket(const std::string &recipient, const std::string &message) :
+        OutPacket(OutPacket::Opcode::SPOUSE_CHAT) {
+        write_string(recipient);
+        write_string(message);
     }
 };
 }  // namespace ms

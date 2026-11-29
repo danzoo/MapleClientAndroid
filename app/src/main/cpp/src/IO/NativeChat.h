@@ -17,9 +17,14 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "../Graphics/Color.h"
 #include "Messages.h"
+
+namespace ms::KeyAction {
+enum Id : int32_t;
+}
 
 namespace ms {
     // Everything the player reads about what happened, and the one place a line is typed into:
@@ -44,12 +49,24 @@ namespace ms {
             GUILD,
             ALLIANCE,
             NOTICE,
+            SPOUSE,
             NUM_CATEGORIES
         };
 
         // The colour a line is drawn in. Numbered as the chat bar numbered them, because a line
         // arriving off the wire carries this number in it.
-        enum LineType { UNK0, WHITE, RED, BLUE, YELLOW, GREEN };
+        enum LineType {
+            UNK0,
+            WHITE,
+            RED,
+            BLUE,
+            YELLOW,
+            GREEN,
+            LPARTY,
+            LGUILD,
+            LALLIANCE,
+            LSPOUSE
+        };
 
         // The window goes and comes with the game scene: a map asks for it, leaving for the login
         // page takes it back.
@@ -62,6 +79,25 @@ namespace ms {
         static void update();
 
         static bool available();
+
+        static void set_online_members(Category category,
+                                       const std::vector<int32_t> &ids);
+
+        static void set_member_online(Category category,
+                                      int32_t id,
+                                      bool online);
+
+        static void set_spouse_id(int32_t id);
+
+        static void set_spouse(int32_t id, bool online);
+
+        static void set_spouse_online(bool online);
+
+        static void set_obscured(bool obscured);
+
+        static bool focus_action(KeyAction::Id action);
+
+        static void focus(Category category);
 
         static void send_line(const std::string &line,
                               LineType type,

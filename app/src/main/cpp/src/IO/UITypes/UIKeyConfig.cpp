@@ -22,6 +22,7 @@
 #include "../../Data/SkillData.h"
 #include "../../Net/Packets/PlayerPackets.h"
 #include "../Components/MapleButton.h"
+#include "../NativeChat.h"
 #include "../UI.h"
 #include "../Window.h"
 #include "../UITypes/Login/UILoginNotice.h"
@@ -83,6 +84,7 @@ namespace ms {
         load_skill_icons();
 
         bind_staged_action_keys();
+        NativeChat::set_obscured(true);
     }
 
 /// Load
@@ -1021,6 +1023,7 @@ namespace ms {
 
     void UIKeyConfig::close() {
         clear_tooltip();
+        NativeChat::set_obscured(false);
         deactivate();
         reset();
     }
@@ -1132,6 +1135,11 @@ namespace ms {
         KeyAction::Id icon_slot = unbound_action_by_position(cursorpos);
 
         if (icon_slot < KeyAction::Id::LENGTH) {
+            if (!Window::get().is_hold_press()
+                && NativeChat::focus_action(icon_slot)) {
+                return UIElement::send_cursor(clicked, cursorpos);
+            }
+
             if (auto *icon = action_icons_[icon_slot].get()) {
                 icon->start_drag(cursorpos - position_
                                  - unbound_actions_pos_[icon_slot]);
@@ -1142,6 +1150,12 @@ namespace ms {
         }
 
         if (key_slot < KeyConfig::Key::LENGTH && mapping.type != KeyType::Id::NONE) {
+            if (!Window::get().is_hold_press() && is_action_mapping(mapping)
+                && NativeChat::focus_action(
+                        KeyAction::get_action_by_id(mapping.action))) {
+                return UIElement::send_cursor(clicked, cursorpos);
+            }
+
             int32_t id = mapping.action;
             Icon *ficon = nullptr;
 

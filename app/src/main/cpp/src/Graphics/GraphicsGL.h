@@ -71,6 +71,7 @@ namespace ms {
         //                            int16_t line_adj);
 
         Text::Layout create_layout(const std::vector<uint32_t> &text_as_values,
+                                   const std::vector<Text::Font> &fonts,
                                    Text::Font id,
                                    Text::Alignment alignment,
                                    int16_t maxwidth,
@@ -422,6 +423,7 @@ namespace ms {
         class LayoutBuilder {
         public:
             LayoutBuilder(GraphicsGL &graphics,
+                          const std::vector<Text::Font> &fonts,
                           Text::Font id,
                           Text::Alignment alignment,
                           int16_t maxwidth,
@@ -433,7 +435,8 @@ namespace ms {
             size_t add(const unsigned int *text,
                        size_t prev,
                        size_t first,
-                       size_t last);
+                       size_t last,
+                       bool font_break);
 
             Text::Layout finish(size_t first, size_t last);
 
@@ -449,6 +452,7 @@ namespace ms {
             void start_line();
 
             GraphicsGL &graphics_;
+            const std::vector<Text::Font> &fonts_;
             Text::Font id_;
 
             Text::Alignment alignment_;

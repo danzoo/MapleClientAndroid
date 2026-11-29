@@ -175,6 +175,9 @@ void Stage::draw(float alpha) const {
     backgrounds_.drawforegrounds(viewx, viewy, alpha);
     effect_.draw();
 
+    chars_.draw_chat_balloons(viewx, viewy, alpha);
+    player_.draw_chat_balloon(viewx, viewy, alpha);
+
 #ifdef MS_DEBUG_HITBOXES
     // Draw after all map layers/effects, so foregrounds cannot hide the diagnostic outlines.
     combat_.draw_debug_hitboxes(viewx, viewy);

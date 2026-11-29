@@ -371,6 +371,11 @@ enum Opcode : uint16_t {
 
     /// Messaging 1
     SHOW_STATUS_INFO = 39,
+    PARTY_OPERATION = 62,
+    BUDDYLIST = 63,
+    GUILD_OPERATION = 65,
+    ALLIANCE_OPERATION = 66,
+    NOTIFY_MARRIED_PARTNER_MAP_TRANSFER = 75,
 
     /// Inventory 2
     GATHER_RESULT = 52,
@@ -384,7 +389,9 @@ enum Opcode : uint16_t {
 
     SKILL_MACROS = 124,
     SET_FIELD = 125,
+    MULTICHAT = 134,
     WHISPER = 135,
+    SPOUSE_CHAT = 136,
     FIELD_EFFECT = 138,
 
     /// MapObject
@@ -544,7 +551,14 @@ PacketSwitch::PacketSwitch() {
 
     // Messaging handlers
     emplace<SHOW_STATUS_INFO, ShowStatusInfoHandler>();
+    emplace<PARTY_OPERATION, PartyOperationHandler>();
+    emplace<BUDDYLIST, BuddylistHandler>();
+    emplace<GUILD_OPERATION, GuildOperationHandler>();
+    emplace<ALLIANCE_OPERATION, AllianceOperationHandler>();
+    emplace<NOTIFY_MARRIED_PARTNER_MAP_TRANSFER, SpouseMapTransferHandler>();
     emplace<CHAT_RECEIVED, ChatReceivedHandler>();
+    emplace<MULTICHAT, MultiChatReceivedHandler>();
+    emplace<SPOUSE_CHAT, SpouseChatReceivedHandler>();
     emplace<SCROLL_RESULT, ScrollResultHandler>();
     emplace<SERVER_MESSAGE, ServerMessageHandler>();
     emplace<WEEK_EVENT_MESSAGE, WeekEventMessageHandler>();

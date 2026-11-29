@@ -22,6 +22,12 @@ public final class NativeText {
     private static final int PAD = 1;
 
     private static final String FONT_PATH = "fonts/AlimamaShuHeiTi-Bold.otf";
+    private static final String CHAT_BALLOON_FONT_PATH =
+            "fonts/AlibabaPuHuiTi-3-45-Light.otf";
+
+    // Keep these values in sync with Text::FontFamily.
+    private static final int FONT_FAMILY_DEFAULT = 0;
+    private static final int FONT_FAMILY_CHAT_BALLOON = 1;
 
     // Greyscale coverage only. Subpixel and linear-text hints are deliberately off: the client
     // uploads a glyph as a single coverage channel, so the horizontal colour weighting LCD text
@@ -32,6 +38,7 @@ public final class NativeText {
 
     private static volatile Typeface normalFace = null;
     private static volatile Typeface boldFace = null;
+    private static volatile Typeface chatBalloonFace = null;
 
     static {
         PAINT.setHinting(Paint.HINTING_ON);
@@ -45,19 +52,34 @@ public final class NativeText {
      * has run the rasterizer keeps using the platform faces.
      */
     public static void init(AssetManager assets) {
-        if (normalFace != null) {
-            return;
+        if (normalFace == null) {
+            try {
+                Typeface face = Typeface.createFromAsset(assets, FONT_PATH);
+
+                normalFace = face;
+                boldFace = face;
+            } catch (Throwable thrown) {
+                normalFace = null;
+                boldFace = null;
+            }
         }
 
-        try {
-            Typeface face = Typeface.createFromAsset(assets, FONT_PATH);
-
-            normalFace = face;
-            boldFace = face;
-        } catch (Throwable thrown) {
-            normalFace = null;
-            boldFace = null;
+        if (chatBalloonFace == null) {
+            try {
+                chatBalloonFace = Typeface.createFromAsset(assets,
+                        CHAT_BALLOON_FONT_PATH);
+            } catch (Throwable thrown) {
+                chatBalloonFace = null;
+            }
         }
+    }
+
+    private static Typeface selectFace(boolean bold, int fontFamily) {
+        if (fontFamily == FONT_FAMILY_CHAT_BALLOON && chatBalloonFace != null) {
+            return chatBalloonFace;
+        }
+
+        return bold ? boldFace : normalFace;
     }
 
     public static Typeface getTypeface() {
@@ -69,8 +91,11 @@ public final class NativeText {
      * it. Layout counts these in whole logical pixels, so it is asked for at the logical size and
      * never depends on which target a glyph is later rasterised for.
      */
-    public static float measure(int codePoint, float pxSize, boolean bold) {
-        Typeface face = bold ? boldFace : normalFace;
+    public static float measure(int codePoint,
+                                float pxSize,
+                                boolean bold,
+                                int fontFamily) {
+        Typeface face = selectFace(bold, fontFamily);
 
         PAINT.setTextSize(pxSize);
         PAINT.setTypeface(face != null ? face : (bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT));
@@ -88,10 +113,14 @@ public final class NativeText {
      * @return an ARGB_8888 Bitmap holding white ink with per-pixel alpha = glyph coverage, sized
      *         inkWidth x inkHeight; null for blank glyphs such as space (advance is still valid).
      */
-    public static Bitmap rasterize(int codePoint, float pxSize, boolean bold, float[] out) {
+    public static Bitmap rasterize(int codePoint,
+                                   float pxSize,
+                                   boolean bold,
+                                   int fontFamily,
+                                   float[] out) {
         String s = new String(Character.toChars(codePoint));
 
-        Typeface face = bold ? boldFace : normalFace;
+        Typeface face = selectFace(bold, fontFamily);
 
         PAINT.setTextSize(pxSize);
         PAINT.setTypeface(face != null ? face : (bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT));

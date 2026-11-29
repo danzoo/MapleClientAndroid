@@ -52,8 +52,10 @@ public:
 
     static State by_value(int8_t value) { return static_cast<State>(value); }
 
-    // Draw look, NameTag, effects and chat bubble.
+    // Draw look, NameTag and effects.
     void draw(double viewx, double viewy, float alpha) const override;
+    // Draw the chat bubble above map content.
+    void draw_chat_balloon(double viewx, double viewy, float alpha) const;
     // Draw look
     void draw_preview(Point<int16_t> position, float alpha) const;
     // Update look and movements

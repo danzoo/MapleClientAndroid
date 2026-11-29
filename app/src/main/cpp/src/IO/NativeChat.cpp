@@ -19,13 +19,18 @@
 
 #include <android/log.h>
 
+#include <algorithm>
+#include <array>
 #include <ctime>
+#include <vector>
 
 #include "../Audio/Audio.h"
 #include "../Constants.h"
+#include "../Gameplay/Stage.h"
 #include "../Template/EnumMap.h"
 #include "../../Net/Packets/MessagingPackets.h"
 #include "Gamepad.h"
+#include "KeyAction.h"
 #include "Window.h"
 #include "glfm.h"
 
@@ -50,6 +55,7 @@ namespace ms {
         jmethodID g_append = nullptr;
         jmethodID g_pending = nullptr;
         jmethodID g_take = nullptr;
+        jmethodID g_focus = nullptr;
         jmethodID g_take_click = nullptr;
         jmethodID g_set_floating = nullptr;
         jmethodID g_set_faded = nullptr;
@@ -65,7 +71,11 @@ namespace ms {
         // once at each end of it rather than every frame, because the window is a thing android
         // composites above the picture the fade works on and so cannot be carried along by it.
         bool g_faded = true;
+        bool g_obscured = false;
         EnumMap<Messages::Type, time_t> g_cooldowns;
+        std::array<std::vector<int32_t>, NativeChat::NUM_CATEGORIES> g_online_members;
+        int32_t g_spouse_id = 0;
+        bool g_spouse_online = false;
 
         JNIEnv *current_env() {
             if (!g_vm) {
@@ -138,7 +148,8 @@ namespace ms {
 
         bool resolve(ANativeActivity *activity) {
             if (g_class && g_show && g_hide && g_append && g_pending && g_take
-                && g_set_floating && g_set_faded && g_touched) {
+                && g_focus && g_take_click && g_set_floating && g_set_faded
+                && g_touched) {
                 return true;
             }
 
@@ -168,15 +179,16 @@ namespace ms {
             g_append = env->GetStaticMethodID(g_class, "append",
                                               "(IILjava/lang/String;)V");
             g_pending = env->GetStaticMethodID(g_class, "pending", "()I");
-            g_take = env->GetStaticMethodID(g_class, "take", "()Ljava/lang/String;");
+            g_take = env->GetStaticMethodID(g_class, "take", "([I)Ljava/lang/String;");
+            g_focus = env->GetStaticMethodID(g_class, "focus", "(I)V");
             g_take_click = env->GetStaticMethodID(g_class, "takeClick", "()Z");
             g_set_floating = env->GetStaticMethodID(g_class, "setFloating", "(Z)V");
             g_set_faded = env->GetStaticMethodID(g_class, "setFaded", "(Z)V");
             g_touched = env->GetStaticMethodID(g_class, "touched", "(II)Z");
 
             if (env->ExceptionCheck() || !g_show || !g_hide || !g_append
-                || !g_pending || !g_take || !g_take_click || !g_set_floating
-                || !g_set_faded || !g_touched) {
+                || !g_pending || !g_take || !g_focus || !g_take_click
+                || !g_set_floating || !g_set_faded || !g_touched) {
                 __android_log_print(ANDROID_LOG_ERROR, "NativeChat",
                                     "JNI method lookup failed; chat window disabled");
                 env->ExceptionClear();
@@ -187,6 +199,7 @@ namespace ms {
                 g_append = nullptr;
                 g_pending = nullptr;
                 g_take = nullptr;
+                g_focus = nullptr;
                 g_take_click = nullptr;
                 g_set_floating = nullptr;
                 g_set_faded = nullptr;
@@ -220,7 +233,63 @@ namespace ms {
                 case NativeChat::LineType::BLUE: return Color::Name::MEDIUMBLUE;
                 case NativeChat::LineType::YELLOW: return Color::Name::YELLOW;
                 case NativeChat::LineType::GREEN: return Color::Name::GREEN;
+                case NativeChat::LineType::LPARTY: return Color::Name::MEDIUMBLUE;
+                case NativeChat::LineType::LGUILD: return Color::Name::VIOLET;
+                case NativeChat::LineType::LALLIANCE: return Color::Name::ORANGE;
+                case NativeChat::LineType::LSPOUSE: return Color::Name::CHARTREUSE;
                 default: return Color::Name::WHITE;
+            }
+        }
+
+        NativeChat::LineType chat_color(NativeChat::Category category) {
+            switch (category) {
+                case NativeChat::PARTY: return NativeChat::LineType::LPARTY;
+                case NativeChat::FRIEND: return NativeChat::LineType::GREEN;
+                case NativeChat::GUILD: return NativeChat::LineType::LGUILD;
+                case NativeChat::ALLIANCE: return NativeChat::LineType::LALLIANCE;
+                case NativeChat::SPOUSE: return NativeChat::LineType::LSPOUSE;
+                default: return NativeChat::LineType::WHITE;
+            }
+        }
+
+        bool has_online_peer(NativeChat::Category category) {
+            const int32_t self = Stage::get().get_player().get_cid();
+            const auto &members = g_online_members[category];
+
+            for (int32_t id : members) {
+                if (id != self) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        const char *rejection(NativeChat::Category category) {
+            switch (category) {
+                case NativeChat::PARTY:
+                    return has_online_peer(category)
+                            ? nullptr
+                            : "没有组队或队友都不在线，无法发送组队聊天。";
+                case NativeChat::FRIEND:
+                    return has_online_peer(category)
+                            ? nullptr
+                            : "没有在线好友，无法发送好友聊天。";
+                case NativeChat::GUILD:
+                    return has_online_peer(category)
+                            ? nullptr
+                            : "没有加入家族或家族成员都不在线，无法发送家族聊天。";
+                case NativeChat::ALLIANCE:
+                    return has_online_peer(category)
+                            ? nullptr
+                            : "没有加入联盟或联盟成员都不在线，无法发送联盟聊天。";
+                case NativeChat::SPOUSE:
+                    if (g_spouse_id <= 0) {
+                        return "没有夫妻，无法发送夫妻聊天。";
+                    }
+                    return g_spouse_online ? nullptr : "夫妻不在线，无法发送夫妻聊天。";
+                default:
+                    return nullptr;
             }
         }
 
@@ -236,21 +305,65 @@ namespace ms {
 
             auto waiting = static_cast<int32_t>(
                     env->CallStaticIntMethod(g_class, g_pending));
+            jintArray target_array = env->NewIntArray(1);
+
+            if (env->ExceptionCheck() || !target_array) {
+                env->ExceptionClear();
+                return;
+            }
 
             for (int32_t i = 0; i < waiting; i++) {
+                jint target = NativeChat::GENERAL;
                 auto line = static_cast<jstring>(
-                        env->CallStaticObjectMethod(g_class, g_take));
+                        env->CallStaticObjectMethod(g_class, g_take, target_array));
 
                 if (env->ExceptionCheck() || !line) {
                     env->ExceptionClear();
-                    return;
+                    break;
                 }
 
+                env->GetIntArrayRegion(target_array, 0, 1, &target);
                 const char *text = env->GetStringUTFChars(line, nullptr);
 
                 if (text) {
                     if (*text) {
-                        GeneralChatPacket(text, true).dispatch();
+                        const auto category = static_cast<NativeChat::Category>(target);
+
+                        if (const char *message = rejection(category)) {
+                            NativeChat::send_line(message,
+                                                 NativeChat::LineType::RED,
+                                                 category);
+                        } else {
+                            switch (category) {
+                                case NativeChat::PARTY:
+                                case NativeChat::FRIEND:
+                                case NativeChat::GUILD:
+                                case NativeChat::ALLIANCE: {
+                                    const int8_t mode =
+                                            category == NativeChat::PARTY ? 1
+                                            : category == NativeChat::FRIEND ? 0
+                                            : category == NativeChat::GUILD ? 2
+                                                                            : 3;
+                                    const std::vector<int32_t> recipients =
+                                            category == NativeChat::FRIEND
+                                            ? g_online_members[NativeChat::FRIEND]
+                                            : std::vector<int32_t>();
+                                    MultiChatPacket(mode, recipients, text).dispatch();
+                                    NativeChat::send_line(
+                                            Stage::get().get_player().get_name()
+                                            + ": " + text,
+                                            chat_color(category),
+                                            category);
+                                    break;
+                                }
+                                case NativeChat::SPOUSE:
+                                    SpouseChatPacket("", text).dispatch();
+                                    break;
+                                default:
+                                    GeneralChatPacket(text, true).dispatch();
+                                    break;
+                            }
+                        }
                     }
 
                     env->ReleaseStringUTFChars(line, text);
@@ -258,6 +371,8 @@ namespace ms {
 
                 env->DeleteLocalRef(line);
             }
+
+            env->DeleteLocalRef(target_array);
         }
 
         // The window's buttons are android's and so are the threads that answer them, while the
@@ -366,6 +481,14 @@ namespace ms {
 
     void NativeChat::deactivate() {
         g_wanted = false;
+
+        for (auto &members : g_online_members) {
+            members.clear();
+        }
+
+        g_spouse_id = 0;
+        g_spouse_online = false;
+        g_obscured = false;
         close();
     }
 
@@ -390,7 +513,10 @@ namespace ms {
             // The window is not part of the picture the transition fades, so it is told to go out with
             // it and come back with it: left to itself it would sit at full strength over a black
             // loading screen, which is the one thing about it that never belonged to the scene.
-            if (Window::get().is_fading_out()) {
+            if (g_obscured) {
+                apply_faded(false);
+            }
+            else if (Window::get().is_fading_out()) {
                 apply_faded(false);
             }
             else if (Window::get().is_fading_in() || Window::get().is_faded_in()) {
@@ -500,6 +626,101 @@ namespace ms {
 
     bool NativeChat::available() {
         return g_ready && g_class && g_append;
+    }
+
+    void NativeChat::set_online_members(Category category,
+                                        const std::vector<int32_t> &ids) {
+        if (category < GENERAL || category >= NUM_CATEGORIES) {
+            return;
+        }
+
+        g_online_members[category] = ids;
+    }
+
+    void NativeChat::set_member_online(Category category,
+                                       int32_t id,
+                                       bool online) {
+        if (category < GENERAL || category >= NUM_CATEGORIES || id <= 0) {
+            return;
+        }
+
+        auto &members = g_online_members[category];
+        auto found = std::find(members.begin(), members.end(), id);
+
+        if (online) {
+            if (found == members.end()) {
+                members.push_back(id);
+            }
+        } else if (found != members.end()) {
+            members.erase(found);
+        }
+
+        if (id == g_spouse_id && !online) {
+            g_spouse_online = false;
+        }
+    }
+
+    void NativeChat::set_spouse_id(int32_t id) {
+        if (g_spouse_id != id) {
+            g_spouse_id = id;
+            g_spouse_online = false;
+        }
+    }
+
+    void NativeChat::set_spouse(int32_t id, bool online) {
+        g_spouse_id = id;
+        g_spouse_online = id > 0 && online;
+    }
+
+    void NativeChat::set_spouse_online(bool online) {
+        if (g_spouse_id > 0) {
+            g_spouse_online = online;
+        }
+    }
+
+    void NativeChat::set_obscured(bool obscured) {
+        if (g_obscured == obscured) {
+            return;
+        }
+
+        g_obscured = obscured;
+        apply_faded(!obscured);
+    }
+
+    bool NativeChat::focus_action(KeyAction::Id action) {
+        switch (action) {
+            case KeyAction::Id::SAY: focus(GENERAL); return true;
+            case KeyAction::Id::PARTY_CHAT: focus(PARTY); return true;
+            case KeyAction::Id::FRIENDS_CHAT: focus(FRIEND); return true;
+            case KeyAction::Id::GUILD_CHAT: focus(GUILD); return true;
+            case KeyAction::Id::ALLIANCE_CHAT: focus(ALLIANCE); return true;
+            case KeyAction::Id::TO_SPOUSE: focus(SPOUSE); return true;
+            default: return false;
+        }
+    }
+
+    void NativeChat::focus(Category category) {
+        if (category < GENERAL || category >= NUM_CATEGORIES || !prepare()) {
+            return;
+        }
+
+        if (!g_shown && !open()) {
+            return;
+        }
+
+        set_obscured(false);
+
+        JNIEnv *env = current_env();
+
+        if (!env || !g_focus) {
+            return;
+        }
+
+        env->CallStaticVoidMethod(g_class, g_focus, static_cast<jint>(category));
+
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
     }
 
     void NativeChat::send_line(const std::string &line,

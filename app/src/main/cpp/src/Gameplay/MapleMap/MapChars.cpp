@@ -27,6 +27,17 @@ void MapChars::draw(Layer::Id layer,
     chars_.draw(layer, viewx, viewy, alpha);
 }
 
+void MapChars::draw_chat_balloons(double viewx,
+                                  double viewy,
+                                  float alpha) const {
+    for (auto oid : chars_.draw_order()) {
+        if (auto character = chars_.get<const OtherChar>(oid);
+            character && character->get().is_active()) {
+            character->get().draw_chat_balloon(viewx, viewy, alpha);
+        }
+    }
+}
+
 void MapChars::update(const Physics &physics) {
     for (; !spawns_.empty(); spawns_.pop_front()) {
         const auto &pending = spawns_.front();

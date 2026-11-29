@@ -15,6 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "CharacterParser.h"
 
+#include "../../../IO/NativeChat.h"
 #include "ItemParser.h"
 
 namespace ms {
@@ -144,19 +145,28 @@ void CharacterParser::parse_ring2(InPacket &recv) {
     }
 }
 
-void CharacterParser::parse_ring3(InPacket &recv) {
+void CharacterParser::parse_ring3(InPacket &recv, int32_t player_id) {
     int16_t rsize = recv.read_short();
+    int32_t spouse_id = 0;
 
     for (int i = 0; i < rsize; i++) {
         recv.read_int();
-        recv.read_int();
-        recv.read_int();
+        const int32_t id1 = recv.read_int();
+        const int32_t id2 = recv.read_int();
         recv.read_short();
         recv.read_int();
         recv.read_int();
         recv.read_padded_string(13);
         recv.read_padded_string(13);
+
+        if (id1 == player_id && id2 != player_id) {
+            spouse_id = id2;
+        } else if (id2 == player_id && id1 != player_id) {
+            spouse_id = id1;
+        }
     }
+
+    NativeChat::set_spouse_id(spouse_id);
 }
 
 void CharacterParser::parse_minigame(InPacket &recv) {

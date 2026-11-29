@@ -20,6 +20,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
@@ -69,10 +70,11 @@ public final class NativeChat {
     public static final int CAT_GUILD = 4;
     public static final int CAT_ALLIANCE = 5;
     public static final int CAT_NOTICE = 6;
+    public static final int CAT_SPOUSE = 7;
 
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static final String[] TABS = {
-        "全部", "战斗", "组队", "好友", "公会", "联盟", "公告"
+        "全部", "战斗", "组队", "好友", "公会", "联盟", "公告", "夫妻"
     };
     private static final int TAB_ALL = 0;
 
@@ -80,6 +82,10 @@ public final class NativeChat {
     // selected. Line colours arrive already resolved from Color::Name, so they are not repeated here.
     private static final int TAB_DIM = 0xFF999999;
     private static final int TAB_LIT = 0xFFFFFFFF;
+    private static final int[] CHAT_TEXT_COLORS = {
+        0xFFFFFFFF, 0xFFFFFFFF, 0xFF40BFFF, 0xFF00C000,
+        0xFFC080FF, 0xFFFF9020, 0xFFFFFFFF, 0xFFD8E040
+    };
     // The room each tab's lettering is held off the tab's own edge by. This is also how far the
     // lettering - what the window measures the tab against when it decides how wide to be - sits from
     // where the tab's art starts.
@@ -145,6 +151,16 @@ public final class NativeChat {
         }
     }
 
+    private static final class Outgoing {
+        final int target;
+        final String text;
+
+        Outgoing(int target, String text) {
+            this.target = target;
+            this.text = text;
+        }
+    }
+
     private static Activity owner;
     private static WindowManager windows;
     // Two windows rather than one. The list and the one-line bar are two different heights, and a
@@ -155,6 +171,7 @@ public final class NativeChat {
     // compositor's own blending - one frame, and no redraw of either form is even required.
     private static WindowManager.LayoutParams plateParams;
     private static WindowManager.LayoutParams barParams;
+    private static WindowManager.LayoutParams typingParams;
     private static Rect screen;
     // The position both windows share, kept in one place because a drag moves the pair of them.
     // Both forms are placed by their top edge, so one coordinate is the whole placement: putting the
@@ -172,6 +189,8 @@ public final class NativeChat {
     private static int listHeight;
     private static LinearLayout plate;
     private static LinearLayout bar;
+    private static LinearLayout typing;
+    private static View inputRow;
     private static TextView barLine;
     private static LinearLayout lines;
     private static ScrollView scroller;
@@ -186,7 +205,7 @@ public final class NativeChat {
     // What the reader typed, waiting for the game to come and take it. The window cannot put a line
     // on the wire itself - the connection belongs to the render thread - so the two threads meet
     // over this queue instead of over a call in either direction.
-    private static final ArrayDeque<String> OUTGOING = new ArrayDeque<>();
+    private static final ArrayDeque<Outgoing> OUTGOING = new ArrayDeque<>();
     // Whether a button was pressed since the game last came looking. The sound player belongs to the
     // render thread, so a tap here only marks itself and the click is heard when the game next visits
     // the window. One mark, not a tally: presses made while the game was busy elsewhere would all be
@@ -323,14 +342,21 @@ public final class NativeChat {
                 if (bar != null) {
                     windows.removeView(bar);
                 }
+
+                if (typing != null) {
+                    windows.removeView(typing);
+                }
             }
 
             plate = null;
             bar = null;
             plateParams = null;
             barParams = null;
+            typingParams = null;
             windows = null;
             barLine = null;
+            typing = null;
+            inputRow = null;
             lines = null;
             scroller = null;
             tabViews = null;
@@ -414,11 +440,30 @@ public final class NativeChat {
         }
     }
 
-    /** The oldest typed line, taken out of the queue. Null when nothing is waiting. */
-    public static String take() {
+    /** The oldest typed line and its selected channel, taken out of the queue. */
+    public static String take(int[] target) {
         synchronized (OUTGOING) {
-            return OUTGOING.poll();
+            Outgoing outgoing = OUTGOING.poll();
+
+            if (outgoing == null) {
+                return null;
+            }
+
+            target[0] = outgoing.target;
+            return outgoing.text;
         }
+    }
+
+    /** Focus the selected chat channel and raise the system keyboard without changing its form. */
+    public static void focus(final int category) {
+        UI.post(() -> {
+            if (plate == null || plateParams == null || windows == null) {
+                return;
+            }
+
+            selectTab(category);
+            plate.post(() -> acceptKeyboard());
+        });
     }
 
     /**
@@ -445,30 +490,32 @@ public final class NativeChat {
      * thread whenever the reader's hands go to the game, so the window is the last thing told.
      */
     public static void setFloating(final boolean value) {
-        UI.post(() -> {
-            if (floating == value) {
-                return;
-            }
+        UI.post(() -> applyFloating(value));
+    }
 
-            floating = value;
+    private static void applyFloating(boolean value) {
+        if (floating == value) {
+            return;
+        }
 
-            if (plate == null || bar == null || windows == null) {
-                return;
-            }
+        floating = value;
 
-            applyShown(plate, plateParams, !minimized);
-            applyShown(bar, barParams, minimized);
+        if (plate == null || bar == null || windows == null) {
+            return;
+        }
 
-            // The touch goes to the game at once and the strength eases out of the way behind it, so
-            // the reader can play immediately without the window blinking off under their hands.
-            sinkTo(value ? 1.0f : SUNK_ALPHA);
+        applyShown(plate, plateParams, !minimized);
+        applyShown(bar, barParams, minimized);
 
-            if (!value) {
-                // Out of the way means the game is being played, and a window that still holds the
-                // focus keeps the keyboard up and the controller out of the game's own hands.
-                releaseKeyboard();
-            }
-        });
+        // The touch goes to the game at once and the strength eases out of the way behind it, so
+        // the reader can play immediately without the window blinking off under their hands.
+        sinkTo(value ? 1.0f : SUNK_ALPHA);
+
+        if (!value) {
+            // Out of the way means the game is being played, and a window that still holds the
+            // focus keeps the keyboard up and the controller out of the game's own hands.
+            releaseKeyboard();
+        }
     }
 
     /**
@@ -519,8 +566,14 @@ public final class NativeChat {
             return;
         }
 
+        int target = selectedTab;
+
+        if (target == TAB_ALL || target == CAT_BATTLE || target == CAT_NOTICE) {
+            target = CAT_GENERAL;
+        }
+
         synchronized (OUTGOING) {
-            OUTGOING.add(line);
+            OUTGOING.add(new Outgoing(target, line));
         }
     }
 
@@ -595,26 +648,15 @@ public final class NativeChat {
         scrollParams.height = height;
         plate.addView(scroller, scrollParams);
 
-        // What the game's chat bar used to be for: the line the reader sends, typed here so the
-        // system's own keyboard, its own spell-checking and its own CJK input method come with it.
-        plate.addView(inputRow(target), rowParams(ViewGroup.LayoutParams.MATCH_PARENT));
-
         // The keyboard put away by hand says nothing to this window: neither the IME's own hide arrow
         // nor the back key reaches the field, so it keeps the caret and the window keeps the focus -
         // and keys, a gamepad among them, belong to whichever window holds the focus, which leaves a
         // game that cannot be steered. The one thing that does change is the window's insets, so the
         // insets are watched and the focus handed back as soon as the keyboard is out of the picture.
-        plate.setOnApplyWindowInsetsListener((v, insets) -> {
-            if (insets.isVisible(WindowInsets.Type.ime())) {
-                keyboardUp = true;
-            }
-            else if (keyboardUp) {
-                keyboardUp = false;
-                releaseKeyboard();
-            }
+        watchKeyboard(plate);
 
-            return insets;
-        });
+        inputRow = inputRow(target);
+        plate.addView(inputRow, rowParams(ViewGroup.LayoutParams.MATCH_PARENT));
 
         // What the window looks like once it is out of the way: one line of the newest message, as
         // wide as the list itself, with the same two handles on its right.
@@ -690,6 +732,10 @@ public final class NativeChat {
         // The sink rides on the plate and the chrome, not on the whole window: the lettering keeps
         // most of its strength (see applySink), so a window out of the way still reads.
         params.alpha = worn ? fade : 0.0f;
+
+        if (params.alpha == 0.0f) {
+            params.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        }
 
         if (reachable) {
             params.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
@@ -846,7 +892,7 @@ public final class NativeChat {
         chatInput = new EditText(target);
         chatInput.setTypeface(NativeText.getTypeface());
         chatInput.setHint("说点什么…");
-        chatInput.setTextColor(TAB_LIT);
+        chatInput.setTextColor(CHAT_TEXT_COLORS[selectedTab]);
         chatInput.setHintTextColor(TAB_DIM);
         chatInput.setTextSize(TypedValue.COMPLEX_UNIT_PX, pxF(11));
         chatInput.setIncludeFontPadding(false);
@@ -911,38 +957,86 @@ public final class NativeChat {
      * until the app draws a new one, which is the squeeze this window was split in two to avoid.
      */
     private static void acceptKeyboard() {
-        if (plate == null || plateParams == null || windows == null) {
+        if (plate == null || plateParams == null || windows == null || fade < 1.0f) {
             return;
         }
 
-        if ((plateParams.flags & WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0) {
-            // The window already holds the focus, so there is nothing left for it to do on this
-            // touch and the keyboard has to be asked for here instead.
-            plate.post(() -> keyboard().showSoftInput(chatInput, InputMethodManager.SHOW_IMPLICIT));
+        View host = plate;
+        WindowManager.LayoutParams params = plateParams;
 
+        if (minimized) {
+            showCompactInput();
+            host = typing;
+            params = typingParams;
+        }
+
+        if (host == null || params == null) {
             return;
         }
 
-        plateParams.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
-        // Asking for the keyboard here rather than only from the field: the window has just become
-        // focusable, so the input connection is not up yet and a show request made in this same turn
-        // is one the IME has nothing to answer. The window manager is the one that knows when the
-        // window has actually taken focus, so it is told to raise the keyboard at that moment, and
-        // the request below is repeated a turn later for the case where the window already had it.
-        //
-        // Always, not merely when the reader has not put the keyboard away: a keyboard dismissed by
-        // hand stays dismissed against a plain request, which leaves a field that holds the caret, a
-        // window that holds the focus, and no way to type in it.
-        plateParams.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
-                                    | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE;
-        // From this layout onward the keyboard has not yet been seen as up, so the watcher cannot
-        // mistake the window manager's answer to this very request for the reader putting it away.
+        params.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+
+        if ((params.flags & WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0) {
+            windows.updateViewLayout(host, params);
+            host.post(() -> keyboard().showSoftInput(chatInput, InputMethodManager.SHOW_IMPLICIT));
+            return;
+        }
+
+        params.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+                | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE;
         keyboardUp = false;
-        windows.updateViewLayout(plate, plateParams);
+        windows.updateViewLayout(host, params);
 
-        chatInput.requestFocus();
+        host.post(() -> {
+            if (chatInput != null && chatInput.requestFocus()) {
+                keyboard().showSoftInput(chatInput, InputMethodManager.SHOW_IMPLICIT);
+            }
+        });
+    }
 
-        plate.post(() -> keyboard().showSoftInput(chatInput, InputMethodManager.SHOW_IMPLICIT));
+    private static void showCompactInput() {
+        if (typing != null) {
+            return;
+        }
+
+        typing = new LinearLayout(owner);
+        typing.setOrientation(LinearLayout.VERTICAL);
+        moveInputRow(typing);
+        watchKeyboard(typing);
+
+        typingParams = formParams(plateParams.width, true);
+        typingParams.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        typingParams.y = positionY + bar.getHeight();
+        windows.addView(typing, typingParams);
+    }
+
+    private static void moveInputRow(ViewGroup target) {
+        ViewParent parent = inputRow.getParent();
+
+        if (parent == target) {
+            return;
+        }
+
+        if (parent instanceof ViewGroup) {
+            ((ViewGroup) parent).removeView(inputRow);
+        }
+
+        target.addView(inputRow, rowParams(ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private static void watchKeyboard(View host) {
+        host.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (insets.isVisible(WindowInsets.Type.ime())) {
+                keyboardUp = true;
+            }
+            else if (keyboardUp) {
+                keyboardUp = false;
+                releaseKeyboard();
+            }
+
+            return insets;
+        });
     }
 
     private static void releaseKeyboard() {
@@ -951,6 +1045,17 @@ public final class NativeChat {
         if (chatInput != null) {
             keyboard().hideSoftInputFromWindow(chatInput.getWindowToken(), 0);
             chatInput.clearFocus();
+        }
+
+        if (typing != null) {
+            typingParams.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+            windows.removeView(typing);
+            typing = null;
+            typingParams = null;
+
+            if (inputRow != null && plate != null) {
+                moveInputRow(plate);
+            }
         }
 
         if (plate == null || plateParams == null || windows == null) {
@@ -962,10 +1067,9 @@ public final class NativeChat {
         }
 
         plateParams.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
-        // Out of the picture along with the list, so the next time the field is touched the keyboard
-        // has to be asked for again rather than drifting back on its own.
         plateParams.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
                                     | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN;
+        style(plateParams, !minimized);
         windows.updateViewLayout(plate, plateParams);
     }
 
@@ -1192,27 +1296,29 @@ public final class NativeChat {
         // handle is; making that form reachable in the middle of dispatching the release that asked
         // for it lets the rest of the same gesture be handed to the button underneath the finger,
         // which is the press that opened the list closing it again before it has been drawn.
-        UI.post(() -> {
-            if (plate == null || bar == null || minimized == value) {
-                return;
-            }
+        UI.post(() -> applyMinimized(value));
+    }
 
-            minimized = value;
+    private static void applyMinimized(boolean value) {
+        if (plate == null || bar == null || minimized == value) {
+            return;
+        }
 
-            applyShown(plate, plateParams, !value);
-            applyShown(bar, barParams, value);
+        minimized = value;
 
-            if (value) {
-                // The field the keyboard was raised for is going out of the picture with the list.
-                releaseKeyboard();
-                refreshBarLine();
-            } else {
-                // The list needs room under it that the bar did not, so the pair is placed again for
-                // the taller form. Putting it away does not run this in reverse: the bar stays along
-                // the top of where the list was, which is the one position both forms agree on.
-                moveTo(positionX, positionY);
-            }
-        });
+        applyShown(plate, plateParams, !value);
+        applyShown(bar, barParams, value);
+
+        if (value) {
+            // The field the keyboard was raised for is going out of the picture with the list.
+            releaseKeyboard();
+            refreshBarLine();
+        } else {
+            // The list needs room under it that the bar did not, so the pair is placed again for
+            // the taller form. Putting it away does not run this in reverse: the bar stays along
+            // the top of where the list was, which is the one position both forms agree on.
+            moveTo(positionX, positionY);
+        }
     }
 
     /**
@@ -1223,6 +1329,10 @@ public final class NativeChat {
     private static void fadeTo(float target) {
         if (plate == null || bar == null || windows == null || fade == target) {
             return;
+        }
+
+        if (target == 0.0f) {
+            releaseKeyboard();
         }
 
         if (fader != null) {
@@ -1343,6 +1453,12 @@ public final class NativeChat {
 
         windows.updateViewLayout(plate, plateParams);
         windows.updateViewLayout(bar, barParams);
+
+        if (typing != null) {
+            typingParams.x = positionX;
+            typingParams.y = positionY + bar.getHeight();
+            windows.updateViewLayout(typing, typingParams);
+        }
     }
 
     private static int clamp(int value, int high) {
@@ -1466,6 +1582,10 @@ public final class NativeChat {
         }
 
         selectedTab = index;
+
+        if (chatInput != null) {
+            chatInput.setTextColor(CHAT_TEXT_COLORS[index]);
+        }
 
         for (int i = 0; i < tabViews.length; ++i) {
             tabViews[i].setTextColor(i == index ? TAB_LIT : TAB_DIM);

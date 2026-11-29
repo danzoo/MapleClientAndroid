@@ -52,12 +52,26 @@ void Text::metrics(Font id, float &px, bool &bold) {
             px = 18.0f;
             bold = false;
             break;
+        case Text::Font::A11_PUHUI:
+            px = 11.0f;
+            bold = false;
+            break;
+        case Text::Font::A12_PUHUI:
+            px = 12.0f;
+            bold = false;
+            break;
         case Text::Font::A11M:
         default:
             px = 11.0f;
             bold = false;
             break;
     }
+}
+
+Text::FontFamily Text::font_family(Font id) {
+    return id == Font::A11_PUHUI || id == Font::A12_PUHUI
+               ? FONT_CHAT_BALLOON
+               : FONT_DEFAULT;
 }
 
 Text::Text(Font f,
@@ -95,6 +109,7 @@ void Text::reset_layout() {
     }
 
     layout_ = GraphicsGL::get().create_layout(text_as_values_,
+                                              fonts_,
                                               font_,
                                               alignment_,
                                               max_width_,
@@ -102,13 +117,17 @@ void Text::reset_layout() {
                                               line_adj_);
 }
 
-void Text::change_text(const std::string &t) {
-    change_text(string_conversion::to_utf8_vector(t));
+void Text::change_text(const std::string &t, const std::vector<Font> &fonts) {
+    change_text(string_conversion::to_utf8_vector(t), fonts);
     text_ = t;
 }
 
-void Text::change_text(const std::vector<uint32_t> &t) {
-    if (text_as_values_ == t) {
+void Text::change_text(const std::vector<uint32_t> &t,
+                       const std::vector<Font> &fonts) {
+    std::vector<Font> resolved_fonts =
+            fonts.size() == t.size() ? fonts : std::vector<Font>(t.size(), font_);
+
+    if (text_as_values_ == t && fonts_ == resolved_fonts) {
         return;
     }
 
@@ -117,6 +136,7 @@ void Text::change_text(const std::vector<uint32_t> &t) {
     }
 
     text_as_values_ = t;
+    fonts_ = std::move(resolved_fonts);
 
     reset_layout();
 }

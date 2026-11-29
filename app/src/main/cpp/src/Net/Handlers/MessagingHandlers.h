@@ -41,9 +41,37 @@ class WeekEventMessageHandler : public PacketHandler {
     void handle(InPacket &recv) const override;
 };
 
+class BuddylistHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+class PartyOperationHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+class GuildOperationHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+class AllianceOperationHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+class SpouseMapTransferHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
 // Show a whisper message
 // WHISPER(135)
 class WhisperReceivedHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+class MultiChatReceivedHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+class SpouseChatReceivedHandler : public PacketHandler {
     void handle(InPacket &recv) const override;
 };
 

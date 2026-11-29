@@ -372,6 +372,15 @@ namespace ms {
                         case KeyAction::Id::CASHSHOP:
                             fn_enter_cashshop();
                             break;
+                        case KeyAction::Id::SAY:
+                        case KeyAction::Id::PARTY_CHAT:
+                        case KeyAction::Id::FRIENDS_CHAT:
+                        case KeyAction::Id::GUILD_CHAT:
+                        case KeyAction::Id::ALLIANCE_CHAT:
+                        case KeyAction::Id::TO_SPOUSE:
+                            NativeChat::focus_action(
+                                    KeyAction::get_action_by_id(action));
+                            break;
                         case KeyAction::Id::TOGGLE_CHAT:
                             // The message window owns the keyboard now, so there is nothing
                             // left on the game side for this key to open.

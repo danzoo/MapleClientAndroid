@@ -26,8 +26,8 @@ namespace ms {
 namespace {
 JavaVM *g_vm = nullptr;
 jclass g_class = nullptr;          // global ref to openMapleClient/NativeText
-jmethodID g_rasterize = nullptr;   // static Bitmap rasterize(int, float, boolean, float[])
-jmethodID g_measure = nullptr;     // static float measure(int, float, boolean)
+jmethodID g_rasterize = nullptr;   // static Bitmap rasterize(int, float, boolean, int, float[])
+jmethodID g_measure = nullptr;     // static float measure(int, float, boolean, int)
 
 JNIEnv *current_env() {
     if (!g_vm) {
@@ -128,7 +128,7 @@ bool AndroidText::init(GLFMDisplay *display) {
     env->DeleteLocalRef(local);
 
     g_rasterize = env->GetStaticMethodID(g_class, "rasterize",
-                                         "(IFZ[F)Landroid/graphics/Bitmap;");
+                                         "(IFZI[F)Landroid/graphics/Bitmap;");
 
     if (!g_rasterize) {
         env->ExceptionClear();
@@ -136,7 +136,7 @@ bool AndroidText::init(GLFMDisplay *display) {
         return false;
     }
 
-    g_measure = env->GetStaticMethodID(g_class, "measure", "(IFZ)F");
+    g_measure = env->GetStaticMethodID(g_class, "measure", "(IFZI)F");
 
     if (!g_measure) {
         env->ExceptionClear();
@@ -152,7 +152,11 @@ bool AndroidText::available() {
     return g_class != nullptr && g_rasterize != nullptr && g_measure != nullptr;
 }
 
-bool AndroidText::measure(uint32_t codepoint, float px_size, bool bold, float &advance) {
+bool AndroidText::measure(uint32_t codepoint,
+                          float px_size,
+                          bool bold,
+                          int font_family,
+                          float &advance) {
     if (!available()) {
         return false;
     }
@@ -163,10 +167,12 @@ bool AndroidText::measure(uint32_t codepoint, float px_size, bool bold, float &a
         return false;
     }
 
-    jfloat result = env->CallStaticFloatMethod(g_class, g_measure,
+    jfloat result = env->CallStaticFloatMethod(g_class,
+                                               g_measure,
                                                static_cast<jint>(codepoint),
                                                static_cast<jfloat>(px_size),
-                                               static_cast<jboolean>(bold));
+                                               static_cast<jboolean>(bold),
+                                               static_cast<jint>(font_family));
 
     if (env->ExceptionCheck()) {
         env->ExceptionClear();
@@ -177,7 +183,11 @@ bool AndroidText::measure(uint32_t codepoint, float px_size, bool bold, float &a
     return true;
 }
 
-bool AndroidText::rasterize(uint32_t codepoint, float px_size, bool bold, GlyphBitmap &out) {
+bool AndroidText::rasterize(uint32_t codepoint,
+                            float px_size,
+                            bool bold,
+                            int font_family,
+                            GlyphBitmap &out) {
     if (!available()) {
         return false;
     }
@@ -195,10 +205,12 @@ bool AndroidText::rasterize(uint32_t codepoint, float px_size, bool bold, GlyphB
         return false;
     }
 
-    jobject bitmap = env->CallStaticObjectMethod(g_class, g_rasterize,
+    jobject bitmap = env->CallStaticObjectMethod(g_class,
+                                                 g_rasterize,
                                                  static_cast<jint>(codepoint),
                                                  static_cast<jfloat>(px_size),
                                                  static_cast<jboolean>(bold),
+                                                 static_cast<jint>(font_family),
                                                  metrics);
 
     jfloat m[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
