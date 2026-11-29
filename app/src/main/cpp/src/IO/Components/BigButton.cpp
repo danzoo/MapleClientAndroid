@@ -6,7 +6,12 @@ namespace ms {
 namespace {
 constexpr uint16_t PRESSED_DISPLAY_MS = 120;
 }
-BigButton::BigButton(const img::node &src, Point<int16_t> pos) {
+BigButton::BigButton(const img::node &src,
+                     Point<int16_t> pos,
+                     const std::string &text,
+                     Text::Font font,
+                     Color::Name color,
+                     Color::Name shadow_color) {
     textures_[Button::State::NORMAL] = src["enable"];
     textures_[Button::State::SELECTED] = src["enable"];
     textures_[Button::State::PRESSED] = src["pressed"];
@@ -15,27 +20,22 @@ BigButton::BigButton(const img::node &src, Point<int16_t> pos) {
     active_ = true;
     position_ = pos;
     state_ = Button::State::NORMAL;
-}
-
-BigButton::BigButton(const img::node &src,
-                     Point<int16_t> pos,
-                     Text::Font font,
-                     Color::Name color,
-                     const std::string &text) :
-    BigButton(src, pos) {
     label_ = Text(font, Text::Alignment::CENTER, color, text);
-}
 
-BigButton::BigButton(const img::node &src, int16_t x, int16_t y) :
-    BigButton(src, Point<int16_t>(x, y)) {}
+    if (shadow_color != NO_SHADOW) {
+        shadow_ = Text(font, Text::Alignment::CENTER, shadow_color, text);
+        shadow_enabled_ = true;
+    }
+}
 
 BigButton::BigButton(const img::node &src,
                      int16_t x,
                      int16_t y,
+                     const std::string &text,
                      Text::Font font,
                      Color::Name color,
-                     const std::string &text) :
-    BigButton(src, Point<int16_t>(x, y), font, color, text) {}
+                     Color::Name shadow_color) :
+    BigButton(src, Point<int16_t>(x, y), text, font, color, shadow_color) {}
 
 BigButton::BigButton(const img::node &src) :
     BigButton(src, Point<int16_t>()) {}
@@ -47,8 +47,23 @@ void BigButton::draw(Point<int16_t> parentpos) const {
         textures_[state_].draw(position);
 
         if (!label_.empty()) {
-            label_.draw(position + Point<int16_t>(textures_[state_].width() / 2, 0));
+            const Point<int16_t> label_pos =
+                position + Point<int16_t>(textures_[state_].width() / 2, 0);
+
+            if (shadow_enabled_) {
+                shadow_.draw(label_pos + Point<int16_t>(1, 1));
+            }
+
+            label_.draw(label_pos);
         }
+    }
+}
+
+void BigButton::set_label(const std::string &text) {
+    label_.change_text(text);
+
+    if (shadow_enabled_) {
+        shadow_.change_text(text);
     }
 }
 

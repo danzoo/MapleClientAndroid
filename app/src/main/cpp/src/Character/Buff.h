@@ -55,6 +55,7 @@ enum Id {
     JUMP,
     MAGIC_GUARD,
     DARKSIGHT,
+    WIND_WALK,
     BOOSTER,
     POWERGUARD,
     HYPERBODYHP,

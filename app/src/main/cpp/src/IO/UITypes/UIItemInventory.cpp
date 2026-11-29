@@ -22,6 +22,7 @@
 #include "../../Data/EquipData.h"
 #include "../../Gameplay/Stage.h"
 #include "../../Net/Packets/InventoryPackets.h"
+#include "../Components/BigButton.h"
 #include "../Components/MapleButton.h"
 #include "../UI.h"
 #include "../Window.h"
@@ -158,9 +159,10 @@ UIItemInventory::UIItemInventory(const Inventory &invent) :
     buttons_[Buttons::BT_COIN] = std::make_unique<MapleButton>(Item["BtCoin3"]);
     buttons_[Buttons::BT_POINT] =
         std::make_unique<MapleButton>(Item["BtPoint0"]);
-    buttons_[Buttons::BT_GATHER] =
-        std::make_unique<MapleButton>(Item["BtGather3"]);
-    buttons_[Buttons::BT_SORT] = std::make_unique<MapleButton>(Item["BtSort3"]);
+    img::node big_orange =
+        img::wz::ui["UIWindow2.img"]["BtBigOrange_68_35"];
+    buttons_[Buttons::BT_GATHER] = std::make_unique<BigButton>(
+        big_orange, 191, 268, "GATHER", Text::Font::A15B, Color::Name::WHITE, Color::Name::BLACK);
     buttons_[button_by_tab(tab_)]->set_state(Button::State::PRESSED);
 
     meso_label_ =
@@ -211,7 +213,6 @@ UIItemInventory::UIItemInventory(const Inventory &invent) :
 
     buttons_[Buttons::BT_COIN]->set_active(true);
     buttons_[Buttons::BT_POINT]->set_active(true);
-    buttons_[Buttons::BT_SORT]->set_active(true);
     set_sort(sort_enabled_);
 
     clear_new();
@@ -372,8 +373,13 @@ Button::State UIItemInventory::button_pressed(uint16_t buttonid) {
         case Buttons::BT_TAB_CASH: tab_ = InventoryType::Id::CASH; break;
         case Buttons::BT_TAB_SCROLL: tab_ = InventoryType::Id::SCROLL; break;
         case Buttons::BT_TAB_ORE: tab_ = InventoryType::Id::ORE; break;
-        case Buttons::BT_GATHER: fn_gather_items(tab_); break;
-        case Buttons::BT_SORT: fn_sort_items(tab_); break;
+        case Buttons::BT_GATHER:
+            if (sort_enabled_) {
+                fn_sort_items(tab_);
+            } else {
+                fn_gather_items(tab_);
+            }
+            return Button::State::PRESSED;
         case Buttons::BT_COIN: {
             const std::string question = "How many do you want to drop?";
             auto onenter = [](auto amount) { fn_drop_mesos(amount); };
@@ -475,10 +481,10 @@ Cursor::State UIItemInventory::send_cursor(bool pressed,
 
     Point<int16_t> cursor_relative = cursorpos - position_;
 
-    // The slider's touch strip is its eight pixel track padded by six on each side, and the sort
-    // and gather button now sits under that strip. Asked first, the slider swallows the button's
-    // right column - a press there scrolls a grid that cannot scroll instead of pressing the
-    // button the finger is on - so a press that lands on a button never reaches the strip.
+    // The slider's touch strip is its eight pixel track padded by six on each side, and the
+    // combined gather/sort button now sits under that strip. Asked first, the slider swallows the
+    // button's right column - a press there scrolls a grid that cannot scroll instead of pressing
+    // the button the finger is on - so a press that lands on a button never reaches the strip.
     uint16_t buttonid;
     bool on_button = button_at(cursorpos, buttonid);
 
@@ -672,8 +678,8 @@ void UIItemInventory::modify(InventoryType::Id type,
 void UIItemInventory::set_sort(bool enabled) {
     sort_enabled_ = enabled;
 
-    buttons_[Buttons::BT_SORT]->set_active(enabled);
-    buttons_[Buttons::BT_GATHER]->set_active(!enabled);
+    static_cast<BigButton *>(buttons_[Buttons::BT_GATHER].get())
+        ->set_label(enabled ? "SORT" : "GATHER");
 }
 
 void UIItemInventory::change_tab(InventoryType::Id type) {

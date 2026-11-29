@@ -149,7 +149,6 @@ private:
         BT_COIN,
         BT_POINT,
         BT_GATHER,
-        BT_SORT,
         BT_POT,
         BT_UPGRADE,
         BT_APPRAISE,

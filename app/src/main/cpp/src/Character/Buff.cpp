@@ -21,6 +21,7 @@ bool is_disease(Id buff_id) {
 }
 
 const std::unordered_map<Id, uint64_t> first_codes = {
+    { Id::WIND_WALK, 0x400000000L },
     { Id::DASH2, 0x8000000000000L },
     { Id::DASH, 0x10000000000000L },
     { Id::ELEMENTAL_RESET, 0x200000000L },
