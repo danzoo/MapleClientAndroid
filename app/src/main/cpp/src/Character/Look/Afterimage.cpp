@@ -63,7 +63,7 @@ void Afterimage::draw(uint8_t stframe,
 
 void Afterimage::update(uint8_t stframe, uint16_t timestep) {
     if (!displayed_ && stframe >= first_frame_) {
-        displayed_ = animation_.update(timestep);
+        displayed_ = animation_.update(timestep, true);
     }
 }
 

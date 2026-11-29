@@ -67,7 +67,7 @@ public:
 
     bool update();
 
-    bool update(uint16_t timestep);
+    bool update(uint16_t timestep, bool finish_static = false);
 
     void reset();
 

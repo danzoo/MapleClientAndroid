@@ -99,6 +99,15 @@ public:
     }
 };
 
+// Requests standing up from an item or map chair. The server reads only the chair id.
+// Opcode: CANCEL_CHAIR(42)
+class CancelChairPacket : public OutPacket {
+public:
+    CancelChairPacket() : OutPacket(OutPacket::Opcode::CANCEL_CHAIR) {
+        write_short(-1);
+    }
+};
+
 // Requests using a scroll on an equip
 // Opcode: SCROLL_EQUIP(86)
 class ScrollEquipPacket : public OutPacket {

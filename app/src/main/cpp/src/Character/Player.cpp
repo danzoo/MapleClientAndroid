@@ -250,10 +250,14 @@ void Player::set_channel_id(uint8_t ch) {
 
 void Player::set_state(State st) {
     if (!attacking_) {
+        // The server only stops item-chair recovery when it receives CANCEL_CHAIR; movement alone
+        // does not clear its chair state. Map benches have no chair item and need no cancellation.
+        if (state_ == State::SIT && st != State::SIT && chair_itemid_ != 0) {
+            CancelChairPacket().dispatch();
+        }
+
         Char::set_state(st);
 
-        // Leaving the sit pose stands the player up off whatever chair they were on; map benches
-        // set SIT without a chair item, so only a non-sit state has to drop the recorded chair.
         if (st != State::SIT) {
             set_chair(0);
         }
