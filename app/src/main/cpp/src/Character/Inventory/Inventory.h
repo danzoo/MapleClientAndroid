@@ -48,10 +48,11 @@ public:
     void clear_items();
 
     // Recalculate sums of equip stats
-    void recalc_stats(Weapon::Type weapontype);
+    void recalc_stats(Weapon::Type weapontype, uint16_t level);
 
-    // Return the projectile slot selected for the specified weapon.
-    int16_t find_bulletslot(Weapon::Type weapontype) const;
+    // Return the projectile slot selected for the specified weapon. level gates throwing stars the
+    // character cannot yet use, mirroring what the server will accept.
+    int16_t find_bulletslot(Weapon::Type weapontype, uint16_t level) const;
 
     // Set the meso amount.
     void set_meso(int64_t meso);

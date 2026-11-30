@@ -17,6 +17,7 @@
 
 #include <imgwz/wz.hpp>
 
+#include "../../Gameplay/Stage.h"
 #include "../Constants.h"
 #include "../Data/ItemData.h"
 
@@ -34,6 +35,9 @@ constexpr int16_t ICON_X = 14;
 // The frame is anchored at its horizontal centre this far from the left edge of the preview, so the
 // content edges it leaves can be worked out before anything is placed.
 constexpr int16_t FRAME_CENTER_X = 150;
+
+// Vertical gap between the description block and the level-requirement line laid under it.
+constexpr int16_t REQLEVEL_GAP = 6;
 }  // namespace
 
 // TODO: Add blue dot next to name
@@ -50,6 +54,7 @@ ItemTooltip::ItemTooltip() {
     type_[false] = ItemIcon["old"];
 
     item_id_ = 0;
+    req_level_ = 0;
 }
 
 bool ItemTooltip::set_item(int32_t iid) {
@@ -117,8 +122,29 @@ bool ItemTooltip::set_item(int32_t iid) {
                  quality,
                  quality_w);
 
+    // Ammo and other level-gated consumables carry a reqLevel the server enforces but the item's
+    // own description never states, so an under-leveled throwing star otherwise fires for no damage
+    // with nothing to explain why. Surface the requirement, red while this character cannot use it.
+    req_level_ = idata.get_reqlevel();
+    int16_t reqlevel_h = 0;
+
+    if (req_level_ > 0) {
+        uint16_t level =
+            Stage::get().get_player().get_stats().get_stat(MapleStat::Id::LEVEL);
+        Color::Name reqcolor =
+            (level < req_level_) ? Color::Name::RED : Color::Name::ORANGE;
+        reqlevel_ = Text(Text::Font::A12M,
+                         Text::Alignment::LEFT,
+                         reqcolor,
+                         "需要等级：" + std::to_string(req_level_),
+                         desc_w);
+        reqlevel_h = reqlevel_.height() + REQLEVEL_GAP;
+    } else {
+        reqlevel_ = Text();
+    }
+
     fill_height_ = 83 + name_.height();
-    desc_delta_ = desc_.height() - 80;
+    desc_delta_ = desc_.height() + reqlevel_h - 80;
 
     if (desc_delta_ > 0) {
         fill_height_ += desc_delta_;
@@ -184,6 +210,12 @@ bool ItemTooltip::build(NativeTooltip::List &list, Point<int16_t> pos) const {
     list.icon(item_icon_, DrawArgument(pos + Point<int16_t>(8, 72), 2.0f, 2.0f));
     list.picture(item_cover_, DrawArgument(pos), "ItemIcon/cover");
     list.text(desc_, pos + Point<int16_t>(DESC_X - ICON_X, -6));
+
+    if (req_level_ > 0) {
+        list.text(reqlevel_,
+                  pos + Point<int16_t>(DESC_X - ICON_X,
+                                       -6 + desc_.height() + REQLEVEL_GAP));
+    }
 
     build_actions(list,
                   Rectangle<int16_t>(Point<int16_t>(box.left, box.top),

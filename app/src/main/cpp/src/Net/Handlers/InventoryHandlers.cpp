@@ -62,6 +62,7 @@ void ModifyInventoryHandler::handle(InPacket &recv) const {
     Player &player = Stage::get().get_player();
     Inventory &inventory = player.get_inventory();
     const Weapon::Type weapon_type = player.get_weapontype();
+    const uint16_t level = player.get_stats().get_stat(MapleStat::Id::LEVEL);
     const int16_t bullet_slot_before = inventory.get_bulletslot();
     const int32_t bullet_id_before = inventory.get_bulletid();
     bool equipment_changed = false;
@@ -220,7 +221,7 @@ void ModifyInventoryHandler::handle(InPacket &recv) const {
 
     bool projectile_changed = false;
     if (use_changed && !equipment_changed) {
-        const int16_t bullet_slot_after = inventory.find_bulletslot(weapon_type);
+        const int16_t bullet_slot_after = inventory.find_bulletslot(weapon_type, level);
         const int32_t bullet_id_after = inventory.get_item_id(
             InventoryType::Id::USE, bullet_slot_after);
         projectile_changed = bullet_slot_after != bullet_slot_before

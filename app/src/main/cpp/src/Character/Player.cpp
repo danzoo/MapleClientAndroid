@@ -124,7 +124,8 @@ void Player::recalc_stats(bool equipchanged) {
     stats_.init_totalstats();
 
     if (equipchanged) {
-        inventory_.recalc_stats(weapontype);
+        inventory_.recalc_stats(weapontype,
+                                stats_.get_stat(MapleStat::Id::LEVEL));
     }
 
     for (auto stat : EquipStat::values) {
@@ -598,6 +599,10 @@ void Player::change_level(uint16_t level) {
     }
 
     stats_.set_stat(MapleStat::Id::LEVEL, level);
+
+    // The projectile slot is level-gated, so reaching a throwing star's reqLevel has to re-pick it;
+    // otherwise the slot stays stale until the next equip or inventory change.
+    inventory_.recalc_stats(get_weapontype(), level);
 }
 
 uint16_t Player::get_level() const {

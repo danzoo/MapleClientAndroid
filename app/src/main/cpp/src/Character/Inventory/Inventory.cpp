@@ -34,7 +34,7 @@ void Inventory::clear_items() {
     bullet_slot_ = 0;
 }
 
-void Inventory::recalc_stats(Weapon::Type type) {
+void Inventory::recalc_stats(Weapon::Type type, uint16_t level) {
     total_stats_.clear();
 
     for (auto &iter : inventories_[InventoryType::Id::EQUIPPED]) {
@@ -49,7 +49,7 @@ void Inventory::recalc_stats(Weapon::Type type) {
         }
     }
 
-    bullet_slot_ = find_bulletslot(type);
+    bullet_slot_ = find_bulletslot(type, level);
 
     if (int32_t bulletid = get_bulletid()) {
         total_stats_[EquipStat::Id::WATK] +=
@@ -57,7 +57,7 @@ void Inventory::recalc_stats(Weapon::Type type) {
     }
 }
 
-int16_t Inventory::find_bulletslot(Weapon::Type type) const {
+int16_t Inventory::find_bulletslot(Weapon::Type type, uint16_t level) const {
     int32_t prefix = 0;
 
     switch (type) {
@@ -73,10 +73,22 @@ int16_t Inventory::find_bulletslot(Weapon::Type type) const {
             const Slot &slot = iter.second;
 
             if (slot.count && slot.item_id / 1000 == prefix) {
+                // The server drops a throwing star whose reqLevel the character has not reached
+                // (月牙镖/平衡之怒 70, 水晶飞镖 50) and then applies no damage and spends no ammo,
+                // while the client would still show the throw. Skipping it here empties the
+                // projectile slot, so the attack degenerates to a melee swing with the usual warning
+                // exactly as running out of stars does. Scoped to the claw: bow/crossbow ammo carries
+                // no server-side level gate to mirror.
+                if (type == Weapon::Type::CLAW
+                    && ItemData::get(slot.item_id).get_reqlevel() > level) {
+                    continue;
+                }
+
                 return iter.first;
             }
         }
     }
+
     return 0;
 }
 
