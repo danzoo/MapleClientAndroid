@@ -29,18 +29,21 @@ Job::Job() {
 void Job::change_job(uint16_t i) {
     id_ = i;
     name_ = get_name(id_);
+    level_ = level_by_id(i);
+}
 
-    if (id_ == 0) {
-        level_ = Level::BEGINNER;
-    } else if (id_ % 100 == 0) {
-        level_ = Level::FIRST;
-    } else if (id_ % 10 == 0) {
-        level_ = Level::SECOND;
-    } else if (id_ % 10 == 1) {
-        level_ = Level::THIRD;
-    } else {
-        level_ = Level::FOURTH;
+Job::Level Job::level_by_id(uint16_t id) {
+    if (id == 0) {
+        return Level::BEGINNER;
+    } else if (id % 100 == 0) {
+        return Level::FIRST;
+    } else if (id % 10 == 0) {
+        return Level::SECOND;
+    } else if (id % 10 == 1) {
+        return Level::THIRD;
     }
+
+    return Level::FOURTH;
 }
 
 bool Job::is_sub_job(uint16_t subid) const {
@@ -56,7 +59,14 @@ bool Job::is_sub_job(uint16_t subid) const {
 }
 
 bool Job::can_use(int32_t skill_id) const {
+    // The omnipotent test job is meant to run every skill, the same way it already wears every
+    // equip; its synthetic subjob ids match no real skill, so without this it could use none.
+    if (id_ == TEST_JOB) {
+        return true;
+    }
+
     uint16_t required = static_cast<uint16_t>(skill_id / 10000);
+
     return is_sub_job(required);
 }
 

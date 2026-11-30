@@ -17,6 +17,8 @@
 
 #include <imgwz/wz.hpp>
 
+#include <algorithm>
+
 #include "../../Audio/Audio.h"
 #include "../../Character/SkillId.h"
 #include "../../Data/JobData.h"
@@ -714,25 +716,47 @@ void UISkillBook::change_tab(uint16_t new_tab) {
     skill_count_ = 0;
 
     Job::Level joblevel = joblevel_by_tab(tab_);
-    uint16_t subid = job_.get_subjob(joblevel);
 
-    const JobData &data = JobData::get(subid);
-
-    book_icon_ = data.get_icon();
-    book_text_.change_text(data.get_name());
-
-    for (int skill_id : data.get_skills()) {
-        int32_t level = skillbook_.get_level(skill_id);
+    auto add_skill = [&](int32_t skill_id) {
         int32_t masterlevel = skillbook_.get_masterlevel(skill_id);
 
-        bool invisible = SkillData::get(skill_id).is_invisible();
-
-        if (invisible && masterlevel == 0) {
-            continue;
+        if (SkillData::get(skill_id).is_invisible() && masterlevel == 0) {
+            return;
         }
 
-        skills_.emplace_back(skill_id, level);
+        skills_.emplace_back(skill_id, skillbook_.get_level(skill_id));
         skill_count_++;
+    };
+
+    if (job_.get_id() == Job::TEST_JOB) {
+        // The omnipotent test job can hold every skill but has no job book of its own, so JobData
+        // lists nothing and its tabs would sit empty even after every skill is learned. Fill each
+        // advancement tab from the character's learned skills whose job falls in that tab's tier, in
+        // id order, so a maxed test character can see and bind all of them.
+        const JobData &beginner = JobData::get(0);
+        book_icon_ = beginner.get_icon();
+        book_text_.change_text(job_.get_name());
+
+        std::vector<int32_t> learned = skillbook_.collect_active_ids();
+        std::sort(learned.begin(), learned.end());
+
+        for (int32_t skill_id : learned) {
+            if (Job::level_by_id(static_cast<uint16_t>(skill_id / 10000))
+                == joblevel) {
+                add_skill(skill_id);
+            }
+        }
+    } else {
+        uint16_t subid = job_.get_subjob(joblevel);
+
+        const JobData &data = JobData::get(subid);
+
+        book_icon_ = data.get_icon();
+        book_text_.change_text(data.get_name());
+
+        for (int32_t skill_id : data.get_skills()) {
+            add_skill(skill_id);
+        }
     }
 
     slider_.setrows(ROWS_, skill_count_);

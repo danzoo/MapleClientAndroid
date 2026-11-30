@@ -36,6 +36,10 @@ public:
         }
     }
 
+    // Advancement tier a job id belongs to: 0 is beginner, multiples of 100 are first job, of 10
+    // second, ending in 1 third, everything else fourth. Skills inherit it from skillid / 10000.
+    static Level level_by_id(uint16_t id);
+
     Job(uint16_t id);
 
     Job();
