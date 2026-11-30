@@ -17,6 +17,12 @@
 
 #include <imgwz/wz.hpp>
 
+#ifdef MS_DEBUG_HITBOXES
+#include <array>
+
+#include "../../Graphics/GraphicsGL.h"
+#endif
+
 namespace ms {
 Obj::Obj(const img::node &src) {
     auto node = img::wz::map["Obj"][src["oS"] + ".img"][src["l0"]][src["l1"]]
@@ -39,11 +45,36 @@ Obj::Obj(const img::node &src) {
 }
 
 int16_t Obj::trap_damage_at(const Rectangle<int16_t> &body) const {
-    if (trap_damage_ > 0 && trap_box_.overlaps(body)) {
+    if (has_trap_damage() && trap_box_.overlaps(body)) {
         return trap_damage_;
     }
     return 0;
 }
+
+#ifdef MS_DEBUG_HITBOXES
+void Obj::draw_debug_trap_hitbox(Point<int16_t> viewpos) const {
+    if (!has_trap_damage()) {
+        return;
+    }
+
+    // The collision box is already in world coordinates, with the object's flip applied.
+    const double left = trap_box_.left() + viewpos.x();
+    const double right = trap_box_.right() + viewpos.x();
+    const double top = trap_box_.top() + viewpos.y();
+    const double bottom = trap_box_.bottom() + viewpos.y();
+    const std::array<Point<double>, 4> corners {
+        Point<double>(left, top),
+        Point<double>(right, top),
+        Point<double>(right, bottom),
+        Point<double>(left, bottom)
+    };
+    const Color trap_color(1.0f, 0.65f, 0.0f, 0.9f);
+    auto &graphics = GraphicsGL::get();
+    for (size_t i = 0; i < corners.size(); ++i) {
+        graphics.draw_debug_line(corners[i], corners[(i + 1) % corners.size()], trap_color);
+    }
+}
+#endif
 
 void Obj::update() {
     animation_.update();

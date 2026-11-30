@@ -311,11 +311,6 @@ constexpr Point<int16_t> to_view_space(const Point<int16_t> &uipos) {
 // The bands the game itself measures things in - how close you have to be for an action to take -
 // as opposed to how any one input device is driven.
 //
-// Mesos use Euclidean distance to the nearest edge of their drawn icon: 25% more than the old 24px.
-// Items instead use the server's stable destination within this inclusive box around the feet.
-constexpr int16_t PICKUP_RANGE = 30;
-constexpr int16_t ITEM_PICKUP_RANGE_X = 12;
-constexpr int16_t ITEM_PICKUP_RANGE_Y = 10;
 // The server rejects pickup requests beyond this box around the character, so the meso-magnet
 // buff only asks inside it; a coin farther out is collected once the character walks close enough.
 constexpr int16_t AUTO_PICKUP_RANGE_X = 800;

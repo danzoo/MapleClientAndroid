@@ -38,6 +38,10 @@ public:
     // Damage of the first trap whose hitbox overlaps the body, or 0 when none does.
     int16_t trap_damage_at(const Rectangle<int16_t> &body) const;
 
+#ifdef MS_DEBUG_HITBOXES
+    void draw_debug_trap_hitboxes(Point<int16_t> viewpos) const;
+#endif
+
 private:
     std::multimap<uint8_t, Tile> tiles_;
     std::multimap<uint8_t, Obj> objs_;
@@ -56,6 +60,10 @@ public:
 
     // Damage of the first trap across all layers whose hitbox overlaps the body, or 0.
     int16_t trap_damage_at(const Rectangle<int16_t> &body) const;
+
+#ifdef MS_DEBUG_HITBOXES
+    void draw_debug_trap_hitboxes(Point<int16_t> viewpos) const;
+#endif
 
 private:
     EnumMap<Layer::Id, TilesObjs> layers_;

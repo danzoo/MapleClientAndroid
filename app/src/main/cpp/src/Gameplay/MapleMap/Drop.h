@@ -28,13 +28,16 @@ public:
 
     void expire(int8_t, const PhysicsObject *);
 
-    virtual Rectangle<int16_t> bounds() const;
+    virtual Rectangle<int32_t> bounds() const;
 
     // Stable server destination for pickup requests, independent of the icon's flight or idle bob.
     Point<int16_t> get_pickup_position() const;
 
-    // Mesos measure radius from their icon bounds; items use the inclusive box around the feet.
-    bool within_pickup_range(Point<int16_t> looterpos, int16_t radius) const;
+    // The looter's zero-width segment from its physical origin upward must touch the icon box.
+    bool within_pickup_range(Point<int16_t> origin, int32_t height) const;
+
+    // Shared world-space geometry for collision and its Debug outline; height must be positive.
+    static Rectangle<int32_t> pickup_line(Point<int16_t> origin, int32_t height);
 
     // Whether the item has already been claimed and is flying to whoever claimed it. It is still
     // drawn and still active while that happens, so without this a pile keeps handing out the same
@@ -80,7 +83,7 @@ protected:
     // The box an icon covers on screen, laid out exactly the way the renderer lays it out. The
     // position a drop is stored at is only one point of that box, so measuring from it makes an
     // item look nearer on one side of the character than on the other.
-    Rectangle<int16_t> icon_bounds(Point<int16_t> origin,
+    Rectangle<int32_t> icon_bounds(Point<int16_t> origin,
                                   Point<int16_t> dimensions) const;
 
     // What to draw an icon from so that it sits centred over the drop's own position. Icons hang off

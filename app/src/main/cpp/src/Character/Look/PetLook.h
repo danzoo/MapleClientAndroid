@@ -75,6 +75,7 @@ public:
 
     int32_t get_uniqueid() const;
     Point<int16_t> get_position() const;
+    int16_t get_sprite_height() const;
 
     // Called only for the local player's pets, never from shared look updates.
     std::optional<Movement> take_movement(bool force);

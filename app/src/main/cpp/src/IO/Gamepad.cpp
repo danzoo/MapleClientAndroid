@@ -214,7 +214,7 @@ namespace ms {
                 attack_repeat_ = clock::now();
             }
             else if (mapping.action == KeyAction::Id::PICKUP) {
-                Stage::get().pick_up_near(Constants::PICKUP_RANGE);
+                Stage::get().pick_up();
                 pickup_repeat_ = clock::now();
             }
             else {
@@ -374,7 +374,7 @@ namespace ms {
             }
             else if (mapping.action == KeyAction::Id::PICKUP
                      && now - pickup_repeat_ >= PICKUP_REPEAT) {
-                Stage::get().pick_up_near(Constants::PICKUP_RANGE);
+                Stage::get().pick_up();
                 pickup_repeat_ = now;
             }
             else if (mapping.action == KeyAction::Id::INTERACT_HARVEST

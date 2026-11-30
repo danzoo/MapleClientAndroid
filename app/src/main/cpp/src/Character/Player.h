@@ -43,6 +43,13 @@ public:
     using Char::draw;
     void draw(Layer::Id layer, double viewx, double viewy, float alpha) const;
 
+#ifdef MS_DEBUG_HITBOXES
+    void draw_debug_hurtbox(double viewx, double viewy) const;
+#endif
+
+    // World-space swept body used for mob contact and terrain trap damage.
+    Rectangle<int16_t> get_hurt_bounds() const;
+
     // Update the player's animation, physics and states.
     int8_t update(const Physics &physics) override;
 

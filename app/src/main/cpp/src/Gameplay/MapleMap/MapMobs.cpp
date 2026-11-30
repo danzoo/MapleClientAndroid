@@ -219,22 +219,12 @@ bool MapMobs::can_receive_hit(int32_t oid) const {
     return false;
 }
 
-int32_t MapMobs::find_colliding(const MovingObject &moveobj) const {
-    Range<int16_t> horizontal =
-        Range<int16_t>(moveobj.get_last_x(), moveobj.get_x());
-    Range<int16_t> vertical =
-        Range<int16_t>(moveobj.get_last_y(), moveobj.get_y());
-
-    Rectangle<int16_t> player_rect = { horizontal.smaller(),
-                                       horizontal.greater(),
-                                       static_cast<int16_t>(vertical.smaller() - 50),
-                                       vertical.greater() };
-
+int32_t MapMobs::find_colliding(const Rectangle<int16_t> &body) const {
     auto iter =
-        std::find_if(mobs_.begin(), mobs_.end(), [&player_rect](auto &mmo) {
+        std::find_if(mobs_.begin(), mobs_.end(), [&body](auto &mmo) {
             auto mob = create_optional<Mob>(mmo.second.get());
             return mob && mob->get().is_alive()
-                   && mob->get().is_in_range(player_rect);
+                   && mob->get().is_in_range(body);
         });
 
     if (iter == mobs_.end()) {

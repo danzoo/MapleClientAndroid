@@ -120,8 +120,8 @@ public:
 
     void change_channel(uint8_t ch);
 
-    // Pick the earliest eligible drop: meso edge radius, item foot rectangle.
-    void pick_up_near(int16_t radius);
+    // Pick the earliest drop touching the player's origin-upward, sprite-height segment.
+    void pick_up();
 
     // An opted-in rejection includes both the map and drop, never the last requested OID.
     void note_pickup_failure(int32_t mapid, int32_t oid, int32_t retry_after_ms);
@@ -136,8 +136,6 @@ private:
     void check_seats();
 
     void check_ladders(bool up);
-
-    void check_drops();
 
     void update_pet_pickup();
 

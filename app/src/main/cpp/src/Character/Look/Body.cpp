@@ -15,6 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "Body.h"
 
+#include <algorithm>
 #include <array>
 #include <imgwz/wz.hpp>
 #include <string>
@@ -89,17 +90,42 @@ Body::Body(int32_t skin, const BodyDrawInfo &drawinfo) {
     name_ = (index < skintypes.size()) ? skintypes[index] : "";
 }
 
+const Texture *Body::get_texture(Stance::Id stance, Layer layer, uint8_t frame) const {
+    const auto &textures = stances_[stance][layer];
+    const auto frameit = textures.find(frame);
+    return frameit == textures.end() ? nullptr : &frameit->second;
+}
+
 void Body::draw(Stance::Id stance,
                 Layer layer,
                 uint8_t frame,
                 const DrawArgument &args) const {
-    auto frameit = stances_[stance][layer].find(frame);
-
-    if (frameit == stances_[stance][layer].end()) {
-        return;
+    if (const auto *texture = get_texture(stance, layer, frame)) {
+        texture->draw(args);
     }
+}
 
-    frameit->second.draw(args);
+int32_t Body::get_height(Stance::Id stance, uint8_t frame) const {
+    bool found = false;
+    int32_t top = 0;
+    int32_t bottom = 0;
+    const auto include = [&](const Texture *texture) {
+        if (!texture || !texture->is_valid() || texture->height() <= 0) {
+            return;
+        }
+        // Body construction already puts the navel/neck alignment into the texture origin.
+        const int32_t layer_top = -static_cast<int32_t>(texture->get_origin().y());
+        const int32_t layer_bottom = layer_top + texture->height();
+        top = found ? std::min(top, layer_top) : layer_top;
+        bottom = found ? std::max(bottom, layer_bottom) : layer_bottom;
+        found = true;
+    };
+    include(get_texture(stance, Layer::BODY, frame));
+    include(get_texture(stance, Layer::HEAD, frame));
+    if (stance == Stance::Id::DEAD) {
+        include(get_texture(Stance::Id::STAND1, Layer::HEAD, 1));
+    }
+    return found ? bottom - top : 0;
 }
 
 const std::string &Body::get_name() const {

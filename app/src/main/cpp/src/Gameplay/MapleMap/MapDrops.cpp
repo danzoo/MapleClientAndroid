@@ -30,6 +30,10 @@
 #include "MesoDrop.h"
 #include "OptionalCreator.h"
 
+#ifdef MS_DEBUG_HITBOXES
+#include "../../Graphics/GraphicsGL.h"
+#endif
+
 namespace ms {
 MapDrops::MapDrops() : loot_enabled_(false), drop_sound_cooldown_(0) {}
 
@@ -48,6 +52,48 @@ void MapDrops::draw(Layer::Id layer,
                     float alpha) const {
     drops_.draw(layer, viewx, viewy, alpha);
 }
+
+#ifdef MS_DEBUG_HITBOXES
+void MapDrops::draw_debug_pickup_boxes(double viewx, double viewy) const {
+    const Color color(1.0f, 0.9f, 0.0f, 0.95f);
+
+    for (const auto &entry : drops_) {
+        auto drop = drops_.get<const Drop>(entry.first);
+        if (!drop || !drop->get().is_active() || !drop->get().landed()
+            || drop->get().claimed()) {
+            continue;
+        }
+
+        // Show the collision geometry even while a pickup request or type cooldown is pending.
+        const auto box = drop->get().bounds();
+        if (box.left() >= box.right() || box.top() >= box.bottom()) {
+            continue;
+        }
+
+        const Point<double> top_left(box.left() + viewx, box.top() + viewy);
+        const Point<double> top_right(box.right() + viewx, box.top() + viewy);
+        const Point<double> bottom_right(box.right() + viewx, box.bottom() + viewy);
+        const Point<double> bottom_left(box.left() + viewx, box.bottom() + viewy);
+        auto &graphics = GraphicsGL::get();
+        graphics.draw_debug_line(top_left, top_right, color);
+        graphics.draw_debug_line(top_right, bottom_right, color);
+        graphics.draw_debug_line(bottom_right, bottom_left, color);
+        graphics.draw_debug_line(bottom_left, top_left, color);
+    }
+}
+
+void MapDrops::draw_debug_pickup_line(Point<int16_t> origin, int32_t height,
+                                      double viewx, double viewy, const Color &color) {
+    if (height <= 0) {
+        return;
+    }
+
+    const auto line = Drop::pickup_line(origin, height);
+    GraphicsGL::get().draw_debug_line(
+        Point<double>(line.left() + viewx, line.top() + viewy),
+        Point<double>(line.left() + viewx, line.bottom() + viewy), color);
+}
+#endif
 
 void MapDrops::update(const Physics &physics) {
     // A mob's loot burst does not always land on one frame: each item is its own packet, and the
@@ -162,12 +208,8 @@ void MapDrops::note_pickup_failure(int32_t oid, int32_t retry_after_ms) {
         PickupClock::now() + std::chrono::milliseconds(std::clamp(retry_after_ms, 100, 5000));
 }
 
-MapDrops::Loot MapDrops::find_loot_at(Point<int16_t> playerpos) {
-    return find_loot(playerpos, Constants::PICKUP_RANGE, true, true, {});
-}
-
-MapDrops::Loot MapDrops::find_loot_near(Point<int16_t> playerpos, int16_t radius) {
-    return find_loot(playerpos, radius, true, true, {});
+MapDrops::Loot MapDrops::find_loot_at(Point<int16_t> playerpos, int32_t height) {
+    return find_loot(playerpos, height, true, true, {});
 }
 
 MapDrops::Loot MapDrops::find_auto_meso(Point<int16_t> playerpos) {
@@ -212,15 +254,14 @@ MapDrops::Loot MapDrops::find_auto_meso(Point<int16_t> playerpos) {
     return { 0, {} };
 }
 
-MapDrops::Loot MapDrops::find_pet_loot(Point<int16_t> petpos, bool can_meso, bool can_item,
-                                     const std::vector<int32_t> &excluded) {
-    return find_loot(petpos, Constants::PICKUP_RANGE, can_meso, can_item, excluded);
+MapDrops::Loot MapDrops::find_pet_loot(Point<int16_t> petpos, int32_t height, bool can_meso,
+                                     bool can_item, const std::vector<int32_t> &excluded) {
+    return find_loot(petpos, height, can_meso, can_item, excluded);
 }
 
-MapDrops::Loot MapDrops::find_loot(Point<int16_t> looterpos, int16_t radius,
-                                 bool can_meso, bool can_item,
-                                 const std::vector<int32_t> &excluded) {
-    if (!loot_enabled_) {
+MapDrops::Loot MapDrops::find_loot(Point<int16_t> looterpos, int32_t height, bool can_meso,
+                                 bool can_item, const std::vector<int32_t> &excluded) {
+    if (!loot_enabled_ || height <= 0) {
         return { 0, {} };
     }
 
@@ -248,8 +289,10 @@ MapDrops::Loot MapDrops::find_loot(Point<int16_t> looterpos, int16_t radius,
             continue;
         }
 
-        if (!drop->get().can_request_pickup(now) || !type_pickup_ready(itemid, now)
-            || !drop->get().within_pickup_range(looterpos, radius)) {
+        // A tossing icon is not yet ordinary loot, even when the magnet can request it early.
+        if (!drop->get().landed() || !drop->get().can_request_pickup(now)
+            || !type_pickup_ready(itemid, now)
+            || !drop->get().within_pickup_range(looterpos, height)) {
             continue;
         }
 

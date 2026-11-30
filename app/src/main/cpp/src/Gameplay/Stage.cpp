@@ -180,7 +180,19 @@ void Stage::draw(float alpha) const {
 
 #ifdef MS_DEBUG_HITBOXES
     // Draw after all map layers/effects, so foregrounds cannot hide the diagnostic outlines.
+    tiles_objs_.draw_debug_trap_hitboxes(viewpos);
     combat_.draw_debug_hitboxes(viewx, viewy);
+    player_.draw_debug_hurtbox(viewx, viewy);
+    drops_.draw_debug_pickup_boxes(viewx, viewy);
+    MapDrops::draw_debug_pickup_line(player_.get_position(),
+                                     player_.get_look().get_body_height(),
+                                     viewx, viewy, Color(1.0f, 0.25f, 0.7f, 0.95f));
+    for (const auto &pet : player_.get_pets()) {
+        if (pet.get_itemid() && pet.get_uniqueid()) {
+            MapDrops::draw_debug_pickup_line(pet.get_position(), pet.get_sprite_height(),
+                                             viewx, viewy, Color(0.65f, 0.35f, 1.0f, 0.95f));
+        }
+    }
 #endif
 }
 
@@ -235,7 +247,8 @@ void Stage::update() {
         return;
     }
 
-    if (int32_t oid_id = mobs_.find_colliding(player_.get_phobj())) {
+    const auto player_rect = player_.get_hurt_bounds();
+    if (int32_t oid_id = mobs_.find_colliding(player_rect)) {
         if (MobAttack attack = mobs_.create_attack(oid_id)) {
             MobAttackResult result = player_.damage(attack);
             fn_take_damage(result, TakeDamagePacket::From::TOUCH);
@@ -244,14 +257,6 @@ void Stage::update() {
         // Terrain traps (thorns, spikes) carry their damage and hitbox in trap.img. Test the same
         // swept body the mob touch uses so a fast fall cannot tunnel through a thin row. Mob touch
         // wins the tick; the 2s i-frames show_damage sets then gate the trap to once per window.
-        const MovingObject &body = player_.get_phobj();
-        Range<int16_t> horizontal(body.get_last_x(), body.get_x());
-        Range<int16_t> vertical(body.get_last_y(), body.get_y());
-        Rectangle<int16_t> player_rect(horizontal.smaller(),
-                                       horizontal.greater(),
-                                       static_cast<int16_t>(vertical.smaller() - 50),
-                                       vertical.greater());
-
         if (int16_t trap_damage = tiles_objs_.trap_damage_at(player_rect)) {
             MobAttack attack(trap_damage, player_.get_position(), 0, 0);
             MobAttackResult result = player_.damage(attack);
@@ -312,17 +317,9 @@ void Stage::check_ladders(bool up) {
     player_.set_ladder(ladder);
 }
 
-void Stage::check_drops() {
-    Point<int16_t> playerpos = player_.get_position();
-    auto [drop_oid, drop_pos] = drops_.find_loot_at(playerpos);
-
-    if (drop_oid) {
-        fn_pickup_item(drop_oid, drop_pos);
-    }
-}
-
-void Stage::pick_up_near(int16_t radius) {
-    auto [drop_oid, drop_pos] = drops_.find_loot_near(player_.get_position(), radius);
+void Stage::pick_up() {
+    auto [drop_oid, drop_pos] = drops_.find_loot_at(player_.get_position(),
+                                                  player_.get_look().get_body_height());
 
     if (drop_oid) {
         fn_pickup_item(drop_oid, drop_pos);
@@ -351,7 +348,8 @@ void Stage::update_pet_pickup() {
         }
         int32_t oid = 0;
         if (player_.get_stats().get_stat(MapleStat::Id::HP) > 0 && (can_meso || can_item)) {
-            oid = drops_.find_pet_loot(pet.get_position(), can_meso, can_item, excluded).first;
+            oid = drops_.find_pet_loot(pet.get_position(), pet.get_sprite_height(),
+                                       can_meso, can_item, excluded).first;
         }
         // Always synchronize this exact foot position before its loot request.
         // Both packets use the same ordered connection; server validation never
@@ -412,7 +410,7 @@ void Stage::send_key(KeyType::Id type, int32_t action, bool down) {
                     case KeyAction::Id::DOWN: check_ladders(false); break;
                     case KeyAction::Id::SIT: check_seats(); break;
                     case KeyAction::Id::ATTACK: combat_.use_move(0); break;
-                    case KeyAction::Id::PICKUP: check_drops(); break;
+                    case KeyAction::Id::PICKUP: pick_up(); break;
                 }
             }
 

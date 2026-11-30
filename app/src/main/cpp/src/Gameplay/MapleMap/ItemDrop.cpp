@@ -40,7 +40,7 @@ void ItemDrop::draw(double viewx, double viewy, float alpha) const {
                  opacity_.get(alpha) });
 }
 
-Rectangle<int16_t> ItemDrop::bounds() const {
+Rectangle<int32_t> ItemDrop::bounds() const {
     return icon_bounds(icon_.get_origin(), icon_.get_dimensions());
 }
 

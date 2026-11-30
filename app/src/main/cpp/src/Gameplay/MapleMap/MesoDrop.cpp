@@ -39,7 +39,7 @@ void MesoDrop::draw(double viewx, double viewy, float alpha) const {
                alpha);
 }
 
-Rectangle<int16_t> MesoDrop::bounds() const {
+Rectangle<int32_t> MesoDrop::bounds() const {
     return icon_bounds(icon_.get_origin(), icon_.get_dimensions());
 }
 }  // namespace ms

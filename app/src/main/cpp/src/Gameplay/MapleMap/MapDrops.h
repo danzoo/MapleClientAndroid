@@ -36,6 +36,12 @@ public:
     // Draw all drops on a layer.
     void draw(Layer::Id layer, double viewx, double viewy, float alpha) const;
 
+#ifdef MS_DEBUG_HITBOXES
+    void draw_debug_pickup_boxes(double viewx, double viewy) const;
+    static void draw_debug_pickup_line(Point<int16_t> origin, int32_t height,
+                                       double viewx, double viewy, const Color &color);
+#endif
+
     // Update all drops.
     void update(const Physics &physics);
 
@@ -54,10 +60,8 @@ public:
     // Find the first eligible drop in draw order; return its OID and stable server destination.
     using Loot = std::pair<int32_t, Point<int16_t>>;
 
-    Loot find_loot_at(Point<int16_t> playerpos);
-
-    // Same geometry and priority; radius applies only to mesos (normally Constants::PICKUP_RANGE).
-    Loot find_loot_near(Point<int16_t> playerpos, int16_t radius);
+    // The player's origin-upward segment uses the current assembled body height, with zero width.
+    Loot find_loot_at(Point<int16_t> playerpos, int32_t height);
 
     // The next meso the meso-magnet buff may collect: one the player killed, popped out after the
     // buff was (re)applied, and inside the server's pickup authority box. Shares the
@@ -68,15 +72,15 @@ public:
     void note_magnet_start();
 
     // Filter pet equipment and ignored types before registering a request. INT32_MAX means mesos.
-    Loot find_pet_loot(Point<int16_t> petpos, bool can_meso, bool can_item,
+    Loot find_pet_loot(Point<int16_t> petpos, int32_t height, bool can_meso, bool can_item,
                        const std::vector<int32_t> &excluded);
 
 private:
     using PickupClock = std::chrono::steady_clock;
     using PickupTime = PickupClock::time_point;
 
-    // All looters share geometry, retry/type cooldowns, priority and the one-request-per-frame gate.
-    Loot find_loot(Point<int16_t> looterpos, int16_t radius, bool can_meso, bool can_item,
+    // Manual and pet pickup share geometry, retry/type cooldowns, priority and the frame gate.
+    Loot find_loot(Point<int16_t> looterpos, int32_t height, bool can_meso, bool can_item,
                    const std::vector<int32_t> &excluded);
 
     // A server rejection holds back every drop of that item type (mesos are one type, key 0),

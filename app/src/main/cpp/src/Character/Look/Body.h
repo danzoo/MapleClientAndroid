@@ -45,11 +45,16 @@ public:
               uint8_t frame,
               const DrawArgument &args) const;
 
+    // Vertical span of the assembled head and body canvases for this pose.
+    int32_t get_height(Stance::Id stance, uint8_t frame) const;
+
     const std::string &get_name() const;
 
     static Layer layer_by_name(const std::string &name);
 
 private:
+    const Texture *get_texture(Stance::Id stance, Layer layer, uint8_t frame) const;
+
     using MapTex = std::unordered_map<uint8_t, Texture>;
 
     std::array<std::array<MapTex, Layer::NUM_LAYERS>, Stance::Id::LENGTH>

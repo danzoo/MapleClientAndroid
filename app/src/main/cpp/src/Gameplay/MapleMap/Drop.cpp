@@ -284,47 +284,34 @@ void Drop::expire(int8_t type, const PhysicsObject *lt) {
     }
 }
 
-Rectangle<int16_t> Drop::bounds() const {
-    auto lt = get_position();
-    auto rb = lt + Point<int16_t>(32, 32);
-
-    return Rectangle<int16_t>(lt, rb);
+Rectangle<int32_t> Drop::bounds() const {
+    const auto position = get_position();
+    const int32_t x = position.x();
+    const int32_t y = position.y();
+    return { x, x + 32, y, y + 32 };
 }
 
 Point<int16_t> Drop::get_pickup_position() const {
     return dest_;
 }
 
-bool Drop::within_pickup_range(Point<int16_t> looterpos, int16_t radius) const {
-    if (itemid() != 0) {
-        // Widen before subtracting: map coordinates can be negative or span the int16_t range.
-        const int32_t deltax = static_cast<int32_t>(dest_.x()) - looterpos.x();
-        const int32_t deltay = static_cast<int32_t>(dest_.y()) - looterpos.y();
-
-        return std::abs(deltax) <= Constants::ITEM_PICKUP_RANGE_X
-               && std::abs(deltay) <= Constants::ITEM_PICKUP_RANGE_Y;
+bool Drop::within_pickup_range(Point<int16_t> origin, int32_t height) const {
+    if (height <= 0) {
+        return false;
     }
-
-    const Rectangle<int16_t> box = bounds();
-    int64_t deltax = 0;
-
-    if (looterpos.x() < box.left()) {
-        deltax = static_cast<int64_t>(box.left()) - looterpos.x();
-    } else if (looterpos.x() > box.right()) {
-        deltax = static_cast<int64_t>(looterpos.x()) - box.right();
+    const auto box = bounds();
+    if (box.left() >= box.right() || box.top() >= box.bottom()) {
+        return false;
     }
+    // Overlap includes endpoints so touching a drop's icon edge is enough for either type.
+    return pickup_line(origin, height).overlaps(box);
+}
 
-    int64_t deltay = 0;
-
-    if (looterpos.y() < box.top()) {
-        deltay = static_cast<int64_t>(box.top()) - looterpos.y();
-    } else if (looterpos.y() > box.bottom()) {
-        deltay = static_cast<int64_t>(looterpos.y()) - box.bottom();
-    }
-
-    const int64_t rangesq = static_cast<int64_t>(radius) * radius;
-
-    return deltax * deltax + deltay * deltay <= rangesq;
+Rectangle<int32_t> Drop::pickup_line(Point<int16_t> origin, int32_t height) {
+    // Widen before subtracting the height. Zero horizontal extent is intentional.
+    const int32_t x = origin.x();
+    const int32_t y = origin.y();
+    return { x, x, y - height, y };
 }
 
 bool Drop::claimed() const {
@@ -379,12 +366,13 @@ Point<int16_t> Drop::icon_shift(Point<int16_t> origin,
     return Point<int16_t>(dimensions.x() / 2 - origin.x(), 0);
 }
 
-Rectangle<int16_t> Drop::icon_bounds(Point<int16_t> origin,
+Rectangle<int32_t> Drop::icon_bounds(Point<int16_t> origin,
                                     Point<int16_t> dimensions) const {
-    // Matches DrawArgument::get_rectangle with an unstretched, unflipped draw: the sprite starts
-    // one origin away from the position it is drawn from and runs for its own width from there.
-    Point<int16_t> lt = get_position() - origin - icon_shift(origin, dimensions);
-
-    return Rectangle<int16_t>(lt, lt + dimensions);
+    // As in the icon draw, the horizontal origin cancels out after the centering shift.
+    // Calculate edges in wide world coordinates before applying any camera offset.
+    const auto position = get_position();
+    const int32_t left = static_cast<int32_t>(position.x()) - dimensions.x() / 2;
+    const int32_t top = static_cast<int32_t>(position.y()) - origin.y();
+    return { left, left + dimensions.x(), top, top + dimensions.y() };
 }
 }  // namespace ms

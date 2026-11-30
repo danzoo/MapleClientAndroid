@@ -80,6 +80,8 @@ public:
 
     Stance::Id get_stance() const;
 
+    int32_t get_body_height() const;
+
     const Body *get_body() const;
 
     const Hair *get_hair() const;

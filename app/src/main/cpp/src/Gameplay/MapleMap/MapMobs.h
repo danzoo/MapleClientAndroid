@@ -95,8 +95,8 @@ public:
     // Death waiting accepts local hits; DIE/fade/inactive/missing mobs do not.
     bool can_receive_hit(int32_t oid) const;
 
-    // Return the id of the first mob who collides with the object.
-    int32_t find_colliding(const MovingObject &moveobj) const;
+    // Return the id of the first live mob overlapping the supplied body bounds.
+    int32_t find_colliding(const Rectangle<int16_t> &body) const;
 
     // Create an attack by the specified mob.
     MobAttack create_attack(int32_t oid) const;

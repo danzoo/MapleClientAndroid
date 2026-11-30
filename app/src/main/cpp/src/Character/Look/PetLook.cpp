@@ -223,6 +223,10 @@ Point<int16_t> PetLook::get_position() const {
     return phobj_.get_position();
 }
 
+int16_t PetLook::get_sprite_height() const {
+    return animations_[stance_].get_dimensions().y();
+}
+
 std::optional<Movement> PetLook::take_movement(bool force) {
     if (remote_ || !item_id_ || !unique_id_) {
         return std::nullopt;

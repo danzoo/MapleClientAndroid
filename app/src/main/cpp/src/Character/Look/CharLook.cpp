@@ -935,6 +935,17 @@ namespace ms {
         return stance_.get();
     }
 
+    int32_t CharLook::get_body_height() const {
+        if (!body_) {
+            return 0;
+        }
+        auto stance = stance_.get();
+        if ((stance == Stance::Id::STAND1 || stance == Stance::Id::STAND2) && alerted_) {
+            stance = Stance::Id::ALERT;
+        }
+        return body_->get_height(stance, st_frame_.get());
+    }
+
     const Body *CharLook::get_body() const {
         return body_;
     }

@@ -87,4 +87,18 @@ int16_t MapTilesObjs::trap_damage_at(const Rectangle<int16_t> &body) const {
     }
     return 0;
 }
+
+#ifdef MS_DEBUG_HITBOXES
+void TilesObjs::draw_debug_trap_hitboxes(Point<int16_t> viewpos) const {
+    for (const auto &iter : objs_) {
+        iter.second.draw_debug_trap_hitbox(viewpos);
+    }
+}
+
+void MapTilesObjs::draw_debug_trap_hitboxes(Point<int16_t> viewpos) const {
+    for (auto iter : layers_) {
+        iter.second.draw_debug_trap_hitboxes(viewpos);
+    }
+}
+#endif
 }  // namespace ms

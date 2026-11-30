@@ -37,7 +37,13 @@ public:
     // Damage this obj deals to a body overlapping it, or 0 when it is not a damaging trap.
     int16_t trap_damage_at(const Rectangle<int16_t> &body) const;
 
+#ifdef MS_DEBUG_HITBOXES
+    void draw_debug_trap_hitbox(Point<int16_t> viewpos) const;
+#endif
+
 private:
+    bool has_trap_damage() const { return trap_damage_ > 0; }
+
     Animation animation_;
     Point<int16_t> pos_;
     uint8_t z_;

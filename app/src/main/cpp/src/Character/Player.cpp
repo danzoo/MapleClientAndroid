@@ -30,6 +30,10 @@
 #include "PlayerStates.h"
 #include "SkillId.h"
 
+#ifdef MS_DEBUG_HITBOXES
+#include "../Graphics/GraphicsGL.h"
+#endif
+
 namespace ms {
 namespace {
 auto fn_move_player = [](auto&&... args) {
@@ -179,6 +183,43 @@ void Player::draw(Layer::Id layer,
         Char::draw(viewx, viewy, alpha);
     }
 }
+
+Rectangle<int16_t> Player::get_hurt_bounds() const {
+    const Range<int16_t> horizontal(phobj_.get_last_x(), phobj_.get_x());
+    const Range<int16_t> vertical(phobj_.get_last_y(), phobj_.get_y());
+    return { horizontal.smaller(),
+             horizontal.greater(),
+             static_cast<int16_t>(vertical.smaller() - 50),
+             vertical.greater() };
+}
+
+#ifdef MS_DEBUG_HITBOXES
+void Player::draw_debug_hurtbox(double viewx, double viewy) const {
+    // Show the exact simulation sweep, not a box around the interpolated character sprite.
+    const auto bounds = get_hurt_bounds();
+    const Point<double> lt(bounds.left() + viewx, bounds.top() + viewy);
+    const Point<double> rt(bounds.right() + viewx, bounds.top() + viewy);
+    const Point<double> rb(bounds.right() + viewx, bounds.bottom() + viewy);
+    const Point<double> lb(bounds.left() + viewx, bounds.bottom() + viewy);
+    const Color hurt_color(0.0f, 0.85f, 1.0f, 0.95f);
+    auto &graphics = GraphicsGL::get();
+
+    // Standing still really has zero horizontal extent; keep the diagnostic as a single line.
+    if (bounds.left() == bounds.right()) {
+        graphics.draw_debug_line(lt, lb, hurt_color);
+        return;
+    }
+    if (bounds.top() == bounds.bottom()) {
+        graphics.draw_debug_line(lt, rt, hurt_color);
+        return;
+    }
+
+    graphics.draw_debug_line(lt, rt, hurt_color);
+    graphics.draw_debug_line(rt, rb, hurt_color);
+    graphics.draw_debug_line(rb, lb, hurt_color);
+    graphics.draw_debug_line(lb, lt, hurt_color);
+}
+#endif
 
 int8_t Player::update(const Physics &physics) {
     const PlayerState *pst = get_state(state_);
