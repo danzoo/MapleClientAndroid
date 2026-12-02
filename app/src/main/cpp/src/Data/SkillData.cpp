@@ -278,6 +278,10 @@ bool SkillData::is_attack() const {
     return !passive_ && (flags_ & ATTACK);
 }
 
+bool SkillData::is_ranged() const {
+    return is_attack() && (flags_ & RANGED);
+}
+
 bool SkillData::is_invisible() const {
     return invisible_;
 }

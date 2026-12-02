@@ -97,8 +97,9 @@ public:
     // Validate the requested skill before choosing a prone/basic fallback when ignore_prone is set.
     SpecialMove::ForbidReason can_use(const SpecialMove &move, bool ignore_prone = false) const;
 
-    // Create an attack struct; close selects a bow/crossbow swing before its action is chosen.
-    Attack prepare_attack(bool skill, bool close = false) const;
+    // Create an attack from its skill ID (0 for basic attacks), not just the equipped weapon.
+    // close selects a bow/crossbow swing before its action is chosen.
+    Attack prepare_attack(int32_t skill_id, bool close = false) const;
 
     // Execute a rush movement
     void rush(double targetx);

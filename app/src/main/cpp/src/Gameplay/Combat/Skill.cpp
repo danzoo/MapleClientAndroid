@@ -21,6 +21,7 @@
 #include <imgwz/wz.hpp>
 
 #include "../../Character/SkillId.h"
+#include "../../Constants.h"
 #include "../../Data/SkillData.h"
 #include "StringHandling.h"
 
@@ -182,7 +183,8 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
     attack.preserve_rectangular_range = preserve_rectangular_range_;
 
     int32_t level = user.get_skilllevel(skill_id_);
-    const SkillData::Stats stats = SkillData::get(skill_id_).get_stats(level);
+    const SkillData &data = SkillData::get(skill_id_);
+    const SkillData::Stats stats = data.get_stats(level);
 
     if (stats.fixdamage) {
         attack.fixdamage = stats.fixdamage;
@@ -206,8 +208,17 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
         default: attack.hitcount = stats.attackcount; break;
     }
 
+    const bool default_ranged_range = !preserve_rectangular_range_ && stats.range.empty()
+                                      && (projectile_ || attack.bullet != 0
+                                          || (stats.matk != 0 && data.is_ranged()));
     if (!stats.range.empty()) {
         attack.range = stats.range;
+    } else if (default_ranged_range) {
+        // Use the unmodified basic-arrow geometry for unspecified projectile/ranged magic
+        // skills, including Magic Claw without a ball. Never inherit weapon/passive reach.
+        attack.range = Rectangle<int16_t>(Constants::DEFAULT_RANGED_LT,
+                                          Constants::DEFAULT_RANGED_RB);
+        attack.hrange = 1.0f;
     }
 
     if (projectile_ && !attack.bullet) {
@@ -226,7 +237,7 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
     if (over_regular_) {
         attack.stance = user.get_look().get_stance();
 
-        if (attack.type == Attack::CLOSE && !projectile_) {
+        if (attack.type == Attack::CLOSE && !projectile_ && !default_ranged_range) {
             attack.range = user.get_afterimage().get_range();
             attack.preserve_rectangular_range = true;
 

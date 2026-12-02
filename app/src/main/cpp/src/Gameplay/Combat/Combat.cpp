@@ -318,7 +318,7 @@ bool Combat::has_close_bow_target() const {
 
 void Combat::apply_move(const SpecialMove &move, bool close) {
     if (move.is_attack()) {
-        Attack attack = player_.prepare_attack(move.is_skill(), close);
+        Attack attack = player_.prepare_attack(move.get_id(), close);
 
         move.apply_useeffects(player_);
         move.apply_actions(player_, attack.type);

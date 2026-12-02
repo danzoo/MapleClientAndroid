@@ -367,7 +367,10 @@ SpecialMove::ForbidReason Player::can_use(const SpecialMove &move, bool ignore_p
     return move.can_use(level, weapon, job, hp, mp, bullets);
 }
 
-Attack Player::prepare_attack(bool skill, bool close) const {
+Attack Player::prepare_attack(int32_t skill_id, bool close) const {
+    const bool skill = skill_id != 0;
+    const bool magic = skill
+                       && SkillData::get(skill_id).get_stats(get_skilllevel(skill_id)).matk != 0;
     Attack::Type attacktype;
     bool degenerate;
 
@@ -375,6 +378,11 @@ Attack Player::prepare_attack(bool skill, bool close) const {
         // A basic bow swing is weak; Power Knockback is a real melee skill, not a degeneration.
         degenerate = state_ == Char::State::PRONE || !skill;
         attacktype = Attack::Type::CLOSE;
+    } else if (magic) {
+        // Magic Claw has no ball or explicit lt/rb. A non-staff weapon must not turn it
+        // into CLOSE and let the weapon afterimage replace the default magic reach.
+        attacktype = Attack::Type::MAGIC;
+        degenerate = false;
     } else {
         Weapon::Type weapontype;
         weapontype = get_weapontype();

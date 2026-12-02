@@ -85,6 +85,9 @@ public:
     // Return whether the skill is an attack skill.
     bool is_attack() const;
 
+    // Range classification only; ranged magic still uses the MAGIC attack packet.
+    bool is_ranged() const;
+
     // Return whether this skill is invisible in the skill book ui.
     bool is_invisible() const;
 
