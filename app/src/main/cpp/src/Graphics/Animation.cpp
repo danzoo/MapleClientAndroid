@@ -66,6 +66,10 @@ void Frame::draw(const DrawArgument &args) const {
     texture_.draw(args);
 }
 
+const Texture &Frame::get_texture() const {
+    return texture_;
+}
+
 uint8_t Frame::start_opacity() const {
     return opacities_.first;
 }
@@ -291,6 +295,12 @@ Point<int16_t> Animation::get_head() const {
 
 Rectangle<int16_t> Animation::get_bounds() const {
     return get_frame().get_bounds();
+}
+
+void Animation::collect_textures(std::vector<const Texture *> &textures) const {
+    for (const auto &frame : frames_) {
+        textures.push_back(&frame.get_texture());
+    }
 }
 
 const Frame &Animation::get_frame() const {

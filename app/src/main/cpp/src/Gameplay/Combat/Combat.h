@@ -55,9 +55,12 @@ public:
     // Clear field-local effects on map changes; keep the skill resource cache.
     void clear();
 
-    // Begin preloading all active skill resources (effects, sounds, textures).
-    // Work is distributed across frames with a time budget to avoid stutter.
+    // Begin preloading this player's learned skill resources (effects, sounds, textures).
     void start_preload();
+
+    // Advance only resource loading, not combat. Returns true when the queue is complete.
+    bool preload();
+    void collect_preload_textures(std::vector<const Texture *> &textures) const;
 
     // Make the player use a special move
     void use_move(int32_t move_id);

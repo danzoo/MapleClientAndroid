@@ -16,6 +16,7 @@
 #pragma once
 
 #include <iostream>
+#include <vector>
 
 #include "../../Graphics/Animation.h"
 #include "../Physics/PhysicsObject.h"
@@ -28,6 +29,8 @@ public:
     void draw(double viewx, double viewy, float alpha) const;
 
     void update();
+
+    void collect_textures(std::vector<const Texture *> &textures) const;
 
 private:
     enum Type { NORMAL, HTILED, VTILED, TILED, HMOVEA, VMOVEA, HMOVEB, VMOVEB };
@@ -74,6 +77,8 @@ public:
     void drawforegrounds(double viewx, double viewy, float alpha) const;
 
     void update();
+
+    void collect_textures(std::vector<const Texture *> &textures) const;
 
 private:
     std::vector<Background> backgrounds_;

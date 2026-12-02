@@ -30,6 +30,7 @@
 #include "Singleton.h"
 #include "Stage.h"
 #include "NativeChat.h"
+#include "NativeTooltip.h"
 
 #include <algorithm>
 #include <chrono>
@@ -525,6 +526,28 @@ namespace ms {
     }
 
     void Window::update_opc() {
+        if (loading_) {
+            // Updates may run several times before a draw. Do not start expensive work until
+            // end() has actually swapped a completely black picture onto the surface.
+            if (!black_frame_presented_) {
+                return;
+            }
+
+            black_frame_presented_ = false;
+            if (fade_procedure_) {
+                auto procedure = std::move(fade_procedure_);
+                fade_procedure_ = {};
+                procedure();
+            }
+
+            if (!loading_step_ || loading_step_()) {
+                loading_step_ = {};
+                loading_ = false;
+                opc_step_ = fade_in_step_;
+            }
+            return;
+        }
+
         if (opc_step_ != 0.0f) {
             opacity_ += opc_step_;
 
@@ -533,9 +556,8 @@ namespace ms {
                 opc_step_ = 0.0f;
             } else if (opacity_ <= 0.0f) {
                 opacity_ = 0.0f;
-                opc_step_ = -opc_step_;
-
-                fade_procedure_();
+                opc_step_ = 0.0f;
+                loading_ = true;
             }
         }
     }
@@ -555,6 +577,12 @@ namespace ms {
         return opc_step_ > 0.0f;
     }
 
+    bool Window::is_loading() const {
+        // Keep the input/overlay barrier through fade-in and replacement transitions too.
+        // Clearing a loading callback on disconnect must not reopen the old game's controls.
+        return !is_faded_in();
+    }
+
     void Window::begin() {
         GraphicsGL::get().sync_screen_size();
         update_viewport();
@@ -562,19 +590,29 @@ namespace ms {
         GraphicsGL::get().clear_scene();
     }
 
-    void Window::end() const {
+    void Window::end() {
         GraphicsGL::get().flush();
         GraphicsGL::get().end_scene(offset_x_, offset_y_, box_width_, box_height_,
                                     surface_width_, surface_height_, opacity_);
         glfmSwapBuffers(display);
+        if (loading_ && opacity_ <= 0.0f) {
+            black_frame_presented_ = true;
+        }
     }
 
-    void Window::fadeout(uint16_t millis, std::function<void()> fadeproc) {
-        // The fade is spread over exactly the time it is given, so an update takes off the share of
-        // the opacity that its own length is worth of it.
-        opc_step_
-            = -static_cast<float>(Constants::TIMESTEP) / static_cast<float>(millis);
+    void Window::fadeout(uint16_t millis,
+                         std::function<void()> fadeproc,
+                         std::function<bool()> loadingstep) {
+        // A replacement transition (including a lost connection) cancels the old loading callback.
+        fade_in_step_ = static_cast<float>(Constants::TIMESTEP)
+                        / static_cast<float>(std::max<uint16_t>(millis, 1));
+        opc_step_ = -fade_in_step_;
+        black_frame_presented_ = false;
+        loading_ = false;
         fade_procedure_ = std::move(fadeproc);
+        loading_step_ = std::move(loadingstep);
+        UI::get().clear_tooltip();
+        NativeTooltip::deactivate();
     }
 
     void Window::set_clipboard(const std::string &text) const {

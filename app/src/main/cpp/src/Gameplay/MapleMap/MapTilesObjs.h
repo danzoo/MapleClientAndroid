@@ -35,6 +35,8 @@ public:
 
     void update();
 
+    void collect_textures(std::vector<const Texture *> &textures) const;
+
     // Damage of the first trap whose hitbox overlaps the body, or 0 when none does.
     int16_t trap_damage_at(const Rectangle<int16_t> &body) const;
 
@@ -57,6 +59,8 @@ public:
     void draw(Layer::Id layer, Point<int16_t> viewpos, float alpha) const;
 
     void update();
+
+    void collect_textures(std::vector<const Texture *> &textures) const;
 
     // Damage of the first trap across all layers whose hitbox overlaps the body, or 0.
     int16_t trap_damage_at(const Rectangle<int16_t> &body) const;

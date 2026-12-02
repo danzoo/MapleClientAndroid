@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <vector>
+
 #include "Clothing.h"
 
 namespace ms {
@@ -33,6 +35,8 @@ public:
               Clothing::Layer layer,
               uint8_t frame,
               const DrawArgument &args) const;
+
+    void collect_textures(std::vector<const Texture *> &textures) const;
 
     // Add an equip, if not in cache, the equip is created from the files.
     void add_equip(int32_t itemid, const BodyDrawInfo &drawinfo);

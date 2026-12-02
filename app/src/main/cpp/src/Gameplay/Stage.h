@@ -16,6 +16,7 @@
 #pragma once
 
 #include <chrono>
+#include <vector>
 
 #include "../Character/Player.h"
 #include "../IO/KeyType.h"
@@ -42,6 +43,10 @@ public:
 
     // Loads the map to display
     void load(int32_t mapid, int8_t portalid);
+
+    // Prepare this player's appearance and learned skills while the screen is black.
+    void start_preload();
+    bool preload();
 
     // Remove all map objects and graphics.
     void clear();
@@ -141,7 +146,7 @@ private:
 
     void update_auto_pickup();
 
-    enum State { INACTIVE, TRANSITION, ACTIVE };
+    enum State { INACTIVE, TRANSITION, ACTIVE, PRELOADING };
 
     Camera camera_;
     Physics physics_;
@@ -169,5 +174,17 @@ private:
     uint16_t level_before_;
     int64_t exp_before_;
     bool magnet_active_ = false;
+    std::vector<const Texture *> preload_textures_;
+    size_t preload_texture_index_ = 0;
+    bool preload_collected_ = false;
+    bool preload_scene_ready_ = false;
+    size_t preload_missing_textures_ = 0;
+    bool preload_settling_ = false;
+    size_t preload_upload_count_ = 0;
+    std::chrono::steady_clock::time_point preload_settle_start_;
+    std::chrono::steady_clock::time_point preload_last_upload_;
+    static constexpr int32_t PRELOAD_BUDGET_MS = 4;
+    static constexpr int32_t PRELOAD_SETTLE_MS = 3000;
+    static constexpr int32_t PRELOAD_QUIET_MS = 250;
 };
 }  // namespace ms

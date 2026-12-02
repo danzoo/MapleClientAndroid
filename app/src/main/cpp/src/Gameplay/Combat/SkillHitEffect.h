@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <vector>
+
 #include "../../Template/BoolPair.h"
 #include "../MapleMap/Mob.h"
 
@@ -25,6 +27,8 @@ public:
     virtual ~SkillHitEffect() = default;
 
     virtual void apply(const AttackUser &user, Mob &target) const = 0;
+
+    virtual void collect_textures(std::vector<const Texture *> &textures) const {}
 
 protected:
     class Effect {
@@ -37,6 +41,10 @@ protected:
 
         void apply(Mob &target, bool flip) const {
             target.show_effect(animation_, pos_, z_, flip);
+        }
+
+        void collect_textures(std::vector<const Texture *> &textures) const {
+            animation_.collect_textures(textures);
         }
 
     private:
@@ -59,6 +67,8 @@ public:
 
     void apply(const AttackUser &user, Mob &target) const override;
 
+    void collect_textures(std::vector<const Texture *> &textures) const override;
+
 private:
     Effect effect_;
 };
@@ -69,6 +79,8 @@ public:
     TwoHandedHitEffect(const img::node &src);
 
     void apply(const AttackUser &user, Mob &target) const override;
+
+    void collect_textures(std::vector<const Texture *> &textures) const override;
 
 private:
     BoolPair<Effect> effects_;
@@ -81,6 +93,8 @@ public:
 
     void apply(const AttackUser &user, Mob &target) const override;
 
+    void collect_textures(std::vector<const Texture *> &textures) const override;
+
 private:
     std::map<uint16_t, Effect> effects_;
 };
@@ -92,6 +106,8 @@ public:
 
     void apply(const AttackUser &user, Mob &target) const override;
 
+    void collect_textures(std::vector<const Texture *> &textures) const override;
+
 private:
     std::map<uint16_t, BoolPair<Effect>> effects_;
 };
@@ -102,6 +118,8 @@ public:
     BySkillLevelHitEffect(const img::node &src);
 
     void apply(const AttackUser &user, Mob &target) const override;
+
+    void collect_textures(std::vector<const Texture *> &textures) const override;
 
 private:
     std::map<int32_t, Effect> effects_;

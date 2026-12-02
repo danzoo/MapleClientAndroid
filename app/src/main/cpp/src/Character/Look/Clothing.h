@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <vector>
+
 #include "../../Graphics/Texture.h"
 #include "BodyDrawInfo.h"
 #include "EquipSlot.h"
@@ -72,6 +74,8 @@ public:
               Layer layer,
               uint8_t frame,
               const DrawArgument &args) const;
+
+    void collect_textures(std::vector<const Texture *> &textures) const;
 
     // Check if a part of the equip lies on the specified layer while in the
     // specified stance.

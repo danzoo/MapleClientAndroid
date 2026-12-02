@@ -31,6 +31,8 @@ public:
 
     void draw(const DrawArgument &args) const;
 
+    const Texture &get_texture() const;
+
     uint8_t start_opacity() const;
 
     uint16_t start_scale() const;
@@ -83,6 +85,8 @@ public:
     void set_zigzag(bool on);
 
     void draw(const DrawArgument &arguments, float alpha) const;
+
+    void collect_textures(std::vector<const Texture *> &textures) const;
 
     uint16_t get_delay(int16_t frame) const;
 

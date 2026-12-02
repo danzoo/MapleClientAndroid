@@ -16,6 +16,7 @@
 #pragma once
 
 #include <unordered_map>
+#include <vector>
 
 #include "../Character/Char.h"
 #include "../Graphics/Animation.h"
@@ -26,6 +27,8 @@ public:
     virtual ~SkillBullet() = default;
 
     virtual Animation get(const Char &user, int32_t bulletid) const = 0;
+
+    virtual void collect_textures(std::vector<const Texture *> &textures) const {}
 
 protected:
     struct Ball {
@@ -48,6 +51,8 @@ public:
 
     Animation get(const Char &user, int32_t bulletid) const override;
 
+    void collect_textures(std::vector<const Texture *> &textures) const override;
+
 private:
     Ball ball_;
 };
@@ -57,6 +62,8 @@ public:
     BySkillLevelBullet(const img::node &src, int32_t skillid);
 
     Animation get(const Char &user, int32_t bulletid) const override;
+
+    void collect_textures(std::vector<const Texture *> &textures) const override;
 
 private:
     std::unordered_map<int32_t, Ball> bullets_;

@@ -56,6 +56,15 @@ namespace ms {
         // Add a bitmap to the available resources.
         void add_bitmap(const img::bitmap &bmp);
 
+        // Only called after a black frame is presented. Constructors defer atlas uploads,
+        // then the combined appearance/skill queue is warmed into a fresh scene atlas.
+        void begin_preload();
+        void prepare_preload_atlas();
+        bool preload_bitmap(const img::bitmap &bmp);
+        size_t preload_upload_count() const { return preload_upload_count_; }
+        void finish_preload_gpu();
+        void end_preload();
+
         // Draw the bitmap with the given parameters.
         void draw(const img::bitmap &bmp,
                   const Rectangle<int16_t> &rect,
@@ -492,6 +501,9 @@ namespace ms {
         static const GLshort GLYPH_REGION_H = 512;
 
         bool locked_;
+        bool preloading_ = false;
+        size_t preload_capacity_misses_ = 0;
+        size_t preload_upload_count_ = 0;
 
         // Which of the three passes a draw call is being made from, read off the two renderers that
         // bracket their own drawing. It decides which batch a quad lands in and which atlas its

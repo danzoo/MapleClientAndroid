@@ -497,6 +497,22 @@ namespace ms {
         draw({position, flipped}, interstance, interexpression, 0, 0);
     }
 
+    void CharLook::collect_textures(std::vector<const Texture *> &textures) const {
+        if (body_) {
+            body_->collect_textures(textures);
+        }
+
+        if (hair_) {
+            hair_->collect_textures(textures);
+        }
+
+        if (face_) {
+            face_->collect_textures(textures);
+        }
+
+        equips_.collect_textures(textures);
+    }
+
     bool CharLook::update(uint16_t timestep) {
         // The alerted (combat) timer runs on real time and has to tick every frame. It used to sit
         // below the timestep==0 early-return, so a character hanging still on a rope or ladder -

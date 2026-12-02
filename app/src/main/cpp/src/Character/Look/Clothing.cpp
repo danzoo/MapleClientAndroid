@@ -192,6 +192,16 @@ void Clothing::draw(Stance::Id stance,
     }
 }
 
+void Clothing::collect_textures(std::vector<const Texture *> &textures) const {
+    for (const auto &stance : stances_) {
+        for (const auto &layer : stance.second) {
+            for (const auto &frame : layer.second) {
+                textures.push_back(&frame.second);
+            }
+        }
+    }
+}
+
 bool Clothing::contains_layer(Stance::Id stance, Layer layer) const {
     return !stances_[stance][layer].empty();
 }

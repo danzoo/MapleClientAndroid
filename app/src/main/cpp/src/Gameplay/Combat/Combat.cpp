@@ -70,6 +70,8 @@ void Combat::clear() {
     damage_effects_.clear();
     bullets_.clear();
     damage_numbers_.clear();
+    preload_queue_.clear();
+    preloading_ = false;
 #ifdef MS_DEBUG_HITBOXES
     debug_attack_hitbox_.reset();
     debug_targets_.clear();
@@ -77,18 +79,35 @@ void Combat::clear() {
 }
 
 void Combat::start_preload() {
-    if (preloading_) {
-        return;
-    }
-
     auto ids = player_.get_skills().collect_active_ids();
+    preload_queue_.assign(ids.begin(), ids.end());
+    preloading_ = !preload_queue_.empty();
+}
 
-    if (ids.empty()) {
-        return;
+bool Combat::preload() {
+    if (!preloading_) {
+        return true;
     }
 
-    preload_queue_.assign(ids.begin(), ids.end());
-    preloading_ = true;
+    const auto deadline = std::chrono::steady_clock::now()
+                          + std::chrono::milliseconds(PRELOAD_BUDGET_MS);
+    while (!preload_queue_.empty()
+           && std::chrono::steady_clock::now() < deadline) {
+        get_move(preload_queue_.front());
+        preload_queue_.pop_front();
+    }
+
+    preloading_ = !preload_queue_.empty();
+    return !preloading_;
+}
+
+void Combat::collect_preload_textures(std::vector<const Texture *> &textures) const {
+    for (int32_t id : player_.get_skills().collect_active_ids()) {
+        const auto found = skills_.find(id);
+        if (found != skills_.end()) {
+            found->second.collect_textures(textures);
+        }
+    }
 }
 
 void Combat::draw(double viewx, double viewy, float alpha) const {
@@ -184,23 +203,6 @@ void Combat::update() {
     });
 
     damage_numbers_.remove_if([](DamageNumber &dn) { return dn.update(); });
-
-    // Process skill preload queue within time budget
-    if (preloading_) {
-        auto deadline = std::chrono::steady_clock::now()
-                        + std::chrono::milliseconds(PRELOAD_BUDGET_MS);
-
-        while (!preload_queue_.empty()
-               && std::chrono::steady_clock::now() < deadline) {
-            int32_t id = preload_queue_.front();
-            preload_queue_.pop_front();
-            get_move(id);
-        }
-
-        if (preload_queue_.empty()) {
-            preloading_ = false;
-        }
-    }
 }
 
 void Combat::use_move(int32_t move_id) {

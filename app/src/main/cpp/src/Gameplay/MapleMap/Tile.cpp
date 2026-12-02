@@ -33,6 +33,10 @@ void Tile::draw(Point<int16_t> viewpos) const {
     texture_.draw(pos_ + viewpos);
 }
 
+void Tile::collect_textures(std::vector<const Texture *> &textures) const {
+    textures.push_back(&texture_);
+}
+
 uint8_t Tile::getz() const {
     return z_;
 }

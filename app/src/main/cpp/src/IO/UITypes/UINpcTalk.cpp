@@ -25,6 +25,7 @@
 #include "../Gameplay/Stage.h"
 #include "../Net/Packets/NpcInteractionPackets.h"
 #include "../UI.h"
+#include "../Window.h"
 #include "GameInfo.h"
 #include <string_view>
 #include <regex>
@@ -213,6 +214,11 @@ namespace ms {
     }
 
     void UINpcTalk::draw(float inter) const {
+        if (!Window::get().is_faded_in()) {
+            hide_native();
+            native_dirty_ = true;
+            return;
+        }
         // Read once per change, not once per frame: the window is handed a whole dialog and keeps it,
         // so rebuilding a list the screen already shows would only cost the crossing.
         if (native_dirty_) {

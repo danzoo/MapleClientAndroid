@@ -252,6 +252,21 @@ Animation Skill::get_bullet(const Char &user, int32_t bulletid) const {
     return bullet_->get(user, bulletid);
 }
 
+void Skill::collect_textures(std::vector<const Texture *> &textures) const {
+    if (use_effect_) {
+        use_effect_->collect_textures(textures);
+    }
+    if (hit_effect_) {
+        hit_effect_->collect_textures(textures);
+    }
+    if (affected_effects_) {
+        affected_effects_->collect_textures(textures);
+    }
+    if (bullet_) {
+        bullet_->collect_textures(textures);
+    }
+}
+
 bool Skill::is_attack() const {
     return SkillData::get(skill_id_).is_attack();
 }

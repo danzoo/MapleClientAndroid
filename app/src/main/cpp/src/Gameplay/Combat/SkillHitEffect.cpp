@@ -25,11 +25,22 @@ void SingleHitEffect::apply(const AttackUser &user, Mob &target) const {
     effect_.apply(target, user.flip);
 }
 
+void SingleHitEffect::collect_textures(
+    std::vector<const Texture *> &textures) const {
+    effect_.collect_textures(textures);
+}
+
 TwoHandedHitEffect::TwoHandedHitEffect(const img::node &src) :
     effects_(src["hit"]["0"], src["hit"]["1"]) {}
 
 void TwoHandedHitEffect::apply(const AttackUser &user, Mob &target) const {
     effects_[user.second_weapon].apply(target, user.flip);
+}
+
+void TwoHandedHitEffect::collect_textures(
+    std::vector<const Texture *> &textures) const {
+    effects_[false].collect_textures(textures);
+    effects_[true].collect_textures(textures);
 }
 
 ByLevelHitEffect::ByLevelHitEffect(const img::node &src) {
@@ -53,6 +64,13 @@ void ByLevelHitEffect::apply(const AttackUser &user, Mob &target) const {
     }
 
     iter->second.apply(target, user.flip);
+}
+
+void ByLevelHitEffect::collect_textures(
+    std::vector<const Texture *> &textures) const {
+    for (const auto &effect : effects_) {
+        effect.second.collect_textures(textures);
+    }
 }
 
 ByLevelTwoHandedHitEffect::ByLevelTwoHandedHitEffect(const img::node &src) {
@@ -83,6 +101,14 @@ void ByLevelTwoHandedHitEffect::apply(const AttackUser &user,
     iter->second[user.second_weapon].apply(target, user.flip);
 }
 
+void ByLevelTwoHandedHitEffect::collect_textures(
+    std::vector<const Texture *> &textures) const {
+    for (const auto &effect : effects_) {
+        effect.second[false].collect_textures(textures);
+        effect.second[true].collect_textures(textures);
+    }
+}
+
 BySkillLevelHitEffect::BySkillLevelHitEffect(const img::node &src) {
     for (const auto &sub : src["level"]) {
         auto level = string_conversion::or_zero<int32_t>(sub.name());
@@ -95,6 +121,13 @@ void BySkillLevelHitEffect::apply(const AttackUser &user, Mob &target) const {
 
     if (iter != effects_.end()) {
         iter->second.apply(target, user.flip);
+    }
+}
+
+void BySkillLevelHitEffect::collect_textures(
+    std::vector<const Texture *> &textures) const {
+    for (const auto &effect : effects_) {
+        effect.second.collect_textures(textures);
     }
 }
 }  // namespace ms

@@ -40,16 +40,22 @@ void SetFieldHandler::transition(int32_t mapid, uint8_t portalid) const {
 
     Window::get().fadeout(Constants::SCREEN_FADE_MS, [mapid, portalid]() {
         GraphicsGL::get().clear();
-
+        GraphicsGL::get().begin_preload();
         Stage::get().load(mapid, portalid);
+        Stage::get().start_preload();
+    }, []() {
+        if (!Stage::get().preload()) {
+            return false;
+        }
 
+        Stage::get().transfer_player();
         UI::get().enable();
         Timer::get().start();
         GraphicsGL::get().unlock();
-
-        Stage::get().transfer_player();
+        return true;
     });
 
+    UI::get().disable();
     GraphicsGL::get().lock();
     Stage::get().clear();
     Timer::get().start();

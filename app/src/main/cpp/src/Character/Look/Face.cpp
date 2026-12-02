@@ -74,6 +74,14 @@ void Face::draw(Expression::Id expression,
     }
 }
 
+void Face::collect_textures(std::vector<const Texture *> &textures) const {
+    for (const auto &expression : expressions_) {
+        for (const auto &frame : expression) {
+            textures.push_back(&frame.second.texture);
+        }
+    }
+}
+
 uint8_t Face::nextframe(Expression::Id exp, uint8_t frame) const {
     return expressions_[exp].count(frame + 1) ? frame + 1 : 0;
 }

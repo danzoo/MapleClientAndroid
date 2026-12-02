@@ -96,6 +96,7 @@ namespace ms {
         static uint32_t bit(GamepadConfig::Slot slot);
 
         bool connected_ = false;
+        bool loading_suspended_ = false;
         // Every key-driven slot the controller reports as held.
         uint32_t state_ = 0;
         // Slots pressed while a dialog or menu owned the screen. They are let go as confirm and

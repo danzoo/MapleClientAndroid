@@ -25,6 +25,7 @@
 #include "Stage.h"
 #include "UI.h"
 #include "UIStateGame.h"
+#include "Window.h"
 #include "glfm.h"
 
 namespace ms {
@@ -183,6 +184,10 @@ namespace ms {
             }
         }
 
+        if (Window::get().is_loading()) {
+            return;
+        }
+
         // Jumping and attacking are how a player answers a dialog, so while one owns the screen
         // those two bindings answer it instead of doing their own job.
         if (modal && mapping.type == KeyType::Id::ACTION
@@ -281,6 +286,10 @@ namespace ms {
         }
 
         held.pressed = clock::now();
+        if (Window::get().is_loading()) {
+            loading_suspended_ = true;
+            return;
+        }
         UI::get().send_key(GamepadConfig::keycode(slot), true);
     }
 
@@ -340,8 +349,23 @@ namespace ms {
             connect_expiry_ = now + CONNECT_TIMEOUT;
         }
 
+        if (Window::get().is_loading()) {
+            loading_suspended_ = true;
+            return;
+        }
         if (UI::get().get_state_type() != typeid(UIStateGame)) {
             return;
+        }
+
+        if (loading_suspended_) {
+            loading_suspended_ = false;
+            for (Direction direction : kDirections) {
+                DirectionState &held = directions_[direction];
+                if (held.holders > 0) {
+                    UI::get().send_key(GamepadConfig::keycode(held.slot), true);
+                    held.pressed = now;
+                }
+            }
         }
 
         // Held buttons keep their action going; Android doesn't report them again.
@@ -493,6 +517,7 @@ namespace ms {
 
     void Gamepad::disconnect() {
         connected_ = false;
+        loading_suspended_ = false;
         state_ = 0;
         confirm_ = 0;
         cancel_ = 0;

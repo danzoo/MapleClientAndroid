@@ -501,6 +501,13 @@ namespace ms {
             return;
         }
 
+        if (Window::get().is_loading()) {
+            if (g_shown) {
+                apply_faded(false);
+            }
+            return;
+        }
+
         // The window is not part of the picture the transition fades, so it waits for that to hand
         // the scene back: appearing over a loading screen, or over a map that is still being put
         // together, reads as a window that arrived before the game did.

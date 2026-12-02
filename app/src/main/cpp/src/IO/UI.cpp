@@ -121,6 +121,12 @@ namespace ms {
     }
 
     void UI::send_cursor(Point<int16_t> cursorpos, Cursor::State cursorstate) {
+        if (Window::get().is_loading()) {
+            cursor_.set_state(Cursor::State::IDLE);
+            cursor_.set_position(cursorpos);
+            return;
+        }
+
         Cursor::State nextstate = state_->send_cursor(cursorstate, cursorpos);
         cursor_.set_state(nextstate);
         cursor_.set_position(cursorpos);
@@ -142,7 +148,9 @@ namespace ms {
     }
 
     void UI::send_scroll(double yoffset) {
-        state_->send_scroll(yoffset);
+        if (!Window::get().is_loading()) {
+            state_->send_scroll(yoffset);
+        }
     }
 
     void UI::send_close() {
@@ -150,6 +158,10 @@ namespace ms {
     }
 
     void UI::send_cursor(bool pressed) {
+        if (Window::get().is_loading()) {
+            return;
+        }
+
         Cursor::State cursorstate =
                 (pressed && enabled_) ? Cursor::State::CLICKING : Cursor::State::IDLE;
         Point<int16_t> cursorpos = cursor_.get_position();
@@ -184,16 +196,27 @@ namespace ms {
     }
 
     void UI::rightclick() {
+        if (Window::get().is_loading()) {
+            return;
+        }
         Point<int16_t> pos = cursor_.get_position();
         state_->rightclick(pos);
     }
 
     void UI::doubleclick() {
+        if (Window::get().is_loading()) {
+            return;
+        }
         Point<int16_t> pos = cursor_.get_position();
         state_->doubleclick(pos);
     }
 
     void UI::send_key(int32_t keycode, bool pressed) {
+        if (Window::get().is_loading()) {
+            is_key_down_[keycode] = pressed;
+            return;
+        }
+
         if (is_key_down_[keyboard_.capslock_code()]) {
             caps_lock_enabled_ = !caps_lock_enabled_;
         }
@@ -379,6 +402,10 @@ namespace ms {
     }
 
     void UI::send_key(uint32_t unicode) {
+        if (Window::get().is_loading()) {
+            return;
+        }
+
         if (focused_text_field_) {
             focused_text_field_->get().send_key(KeyType::Id::TEXT, unicode, true);
         }
@@ -522,7 +549,9 @@ namespace ms {
     }
 
     void UI::send_action(KeyAction::Id action) {
-        state_->send_key(KeyType::Id::MENU, action, true, false);
+        if (!Window::get().is_loading()) {
+            state_->send_key(KeyType::Id::MENU, action, true, false);
+        }
     }
 
     bool UI::is_modal_active() {

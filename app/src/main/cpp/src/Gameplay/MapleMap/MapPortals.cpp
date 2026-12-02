@@ -87,6 +87,15 @@ void MapPortals::draw(Point<int16_t> viewpos, float inter) const {
     }
 }
 
+void MapPortals::collect_textures(std::vector<const Texture *> &textures) const {
+    for (const auto &portal : portals_by_id_) {
+        const auto animation = animations_.find(portal.second.get_type());
+        if (animation != animations_.end()) {
+            animation->second.collect_textures(textures);
+        }
+    }
+}
+
 Point<int16_t> MapPortals::get_portal_by_id(uint8_t portal_id) const {
     auto iter = portals_by_id_.find(portal_id);
 

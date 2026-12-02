@@ -16,6 +16,7 @@
 #pragma once
 
 #include <memory>
+#include <vector>
 
 #include "SkillAction.h"
 #include "SkillAffectedEffect.h"
@@ -42,6 +43,8 @@ public:
     void apply_affected_effects(Char &user) const override;
 
     Animation get_bullet(const Char &user, int32_t bulletid) const override;
+
+    void collect_textures(std::vector<const Texture *> &textures) const;
 
     bool is_attack() const override;
 

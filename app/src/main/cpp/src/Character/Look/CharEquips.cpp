@@ -32,6 +32,14 @@ void CharEquips::draw(EquipSlot::Id slot,
     }
 }
 
+void CharEquips::collect_textures(std::vector<const Texture *> &textures) const {
+    for (const auto &cloth : clothes_) {
+        if (cloth.second) {
+            cloth.second->collect_textures(textures);
+        }
+    }
+}
+
 void CharEquips::add_equip(int32_t itemid, const BodyDrawInfo &drawinfo) {
     if (itemid <= 0) {
         return;

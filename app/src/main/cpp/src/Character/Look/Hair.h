@@ -16,6 +16,7 @@
 #pragma once
 
 #include <array>
+#include <vector>
 
 #include "../../Graphics/Texture.h"
 #include "BodyDrawInfo.h"
@@ -40,6 +41,8 @@ public:
               Layer layer,
               uint8_t frame,
               const DrawArgument &args) const;
+
+    void collect_textures(std::vector<const Texture *> &textures) const;
 
     const std::string &get_name() const;
 

@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <vector>
+
 #include "../../Audio/Audio.h"
 #include "../../Net/Login.h"
 #include "../../Template/Interpolated.h"
@@ -41,6 +43,8 @@ public:
               bool flip,
               Stance::Id stance,
               Expression::Id expression) const;
+
+    void collect_textures(std::vector<const Texture *> &textures) const;
 
     bool update(uint16_t timestep);
 

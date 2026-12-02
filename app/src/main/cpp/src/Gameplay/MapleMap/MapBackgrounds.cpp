@@ -162,6 +162,10 @@ void Background::update() {
     animation_.update();
 }
 
+void Background::collect_textures(std::vector<const Texture *> &textures) const {
+    animation_.collect_textures(textures);
+}
+
 MapBackgrounds::MapBackgrounds(const img::node &src) {
     int16_t no = 0;
     img::node back = src[std::to_string(no)];
@@ -211,6 +215,16 @@ void MapBackgrounds::update() {
 
     for (auto &foreground : foregrounds_) {
         foreground.update();
+    }
+}
+
+void MapBackgrounds::collect_textures(std::vector<const Texture *> &textures) const {
+    for (const auto &background : backgrounds_) {
+        background.collect_textures(textures);
+    }
+
+    for (const auto &foreground : foregrounds_) {
+        foreground.collect_textures(textures);
     }
 }
 }  // namespace ms

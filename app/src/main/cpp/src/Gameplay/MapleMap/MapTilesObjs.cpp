@@ -40,6 +40,16 @@ void TilesObjs::update() {
     }
 }
 
+void TilesObjs::collect_textures(std::vector<const Texture *> &textures) const {
+    for (const auto &item : tiles_) {
+        item.second.collect_textures(textures);
+    }
+
+    for (const auto &item : objs_) {
+        item.second.collect_textures(textures);
+    }
+}
+
 int16_t TilesObjs::trap_damage_at(const Rectangle<int16_t> &body) const {
     for (const auto &iter : objs_) {
         if (int16_t damage = iter.second.trap_damage_at(body)) {
@@ -76,6 +86,12 @@ void MapTilesObjs::draw(Layer::Id layer,
 void MapTilesObjs::update() {
     for (auto iter : layers_) {
         iter.second.update();
+    }
+}
+
+void MapTilesObjs::collect_textures(std::vector<const Texture *> &textures) const {
+    for (auto stance : layers_) {
+        stance.second.collect_textures(textures);
     }
 }
 

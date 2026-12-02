@@ -555,6 +555,10 @@ namespace ms {
     }
 
     bool NativeTooltip::show(const List &list) {
+        if (!list.empty() && !Window::get().is_faded_in()) {
+            close();
+            return false;
+        }
         if (!g_shown && !open()) {
             return false;
         }

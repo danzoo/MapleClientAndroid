@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <vector>
+
 #include "../../Character/Char.h"
 
 namespace ms {
@@ -24,6 +26,8 @@ public:
     virtual ~SkillUseEffect() = default;
 
     virtual void apply(Char &target) const = 0;
+
+    virtual void collect_textures(std::vector<const Texture *> &textures) const {}
 
 protected:
     class Effect {
@@ -35,6 +39,10 @@ protected:
 
         void apply(Char &target) const {
             target.show_attack_effect(animation_, z_);
+        }
+
+        void collect_textures(std::vector<const Texture *> &textures) const {
+            animation_.collect_textures(textures);
         }
 
     private:
@@ -56,6 +64,8 @@ public:
 
     void apply(Char &target) const override;
 
+    void collect_textures(std::vector<const Texture *> &textures) const override;
+
 private:
     Effect effect_;
 };
@@ -68,6 +78,8 @@ public:
 
     void apply(Char &target) const override;
 
+    void collect_textures(std::vector<const Texture *> &textures) const override;
+
 private:
     BoolPair<Effect> effects_;
 };
@@ -79,6 +91,8 @@ public:
 
     void apply(Char &target) const override;
 
+    void collect_textures(std::vector<const Texture *> &textures) const override;
+
 private:
     std::vector<Effect> effects_;
 };
@@ -89,6 +103,8 @@ public:
     ByLevelUseEffect(const img::node &src);
 
     void apply(Char &target) const override;
+
+    void collect_textures(std::vector<const Texture *> &textures) const override;
 
 private:
     std::map<uint16_t, Effect> effects_;

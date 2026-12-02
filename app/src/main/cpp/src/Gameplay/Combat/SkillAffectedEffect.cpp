@@ -22,4 +22,9 @@ SingleAffectedEffect::SingleAffectedEffect(const img::node &src) :
 void SingleAffectedEffect::apply(Char &target) const {
     effect_.apply(target);
 }
+
+void SingleAffectedEffect::collect_textures(
+    std::vector<const Texture *> &textures) const {
+    effect_.collect_textures(textures);
+}
 }  // namespace ms

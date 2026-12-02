@@ -84,6 +84,10 @@ void Obj::draw(Point<int16_t> viewpos, float inter) const {
     animation_.draw(DrawArgument(pos_ + viewpos, flip_), inter);
 }
 
+void Obj::collect_textures(std::vector<const Texture *> &textures) const {
+    animation_.collect_textures(textures);
+}
+
 uint8_t Obj::getz() const {
     return z_;
 }

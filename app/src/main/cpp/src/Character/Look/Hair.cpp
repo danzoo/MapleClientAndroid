@@ -83,6 +83,16 @@ void Hair::draw(Stance::Id stance,
     frameit->second.draw(args);
 }
 
+void Hair::collect_textures(std::vector<const Texture *> &textures) const {
+    for (const auto &stance : stances_) {
+        for (const auto &layer : stance) {
+            for (const auto &frame : layer) {
+                textures.push_back(&frame.second);
+            }
+        }
+    }
+}
+
 const std::string &Hair::get_name() const {
     return name_;
 }

@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <imgwz/node.hpp>
 #include <string>
+#include <vector>
 
 #include "../Graphics/Texture.h"
 #include "../Template/Point.h"
@@ -30,6 +31,8 @@ public:
 
     // Draw the tile.
     void draw(Point<int16_t> viewpos) const;
+
+    void collect_textures(std::vector<const Texture *> &textures) const;
 
     // Returns depth of the tile.
     uint8_t getz() const;

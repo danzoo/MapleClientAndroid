@@ -16,6 +16,8 @@
 #include "Stage.h"
 
 #include <imgwz/wz.hpp>
+#include <android/log.h>
+#include <unordered_set>
 #include <utility>
 
 #include "../Configuration.h"
@@ -74,10 +76,107 @@ void Stage::load(int32_t mapid, int8_t portalid) {
             respawn(portalid);
             break;
         case State::TRANSITION: respawn(portalid); break;
+        case State::ACTIVE:
+        case State::PRELOADING: return;
     }
 
     state_ = State::ACTIVE;
+}
+
+void Stage::start_preload() {
+    state_ = State::PRELOADING;
+    preload_textures_.clear();
+    preload_texture_index_ = 0;
+    preload_collected_ = false;
+    preload_scene_ready_ = false;
+    preload_missing_textures_ = 0;
+    preload_settling_ = false;
+    preload_upload_count_ = 0;
     combat_.start_preload();
+}
+
+bool Stage::preload() {
+    if (state_ != State::PRELOADING) {
+        // A canceled/replaced load must not run the old transition's success callback.
+        return false;
+    }
+
+    if (!preload_collected_) {
+        if (!combat_.preload()) {
+            return false;
+        }
+        player_.get_look().collect_textures(preload_textures_);
+        tiles_objs_.collect_textures(preload_textures_);
+        backgrounds_.collect_textures(preload_textures_);
+        portals_.collect_textures(preload_textures_);
+        combat_.collect_preload_textures(preload_textures_);
+
+        std::unordered_set<size_t> seen;
+        std::vector<const Texture *> unique;
+        unique.reserve(preload_textures_.size());
+        for (const auto *texture : preload_textures_) {
+            if (texture && texture->is_valid() && seen.insert(texture->bitmap().id()).second) {
+                unique.push_back(texture);
+            }
+        }
+        preload_textures_ = std::move(unique);
+        GraphicsGL::get().prepare_preload_atlas();
+        preload_collected_ = true;
+        // Reserve the first scene/UI before dormant skill frames fill the atlas. Physics and
+        // input remain suspended; Window still presents these pictures completely black.
+        preload_scene_ready_ = true;
+        GraphicsGL::get().unlock();
+        return false;
+    }
+
+    if (!preload_settling_) {
+        const auto deadline = std::chrono::steady_clock::now()
+                              + std::chrono::milliseconds(PRELOAD_BUDGET_MS);
+        while (preload_texture_index_ < preload_textures_.size()
+               && std::chrono::steady_clock::now() < deadline) {
+            if (!GraphicsGL::get().preload_bitmap(
+                    preload_textures_[preload_texture_index_]->bitmap())) {
+                ++preload_missing_textures_;
+            }
+            ++preload_texture_index_;
+        }
+        if (preload_texture_index_ < preload_textures_.size()) {
+            return false;
+        }
+
+        preload_settling_ = true;
+        preload_settle_start_ = std::chrono::steady_clock::now();
+        preload_last_upload_ = preload_settle_start_;
+        preload_upload_count_ = GraphicsGL::get().preload_upload_count();
+        return false;
+    }
+
+    const auto now = std::chrono::steady_clock::now();
+    const size_t uploads = GraphicsGL::get().preload_upload_count();
+    if (uploads != preload_upload_count_) {
+        preload_upload_count_ = uploads;
+        preload_last_upload_ = now;
+    }
+    // Continue drawing real scene/UI frames behind the black mask rather than sleeping or
+    // letting the map simulation run. Newly discovered sprites/glyphs extend the quiet window.
+    if (now - preload_settle_start_ < std::chrono::milliseconds(PRELOAD_SETTLE_MS)
+        || now - preload_last_upload_ < std::chrono::milliseconds(PRELOAD_QUIET_MS)) {
+        return false;
+    }
+
+    // Queue exhaustion is not GPU completion. Finish pending uploads and hidden draws while
+    // the black frame is still on screen, before the handler releases input or starts fading in.
+    GraphicsGL::get().finish_preload_gpu();
+    __android_log_print(ANDROID_LOG_INFO, "Preload",
+                        "%zu textures processed, %zu nonresident, %zu uploads, %lld ms settling",
+                        preload_textures_.size(), preload_missing_textures_, uploads,
+                        static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                            now - preload_settle_start_).count()));
+    GraphicsGL::get().end_preload();
+    preload_textures_.clear();
+    preload_texture_index_ = 0;
+    state_ = State::ACTIVE;
+    return true;
 }
 
 void Stage::load_player(const CharEntry &entry,
@@ -94,7 +193,14 @@ void Stage::load_player(const CharEntry &entry,
 }
 
 void Stage::clear() {
+    GraphicsGL::get().end_preload();
     state_ = State::INACTIVE;
+    preload_textures_.clear();
+    preload_texture_index_ = 0;
+    preload_collected_ = false;
+    preload_scene_ready_ = false;
+    preload_settling_ = false;
+    preload_upload_count_ = 0;
     // The next field re-sends its buffs; let the magnet edge fire again so the coin effect and
     // the pickup start time are both rebuilt on the new map.
     magnet_active_ = false;
@@ -143,7 +249,8 @@ void Stage::respawn(int8_t portalid) {
 }
 
 void Stage::draw(float alpha) const {
-    if (state_ != State::ACTIVE) {
+    if (state_ != State::ACTIVE
+        && !(state_ == State::PRELOADING && preload_scene_ready_)) {
         return;
     }
 
@@ -318,6 +425,9 @@ void Stage::check_ladders(bool up) {
 }
 
 void Stage::pick_up() {
+    if (state_ != State::ACTIVE) {
+        return;
+    }
     auto [drop_oid, drop_pos] = drops_.find_loot_at(player_.get_position(),
                                                   player_.get_look().get_body_height());
 
@@ -440,6 +550,9 @@ void Stage::send_key(KeyType::Id type, int32_t action, bool down) {
 }
 
 Cursor::State Stage::send_cursor(bool pressed, Point<int16_t> position) {
+    if (state_ != State::ACTIVE) {
+        return Cursor::State::IDLE;
+    }
     auto statusbar = UI::get().get_element<UIStatusBar>();
 
     if (statusbar && statusbar->get().is_menu_active()) {
@@ -460,6 +573,9 @@ Cursor::State Stage::send_cursor(bool pressed, Point<int16_t> position) {
 }
 
 void Stage::doubleclick(Point<int16_t> pos) {
+    if (state_ != State::ACTIVE) {
+        return;
+    }
     const Point<int16_t> viewpos = Constants::to_view_space(pos);
     auto chr = chars_.get_char(viewpos, camera_.position());
 
@@ -556,6 +672,9 @@ void Stage::clear_channel_objects() {
 }
 
 void Stage::change_channel(uint8_t ch) {
+    if (state_ != State::ACTIVE) {
+        return;
+    }
     UI::get().disable();
     GraphicsGL::get().lock();
     fn_change_channel(ch);

@@ -105,6 +105,16 @@ void Body::draw(Stance::Id stance,
     }
 }
 
+void Body::collect_textures(std::vector<const Texture *> &textures) const {
+    for (const auto &stance : stances_) {
+        for (const auto &layer : stance) {
+            for (const auto &frame : layer) {
+                textures.push_back(&frame.second);
+            }
+        }
+    }
+}
+
 int32_t Body::get_height(Stance::Id stance, uint8_t frame) const {
     bool found = false;
     int32_t top = 0;

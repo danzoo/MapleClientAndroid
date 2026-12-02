@@ -43,9 +43,17 @@ void transition(int32_t mapid, uint8_t portalid) {
 
     Window::get().fadeout(Constants::SCREEN_FADE_MS, [mapid, portalid]() {
         GraphicsGL::get().clear();
+        GraphicsGL::get().begin_preload();
         Stage::get().load(mapid, portalid);
+        Stage::get().start_preload();
+    }, []() {
+        if (!Stage::get().preload()) {
+            return false;
+        }
+
         UI::get().enable();
         GraphicsGL::get().unlock();
+        return true;
     });
 
     UI::get().disable();

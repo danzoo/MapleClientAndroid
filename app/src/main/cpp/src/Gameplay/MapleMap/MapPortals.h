@@ -16,6 +16,7 @@
 #pragma once
 
 #include <unordered_map>
+#include <vector>
 
 #include "Portal.h"
 
@@ -34,6 +35,8 @@ public:
     void update(Point<int16_t> playerpos);
 
     void draw(Point<int16_t> viewpos, float inter) const;
+
+    void collect_textures(std::vector<const Texture *> &textures) const;
 
     Portal::WarpInfo find_warp_at(Point<int16_t> playerpos);
 

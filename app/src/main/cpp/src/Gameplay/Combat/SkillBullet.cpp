@@ -31,6 +31,10 @@ Animation SingleBullet::get(const Char &, int32_t) const {
     return ball_.animation;
 }
 
+void SingleBullet::collect_textures(std::vector<const Texture *> &textures) const {
+    ball_.animation.collect_textures(textures);
+}
+
 BySkillLevelBullet::BySkillLevelBullet(const img::node &src, int32_t id) {
     skill_id_ = id;
 
@@ -48,5 +52,12 @@ Animation BySkillLevelBullet::get(const Char &user, int32_t) const {
         return iter->second.animation;
     }
     return {};
+}
+
+void BySkillLevelBullet::collect_textures(
+    std::vector<const Texture *> &textures) const {
+    for (const auto &bullet : bullets_) {
+        bullet.second.animation.collect_textures(textures);
+    }
 }
 }  // namespace ms

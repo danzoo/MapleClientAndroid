@@ -548,6 +548,9 @@ namespace ms {
                             GL_RGBA,
                             GL_UNSIGNED_BYTE,
                             dst);
+            if (preloading_) {
+                ++preload_upload_count_;
+            }
 
             glyph.offset = Offset(static_cast<GLshort>(atlas.glyph_x + 1),
                                   static_cast<GLshort>(atlas.glyph_y + 1),
@@ -636,7 +639,43 @@ namespace ms {
     }
 
     void GraphicsGL::add_bitmap(const img::bitmap &bmp) {
-        get_offset(scene_atlas_, bmp);
+        if (!preloading_) {
+            get_offset(scene_atlas_, bmp);
+        }
+    }
+
+    void GraphicsGL::begin_preload() {
+        preloading_ = true;
+        preload_capacity_misses_ = 0;
+        preload_upload_count_ = 0;
+    }
+
+    void GraphicsGL::prepare_preload_atlas() {
+        // The old scene is covered by a presented black frame. Rewind once before warming,
+        // never after it, so cached Skill/CharLook objects regain valid GPU offsets too.
+        clear_internal(scene_atlas_);
+    }
+
+    bool GraphicsGL::preload_bitmap(const img::bitmap &bmp) {
+        const auto &offset = get_offset(scene_atlas_, bmp);
+        return bmp.width() <= 0 || bmp.height() <= 0
+               || (offset.right > offset.left && offset.bottom > offset.top);
+    }
+
+    void GraphicsGL::finish_preload_gpu() {
+        // This blocking barrier runs once, while the presented surface is still black. It
+        // includes uploads and first-use render work, not just CPU-side queue construction.
+        glFinish();
+    }
+
+    void GraphicsGL::end_preload() {
+        if (preload_capacity_misses_ != 0) {
+            __android_log_print(ANDROID_LOG_WARN, "Preload",
+                                "%zu bitmaps exceed scene atlas capacity; retaining warmed textures, "
+                                "remaining textures use on-demand upload", preload_capacity_misses_);
+        }
+        preloading_ = false;
+        preload_capacity_misses_ = 0;
     }
 
     const GraphicsGL::Offset &GraphicsGL::get_offset(AtlasState &atlas, const img::bitmap &bmp) {
@@ -756,6 +795,13 @@ namespace ms {
                     // clearest victim: one picture sampled a stale slot and looked as though the
                     // animation had started over. Remember the overflow and reclaim at the start
                     // of the next frame instead; this bitmap sits out the rest of this one.
+                    if (preloading_) {
+                        // A set larger than one atlas cannot be made resident by retrying it.
+                        // Keep successful warmups; do not queue a reclaim that destroys them on
+                        // the first visible frame, or poison this bitmap's future draw offset.
+                        ++preload_capacity_misses_;
+                        return null_offset_;
+                    }
                     atlas.overflow_pending = true;
 
                     return atlas.offsets.emplace(id, null_offset_).first->second;
@@ -829,6 +875,9 @@ namespace ms {
                         GL_RGBA,
                         GL_UNSIGNED_BYTE,
                         dst);
+        if (preloading_) {
+            ++preload_upload_count_;
+        }
 
         return atlas.offsets
                 .emplace(std::piecewise_construct,

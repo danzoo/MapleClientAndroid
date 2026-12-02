@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <vector>
+
 #include "../Graphics/Animation.h"
 #include "../Template/Point.h"
 #include "../Template/Rectangle.h"
@@ -30,6 +32,8 @@ public:
 
     // Draw the obj at the specified position.
     void draw(Point<int16_t> viewpos, float inter) const;
+
+    void collect_textures(std::vector<const Texture *> &textures) const;
 
     // Return depth of the obj.
     uint8_t getz() const;

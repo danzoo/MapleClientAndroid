@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <vector>
+
 #include "../../Template/BoolPair.h"
 #include "../Character/Char.h"
 #include "imgwz/wz.hpp"
@@ -27,6 +29,8 @@ public:
 
     virtual void apply(Char &target) const = 0;
 
+    virtual void collect_textures(std::vector<const Texture *> &textures) const {}
+
 protected:
     class Effect {
     public:
@@ -38,6 +42,10 @@ protected:
 
         void apply(Char &target) const {
             target.show_attack_effect(animation_, z_);
+        }
+
+        void collect_textures(std::vector<const Texture *> &textures) const {
+            animation_.collect_textures(textures);
         }
 
     private:
@@ -59,6 +67,8 @@ public:
     SingleAffectedEffect(const img::node &src);
 
     void apply(Char &target) const override;
+
+    void collect_textures(std::vector<const Texture *> &textures) const override;
 
 private:
     Effect effect_;

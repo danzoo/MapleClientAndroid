@@ -41,10 +41,13 @@ namespace ms {
 
         void begin();
 
-        void end() const;
+        void end();
 
-        // Fade the whole screen out over the given number of milliseconds, then run the procedure.
-        void fadeout(uint16_t millis, std::function<void()> fadeprocedure);
+        // Present a fully black frame before running the procedure. An optional loading step
+        // keeps the screen black until it returns true, then the scene fades back in.
+        void fadeout(uint16_t millis,
+                     std::function<void()> fadeprocedure,
+                     std::function<bool()> loadingstep = {});
 
         // Whether the screen is showing the scene at full strength. A transition takes the whole
         // picture down and back up, and anything that is not part of that picture - a platform
@@ -58,6 +61,9 @@ namespace ms {
         bool is_fading_out() const;
 
         bool is_fading_in() const;
+
+        // A transition owns input and native overlays until the screen is fully faded in.
+        bool is_loading() const;
 
         void set_clipboard(const std::string &text) const;
 
@@ -98,6 +104,9 @@ namespace ms {
         GLFMDisplay *display;
         float opacity_;
         float opc_step_;
+        float fade_in_step_ = 0.0f;
+        bool black_frame_presented_ = false;
+        bool loading_ = false;
         // Surface pixels per game unit, and the centring offsets of the view box.
         double scale_ = 1.0;
         int32_t offset_x_ = 0;
@@ -108,5 +117,6 @@ namespace ms {
         int32_t surface_width_ = 0;
         int32_t surface_height_ = 0;
         std::function<void()> fade_procedure_;
+        std::function<bool()> loading_step_;
     };
 }  // namespace ms

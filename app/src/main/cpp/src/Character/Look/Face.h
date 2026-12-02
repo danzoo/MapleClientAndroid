@@ -16,6 +16,7 @@
 #pragma once
 
 #include <array>
+#include <vector>
 
 #include "../../Graphics/Texture.h"
 #include "BodyDrawInfo.h"
@@ -63,6 +64,8 @@ public:
     void draw(Expression::Id expression,
               uint8_t frame,
               const DrawArgument &args) const;
+
+    void collect_textures(std::vector<const Texture *> &textures) const;
 
     uint8_t nextframe(Expression::Id expression, uint8_t frame) const;
 

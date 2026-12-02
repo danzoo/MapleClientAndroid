@@ -16,6 +16,7 @@
 #pragma once
 
 #include <array>
+#include <vector>
 
 #include "../../Graphics/Texture.h"
 #include "BodyDrawInfo.h"
@@ -44,6 +45,8 @@ public:
               Layer layer,
               uint8_t frame,
               const DrawArgument &args) const;
+
+    void collect_textures(std::vector<const Texture *> &textures) const;
 
     // Vertical span of the assembled head and body canvases for this pose.
     int32_t get_height(Stance::Id stance, uint8_t frame) const;

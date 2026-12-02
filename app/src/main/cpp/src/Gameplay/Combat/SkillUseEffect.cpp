@@ -25,12 +25,23 @@ void SingleUseEffect::apply(Char &target) const {
     effect_.apply(target);
 }
 
+void SingleUseEffect::collect_textures(
+    std::vector<const Texture *> &textures) const {
+    effect_.collect_textures(textures);
+}
+
 TwoHandedUseEffect::TwoHandedUseEffect(const img::node &src) :
     effects_(src["effect"]["0"], src["effect"]["1"]) {}
 
 void TwoHandedUseEffect::apply(Char &target) const {
     bool twohanded = target.is_twohanded();
     effects_[twohanded].apply(target);
+}
+
+void TwoHandedUseEffect::collect_textures(
+    std::vector<const Texture *> &textures) const {
+    effects_[false].collect_textures(textures);
+    effects_[true].collect_textures(textures);
 }
 
 MultiUseEffect::MultiUseEffect(const img::node &src) {
@@ -48,6 +59,13 @@ MultiUseEffect::MultiUseEffect(const img::node &src) {
 void MultiUseEffect::apply(Char &target) const {
     for (const auto &effect : effects_) {
         effect.apply(target);
+    }
+}
+
+void MultiUseEffect::collect_textures(
+    std::vector<const Texture *> &textures) const {
+    for (const auto &effect : effects_) {
+        effect.collect_textures(textures);
     }
 }
 
@@ -73,6 +91,13 @@ void ByLevelUseEffect::apply(Char &target) const {
     }
 
     iter->second.apply(target);
+}
+
+void ByLevelUseEffect::collect_textures(
+    std::vector<const Texture *> &textures) const {
+    for (const auto &effect : effects_) {
+        effect.second.collect_textures(textures);
+    }
 }
 
 void IronBodyUseEffect::apply(Char &target) const {
