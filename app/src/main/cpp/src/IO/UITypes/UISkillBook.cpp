@@ -237,15 +237,15 @@ UISkillBook::UISkillBook(const CharStats &in_stats,
     slider_ = Slider(Slider::Type::DEFAULT_SILVER,
                      Range<int16_t>(93, 317),
                      295,
-                     ROWS_,
-                     1,
+                     VISIBLE_ROWS_,
+                     VISIBLE_ROWS_,
                      [&](bool upwards) {
-                         int16_t shift = upwards ? -1 : 1;
-                         bool above = offset_ + shift >= 0;
-                         bool below = offset_ + 4 + shift <= skill_count_;
-
-                         if (above && below) {
-                             change_offset(offset_ + shift);
+                         const int32_t shift = upwards ? -1 : 1;
+                         const int32_t new_offset = static_cast<int32_t>(offset_) + shift;
+                         const int32_t total_rows = (skill_count_ + COLUMNS_ - 1) / COLUMNS_;
+                         const int32_t max_offset = std::max<int32_t>(0, total_rows - VISIBLE_ROWS_);
+                         if (new_offset >= 0 && new_offset <= max_offset) {
+                             change_offset(static_cast<uint16_t>(new_offset));
                          }
                      });
 
@@ -270,7 +270,7 @@ void UISkillBook::draw(float alpha) const {
     Point<int16_t> skill_position_r =
         position_ + SKILL_OFFSET_ + Point<int16_t>(-1 + ROW_WIDTH_, 0);
 
-    for (size_t i = 0; i < ROWS_; i++) {
+    for (size_t i = 0; i < VISIBLE_SKILLS_; i++) {
         Point<int16_t> pos = skill_position_l;
 
         if (i % 2) {
@@ -279,7 +279,7 @@ void UISkillBook::draw(float alpha) const {
 
         // The list is a window onto skills_ at offset_, the same window the scroll strip, the
         // spend arrows and the double-click hit test all look through.
-        size_t row = offset_ + i;
+        size_t row = COLUMNS_ * offset_ + i;
 
         if (row < skills_.size()) {
             if (check_required(skills_[row].get_id())) {
@@ -294,7 +294,7 @@ void UISkillBook::draw(float alpha) const {
             skillb_.draw(pos);
         }
 
-        if (i < ROWS_ - 2) {
+        if (i < VISIBLE_SKILLS_ - 2) {
             line_.draw(pos + LINE_OFFSET_);
         }
 
@@ -446,7 +446,7 @@ Button::State UISkillBook::button_pressed(uint16_t id) {
         case Buttons::BT_SPUP9:
         case Buttons::BT_SPUP10:
         case Buttons::BT_SPUP11:
-            send_spup(id - Buttons::BT_SPUP0 + offset_);
+            send_spup(id - Buttons::BT_SPUP0 + COLUMNS_ * offset_);
             break;
         case Buttons::BT_HYPER:
         case Buttons::BT_GUILD_SKILL:
@@ -503,7 +503,7 @@ bool UISkillBook::is_in_drag_range(Point<int16_t> cursorpos) const {
 
     Point<int16_t> relative = cursorpos - position_;
 
-    if (skill_count_ > ROWS_) {
+    if (skill_count_ > VISIBLE_SKILLS_) {
         // More skills than the list shows, so a swipe in it has to scroll it: the list and the strip
         // beside it stay out of the drag range.
         if (slider_.contains(relative)) {
@@ -511,10 +511,10 @@ bool UISkillBook::is_in_drag_range(Point<int16_t> cursorpos) const {
         }
 
         constexpr Rectangle<int16_t> list(SKILL_OFFSET_.x() - 1,
-                                          SKILL_OFFSET_.x() - 1 + 2 * ROW_WIDTH_,
+                                          SKILL_OFFSET_.x() - 1 + COLUMNS_ * ROW_WIDTH_,
                                           SKILL_OFFSET_.y(),
                                           SKILL_OFFSET_.y()
-                                              + ROWS_ / 2 * ROW_HEIGHT_);
+                                              + VISIBLE_ROWS_ * ROW_HEIGHT_);
 
         return !list.contains(relative);
     }
@@ -556,8 +556,8 @@ Cursor::State UISkillBook::send_cursor(bool clicked, Point<int16_t> cursorpos) {
     if (!grabbing_) {
         bool on_skill = false;
 
-        for (size_t i = 0; i < ROWS_; i++) {
-            size_t row = offset_ + i;
+        for (size_t i = 0; i < VISIBLE_SKILLS_; i++) {
+            size_t row = COLUMNS_ * offset_ + i;
 
             if (row >= skills_.size()) {
                 break;
@@ -773,17 +773,21 @@ void UISkillBook::change_tab(uint16_t new_tab) {
         }
     }
 
-    slider_.setrows(ROWS_, skill_count_);
+    const int16_t total_rows = (skill_count_ + COLUMNS_ - 1) / COLUMNS_;
+    slider_.setrows(VISIBLE_ROWS_, total_rows);
+    slider_.setenabled(total_rows > VISIBLE_ROWS_);
     change_offset(0);
     change_sp();
 }
 
 void UISkillBook::change_offset(uint16_t new_offset) {
-    offset_ = new_offset;
+    const int32_t total_rows = (skill_count_ + COLUMNS_ - 1) / COLUMNS_;
+    const int32_t max_offset = std::max<int32_t>(0, total_rows - VISIBLE_ROWS_);
+    offset_ = static_cast<uint16_t>(std::min<int32_t>(new_offset, max_offset));
 
-    for (int i = 0; i < ROWS_; i++) {
+    for (int i = 0; i < VISIBLE_SKILLS_; i++) {
         auto index = Buttons::BT_SPUP0 + i;
-        auto row = offset_ + i;
+        auto row = COLUMNS_ * offset_ + i;
         buttons_[index]->set_active(row < skill_count_);
 
         if (row < skills_.size()) {
@@ -908,41 +912,21 @@ Job::Level UISkillBook::joblevel_by_tab(uint16_t t) const {
 
 const UISkillBook::SkillDisplayMeta *UISkillBook::skill_by_position(
     Point<int16_t> cursorpos) const {
-    int16_t x = cursorpos.x();
-
-    if (x < SKILL_OFFSET_.x() || x > SKILL_OFFSET_.x() + 2 * ROW_WIDTH_) {
+    const int16_t x = cursorpos.x();
+    const int16_t y = cursorpos.y();
+    if (x < SKILL_OFFSET_.x() || x >= SKILL_OFFSET_.x() + COLUMNS_ * ROW_WIDTH_
+        || y < SKILL_OFFSET_.y() || y >= SKILL_OFFSET_.y() + VISIBLE_ROWS_ * ROW_HEIGHT_) {
         return nullptr;
     }
 
-    int16_t y = cursorpos.y();
-
-    if (y < SKILL_OFFSET_.y()) {
-        return nullptr;
-    }
-
-    uint16_t row = (y - SKILL_OFFSET_.y()) / ROW_HEIGHT_;
-
-    if (row < 0 || row >= ROWS_) {
-        return nullptr;
-    }
-
-    uint16_t offset_row = offset_ + row;
-
-    if (offset_row >= ROWS_) {
-        return nullptr;
-    }
-
-    uint16_t col = (x - SKILL_OFFSET_.x()) / ROW_WIDTH_;
-
-    uint16_t skill_idx = 2 * offset_row + col;
-
+    const uint16_t row = (y - SKILL_OFFSET_.y()) / ROW_HEIGHT_;
+    const uint16_t col = (x - SKILL_OFFSET_.x()) / ROW_WIDTH_;
+    const size_t skill_idx = COLUMNS_ * (offset_ + row) + col;
     if (skill_idx >= skills_.size()) {
         return nullptr;
     }
 
-    const auto *iter = skills_.data() + skill_idx;
-
-    return iter;
+    return &skills_[skill_idx];
 }
 
 void UISkillBook::close() {

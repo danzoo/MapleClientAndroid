@@ -170,7 +170,9 @@ private:
         BT_SPUP11
     };
 
-    static constexpr int16_t ROWS_ = 12;
+    static constexpr int16_t COLUMNS_ = 2;
+    static constexpr int16_t VISIBLE_ROWS_ = 6;
+    static constexpr int16_t VISIBLE_SKILLS_ = COLUMNS_ * VISIBLE_ROWS_;
     static constexpr int16_t ROW_HEIGHT_ = 40;
     static constexpr int16_t ROW_WIDTH_ = 143;
     static constexpr Point<int16_t> SKILL_OFFSET_ = Point<int16_t>(11, 93);
@@ -195,6 +197,7 @@ private:
 
     uint16_t tab_;
     uint16_t skill_count_;
+    // First visible physical row; each row contains COLUMNS_ skills.
     uint16_t offset_;
 
     std::vector<SkillDisplayMeta> skills_;
