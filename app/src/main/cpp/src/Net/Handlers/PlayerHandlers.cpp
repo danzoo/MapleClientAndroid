@@ -209,28 +209,46 @@ void BuffHandler::handle(InPacket &recv) const {
     uint64_t firstmask = recv.read_long();
     uint64_t secondmask = recv.read_long();
 
-    switch (secondmask) {
-        case Buffstat::BATTLESHIP:
-            handle_buff(recv, Buffstat::BATTLESHIP);
-            return;
+    // BATTLESHIP is a composite mask, not an individual status bit.
+    if (secondmask == Buffstat::second_codes.at(Buffstat::BATTLESHIP)) {
+        handle_buff(recv, Buffstat::BATTLESHIP);
+        return;
     }
 
-    for (const auto &[buff_id, mask] : Buffstat::first_codes) {
-        if (firstmask & mask) {
-            handle_buff(recv, buff_id);
-        }
-    }
+    auto handle_mask = [&](uint64_t mask, const auto &codes) {
+        for (uint64_t bit = 1; bit != 0; bit <<= 1) {
+            if (!(mask & bit)) {
+                continue;
+            }
 
-    for (const auto &[buff_id, mask] : Buffstat::second_codes) {
-        if (secondmask & mask) {
-            handle_buff(recv, buff_id);
+            Buffstat::Id stat = Buffstat::NONE;
+            for (const auto &[buff_id, code] : codes) {
+                // Exact equality excludes composite masks. Choose the lowest enum id
+                // for aliases (HANDS, COMBO, PICKPOCKET), independent of hash order.
+                if (code == bit && (stat == Buffstat::NONE || buff_id < stat)) {
+                    stat = buff_id;
+                }
+            }
+
+            // NONE lets apply skip an unknown entry, while cancel consumes no data.
+            handle_buff(recv, stat);
         }
-    }
+    };
+
+    // giveBuff writes second-mask statuses first, then first-mask statuses,
+    // with each group ordered from the lowest bit to the highest bit.
+    handle_mask(secondmask, Buffstat::second_codes);
+    handle_mask(firstmask, Buffstat::first_codes);
 
     Stage::get().get_player().recalc_stats(false);
 }
 
 void ApplyBuffHandler::handle_buff(InPacket &recv, Buffstat::Id bs) const {
+    if (bs == Buffstat::NONE) {
+        recv.skip(10);  // Unknown status: short value + int source + int duration (ms).
+        return;
+    }
+
     if (Buffstat::is_disease(bs)) {
         int16_t value = recv.read_short();
         int16_t skillid = recv.read_short();
@@ -256,7 +274,9 @@ void ApplyBuffHandler::handle_buff(InPacket &recv, Buffstat::Id bs) const {
 }
 
 void CancelBuffHandler::handle_buff(InPacket &, Buffstat::Id bs) const {
-    Stage::get().get_player().cancel_buff(bs);
+    if (bs != Buffstat::NONE) {
+        Stage::get().get_player().cancel_buff(bs);
+    }
 }
 
 void RecalculateStatsHandler::handle(InPacket &) const {
