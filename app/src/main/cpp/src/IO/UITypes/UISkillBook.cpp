@@ -18,6 +18,7 @@
 #include <imgwz/wz.hpp>
 
 #include <algorithm>
+#include <unordered_set>
 
 #include "../../Audio/Audio.h"
 #include "../../Character/SkillId.h"
@@ -740,11 +741,24 @@ void UISkillBook::change_tab(uint16_t new_tab) {
         std::vector<int32_t> learned = skillbook_.collect_active_ids();
         std::sort(learned.begin(), learned.end());
 
+        // The test job holds every branch's skills, so parallel Adventurer branches repeat the same
+        // skill under one name (勇士 and 卫士 each carry a 终极剑/快速剑 - identical effect, distinct
+        // id). List each name once per tab, lowest id winning, so the window shows each distinct
+        // skill once instead of once per branch.
+        std::unordered_set<std::string> listed_names;
+
         for (int32_t skill_id : learned) {
             if (Job::level_by_id(static_cast<uint16_t>(skill_id / 10000))
-                == joblevel) {
-                add_skill(skill_id);
+                != joblevel) {
+                continue;
             }
+
+            const std::string &skillname = SkillData::get(skill_id).get_name();
+            if (!skillname.empty() && !listed_names.insert(skillname).second) {
+                continue;
+            }
+
+            add_skill(skill_id);
         }
     } else {
         uint16_t subid = job_.get_subjob(joblevel);

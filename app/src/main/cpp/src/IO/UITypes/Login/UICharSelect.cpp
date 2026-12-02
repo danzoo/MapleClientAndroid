@@ -234,9 +234,7 @@ UICharSelect::UICharSelect(std::vector<CharEntry> c,
     pagenumber_ = Charset(pageNew["number"], Charset::Alignment::LEFT);
     pagenumber_pos_ = pageNew["numberpos"];
 
-    sign_post_[0] = CharSelect["adventure"]["0"];
-    sign_post_[1] = CharSelect["knight"]["0"];
-    sign_post_[2] = CharSelect["aran"]["0"];
+    sign_post_ = CharSelect["adventure"]["0"];
 
     nametag_ = CharSelect["nameTag"];
 
@@ -369,20 +367,7 @@ void UICharSelect::draw(float inter) const {
                 }
             }
 
-            uint8_t j = 0;
-            uint16_t job = character_stats.stats[MapleStat::Id::JOB];
-
-            if (job >= 0 && job < 1000) {
-                j = 0;
-            } else if (job >= 1000 && job < 2000) {
-                j = 1;
-            } else if (job >= 2000 && job < 2200) {
-                j = 2;
-            } else {
-                j = 0;
-            }
-
-            sign_post_[j].draw(chararg);
+            sign_post_.draw(chararg);
             char_looks_[index].draw(chararg, inter);
 
             if (selectedslot) {

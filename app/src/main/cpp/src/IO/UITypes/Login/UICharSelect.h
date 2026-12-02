@@ -121,7 +121,7 @@ private:
     Texture pagebase_;
     Charset pagenumber_;
     img::node pagenumber_pos_;
-    std::array<Texture, 3> sign_post_;
+    Texture sign_post_;
     img::node nametag_;
     Charset level_set_;
     OutlinedText name_label_;

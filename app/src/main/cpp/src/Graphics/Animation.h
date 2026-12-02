@@ -69,6 +69,11 @@ public:
 
     bool update(uint16_t timestep, bool finish_static = false);
 
+    // Whether the run has more than one frame. A single-frame (static) pose is held on its first
+    // value and never reports completion from update(), so anything that waits on a pose to finish
+    // - the mob's wander roll - has to treat a static pose as already finished.
+    bool is_animated() const;
+
     void reset();
 
     void stop();

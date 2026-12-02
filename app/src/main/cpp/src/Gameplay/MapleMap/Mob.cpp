@@ -444,7 +444,13 @@ int8_t Mob::update(const Physics &physics) {
             switch (stance_) {
                 case Stance::HIT: next = counter_ > Constants::MOB_WANDER_MS; break;
                 case Stance::JUMP: next = leftground; break;
-                default: next = aniend && counter_ > Constants::MOB_WANDER_MS; break;
+                default:
+                    // A static (single-frame) idle pose - the red snail's stand, for one - never
+                    // reports aniend, so gating the roll on it freezes the mob in that pose for
+                    // good. Roll on the wander timer alone when the pose has nothing to play out.
+                    next = (aniend || !animations_.at(stance_).is_animated())
+                           && counter_ > Constants::MOB_WANDER_MS;
+                    break;
             }
 
             if (next) {
