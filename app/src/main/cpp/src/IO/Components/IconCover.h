@@ -24,7 +24,7 @@ class IconCover {
 public:
     enum Type { BUFF, COOLDOWN };
 
-    IconCover(Type type, int32_t duration);
+    IconCover(Type type, int32_t duration, int32_t elapsed = 0);
 
     void draw(Point<int16_t> position, float alpha) const;
 
@@ -36,6 +36,9 @@ public:
 
     void update();
 
+    // Correct the clock against its original duration, not a new full cover.
+    void sync_remaining(int32_t remaining);
+
 private:
     static void draw_fill(const ColorBox &cover,
                           Point<int16_t> position,
@@ -44,6 +47,7 @@ private:
     ColorBox cover_;
     Linear<float> yscale_;
     float scale_step_;
+    int32_t duration_;
     Type type_;
 };
 }  // namespace ms

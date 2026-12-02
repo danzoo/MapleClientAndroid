@@ -53,6 +53,8 @@ void SetFieldHandler::transition(int32_t mapid, uint8_t portalid) const {
         Timer::get().start();
         GraphicsGL::get().unlock();
         return true;
+    }, [mapid]() {
+        PlayerMapTransferPacket(mapid).dispatch();
     });
 
     UI::get().disable();
@@ -94,24 +96,32 @@ void SetFieldHandler::set_field(InPacket &recv) const {
 
     int32_t cid = recv.read_int();
     auto charselect = UI::get().get_element<UICharSelect>();
-
-    if (!charselect) {
-        return;
+    const bool firstLogin = static_cast<bool>(charselect);
+    if (firstLogin) {
+        const CharEntry &playerentry = charselect->get().get_character(cid);
+        if (playerentry.id != cid) {
+            return;
+        }
+        charselect->get().update_character(cid, LoginParser::parse_stats(recv));
+        Stage::get().load_player(playerentry,
+                                 Configuration::get().get_worldid(),
+                                 Configuration::get().get_channelid());
+    } else {
+        Player &existing = Stage::get().get_player();
+        if (existing.get_cid() != cid) {
+            return;
+        }
+        // Channel/cash-shop returns have no character-selection UI. Parse their SET_FIELD
+        // instead of discarding it, and use the destination's authoritative map and portal.
+        StatsEntry stats = LoginParser::parse_stats(recv);
+        for (const auto &[stat, value] : stats.stats) {
+            existing.get_stats().set_stat(stat, value);
+        }
+        existing.get_stats().set_exp(stats.exp);
+        existing.get_stats().set_mapid(stats.mapid);
+        existing.get_stats().set_portal(stats.portal);
+        existing.clear_buffs();
     }
-
-    const CharEntry &playerentry = charselect->get().get_character(cid);
-
-    if (playerentry.id != cid) {
-        return;
-    }
-
-    // update with stats that was loaded on server side after character
-    // selection. hp, mp, maxhp, maxmp, mapid...
-    charselect->get().update_character(cid, LoginParser::parse_stats(recv));
-
-    Stage::get().load_player(playerentry,
-                             Configuration::get().get_worldid(),
-                             Configuration::get().get_channelid());
 
     Player &player = Stage::get().get_player();
 
@@ -141,10 +151,11 @@ void SetFieldHandler::set_field(InPacket &recv) const {
     uint8_t portalid = player.get_stats().get_portal();
     int32_t mapid = player.get_stats().get_mapid();
 
-    transition(mapid, portalid);
-
-    Sound(Sound::Name::GAME_START).play();
-
+    if (firstLogin) {
+        Sound(Sound::Name::GAME_START).play();
+    }
+    // Rebuild the buff row too: the old session's icons must not keep counting behind black.
     UI::get().change_state(UI::State::GAME);
+    transition(mapid, portalid);
 }
 }  // namespace ms

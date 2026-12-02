@@ -18,20 +18,20 @@
 #include <algorithm>
 
 namespace ms {
-IconCover::IconCover(Type t, int32_t duration) {
+IconCover::IconCover(Type t, int32_t duration, int32_t elapsed) {
     cover_ = ColorBox(30, 30, Color::Name::BLACK, 0.6f);
 
-    if (duration <= Constants::TIMESTEP) {
-        scale_step_ = 1.0f;
-    } else {
-        scale_step_ = Constants::TIMESTEP * 1.0f / duration;
-    }
+    duration_ = std::max<int32_t>(duration, Constants::TIMESTEP);
+    scale_step_ = Constants::TIMESTEP * 1.0f / duration_;
 
     type_ = t;
 
+    // elapsed lets a buff restored after logout start its cover at the already-consumed fraction
+    // instead of from empty. A normal cast passes elapsed = 0 and behaves exactly as before.
+    const float progress = std::clamp(static_cast<float>(elapsed) / duration_, 0.0f, 1.0f);
     switch (type_) {
-        case Type::BUFF: yscale_.set(0.0f); break;
-        case Type::COOLDOWN: yscale_.set(1.0f); break;
+        case Type::BUFF: yscale_.set(progress); break;
+        case Type::COOLDOWN: yscale_.set(1.0f - progress); break;
     }
 }
 
@@ -82,6 +82,14 @@ void IconCover::draw_fill(const ColorBox &cover,
         cover.draw(DrawArgument(position + Point<int16_t>(inset, start),
                                 Point<int16_t>(30 - 2 * inset, row - start)));
     }
+}
+
+void IconCover::sync_remaining(int32_t remaining) {
+    const float remaining_scale = std::max<int32_t>(remaining, 0) * 1.0f / duration_;
+    yscale_.set(type_ == Type::BUFF ? 1.0f - remaining_scale : remaining_scale);
+    // Keep the original denominator even after the cover has finished. Draw clamps the fill;
+    // a small correction above the original duration must not make the clock finish early.
+    scale_step_ = remaining > 0 ? Constants::TIMESTEP * 1.0f / duration_ : 0.0f;
 }
 
 void IconCover::update() {

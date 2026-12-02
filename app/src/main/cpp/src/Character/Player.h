@@ -121,6 +121,9 @@ public:
     // Cancel a buff.
     void cancel_buff(Buffstat::Id stat);
 
+    // A new channel session restores authoritative buffs only after its first bright frame.
+    void clear_buffs();
+
     // Return whether the buff is active.
     bool has_buff(Buffstat::Id stat) const;
 

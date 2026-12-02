@@ -595,6 +595,12 @@ void Player::cancel_buff(Buffstat::Id stat) {
     remove_recurring_effect();
 }
 
+void Player::clear_buffs() {
+    buffs_ = {};
+    remove_recurring_effect();
+    remove_magnet_effect();
+}
+
 bool Player::has_buff(Buffstat::Id stat) const {
     return buffs_[stat].value > 0;
 }

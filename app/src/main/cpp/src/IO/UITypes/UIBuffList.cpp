@@ -18,14 +18,18 @@
 #include <imgwz/node.hpp>
 #include <imgwz/wz.hpp>
 
+#include <algorithm>
+
 #include "../../Gameplay/Stage.h"
 #include "../Data/ItemData.h"
 #include "../UI.h"
 #include "StringHandling.h"
 
 namespace ms {
-BuffIcon::BuffIcon(int32_t buff, int32_t dur) :
-    cover_(IconCover::BUFF, dur - FLASH_TIME_) {
+BuffIcon::BuffIcon(int32_t buff, int32_t dur, int32_t total) :
+    cover_(IconCover::BUFF,
+           std::max<int32_t>(total, dur) - FLASH_TIME_,
+           std::max<int32_t>(total - dur, 0)) {
     buffid_ = buff;
     duration_ = dur;
     opacity_.set(1.0f);
@@ -83,6 +87,22 @@ bool BuffIcon::update() {
     duration_ -= Constants::TIMESTEP;
 
     return duration_ < Constants::TIMESTEP;
+}
+
+bool BuffIcon::sync_remaining(int32_t duration) {
+    // A resend can be one network tick ahead of this clock; a real recast extends it clearly.
+    constexpr int32_t RESEND_TOLERANCE_MS = 1'000;
+    if (static_cast<int64_t>(duration) > static_cast<int64_t>(duration_) + RESEND_TOLERANCE_MS) {
+        return false;
+    }
+
+    duration_ = duration;
+    cover_.sync_remaining(std::max<int32_t>(duration_, 0) - FLASH_TIME_);
+    if (duration_ > FLASH_TIME_) {
+        opacity_.set(1.0f);
+        opcstep_ = -Constants::BUFF_FADE_PER_SECOND;
+    }
+    return true;
 }
 
 UIBuffList::UIBuffList() {
@@ -179,9 +199,14 @@ UIElement::Type UIBuffList::get_type() const {
     return TYPE;
 }
 
-void UIBuffList::add_buff(int32_t buffid, int32_t duration) {
-    // A refreshed buff (a second potion, a map change re-send) restarts the countdown instead of
-    // keeping the old icon's remaining time.
-    icons_.insert_or_assign(buffid, BuffIcon(buffid, duration));
+void UIBuffList::add_buff(int32_t buffid, int32_t duration, int32_t total) {
+    auto existing = icons_.find(buffid);
+    if (existing != icons_.end() && existing->second.sync_remaining(duration)) {
+        return;
+    }
+
+    // Only a new source or a clear duration extension starts a fresh cover. Multiple stats from
+    // the same source in one packet take the synchronization path without reconstructing textures.
+    icons_.insert_or_assign(buffid, BuffIcon(buffid, duration, total));
 }
 }  // namespace ms

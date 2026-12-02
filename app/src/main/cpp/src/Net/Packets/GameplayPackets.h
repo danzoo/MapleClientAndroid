@@ -258,9 +258,11 @@ public:
 // Opcode: PLAYER_MAP_TRANSFER(207)
 class PlayerMapTransferPacket : public OutPacket {
 public:
-    // Requests the server to set map transition complete
-    PlayerMapTransferPacket() :
-        OutPacket(OutPacket::Opcode::PLAYER_MAP_TRANSFER) {}
+    // Reports the destination map's first fully bright presented frame.
+    explicit PlayerMapTransferPacket(int32_t mapid) :
+        OutPacket(OutPacket::Opcode::PLAYER_MAP_TRANSFER) {
+        write_int(mapid);
+    }
 };
 
 // Opcode: PLAYER_UPDATE(223)

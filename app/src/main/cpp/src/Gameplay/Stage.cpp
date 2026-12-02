@@ -43,9 +43,6 @@ auto fn_face_expression = []<typename... T>(T && ...args) {
 auto fn_pickup_item = []<typename... T>(T && ...args) {
     PickupItemPacket(std::forward<T>(args)...).dispatch();
 };
-auto fn_player_map_transfer = []<typename... T>(T && ...args) {
-    PlayerMapTransferPacket(std::forward<T>(args)...).dispatch();
-};
 auto fn_admin_enter_map = []<typename... T>(T && ...args) {
     AdminEnterMapPacket(std::forward<T>(args)...).dispatch();
 };
@@ -656,8 +653,6 @@ int64_t Stage::get_upexp() {
 }
 
 void Stage::transfer_player() {
-    fn_player_map_transfer();
-
     if (Configuration::get().get_admin()) {
         fn_admin_enter_map(AdminEnterMapPacket::Operation::ALERT_ADMINS);
     }

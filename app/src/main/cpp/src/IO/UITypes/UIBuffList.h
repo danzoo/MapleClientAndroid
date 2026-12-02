@@ -26,11 +26,14 @@
 namespace ms {
 class BuffIcon {
 public:
-    BuffIcon(int32_t buff, int32_t dur);
+    BuffIcon(int32_t buff, int32_t dur, int32_t total);
 
     void draw(Point<int16_t> position, float alpha) const;
 
     bool update();
+
+    // False means a real extension: the caller must construct a fresh icon.
+    bool sync_remaining(int32_t duration);
 
 private:
     static const uint16_t FLASH_TIME_ = 3'000;
@@ -68,7 +71,7 @@ public:
 
     UIElement::Type get_type() const override;
 
-    void add_buff(int32_t buffid, int32_t duration);
+    void add_buff(int32_t buffid, int32_t duration, int32_t total);
 
 private:
     // The whole row of icons, which grows leftwards from the right-hand anchor as buffs arrive.

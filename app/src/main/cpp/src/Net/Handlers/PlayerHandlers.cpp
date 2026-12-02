@@ -37,47 +37,19 @@ auto fn_player_login = []<typename... T>(T && ...args) {
 };
 }  // namespace
 
-void transition(int32_t mapid, uint8_t portalid) {
-    // The map is changing, so a dialog still waiting on an answer must not stand over the new one.
-    UINpcTalk::dismiss();
-
-    Window::get().fadeout(Constants::SCREEN_FADE_MS, [mapid, portalid]() {
-        GraphicsGL::get().clear();
-        GraphicsGL::get().begin_preload();
-        Stage::get().load(mapid, portalid);
-        Stage::get().start_preload();
-    }, []() {
-        if (!Stage::get().preload()) {
-            return false;
-        }
-
-        UI::get().enable();
-        GraphicsGL::get().unlock();
-        return true;
-    });
-
-    UI::get().disable();
-    GraphicsGL::get().lock();
-    Stage::get().clear_channel_objects();
-}
-
 void ChangeChannelHandler::handle(InPacket &recv) const {
     auto [ip, port] = LoginParser::parse_login(recv);
-
     Player &player = Stage::get().get_player();
-    int32_t mapid = player.get_stats().get_mapid();
-    uint8_t portalid = player.get_stats().get_portal();
 
     if (UI::get().get_element<UICashShop>()) {
         UI::get().change_state(UI::State::GAME);
     }
 
-    // Attempt to connect to the server
+    UINpcTalk::dismiss();
+    UI::get().disable();
+    // Reconnect first, then let the destination SET_FIELD select the map and own the fade.
     PacketProcessor::get().reconnect(ip, port);
-
     fn_player_login(player.get_cid());
-
-    transition(mapid, portalid);
 }
 
 void ChangeStatsHandler::handle(InPacket &recv) const {
@@ -245,7 +217,7 @@ void BuffHandler::handle(InPacket &recv) const {
 
 void ApplyBuffHandler::handle_buff(InPacket &recv, Buffstat::Id bs) const {
     if (bs == Buffstat::NONE) {
-        recv.skip(10);  // Unknown status: short value + int source + int duration (ms).
+        recv.skip(14);  // Unknown status: short value + int source + int duration (ms) + int total (ms).
         return;
     }
 
@@ -264,11 +236,12 @@ void ApplyBuffHandler::handle_buff(InPacket &recv, Buffstat::Id bs) const {
         int16_t value = recv.read_short();
         int32_t skillid = recv.read_int();
         int32_t duration = recv.read_int();
+        int32_t total = recv.read_int();
 
         Stage::get().get_player().give_buff({ bs, value, skillid, duration });
 
         if (auto bufflist = UI::get().get_element<UIBuffList>()) {
-            bufflist->get().add_buff(skillid, duration);
+            bufflist->get().add_buff(skillid, duration, total);
         }
     }
 }

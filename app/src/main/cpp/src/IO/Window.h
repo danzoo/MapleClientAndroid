@@ -45,9 +45,11 @@ namespace ms {
 
         // Present a fully black frame before running the procedure. An optional loading step
         // keeps the screen black until it returns true, then the scene fades back in.
+        // onPresented runs once after the first fully faded-in frame has been swapped.
         void fadeout(uint16_t millis,
                      std::function<void()> fadeprocedure,
-                     std::function<bool()> loadingstep = {});
+                     std::function<bool()> loadingstep = {},
+                     std::function<void()> onPresented = {});
 
         // Whether the screen is showing the scene at full strength. A transition takes the whole
         // picture down and back up, and anything that is not part of that picture - a platform
@@ -118,5 +120,6 @@ namespace ms {
         int32_t surface_height_ = 0;
         std::function<void()> fade_procedure_;
         std::function<bool()> loading_step_;
+        std::function<void()> visible_callback_;
     };
 }  // namespace ms

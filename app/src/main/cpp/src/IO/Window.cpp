@@ -580,7 +580,9 @@ namespace ms {
     bool Window::is_loading() const {
         // Keep the input/overlay barrier through fade-in and replacement transitions too.
         // Clearing a loading callback on disconnect must not reopen the old game's controls.
-        return !is_faded_in();
+        // A full-opacity update is not yet a presented frame: keep input blocked until end()
+        // has swapped that frame and dispatched the field-ready acknowledgement.
+        return !is_faded_in() || static_cast<bool>(visible_callback_);
     }
 
     void Window::begin() {
@@ -598,12 +600,19 @@ namespace ms {
         if (loading_ && opacity_ <= 0.0f) {
             black_frame_presented_ = true;
         }
+        if (!loading_ && is_faded_in() && visible_callback_) {
+            auto callback = std::move(visible_callback_);
+            visible_callback_ = {};
+            callback();
+        }
     }
 
     void Window::fadeout(uint16_t millis,
                          std::function<void()> fadeproc,
-                         std::function<bool()> loadingstep) {
-        // A replacement transition (including a lost connection) cancels the old loading callback.
+                         std::function<bool()> loadingstep,
+                         std::function<void()> onPresented) {
+        // A replacement transition (including a lost connection) cancels old callbacks.
+        visible_callback_ = std::move(onPresented);
         fade_in_step_ = static_cast<float>(Constants::TIMESTEP)
                         / static_cast<float>(std::max<uint16_t>(millis, 1));
         opc_step_ = -fade_in_step_;
