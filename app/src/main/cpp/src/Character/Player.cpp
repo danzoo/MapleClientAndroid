@@ -103,6 +103,7 @@ void Player::respawn(Point<int16_t> pos,
 
     keys_down_.clear();
     attacking_ = false;
+    clear_rope_cast();
     ladder_ = {};
     nullstate.update_state(*this);
 }
@@ -251,6 +252,9 @@ int8_t Player::update(const Physics &physics) {
         } else {
             pst->update_state(*this);
         }
+
+        // Finish the hidden action after this tick's movement, just like a ground cast.
+        update_rope_cast();
     }
 
     uint8_t stancebyte = facing_right_ ? state_ : state_ + 1;
@@ -300,6 +304,10 @@ void Player::set_state(State st) {
 
         Char::set_state(st);
 
+        if (st != State::ROPE) {
+            clear_rope_cast();
+        }
+
         if (st != State::SIT) {
             set_chair(0);
         }
@@ -316,8 +324,48 @@ bool Player::is_attacking() const {
     return attacking_;
 }
 
+void Player::begin_rope_cast(const SpecialMove &move) {
+    if (!ladder_ || ladder_->get().is_ladder() || !is_climbing()
+        || attacking_ || is_rope_casting() || move.is_attack()) {
+        return;
+    }
+
+    // Skill actions only change the look and attacking_. Capture the exact action selected
+    // for this weapon, then restore the visible rope look before any update or input runs.
+    CharLook climbing_look = look_;
+    move.apply_actions(*this, Attack::Type::MAGIC);
+    if (attacking_) {
+        rope_cast_ = std::move(look_);
+        phobj_.vspeed = 0.0;
+    }
+    look_ = std::move(climbing_look);
+    attacking_ = false;
+    look_.set_alerted(5000);
+}
+
+bool Player::is_rope_casting() const {
+    return rope_cast_.has_value();
+}
+
+void Player::clear_rope_cast() {
+    rope_cast_.reset();
+}
+
+void Player::update_rope_cast() {
+    if (!rope_cast_) {
+        return;
+    }
+
+    // Match Char::update's attack animation clock, including speed changes from buffs.
+    const float speed = get_real_attackspeed() * Constants::TIMESTEP;
+    const uint16_t timestep = speed >= 1.0f ? static_cast<uint16_t>(speed) : 0;
+    if (rope_cast_->update(timestep)) {
+        clear_rope_cast();
+    }
+}
+
 bool Player::can_attack() const {
-    return !attacking_ && !is_climbing() && !is_sitting()
+    return !attacking_ && !is_rope_casting() && !is_climbing() && !is_sitting()
            && look_.get_equips().has_weapon();
 }
 
@@ -490,10 +538,19 @@ MobAttackResult Player::damage(const MobAttack &attack) {
     bool immovable = state_ == Char::State::DIED;
     bool knockback = !missed && !immovable;
 
-    if (knockback && randomizer_.above(stats_.get_stance())) {
+    if (ladder_ && !ladder_->get().is_ladder()) {
+        // Only a moving rope climber resists hits below the threshold. A held up key at a
+        // dead-end top has zero speed and counts as idle; stance never protects an idle rope.
+        knockback = knockback
+                    && (phobj_.vspeed == 0.0 || damage >= Constants::ROPE_KNOCKBACK_DAMAGE);
+    } else {
+        // Keep the existing stance chance for ground movement and ladders.
+        knockback = knockback && randomizer_.above(stats_.get_stance());
+    }
+
+    if (knockback) {
         if (ladder_) {
-            // A blow on a rope knocks the character off it instead of hurting him in place. The
-            // grab cooldown keeps a held up from catching the same rope again on the next frame.
+            // The grab cooldown prevents a held up key from undoing the knock-off next frame.
             set_state(Char::State::FALL);
             set_ladder({});
             set_climb_cooldown();
@@ -644,6 +701,7 @@ void Player::set_seat(std::optional<std::reference_wrapper<const Seat>> seat) {
 
 void Player::set_ladder(
     std::optional<std::reference_wrapper<const Ladder>> ldr) {
+    clear_rope_cast();
     ladder_ = ldr;
 
     if (ladder_) {

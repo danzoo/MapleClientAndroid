@@ -21,6 +21,7 @@
 #include <cmath>
 
 #include "../../Character/SkillId.h"
+#include "../../Data/SkillData.h"
 #include "../../IO/Messages.h"
 #include "../../Net/Packets/AttackAndSkillPackets.h"
 #include "../../Net/Packets/GameplayPackets.h"
@@ -72,6 +73,8 @@ void Combat::clear() {
     damage_numbers_.clear();
     preload_queue_.clear();
     preloading_ = false;
+    rope_skill_delay_ = false;
+    player_.clear_rope_cast();
 #ifdef MS_DEBUG_HITBOXES
     debug_attack_hitbox_.reset();
     debug_targets_.clear();
@@ -165,6 +168,11 @@ void Combat::draw_debug_hitboxes(double viewx, double viewy) const {
 #endif
 
 void Combat::update() {
+    if (player_.is_climbing()) {
+        rope_skill_delay_.update();
+    } else {
+        rope_skill_delay_ = false;
+    }
 #ifdef MS_DEBUG_HITBOXES
     if (!player_.is_attacking() || player_.get_stats().get_stat(MapleStat::Id::HP) == 0) {
         debug_attack_hitbox_.reset();
@@ -206,11 +214,28 @@ void Combat::update() {
 }
 
 void Combat::use_move(int32_t move_id) {
-    if (!player_.can_attack()) {
+    if (player_.is_rope_casting() || player_.is_attacking() || player_.is_sitting()) {
+        return;
+    }
+
+    const auto ladder = player_.get_ladder();
+    const bool on_rope = ladder && !ladder->get().is_ladder() && player_.is_climbing();
+    if (!on_rope) {
+        // Leaving the rope must not carry its minimum repeat delay into ground combat.
+        rope_skill_delay_ = false;
+    }
+    if (rope_skill_delay_ || (!player_.can_attack() && !on_rope)) {
         return;
     }
 
     const SpecialMove *move = &get_move(move_id);
+    if (on_rope && (move->is_attack() || !move->is_skill()
+                    || !SkillData::get(move_id).is_buff())) {
+        // Only explicitly classified player buffs can use the rope exception.
+        // Reject debuffs/utility skills and attacks before resource/prone fallbacks.
+        return;
+    }
+
     const auto requested_reason = player_.can_use(*move, true);
     if (requested_reason != SpecialMove::FBR_NONE
         && requested_reason != SpecialMove::FBR_MPCOST
@@ -446,7 +471,14 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
         debug_targets_.clear();
 #endif
         move.apply_useeffects(player_);
-        move.apply_actions(player_, Attack::Type::MAGIC);
+        if (player_.is_climbing()) {
+            // The cast action runs off-screen: lock only skills that also lock ground movement,
+            // without making attacking_ prevent damage from releasing the rope.
+            player_.begin_rope_cast(move);
+            rope_skill_delay_.set_for(ROPE_SKILL_DELAY_MS);
+        } else {
+            move.apply_actions(player_, Attack::Type::MAGIC);
+        }
 
         int32_t moveid = move.get_id();
         int32_t level = player_.get_skills().get_level(moveid);
@@ -783,7 +815,9 @@ void Combat::show_buff(int32_t cid, int32_t skillid, int8_t level) {
 
         const SpecialMove &move = get_move(skillid);
         move.apply_useeffects(user);
-        move.apply_actions(user, Attack::Type::MAGIC);
+        if (!user.is_climbing() || move.is_attack()) {
+            move.apply_actions(user, Attack::Type::MAGIC);
+        }
     }
 }
 

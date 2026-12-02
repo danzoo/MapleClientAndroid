@@ -409,6 +409,10 @@ void PlayerClimbState::initialize(Player &player) const {
 void PlayerClimbState::send_action(Player &player,
                                    KeyAction::Id ka,
                                    bool down) const {
+    if (player.is_rope_casting()) {
+        return;
+    }
+
     if (down) {
         switch (ka) {
             case KeyAction::Id::JUMP:
@@ -463,6 +467,11 @@ const Ladder *dead_end_top(Player &player) {
 }  // namespace
 
 void PlayerClimbState::update(Player &player) const {
+    if (player.is_rope_casting()) {
+        player.get_phobj().vspeed = 0.0;
+        return;
+    }
+
     if (player.is_key_down(KeyAction::Id::UP)) {
         // Past the end there is nothing to hold the body up, so the one thing it must not do is keep
         // climbing: released there, it falls back down the rope and the next frame's grab pulls it up
@@ -481,6 +490,11 @@ void PlayerClimbState::update(Player &player) const {
 }
 
 void PlayerClimbState::update_state(Player &player) const {
+    if (player.is_rope_casting()) {
+        // A held down key must not release a stationary caster inside the bottom margin.
+        return;
+    }
+
     int16_t y = player.get_phobj().get_y();
     bool downwards = player.is_key_down(KeyAction::Id::DOWN);
     auto ladder = player.get_ladder();

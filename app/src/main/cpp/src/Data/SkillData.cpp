@@ -27,6 +27,8 @@ SkillData::SkillData(int32_t id) {
     std::string jobid = strid.substr(0, 3);
     img::node src = img::wz::skill[jobid + ".img"]["skill"][strid];
     img::node strsrc = img::wz::string["Skill.img"][strid];
+    passive_ = (id % 10000) / 1000 == 0;
+    flags_ = flags_of(id);
 
     // Load icons
     icons_ = { src["icon"], src["iconDisabled"], src["iconMouseOver"] };
@@ -52,7 +54,7 @@ SkillData::SkillData(int32_t id) {
         uint8_t mobcount = (uint8_t)sub["mobCount"].get_integer(1);
         uint8_t bulletcount = (uint8_t)sub["bulletCount"].get_integer(1);
         int16_t bulletcost =
-            (int16_t)sub["bulletConsume"].get_integer(bulletcount);
+            (int16_t)sub["bulletConsume"].get_integer(is_attack() ? bulletcount : 0);
         int32_t hpcost = sub["hpCon"];
         int32_t mpcost = sub["mpCon"];
         float chance = (float)sub["prop"].get_real(100.0) / 100;
@@ -90,8 +92,6 @@ SkillData::SkillData(int32_t id) {
     }
 
     master_level_ = static_cast<int32_t>(stats_.size());
-    passive_ = (id % 10000) / 1000 == 0;
-    flags_ = flags_of(id);
     invisible_ = src["invisible"].get_bool();
 
     /// Load required skills
@@ -258,7 +258,112 @@ int32_t SkillData::flags_of(int32_t id) const {
         { 5221003, ATTACK | RANGED },         // 地毯式空袭
         { 5221004, ATTACK | RANGED },         // 金属风暴
         { 5221007, ATTACK | RANGED },         // 急速射
-        { 5221008, ATTACK | RANGED }          // 重量炮击
+        { 5221008, ATTACK | RANGED },         // 重量炮击
+
+        // Player buffs: checked against SkillFactory/StatEffect's player statups.
+        // Non-attack is not sufficient: monster debuffs, summons, movement and map chairs
+        // intentionally have no BUFF flag. Use the client's corrected Iron Body ID.
+        { 1001, BUFF },                      // Recovery
+        { 1002, BUFF },                      // Nimble Feet
+        { 1005, BUFF },                      // Echo of Hero
+        { SkillId::IRON_BODY, BUFF },
+        { 1101004, BUFF },                   // Sword Booster
+        { 1101005, BUFF },                   // Axe Booster
+        { 1101006, BUFF },                   // Rage
+        { 1101007, BUFF },                   // Power Guard
+        { 1111002, BUFF },                   // Combo
+        { 1121000, BUFF },                   // Maple Warrior
+        { 1121002, BUFF },                   // Stance
+        { 1121010, BUFF },                   // Enrage
+        { 1121011, BUFF },                   // Hero's Will
+        { 1201004, BUFF },                   // Sword Booster
+        { 1201005, BUFF },                   // BW Booster
+        { 1201007, BUFF },                   // Power Guard
+        { 1211003, BUFF },                   // Sword Fire Charge
+        { 1211004, BUFF },                   // BW Fire Charge
+        { 1211005, BUFF },                   // Sword Ice Charge
+        { 1211006, BUFF },                   // BW Ice Charge
+        { 1211007, BUFF },                   // Sword Lightning Charge
+        { 1211008, BUFF },                   // BW Lightning Charge
+        { 1221000, BUFF },                   // Maple Warrior
+        { 1221002, BUFF },                   // Stance
+        { 1221003, BUFF },                   // Sword Holy Charge
+        { 1221004, BUFF },                   // BW Holy Charge
+        { 1221012, BUFF },                   // Hero's Will
+        { 1301004, BUFF },                   // Spear Booster
+        { 1301005, BUFF },                   // Polearm Booster
+        { 1301006, BUFF },                   // Iron Will
+        { 1301007, BUFF },                   // Hyper Body
+        { 1311008, BUFF },                   // Dragon Blood
+        { 1321000, BUFF },                   // Maple Warrior
+        { 1321002, BUFF },                   // Stance
+        { 1321010, BUFF },                   // Hero's Will
+        { 2001002, BUFF },                   // Magic Guard
+        { 2001003, BUFF },                   // Magic Armor
+        { 2101001, BUFF },                   // Meditation
+        { 2111005, BUFF },                   // Spell Booster
+        { 2121000, BUFF },                   // Maple Warrior
+        { 2121002, BUFF },                   // Mana Reflection
+        { 2121004, BUFF },                   // Infinity
+        { 2121008, BUFF },                   // Hero's Will
+        { 2201001, BUFF },                   // Meditation
+        { 2211005, BUFF },                   // Spell Booster
+        { 2221000, BUFF },                   // Maple Warrior
+        { 2221002, BUFF },                   // Mana Reflection
+        { 2221004, BUFF },                   // Infinity
+        { 2221008, BUFF },                   // Hero's Will
+        { 2301003, BUFF },                   // Invincible
+        { 2301004, BUFF },                   // Bless
+        { 2311003, BUFF },                   // Holy Symbol
+        { 2321000, BUFF },                   // Maple Warrior
+        { 2321002, BUFF },                   // Mana Reflection
+        { 2321004, BUFF },                   // Infinity
+        { 2321005, BUFF },                   // Holy Shield
+        { 2321009, BUFF },                   // Hero's Will
+        { 3001003, BUFF },                   // Focus
+        { 3101002, BUFF },                   // Bow Booster
+        { 3101004, BUFF },                   // Soul Arrow
+        { 3121000, BUFF },                   // Maple Warrior
+        { 3121002, BUFF },                   // Sharp Eyes
+        { 3121007, BUFF },                   // Hamstring
+        { 3121008, BUFF },                   // Concentrate
+        { 3121009, BUFF },                   // Hero's Will
+        { 3201002, BUFF },                   // Crossbow Booster
+        { 3201004, BUFF },                   // Soul Arrow
+        { 3221000, BUFF },                   // Maple Warrior
+        { 3221002, BUFF },                   // Sharp Eyes
+        { 3221006, BUFF },                   // Blind
+        { 3221008, BUFF },                   // Hero's Will
+        { 4001003, BUFF },                   // Dark Sight
+        { 4101003, BUFF },                   // Claw Booster
+        { 4101004, BUFF },                   // Haste
+        { 4111001, BUFF },                   // Meso Up
+        { 4111002, BUFF },                   // Shadow Partner
+        { 4121000, BUFF },                   // Maple Warrior
+        { 4121006, BUFF },                   // Shadow Stars: explicit ammunition cost retained
+        { 4121009, BUFF },                   // Hero's Will
+        { 4201002, BUFF },                   // Dagger Booster
+        { 4201003, BUFF },                   // Haste
+        { 4211003, BUFF },                   // Pickpocket
+        { 4211005, BUFF },                   // Meso Guard
+        { 4221000, BUFF },                   // Maple Warrior
+        { 4221006, BUFF },                   // Smoke Screen
+        { 4221008, BUFF },                   // Hero's Will
+        { 5001005, BUFF },                   // Dash
+        { 5101006, BUFF },                   // Knuckler Booster
+        { 5111005, BUFF },                   // Transformation
+        { 5121000, BUFF },                   // Maple Warrior
+        { 5121003, BUFF },                   // Super Transformation
+        { 5121009, BUFF },                   // Speed Infusion
+        { 5201003, BUFF },                   // Gun Booster
+        { 5221000, BUFF },                   // Maple Warrior
+        { 5221006, BUFF },                   // Battleship
+        { 5221010, BUFF },                   // Speed Infusion
+        { 9101001, BUFF },                   // Haste
+        { 9101002, BUFF },                   // Holy Symbol
+        { 9101003, BUFF },                   // Bless
+        { 9101004, BUFF },                   // Hide
+        { 9101008, BUFF }                    // Hyper Body
     };
 
     auto iter = skill_flags.find(id);
@@ -276,6 +381,10 @@ bool SkillData::is_passive() const {
 
 bool SkillData::is_attack() const {
     return !passive_ && (flags_ & ATTACK);
+}
+
+bool SkillData::is_buff() const {
+    return !passive_ && !is_attack() && (flags_ & BUFF);
 }
 
 bool SkillData::is_ranged() const {

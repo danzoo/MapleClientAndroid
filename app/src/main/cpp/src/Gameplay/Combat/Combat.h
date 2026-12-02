@@ -155,6 +155,10 @@ private:
     std::unordered_map<int32_t, Skill> skills_;
     RegularAttack regular_attack_;
 
+    // Minimum repeat-cast throttle; Player separately tracks the actual rope cast action.
+    TimedBool rope_skill_delay_;
+    static constexpr uint16_t ROPE_SKILL_DELAY_MS = 600;
+
     TimedQueue<QueuedAttack> attack_results_;
     TimedQueue<BulletEffect> bullet_effects_;
     TimedQueue<DamageEffect> damage_effects_;

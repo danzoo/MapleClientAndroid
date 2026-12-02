@@ -74,7 +74,7 @@ public:
     };
 
     // Skill flags, unfortunately these just have to be hard-coded
-    enum Flags { NONE = 0x0000, ATTACK = 0x0001, RANGED = 0x0002 };
+    enum Flags { NONE = 0x0000, ATTACK = 0x0001, RANGED = 0x0002, BUFF = 0x0004 };
 
     // Icon types
     enum Icon { NORMAL, DISABLED, MOUSEOVER, NUM_ICONS };
@@ -84,6 +84,9 @@ public:
 
     // Return whether the skill is an attack skill.
     bool is_attack() const;
+
+    // Player-beneficial active buffs only, not monster debuffs, summons or movement skills.
+    bool is_buff() const;
 
     // Range classification only; ranged magic still uses the MAGIC attack packet.
     bool is_ranged() const;

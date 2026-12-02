@@ -131,6 +131,9 @@ constexpr uint16_t OTHERCHAR_BUFFER_MS = 400;
 // reference client's own second.
 constexpr uint16_t CLIMB_COOLDOWN_MS = 1000;
 
+// A moving rope climber resists positive damage below this value; idle climbers do not.
+constexpr int32_t ROPE_KNOCKBACK_DAMAGE = 30;
+
 // How long the screen takes to go out and come back wherever the client fades between maps or
 // leaves the game (forty updates of a fortieth of the opacity apiece), and how long a mob takes to
 // fade in and out for the same reason.

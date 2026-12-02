@@ -320,6 +320,12 @@ SpecialMove::ForbidReason Skill::can_use(int32_t level,
         return FBR_MPCOST;
     }
 
+    // Ordinary buffs default to zero ammunition cost, but explicit costs (Shadow Stars)
+    // must still be checked before the server consumes HP/MP.
+    if (!is_attack()) {
+        return bullets >= stats.bulletcost ? FBR_NONE : FBR_BULLETCOST;
+    }
+
     // Power Knockback swings the weapon itself and does not need arrows.
     if (skill_id_ == SkillId::POWER_KNOCKBACK_BOW
         || skill_id_ == SkillId::POWER_KNOCKBACK_CROSSBOW) {

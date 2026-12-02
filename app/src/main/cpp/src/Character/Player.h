@@ -81,6 +81,11 @@ public:
     // Return if the player is attacking
     bool is_attacking() const;
 
+    // Keep the rope pose while running the skill's normal cast action as a movement lock.
+    void begin_rope_cast(const SpecialMove &move);
+    bool is_rope_casting() const;
+    void clear_rope_cast();
+
     // Return whether the player can attack or not.
     bool can_attack() const;
 
@@ -234,6 +239,11 @@ public:
     int32_t get_cid() const;
 
 private:
+    void update_rope_cast();
+
+    // An undrawn cast look uses the same frame delays/completion as a ground cast.
+    std::optional<CharLook> rope_cast_;
+
     CharStats stats_;
     Inventory inventory_;
     SkillBook skill_book_;
