@@ -890,6 +890,42 @@ int16_t FootholdTree::get_y_below(Point<int16_t> position) const {
     return borders_.second();
 }
 
+uint16_t FootholdTree::get_fhid_above(double fx, double fy) const {
+    const double coordinate_min = std::numeric_limits<int16_t>::min();
+    const double coordinate_max = std::numeric_limits<int16_t>::max();
+    if (!std::isfinite(fx) || !std::isfinite(fy)
+        || fx < coordinate_min || fx > coordinate_max
+        || fy < coordinate_min || fy > coordinate_max) {
+        return 0;
+    }
+
+    uint16_t ret = 0;
+    double best_y = std::numeric_limits<double>::lowest();
+
+    auto x = static_cast<int16_t>(fx);
+    auto range = footholds_by_x_.equal_range(x);
+
+    for (auto iter = range.first; iter != range.second; ++iter) {
+        const Foothold &fh = footholds_.at(iter->second);
+        if (fx < fh.l() || fx > fh.r() || fh.is_wall()) {
+            continue;
+        }
+
+        double ycomp = fh.ground_below(fx);
+        // Strictly above: exclude the platform the caller is already standing on.
+        if (ycomp >= fy) {
+            continue;
+        }
+        // Prefer the platform closest to fy from above (largest ycomp that is still < fy).
+        if (ycomp > best_y) {
+            best_y = ycomp;
+            ret = fh.id();
+        }
+    }
+
+    return ret;
+}
+
 Range<int16_t> FootholdTree::get_walls() const {
     return walls_;
 }

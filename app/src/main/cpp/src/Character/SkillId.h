@@ -180,6 +180,45 @@ enum Id : uint32_t {
     MESO_EXPLOSION = 4211006
 };
 
+// Teleport skills: the mage Teleport line moves the player a WZ `range` distance
+// along the facing direction. Flash Jump is a projectile-style leap, not an
+// instant teleport, and is excluded here.
+constexpr bool is_teleport_skill(int32_t id) {
+    switch (id) {
+        case TELEPORT_FP:     // 2101002
+        case IL_TELEPORT:     // 2201002
+        case PRIEST_TELEPORT: // 2301001
+            return true;
+        default:
+            return false;
+    }
+}
+
+// Booster skills: each accepts a specific weapon family (1H and 2H where applicable).
+// The WZ `weapon` field is absent for these, so the mapping lives here to gate use
+// in both the client can_use check and the server SpecialMoveHandler.
+constexpr bool is_booster_skill(int32_t id) {
+    switch (id) {
+        case SWORD_BOOSTER_FIGHTER:   // 1101004
+        case AXE_BOOSTER:             // 1101005
+        case SWORD_BOOSTER_PAGE:      // 1201004
+        case BW_BOOSTER:              // 1201005
+        case SPEAR_BOOSTER:           // 1301004
+        case PA_BOOSTER:              // 1301005
+        case SPELL_BOOSTER_FP:        // 2111005
+        case 2211005:                 // Spell Booster (I/L)
+        case 3101002:                 // Bow Booster
+        case 3201002:                 // Crossbow Booster
+        case 4101003:                 // Claw Booster
+        case 4201002:                 // Dagger Booster
+        case 5101006:                 // Knuckler Booster
+        case 5201003:                 // Gun Booster
+            return true;
+        default:
+            return false;
+    }
+}
+
 // Legacy bow/crossbow action rules are not encoded in Skill.wz's jump stat (a buff bonus).
 constexpr bool bow_melee(int32_t id) {
     return id == POWER_KNOCKBACK_BOW || id == POWER_KNOCKBACK_CROSSBOW;

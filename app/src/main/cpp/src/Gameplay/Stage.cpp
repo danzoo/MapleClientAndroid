@@ -67,6 +67,8 @@ void Stage::init() {
 }
 
 void Stage::load(int32_t mapid, int8_t portalid) {
+    preload_load_start_ = std::chrono::steady_clock::now();
+
     switch (state_) {
         case State::INACTIVE:
             load_map(mapid);
@@ -82,6 +84,7 @@ void Stage::load(int32_t mapid, int8_t portalid) {
 
 void Stage::start_preload() {
     state_ = State::PRELOADING;
+    preload_begin_ = std::chrono::steady_clock::now();
     preload_textures_.clear();
     preload_texture_index_ = 0;
     preload_collected_ = false;
@@ -122,6 +125,7 @@ bool Stage::preload() {
         // Reserve the first scene/UI before dormant skill frames fill the atlas. Physics and
         // input remain suspended; Window still presents these pictures completely black.
         preload_scene_ready_ = true;
+        preload_collect_done_ = std::chrono::steady_clock::now();
         GraphicsGL::get().unlock();
         return false;
     }
@@ -164,11 +168,19 @@ bool Stage::preload() {
     // Queue exhaustion is not GPU completion. Finish pending uploads and hidden draws while
     // the black frame is still on screen, before the handler releases input or starts fading in.
     GraphicsGL::get().finish_preload_gpu();
+    const auto ms_between = [](std::chrono::steady_clock::time_point from,
+                               std::chrono::steady_clock::time_point to) {
+        return static_cast<long long>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(to - from).count());
+    };
     __android_log_print(ANDROID_LOG_INFO, "Preload",
-                        "%zu textures processed, %zu nonresident, %zu uploads, %lld ms settling",
+                        "%zu textures processed, %zu nonresident, %zu uploads; "
+                        "load %lld ms, collect %lld ms, upload %lld ms, settle %lld ms",
                         preload_textures_.size(), preload_missing_textures_, uploads,
-                        static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
-                            now - preload_settle_start_).count()));
+                        ms_between(preload_load_start_, preload_begin_),
+                        ms_between(preload_begin_, preload_collect_done_),
+                        ms_between(preload_collect_done_, preload_settle_start_),
+                        ms_between(preload_settle_start_, now));
     GraphicsGL::get().end_preload();
     preload_textures_.clear();
     preload_texture_index_ = 0;

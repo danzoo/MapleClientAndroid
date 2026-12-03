@@ -25,6 +25,7 @@
 #include "../../IO/Messages.h"
 #include "../../Net/Packets/AttackAndSkillPackets.h"
 #include "../../Net/Packets/GameplayPackets.h"
+#include "../Stage.h"
 #include "AttackHitbox.h"
 
 #ifdef MS_DEBUG_HITBOXES
@@ -234,6 +235,18 @@ void Combat::use_move(int32_t move_id) {
         // Only explicitly classified player buffs can use the rope exception.
         // Reject debuffs/utility skills and attacks before resource/prone fallbacks.
         return;
+    }
+
+    if (SkillId::is_teleport_skill(move_id)) {
+        // Teleport needs a platform to land on when up or down is held. Otherwise refuse
+        // silently - no MP spent, no effect, no message.
+        const int32_t level = player_.get_skilllevel(move_id);
+        const int32_t distance =
+            SkillData::get(move_id).get_stats(level).teleport_range;
+        Point<int16_t> dest;
+        if (!player_.teleport_destination(distance, dest)) {
+            return;
+        }
     }
 
     const auto requested_reason = player_.can_use(*move, true);
@@ -480,6 +493,9 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
             move.apply_actions(player_, Attack::Type::MAGIC);
         }
 
+        // Teleport moves the player without an attack result, so it is applied here.
+        apply_use_movement(move);
+
         int32_t moveid = move.get_id();
         int32_t level = player_.get_skills().get_level(moveid);
         fn_use_skill(moveid, level);
@@ -531,10 +547,24 @@ std::vector<int32_t> Combat::find_closest(MapObjects *objs,
 }
 
 void Combat::apply_use_movement(const SpecialMove &move) {
-    switch (move.get_id()) {
+    const int32_t moveid = move.get_id();
+
+    switch (moveid) {
         case SkillId::Id::TELEPORT_FP:
         case SkillId::Id::IL_TELEPORT:
-        case SkillId::Id::PRIEST_TELEPORT:
+        case SkillId::Id::PRIEST_TELEPORT: {
+            // The Teleport skills carry their horizontal distance in the WZ `range`
+            // node for the current level. The destination was already validated by
+            // use_move before MP was spent; recompute it here to move.
+            const int32_t level = player_.get_skilllevel(moveid);
+            const int32_t distance =
+                SkillData::get(moveid).get_stats(level).teleport_range;
+            Point<int16_t> dest;
+            if (player_.teleport_destination(distance, dest)) {
+                player_.teleport_to(dest);
+            }
+            break;
+        }
         case SkillId::Id::FLASH_JUMP:
         default: break;
     }

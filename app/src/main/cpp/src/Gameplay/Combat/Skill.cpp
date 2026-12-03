@@ -306,9 +306,7 @@ SpecialMove::ForbidReason Skill::can_use(int32_t level,
 
     const SkillData::Stats stats = SkillData::get(skill_id_).get_stats(level);
 
-    Weapon::Type reqweapon = SkillData::get(skill_id_).get_required_weapon();
-
-    if (weapon != reqweapon && reqweapon != Weapon::NONE) {
+    if (!SkillData::get(skill_id_).is_weapon_allowed(weapon)) {
         return FBR_WEAPONTYPE;
     }
 

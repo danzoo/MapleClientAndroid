@@ -131,6 +131,10 @@ constexpr uint16_t OTHERCHAR_BUFFER_MS = 400;
 // reference client's own second.
 constexpr uint16_t CLIMB_COOLDOWN_MS = 1000;
 
+// How long one Teleport keeps the next from firing. A local rate limit, not a skill cooltime:
+// it carries no description line and no icon cover, and the server never hears about it.
+constexpr uint16_t TELEPORT_INTERVAL_MS = 500;
+
 // A moving rope climber resists positive damage below this value; idle climbers do not.
 constexpr int32_t ROPE_KNOCKBACK_DAMAGE = 30;
 

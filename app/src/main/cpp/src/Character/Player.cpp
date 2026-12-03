@@ -23,6 +23,7 @@
 #include "../Data/SkillData.h"
 #include "../Data/WeaponData.h"
 #include "../Gameplay/Physics/PhysicsParams.h"
+#include "../Gameplay/Stage.h"
 #include "../IO/UI.h"
 #include "../IO/UITypes/UIStatsInfo.h"
 #include "../Net/Packets/GameplayPackets.h"
@@ -227,6 +228,7 @@ int8_t Player::update(const Physics &physics) {
     const PlayerState *pst = get_state(state_);
 
     climb_cooldown_.update();
+    teleport_interval_.update();
 
     if (pst) {
         pst->update(*this);
@@ -513,6 +515,90 @@ void Player::rush(double targetx) {
         uint16_t delay = get_attackdelay(1);
         phobj_.movexuntil(targetx, delay);
         phobj_.set_flag(PhysicsObject::Flag::TURN_AT_EDGES);
+    }
+}
+
+bool Player::teleport_destination(int32_t distance, Point<int16_t> &out) const {
+    if (teleport_interval_) {
+        return false;  // Still inside the local repeat interval.
+    }
+
+    const bool left = is_key_down(KeyAction::Id::LEFT);
+    const bool right = is_key_down(KeyAction::Id::RIGHT);
+    const bool up = is_key_down(KeyAction::Id::UP);
+    const bool down = is_key_down(KeyAction::Id::DOWN);
+    const bool noinput = !left && !right && !up && !down;
+    const bool toleft = (left && !right) || (!(right && !left) && !getflip());
+
+    const Physics &physics = Stage::get().get_physics();
+    const FootholdTree &fht = physics.get_fht();
+
+    // One held horizontal arrow shifts by the skill's distance; both held, or only a vertical
+    // one, keeps the column. Nothing held shifts the way the character faces, so a lone tap of
+    // the skill on a touch screen still moves instead of silently doing nothing.
+    const Range<int16_t> walls = fht.get_walls();
+    double targetx = phobj_.crnt_x();
+    if (noinput || left != right) {
+        targetx += toleft ? -static_cast<double>(distance)
+                          : static_cast<double>(distance);
+    }
+    targetx = std::clamp(targetx,
+                         static_cast<double>(walls.first()),
+                         static_cast<double>(walls.second()));
+    const int16_t destx = static_cast<int16_t>(targetx);
+
+    // A held up lands on the closest platform overhead; no platform above means no
+    // destination. It takes precedence over a simultaneous down, matching the way the
+    // ground integrator lets up win when both are held.
+    if (up) {
+        const uint16_t fhid = fht.get_fhid_above(destx, phobj_.crnt_y());
+        if (!fhid) {
+            return false;
+        }
+        const int16_t desty =
+            static_cast<int16_t>(fht.get_foothold(fhid).ground_below(destx)) - 1;
+        out = { destx, desty };
+        return true;
+    }
+
+    // A held down lands on the closest platform below the current height, excluding the
+    // one stood on by probing just under the feet.
+    if (down) {
+        const uint16_t fhid = fht.get_fhid_below(destx, phobj_.crnt_y() + 1.0);
+        if (!fhid) {
+            return false;
+        }
+        const int16_t desty =
+            static_cast<int16_t>(fht.get_foothold(fhid).ground_below(destx)) - 1;
+        out = { destx, desty };
+        return true;
+    }
+
+    // Horizontal-only teleport: land on the ground below the destination column.
+    out = physics.get_y_below({ destx, phobj_.get_y() });
+    return true;
+}
+
+void Player::teleport_to(Point<int16_t> destination) {
+    const Physics &physics = Stage::get().get_physics();
+
+    set_position(destination.x(), destination.y());
+    phobj_.hspeed = 0.0;
+    phobj_.vspeed = 0.0;
+    phobj_.onground = true;
+
+    // The Teleport skills carry no `effect` node of their own, so apply_useeffects has nothing
+    // to show. The arrival swirl lives in Effect/BasicEff.img/Teleport instead.
+    show_effect_id(CharEffect::Id::TELEPORT);
+
+    teleport_interval_.set_for(Constants::TELEPORT_INTERVAL_MS);
+
+    // Reattach to the terrain at the new spot so the reported foothold and draw
+    // layer are correct immediately instead of a frame later.
+    if (uint16_t fhid = physics.get_fht().get_fhid_below(destination.x(),
+                                                        destination.y())) {
+        phobj_.fhid = fhid;
+        phobj_.fhlayer = physics.get_fht().get_foothold(fhid).layer();
     }
 }
 

@@ -62,6 +62,11 @@ SkillData::SkillData(int32_t id) {
         float ignoredef = 0.0f;
         float hrange = (float)sub["range"].get_real(100.0) / 100;
         Rectangle<int16_t> range = sub;
+        // For Teleport skills the same `range` node is the horizontal displacement in
+        // pixels, not a ranged-attack multiplier. Read it as an integer distance.
+        int32_t teleport_range = SkillId::is_teleport_skill(id)
+            ? static_cast<int32_t>(sub["range"].get_integer(0))
+            : 0;
         int32_t level = string_conversion::or_default<int32_t>(sub.name(), -1);
 
         stats_.emplace(std::piecewise_construct,
@@ -80,15 +85,78 @@ SkillData::SkillData(int32_t id) {
                                              critical,
                                              ignoredef,
                                              hrange,
-                                             range));
+                                             range,
+                                             teleport_range));
     }
 
     element_ = std::string(src["elemAttr"]);
 
     if (jobid == "900" || jobid == "910") {
         req_weapon_ = Weapon::Type::NONE;
+        req_weapon_alt_ = Weapon::Type::NONE;
+    } else if (SkillId::is_booster_skill(id)) {
+        // Booster skills have no `weapon` node in the WZ data; map them to the
+        // weapon family they apply to. Both 1H and 2H variants are accepted
+        // where they exist (standard MapleStory behavior).
+        switch (id) {
+            case SkillId::SWORD_BOOSTER_FIGHTER:
+            case SkillId::SWORD_BOOSTER_PAGE:
+                req_weapon_ = Weapon::Type::SWORD_1H;
+                req_weapon_alt_ = Weapon::Type::SWORD_2H;
+                break;
+            case SkillId::AXE_BOOSTER:
+                req_weapon_ = Weapon::Type::AXE_1H;
+                req_weapon_alt_ = Weapon::Type::AXE_2H;
+                break;
+            case SkillId::BW_BOOSTER:
+                req_weapon_ = Weapon::Type::MACE_1H;
+                req_weapon_alt_ = Weapon::Type::MACE_2H;
+                break;
+            case SkillId::SPEAR_BOOSTER:
+                req_weapon_ = Weapon::Type::SPEAR;
+                req_weapon_alt_ = Weapon::Type::NONE;
+                break;
+            case SkillId::PA_BOOSTER:
+                req_weapon_ = Weapon::Type::POLEARM;
+                req_weapon_alt_ = Weapon::Type::NONE;
+                break;
+            case SkillId::SPELL_BOOSTER_FP:
+            case 2211005:  // Spell Booster (I/L)
+                req_weapon_ = Weapon::Type::WAND;
+                req_weapon_alt_ = Weapon::Type::STAFF;
+                break;
+            case 3101002:  // Bow Booster
+                req_weapon_ = Weapon::Type::BOW;
+                req_weapon_alt_ = Weapon::Type::NONE;
+                break;
+            case 3201002:  // Crossbow Booster
+                req_weapon_ = Weapon::Type::CROSSBOW;
+                req_weapon_alt_ = Weapon::Type::NONE;
+                break;
+            case 4101003:  // Claw Booster
+                req_weapon_ = Weapon::Type::CLAW;
+                req_weapon_alt_ = Weapon::Type::NONE;
+                break;
+            case 4201002:  // Dagger Booster
+                req_weapon_ = Weapon::Type::DAGGER;
+                req_weapon_alt_ = Weapon::Type::NONE;
+                break;
+            case 5101006:  // Knuckler Booster
+                req_weapon_ = Weapon::Type::KNUCKLE;
+                req_weapon_alt_ = Weapon::Type::NONE;
+                break;
+            case 5201003:  // Gun Booster
+                req_weapon_ = Weapon::Type::GUN;
+                req_weapon_alt_ = Weapon::Type::NONE;
+                break;
+            default:
+                req_weapon_ = Weapon::Type::NONE;
+                req_weapon_alt_ = Weapon::Type::NONE;
+                break;
+        }
     } else {
         req_weapon_ = Weapon::by_value(100 + (int32_t)src["weapon"]);
+        req_weapon_alt_ = Weapon::Type::NONE;
     }
 
     master_level_ = static_cast<int32_t>(stats_.size());
@@ -403,6 +471,16 @@ Weapon::Type SkillData::get_required_weapon() const {
     return req_weapon_;
 }
 
+bool SkillData::is_weapon_allowed(Weapon::Type weapon) const {
+    if (req_weapon_ == Weapon::Type::NONE) {
+        return true;
+    }
+    if (weapon == req_weapon_) {
+        return true;
+    }
+    return req_weapon_alt_ != Weapon::Type::NONE && weapon == req_weapon_alt_;
+}
+
 const SkillData::Stats &SkillData::get_stats(int32_t level) const {
     auto iter = stats_.find(level);
 
@@ -421,7 +499,8 @@ const SkillData::Stats &SkillData::get_stats(int32_t level) const {
                                                   0.0f,
                                                   0.0f,
                                                   0.0f,
-                                                  Rectangle<int16_t>());
+                                                  Rectangle<int16_t>(),
+                                                  0);
 
         return null_stats;
     }

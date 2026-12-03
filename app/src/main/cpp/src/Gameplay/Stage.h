@@ -183,8 +183,19 @@ private:
     size_t preload_upload_count_ = 0;
     std::chrono::steady_clock::time_point preload_settle_start_;
     std::chrono::steady_clock::time_point preload_last_upload_;
-    static constexpr int32_t PRELOAD_BUDGET_MS = 4;
-    static constexpr int32_t PRELOAD_SETTLE_MS = 3000;
+    // Phase marks for the transition log: where the black time actually goes.
+    std::chrono::steady_clock::time_point preload_load_start_;
+    std::chrono::steady_clock::time_point preload_begin_;
+    std::chrono::steady_clock::time_point preload_collect_done_;
+    // Upload work allowed per presented frame. The screen is black and the only picture to
+    // present is that black frame, so the old 4 ms left ~12.7 ms of every 16.7 ms frame idle and
+    // stretched ~1.9 s of real upload work into 8.0 s (measured: 4555 uploads / 8036 ms).
+    static constexpr int32_t PRELOAD_BUDGET_MS = 32;
+    // Floor on the post-upload settle, during which real scene/UI frames keep drawing behind the
+    // black mask so lazily discovered sprites and glyphs still land in the atlas. PRELOAD_QUIET_MS
+    // is the real guard and extends this whenever uploads are still arriving; the floor used to be
+    // 3000 ms and always ran to it (measured: 3015/3013 ms), a third of the whole transition.
+    static constexpr int32_t PRELOAD_SETTLE_MS = 1000;
     static constexpr int32_t PRELOAD_QUIET_MS = 250;
 };
 }  // namespace ms

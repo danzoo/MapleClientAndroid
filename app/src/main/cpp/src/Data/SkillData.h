@@ -40,6 +40,9 @@ public:
         float ignoredef;
         float hrange;
         Rectangle<int16_t> range;
+        // Horizontal teleport distance in pixels for Teleport skills (the WZ `range`
+        // integer node); 0 for every other skill.
+        int32_t teleport_range;
 
         constexpr Stats(float damage,
                         int32_t matk,
@@ -55,7 +58,8 @@ public:
                         float critical,
                         float ignoredef,
                         float hrange,
-                        Rectangle<int16_t> range) :
+                        Rectangle<int16_t> range,
+                        int32_t teleport_range) :
             damage(damage),
             matk(matk),
             fixdamage(fixdamage),
@@ -70,7 +74,8 @@ public:
             critical(critical),
             ignoredef(ignoredef),
             hrange(hrange),
-            range(range) {}
+            range(range),
+            teleport_range(teleport_range) {}
     };
 
     // Skill flags, unfortunately these just have to be hard-coded
@@ -99,6 +104,11 @@ public:
 
     // Return the required weapon.
     Weapon::Type get_required_weapon() const;
+
+    // Return whether the given weapon satisfies this skill's requirement.
+    // Handles booster-style skills that accept both 1H and 2H variants of a
+    // weapon family, which the WZ `weapon` field cannot express.
+    bool is_weapon_allowed(Weapon::Type weapon) const;
 
     // Return the stats of one level.
     // If there are no stats for that level, a default object is returned.
@@ -134,6 +144,8 @@ private:
     std::unordered_map<int32_t, Stats> stats_;
     std::string element_;
     Weapon::Type req_weapon_;
+    // Extra weapon types accepted by this skill (booster families accept 1H and 2H).
+    Weapon::Type req_weapon_alt_;
     int32_t master_level_;
     int32_t flags_;
     bool passive_;

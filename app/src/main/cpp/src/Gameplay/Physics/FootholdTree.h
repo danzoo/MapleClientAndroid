@@ -51,6 +51,11 @@ public:
     uint16_t get_fhid_below(double fx, double fy,
                            const PhysicsObject *object = nullptr) const;
 
+    // Determine the platform directly above the specified position at column fx, or zero if
+    // none exists. Picks the closest surface whose ground y is strictly less than fy. Used by
+    // vertical teleport to find the platform overhead.
+    uint16_t get_fhid_above(double fx, double fy) const;
+
     // Returns the platform with the specified identifier, or a null platform.
     const Foothold &get_foothold(uint16_t fhid) const;
 
