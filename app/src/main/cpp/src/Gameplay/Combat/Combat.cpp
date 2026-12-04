@@ -281,7 +281,11 @@ void Combat::use_move(int32_t move_id) {
         move = &get_move(0);
     }
 
-    SpecialMove::ForbidReason reason = player_.can_use(*move);
+    // Holding DOWN drops the character into PRONE, but that is also the input for a downward
+    // Teleport. The first can_use above already ignored prone; the second one must not
+    // re-introduce the block for a teleport, which is never an attack and never degenerates.
+    const bool is_teleport = SkillId::is_teleport_skill(move->get_id());
+    SpecialMove::ForbidReason reason = player_.can_use(*move, is_teleport);
     const Weapon::Type weapontype = player_.get_weapontype();
     const bool bow = weapontype == Weapon::BOW || weapontype == Weapon::CROSSBOW;
     const bool ammo_weapon = weapontype == Weapon::BOW || weapontype == Weapon::CROSSBOW

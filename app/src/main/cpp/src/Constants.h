@@ -133,7 +133,7 @@ constexpr uint16_t CLIMB_COOLDOWN_MS = 1000;
 
 // How long one Teleport keeps the next from firing. A local rate limit, not a skill cooltime:
 // it carries no description line and no icon cover, and the server never hears about it.
-constexpr uint16_t TELEPORT_INTERVAL_MS = 1000;
+constexpr uint16_t TELEPORT_INTERVAL_MS = 700;
 
 // Vertical padding of the horizontal Teleport landing box, in pixels, above and below the
 // player's feet. The client's body sprite is roughly 60-70px tall standing; the padding keeps
@@ -150,6 +150,12 @@ constexpr int16_t TELEPORT_LANDING_HALF_WIDTH = 40;
 // landing box. A teleport must actually cover ground, so platforms within this distance of
 // the player are not chosen as a landing; the box starts this far along the travel direction.
 constexpr int16_t TELEPORT_MIN_GAP = 40;
+
+// How far, in pixels, a chosen Teleport landing is pulled in from the platform's ends. Landing
+// exactly on an edge drops the character off it the moment the walk check runs, so the landing x
+// is clamped to at least this far inside the foothold; a platform narrower than twice the margin
+// lands at its centre instead.
+constexpr int16_t TELEPORT_EDGE_MARGIN = 20;
 
 // How long the debug build keeps drawing the Teleport landing box after the cast, in
 // milliseconds. The box is frozen at the moment the skill fires so it stays on screen long

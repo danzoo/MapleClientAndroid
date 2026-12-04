@@ -208,6 +208,13 @@ public:
     // Initialize character effects
     static void init();
 
+    // Collect the textures of the shared character effects (BasicEff.img: level up, job change,
+    // scroll, monster card, teleport arrival) so a map transition preloads them into the atlas.
+    // They live in a static table built once at startup, so a new map wipes their offsets without
+    // ever re-uploading them; an effect shown before its slot is reclaimed again draws as a white
+    // box instead of its sprite.
+    static void collect_char_effect_textures(std::vector<const Texture *> &textures);
+
 protected:
     Char(int32_t oid, const CharLook &look, const std::string &name);
 

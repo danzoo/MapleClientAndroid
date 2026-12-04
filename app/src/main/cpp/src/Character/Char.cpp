@@ -578,5 +578,13 @@ void Char::init() {
     }
 }
 
+void Char::collect_char_effect_textures(std::vector<const Texture *> &textures) {
+    // The static table is filled by init() at startup; hand each frame's texture to the preload
+    // set so a map change re-uploads them into the freshly cleared atlas before the screen fades in.
+    for (const auto &effect : char_effects_.values()) {
+        effect.collect_textures(textures);
+    }
+}
+
 EnumMap<CharEffect::Id, Animation> Char::char_effects_;
 }  // namespace ms

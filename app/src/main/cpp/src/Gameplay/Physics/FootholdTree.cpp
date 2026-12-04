@@ -21,9 +21,31 @@
 #include <limits>
 #include <vector>
 
+#include "../../Constants.h"
 #include "PhysicsParams.h"
 
 namespace ms {
+namespace {
+// Pull a landing x away from the platform's ends so the character does not step off it the
+// instant it arrives. Returns the ground y one pixel above the surface at the nudged column.
+// A platform too narrow to hold both margins lands at its centre instead.
+Point<int16_t> inset_landing(const Foothold &fh, int x) {
+    const double margin = static_cast<double>(Constants::TELEPORT_EDGE_MARGIN);
+    const double lo = static_cast<double>(fh.l());
+    const double hi = static_cast<double>(fh.r());
+
+    double target = static_cast<double>(x);
+    if (hi - lo < 2.0 * margin) {
+        target = (lo + hi) * 0.5;
+    } else {
+        target = std::clamp(target, lo + margin, hi - margin);
+    }
+    const int ix = static_cast<int>(target);
+    return { static_cast<int16_t>(ix),
+             static_cast<int16_t>(fh.ground_below(ix) - 1.0) };
+}
+}  // namespace
+
 FootholdTree::FootholdTree(const img::node &src) {
     const int coordinate_min = std::numeric_limits<int16_t>::min();
     const int coordinate_max = std::numeric_limits<int16_t>::max();
@@ -917,7 +939,6 @@ bool FootholdTree::find_teleport_landing(double near_x, double foot_y, double ta
 
         uint16_t best_id = 0;
         double best_gap = std::numeric_limits<double>::max();
-        double best_y = 0.0;
         for (auto iter = range.first; iter != range.second; ++iter) {
             const Foothold &fh = footholds_.at(iter->second);
             if (fh.is_wall()) {
@@ -933,12 +954,11 @@ bool FootholdTree::find_teleport_landing(double near_x, double foot_y, double ta
             if (gap < best_gap) {
                 best_gap = gap;
                 best_id = fh.id();
-                best_y = ground;
             }
         }
 
         if (best_id) {
-            out = { static_cast<int16_t>(x), static_cast<int16_t>(best_y - 1.0) };
+            out = inset_landing(footholds_.at(best_id), x);
             return true;
         }
     }
@@ -962,14 +982,16 @@ bool FootholdTree::find_teleport_landing_vertical(double from_x, bool up,
     const int hi_x = static_cast<int>(std::clamp(std::max(left_x, right_x),
                                                  coordinate_min, coordinate_max));
 
-    // Scan every column of the box once. The travel direction decides which surface is
-    // "farthest": for up the highest ground (smallest y) wins, for down the lowest ground
-    // (largest y). Ties - a flat platform spanning several columns - break toward the
-    // column closest to the caster so the landing drifts sideways as little as possible.
+    // Scan every column of the box once. The landing keeps the caster's column: the nearest
+    // column wins so a vertical teleport stays on a true vertical line, and only among equal
+    // distance candidates does the travel direction pick the height (up = highest ground,
+    // down = lowest ground) - e.g. a platform overhead versus the floor underfoot on the same
+    // column.
     bool found = false;
     double best_y = 0.0;
     double best_x_dist = 0.0;
     int best_x = 0;
+    uint16_t best_id = 0;
     for (int x = lo_x; x <= hi_x; ++x) {
         auto range = footholds_by_x_.equal_range(static_cast<int16_t>(x));
         for (auto iter = range.first; iter != range.second; ++iter) {
@@ -983,14 +1005,22 @@ bool FootholdTree::find_teleport_landing_vertical(double from_x, bool up,
             }
 
             const double x_dist = std::abs(x - from_x);
+            // A vertical teleport means "go straight up/down", so the landing must stay on the
+            // caster's own column whenever that column holds a platform. Prefer the column
+            // nearest the caster first; only among equal-distance candidates does the travel
+            // direction decide the height (up = highest ground, down = lowest ground). Ordering
+            // by height first instead would drag the landing sideways on a slope, where every
+            // column has a different ground and the extreme (highest for up) sits at the box edge.
             const bool better = !found
-                || (up ? ground < best_y : ground > best_y)
-                || (ground == best_y && x_dist < best_x_dist);
+                || x_dist < best_x_dist
+                || (x_dist == best_x_dist
+                    && (up ? ground < best_y : ground > best_y));
             if (better) {
                 found = true;
                 best_y = ground;
                 best_x_dist = x_dist;
                 best_x = x;
+                best_id = fh.id();
             }
         }
     }
@@ -998,7 +1028,7 @@ bool FootholdTree::find_teleport_landing_vertical(double from_x, bool up,
     if (!found) {
         return false;
     }
-    out = { static_cast<int16_t>(best_x), static_cast<int16_t>(best_y - 1.0) };
+    out = inset_landing(footholds_.at(best_id), best_x);
     return true;
 }
 

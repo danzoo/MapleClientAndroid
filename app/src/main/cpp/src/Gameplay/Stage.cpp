@@ -110,6 +110,10 @@ bool Stage::preload() {
         backgrounds_.collect_textures(preload_textures_);
         portals_.collect_textures(preload_textures_);
         combat_.collect_preload_textures(preload_textures_);
+        // BasicEff.img effects live in a static table built once at startup; without collecting
+        // them here the new map's atlas wipe drops their offsets and a teleport arrival (or any
+        // other char effect) shown right after the fade-in renders as a white box.
+        Char::collect_char_effect_textures(preload_textures_);
 
         std::unordered_set<size_t> seen;
         std::vector<const Texture *> unique;
