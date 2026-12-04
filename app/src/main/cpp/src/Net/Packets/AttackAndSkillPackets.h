@@ -151,5 +151,17 @@ public:
 
         // TODO: A point (4 bytes) could be added at the end
     }
+
+    // Summon variant: the server spawns the special map object only when USE_SKILL
+    // carries a five-byte tail (x short, y short, facing byte), which it reads as
+    // `p.available() == 5` after the skill header. Append it at the cast position.
+    UseSkillPacket(int32_t skillid, int32_t level, Point<int16_t> position, bool facing_left) :
+        OutPacket(OutPacket::Opcode::USE_SKILL) {
+        write_time();
+        write_int(skillid);
+        write_byte(static_cast<uint8_t>(level));
+        write_point(position);
+        write_byte(facing_left ? 1 : 0);
+    }
 };
 }  // namespace ms

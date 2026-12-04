@@ -281,6 +281,14 @@ uint16_t Animation::getdelayuntil(int16_t frame_id) const {
     return total;
 }
 
+uint32_t Animation::get_total_delay() const {
+    uint32_t total = 0;
+    for (const auto &frame : frames_) {
+        total += frame.get_delay();
+    }
+    return total;
+}
+
 Point<int16_t> Animation::get_origin() const {
     return get_frame().get_origin();
 }

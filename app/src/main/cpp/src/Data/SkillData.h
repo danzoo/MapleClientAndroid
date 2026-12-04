@@ -79,7 +79,7 @@ public:
     };
 
     // Skill flags, unfortunately these just have to be hard-coded
-    enum Flags { NONE = 0x0000, ATTACK = 0x0001, RANGED = 0x0002, BUFF = 0x0004 };
+    enum Flags { NONE = 0x0000, ATTACK = 0x0001, RANGED = 0x0002, BUFF = 0x0004, SUMMON = 0x0008 };
 
     // Icon types
     enum Icon { NORMAL, DISABLED, MOUSEOVER, NUM_ICONS };
@@ -98,6 +98,11 @@ public:
 
     // Return whether this skill is invisible in the skill book ui.
     bool is_invisible() const;
+
+    // Return whether this skill spawns a summon (has a WZ `summon` animation node).
+    // Summon skills are non-attack buffs whose USE_SKILL packet must carry the cast
+    // position so the server spawns the special map object.
+    bool is_summon() const;
 
     // Return the default masterlevel.
     int32_t get_masterlevel() const;

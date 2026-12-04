@@ -1,0 +1,655 @@
+//	This file is part of the continued Journey MMORPG client
+//	Copyright (C) 2015-2019  Daniel Allendorf, Ryan Payton
+//
+//	This program is free software: you can redistribute it and/or modify
+//	it under the terms of the GNU Affero General Public License as published by
+//	the Free Software Foundation, either version 3 of the License, or
+//	(at your option) any later version.
+//
+//	This program is distributed in the hope that it will be useful,
+//	but WITHOUT ANY WARRANTY; without even the implied warranty of
+//	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+//	GNU Affero General Public License for more details.
+//
+//	You should have received a copy of the GNU Affero General Public License
+//	along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#include "Summon.h"
+
+#include <imgwz/wz.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+
+#include "../../Character/CharStats.h"
+#include "../../Character/Player.h"
+#include "../../Constants.h"
+#include "../../Net/Packets/GameplayPackets.h"
+#include "../Stage.h"
+#include "MapMobs.h"
+#include "Mob.h"
+#include "StringHandling.h"
+
+#ifdef MS_DEBUG_HITBOXES
+#include "../../Graphics/GraphicsGL.h"
+#endif
+
+namespace ms {
+namespace {
+auto fn_move_summon = []<typename... T>(T &&...args) {
+    MoveSummonPacket(std::forward<T>(args)...).dispatch();
+};
+
+auto fn_summon_attack = []<typename... T>(T &&...args) {
+    SummonAttackPacket(std::forward<T>(args)...).dispatch();
+};
+
+constexpr double TWO_PI = 6.283185307179586;
+
+// 圣龙召唤 (Summon Dragon, Priest). The server tags it CIRCLE_FOLLOW like the birds, but it
+// should hover low beside the owner rather than orbit at head height.
+constexpr int32_t SUMMON_DRAGON_SKILL = 2311006;
+
+// The server's WeaponType multiplier table, keyed by the client's Weapon::Type. A
+// summon's reported damage is validated against a cap built from this, so the client
+// must use the very same numbers rather than its own attack multiplier.
+double server_weapon_multiplier(Weapon::Type type) {
+    switch (type) {
+        case Weapon::SWORD_1H: return 4.0;
+        case Weapon::AXE_1H:
+        case Weapon::MACE_1H: return 4.4;
+        case Weapon::DAGGER:
+        case Weapon::WAND:
+        case Weapon::STAFF:
+        case Weapon::CROSSBOW:
+        case Weapon::CLAW:
+        case Weapon::GUN: return 3.6;
+        case Weapon::BOW: return 3.4;
+        case Weapon::SWORD_2H: return 4.6;
+        case Weapon::AXE_2H:
+        case Weapon::MACE_2H:
+        case Weapon::KNUCKLE: return 4.8;
+        case Weapon::SPEAR:
+        case Weapon::POLEARM: return 5.0;
+        default: return 4.0;  // No weapon: the server falls back to SWORD1H.
+    }
+}
+}  // namespace
+
+uint8_t Summon::value_of(Stance stance, bool flip) {
+    return flip ? stance : stance + 1;
+}
+
+Summon::Summon(int32_t oid,
+               int32_t owner_cid,
+               int32_t skill_id,
+               int8_t skill_level,
+               Point<int16_t> position,
+               int8_t movement_type,
+               bool can_attack,
+               bool animated) :
+    MapObject(oid, position),
+    skill_id_(skill_id),
+    owner_cid_(owner_cid),
+    skill_level_(skill_level),
+    movement_type_(static_cast<MovementType>(movement_type)),
+    can_attack_(can_attack),
+    animated_spawn_(animated) {
+    load_animations();
+
+    // Summons hover: the flying integrator applies no gravity and damps motion to rest,
+    // so a stationary summon holds its spawn point while a follower can still be driven.
+    phobj_.type = PhysicsObject::Type::FLYING;
+    remote_x_ = phobj_.crnt_x();
+    remote_y_ = phobj_.crnt_y();
+
+    // Play the summoning flourish first when the spawn is animated; otherwise rest
+    // in the idle pose right away.
+    if (animated_spawn_ && animations_.count(Stance::SUMMONED)) {
+        set_stance(Stance::SUMMONED);
+    } else {
+        set_stance(Stance::STAND);
+    }
+}
+
+void Summon::load_animations() {
+    std::string strid = string_format::extend_id(skill_id_, 7);
+    std::string jobid = strid.substr(0, 3);
+    img::node src = img::wz::skill[jobid + ".img"]["skill"][strid];
+
+    // Damage comes from the same level node the server reads (pad = watk, mad = matk).
+    img::node level = src["level"][std::to_string(skill_level_)];
+    pad_ = level["pad"].get_integer();
+    mad_ = level["mad"].get_integer();
+
+    img::node art = src["summon"];
+    if (!art) {
+        // No summon art at all: keep a default STAND entry so the current stance
+        // always resolves to a drawable (empty) animation instead of throwing.
+        animations_[Stance::STAND] = Animation();
+        return;
+    }
+
+    can_fly_ = art["fly"].size() > 0;
+    has_attack_anim_ = art["attack1"].size() > 0;
+
+    animations_[Stance::STAND] = art["stand"];
+    animations_[Stance::MOVE] = can_fly_ ? art["fly"] : art["move"];
+    animations_[Stance::DIE] = art["die"];
+    if (art["summoned"].size() > 0) {
+        animations_[Stance::SUMMONED] = art["summoned"];
+    }
+    if (has_attack_anim_) {
+        animations_[Stance::ATTACK] = art["attack1"];
+        attack_anim_ms_ = animations_[Stance::ATTACK].get_total_delay();
+    }
+}
+
+void Summon::set_stance(Stance newstance) {
+    // Fall back to the idle pose for any stance this summon has no frames for, so the
+    // current stance always maps to a drawable animation.
+    if (!animations_.count(newstance)) {
+        newstance = Stance::STAND;
+    }
+    if (stance_ != newstance) {
+        stance_ = newstance;
+        animations_.at(stance_).reset();
+    }
+}
+
+void Summon::set_owner(bool owner) {
+    is_owner_ = owner;
+    if (owner) {
+        remote_position_ = false;
+        sync_counter_ = 0;
+        attack_timer_ = Constants::SUMMON_ATTACK_INTERVAL_MS / 2;
+    } else {
+        remote_x_ = phobj_.crnt_x();
+        remote_y_ = phobj_.crnt_y();
+        remote_position_ = true;
+    }
+}
+
+bool Summon::is_owner() const {
+    return is_owner_;
+}
+
+int32_t Summon::get_skill_id() const {
+    return skill_id_;
+}
+
+int32_t Summon::get_owner_cid() const {
+    return owner_cid_;
+}
+
+Summon::MovementType Summon::get_movement_type() const {
+    return movement_type_;
+}
+
+bool Summon::is_alive() const {
+    return active_ && !dead_;
+}
+
+void Summon::destroy(bool animated) {
+    if (dying_) {
+        return;
+    }
+    if (animated && animations_.count(Stance::DIE)) {
+        dying_ = true;
+        set_stance(Stance::DIE);
+    } else {
+        dead_ = true;
+    }
+}
+
+int8_t Summon::update(const Physics &physics) {
+    if (!active_) {
+        return phobj_.fhlayer;
+    }
+
+    // Advance the current animation. A one-shot pose (summoned / attack / die) falls
+    // back to idle — or to removal, for die — when it runs out.
+    bool aniend = false;
+    if (animations_.count(stance_)) {
+        aniend = animations_.at(stance_).update();
+    }
+
+    if (aniend || !animations_.at(stance_).is_animated()) {
+        if (stance_ == Stance::DIE) {
+            dead_ = true;
+        } else if (stance_ == Stance::SUMMONED) {
+            set_stance(Stance::STAND);
+        } else if (stance_ == Stance::ATTACK) {
+            set_stance(Stance::STAND);
+        }
+    }
+
+    if (dead_) {
+        deactivate();
+        return -1;
+    }
+
+    // An attack pose is held for its own window before the summon may swing again; the
+    // animation-end above returns it to idle, this only gates the owner's next attack.
+    if (attack_hold_ > 0) {
+        attack_hold_ -= Constants::TIMESTEP;
+    }
+
+    // While dying, let the death animation play out untouched. The follow logic below would
+    // otherwise override the DIE stance back to idle, so the summon would never finish
+    // despawning and would linger as a ghost that still swings at mobs.
+    if (!dying_) {
+        if (movement_type_ != STATIONARY) {
+            if (is_owner_) {
+                update_owner_motion(physics);
+            } else if (remote_position_) {
+                update_remote_motion(physics);
+            }
+        } else {
+            physics.move_object(phobj_);
+        }
+    }
+
+    damage_numbers_.remove_if(
+        [](DamageNumber &number) { return number.update(); });
+
+    return phobj_.fhlayer;
+}
+
+void Summon::update_owner_motion(const Physics &physics) {
+    const Player &player = Stage::get().get_player();
+    const Point<int16_t> owner = player.get_position();
+
+    // Birds orbit above the owner's head. Summon Dragon is tagged CIRCLE_FOLLOW by the server
+    // but should hover low like a ground companion, so it is excluded from the orbit.
+    const bool orbit = movement_type_ == CIRCLE_FOLLOW && skill_id_ != SUMMON_DRAGON_SKILL;
+
+    double target_x;
+    double target_y;
+    double deadzone;
+    double leash;
+    if (orbit) {
+        circle_angle_ += Constants::SUMMON_CIRCLE_SPEED * Constants::TICK_SECONDS;
+        if (circle_angle_ > TWO_PI) {
+            circle_angle_ -= TWO_PI;
+        }
+        target_x = owner.x() + std::cos(circle_angle_) * Constants::SUMMON_CIRCLE_RADIUS;
+        target_y = owner.y() + Constants::SUMMON_FOLLOW_Y
+                   + std::sin(circle_angle_) * Constants::SUMMON_CIRCLE_RADIUS * 0.5;
+        deadzone = Constants::SUMMON_FOLLOW_DEADZONE;
+        leash = Constants::SUMMON_FOLLOW_MAX_DISTANCE;
+    } else {
+        // Companion: anchor to the owner's x exactly like the meso-magnet coin. There is no
+        // facing-based side offset, so turning in place never teleports the summon to the other
+        // side; it is only dragged along once the owner walks past the dead zone, and the short
+        // leash keeps it from falling too far behind.
+        target_x = owner.x();
+        target_y = owner.y() + Constants::SUMMON_COMPANION_Y;
+        deadzone = Constants::SUMMON_COMPANION_DEADZONE;
+        leash = Constants::SUMMON_COMPANION_MAX_DISTANCE;
+    }
+
+    // Ease the height and drive horizontally toward the anchor, exactly as the floating
+    // companion policy does.
+    const double height_ease =
+        1.0 - std::exp(-Constants::TIMESTEP / (1000.0 * Constants::SUMMON_FOLLOW_HEIGHT_TAU));
+    const double eased_y = phobj_.crnt_y() + (target_y - phobj_.crnt_y()) * height_ease;
+
+    phobj_.type = PhysicsObject::Type::FLYING;
+    const double dx = target_x - phobj_.crnt_x();
+    if (std::abs(dx) > deadzone) {
+        phobj_.hforce = dx > 0.0 ? Constants::PET_FLY_ACCEL : -Constants::PET_FLY_ACCEL;
+        if (orbit) {
+            flip_ = dx < 0.0;  // a bird faces the way it travels around the owner
+        }
+    } else {
+        phobj_.hforce = 0.0;
+    }
+    // A companion faces the same way as its owner, except mid-swing: the attack faces its target
+    // and must hold that facing for the whole animation, which outlasts attack_hold_.
+    if (!orbit && stance_ != Stance::ATTACK) {
+        flip_ = player.getflip();
+    }
+    phobj_.vspeed = 0.0;
+    phobj_.vforce = 0.0;
+    phobj_.set_y(eased_y);
+
+    physics.move_object(phobj_);
+    phobj_.set_y(eased_y);
+
+    const double gap = phobj_.crnt_x() - owner.x();
+    if (gap > leash) {
+        phobj_.set_x(owner.x() + leash);
+        phobj_.hspeed = 0.0;
+    } else if (gap < -leash) {
+        phobj_.set_x(owner.x() - leash);
+        phobj_.hspeed = 0.0;
+    }
+
+    // An idle summon that is chasing shows its travel pose; otherwise it stands.
+    if (stance_ != Stance::ATTACK && stance_ != Stance::SUMMONED) {
+        const bool moving = std::abs(phobj_.hspeed) > Constants::STOP_SPEED;
+        set_stance(moving ? Stance::MOVE : Stance::STAND);
+    }
+
+    sync_counter_ += Constants::TIMESTEP;
+    if (sync_counter_ >= Constants::SUMMON_SYNC_MS) {
+        sync_counter_ = 0;
+        report_movement();
+    }
+}
+
+void Summon::update_remote_motion(const Physics &physics) {
+    const double alpha =
+        1.0 - std::exp(-Constants::TIMESTEP / (1000.0 * Constants::MOB_REMOTE_TAU));
+    double x = phobj_.crnt_x() + (remote_x_ - phobj_.crnt_x()) * alpha;
+    double y = phobj_.crnt_y() + (remote_y_ - phobj_.crnt_y()) * alpha;
+
+    if (std::fabs(x - remote_x_) < 0.5) {
+        x = remote_x_;
+    }
+    if (std::fabs(y - remote_y_) < 0.5) {
+        y = remote_y_;
+    }
+
+    phobj_.x = x;
+    phobj_.y = y;
+    phobj_.hspeed = 0.0;
+    phobj_.vspeed = 0.0;
+    phobj_.hforce = 0.0;
+    phobj_.vforce = 0.0;
+    phobj_.normalize();
+    physics.get_fht().update_fh(phobj_);
+}
+
+void Summon::report_movement() {
+    if (!is_owner_ || !is_alive()) {
+        return;
+    }
+    fn_move_summon(oid_,
+                   get_position(),
+                   Movement(phobj_, value_of(stance_, flip_)));
+}
+
+void Summon::send_movement(Point<int16_t> start, std::vector<Movement> &&movements) {
+    if (is_owner_ || !is_alive() || movements.empty()) {
+        return;
+    }
+
+    // Only the final absolute position matters for a hovering summon; relative and
+    // teleport fragments accumulate onto the start point just as the server does.
+    Point<int16_t> position = start;
+    for (const auto &movement : movements) {
+        switch (movement.type) {
+            case Movement::ABSOLUTE:
+            case Movement::JUMPDOWN:
+            case Movement::CHAIR:
+                position = Point<int16_t>(movement.xpos, movement.ypos);
+                break;
+            case Movement::RELATIVE:
+                position += Point<int16_t>(movement.xpos, movement.ypos);
+                break;
+            default: break;
+        }
+        flip_ = (movement.newstate % 2) == 0;
+    }
+
+    remote_x_ = position.x();
+    remote_y_ = position.y();
+    remote_position_ = true;
+}
+
+Rectangle<int16_t> Summon::attack_range() const {
+    const Point<int16_t> origin = get_position();
+    const int16_t reach = Constants::SUMMON_ATTACK_RANGE_X;
+    const int16_t half = Constants::SUMMON_ATTACK_RANGE_Y;
+
+    // Acquisition is symmetric: a summon (a stationary puppet above all) never turns on
+    // its own, so it must be able to reach a mob on either side. The swing then faces
+    // whichever target was picked.
+    return Rectangle<int16_t>(Point<int16_t>(origin.x() - reach, origin.y() - half),
+                              Point<int16_t>(origin.x() + reach, origin.y() + half));
+}
+
+#ifdef MS_DEBUG_HITBOXES
+Rectangle<int16_t> Summon::get_attack_bounds() const {
+    return attack_range();
+}
+
+void Summon::draw_debug_hitbox(double viewx, double viewy) const {
+    if (!is_alive() || !can_attack_) {
+        return;
+    }
+    const Rectangle<int16_t> bounds = attack_range();
+    const std::array<Point<double>, 4> corners {
+        Point<double>(bounds.left() + viewx, bounds.top() + viewy),
+        Point<double>(bounds.right() + viewx, bounds.top() + viewy),
+        Point<double>(bounds.right() + viewx, bounds.bottom() + viewy),
+        Point<double>(bounds.left() + viewx, bounds.bottom() + viewy)
+    };
+    const Color color(0.2f, 0.7f, 1.0f, 0.9f);
+    for (size_t i = 0; i < corners.size(); ++i) {
+        GraphicsGL::get().draw_debug_line(corners[i], corners[(i + 1) % corners.size()], color);
+    }
+}
+#endif
+
+int32_t Summon::compute_damage_cap() const {
+    const Player &player = Stage::get().get_player();
+    const CharStats &stats = player.get_stats();
+
+    if (pad_ == 0) {
+        // Magic summon: mirror the server's calculateMaxBaseMagicDamage path.
+        const int32_t matk = std::max(stats.get_total(EquipStat::MAGIC), 14);
+        const int32_t totalint = stats.get_total(EquipStat::INT);
+
+        int32_t base = matk;
+        if (totalint > 2000) {
+            base -= 2000;
+            base += static_cast<int32_t>(0.09033024267 * totalint + 3823.8038);
+        } else {
+            base -= totalint;
+            const double exponent = totalint > 1700 ? 1.300631341 : 1.290631341;
+            base += static_cast<int32_t>(0.1996049769 * std::pow(totalint, exponent));
+        }
+        const int32_t magic_base = (base * 107) / 100;
+        return static_cast<int32_t>(magic_base * (0.05 * mad_));
+    }
+
+    // Physical summon: mirror calculateMaxBaseDamage with the server's weapon table.
+    const int32_t watk = std::max(stats.get_total(EquipStat::WATK), 14);
+    const Weapon::Type weapon = stats.get_weapontype();
+
+    // With no weapon the server's cap collapses to 1 (or a pirate-specific formula this
+    // does not replicate), so a positive figure here could trip the autoban. Report none;
+    // physical summons belong to bowmen and pirates, who always have a weapon equipped.
+    if (weapon == Weapon::NONE) {
+        return 0;
+    }
+
+    const double multiplier = server_weapon_multiplier(weapon);
+
+    int32_t main;
+    int32_t secondary;
+    switch (weapon) {
+        case Weapon::BOW:
+        case Weapon::CROSSBOW:
+        case Weapon::GUN:
+            main = stats.get_total(EquipStat::DEX);
+            secondary = stats.get_total(EquipStat::STR);
+            break;
+        case Weapon::CLAW:
+        case Weapon::DAGGER:
+            main = stats.get_total(EquipStat::LUK);
+            secondary = stats.get_total(EquipStat::DEX) + stats.get_total(EquipStat::STR);
+            break;
+        default:
+            main = stats.get_total(EquipStat::STR);
+            secondary = stats.get_total(EquipStat::DEX);
+            break;
+    }
+
+    const int32_t max_base = static_cast<int32_t>(
+        std::ceil((multiplier * main + secondary) / 100.0 * watk));
+    const double mod = max_base >= 438 ? 0.054 : 0.077;
+    return static_cast<int32_t>(max_base * (mod * pad_));
+}
+
+std::vector<std::pair<int32_t, int32_t>> Summon::compute_attack_damage(
+    MapMobs &mobs) const {
+    std::vector<std::pair<int32_t, int32_t>> result;
+    // A summon without attack frames of its own (Beholder's skill poses, for one) never
+    // swings here, and one whose damage node the server values at zero would trip the
+    // damage autoban on any positive figure, so it stays silent too.
+    if (!can_attack_ || !has_attack_anim_) {
+        return result;
+    }
+
+    const Rectangle<int16_t> range = attack_range();
+    const Point<int16_t> origin = get_position();
+
+    // The reported figure must stay under the server's per-hit cap; roll inside a safe
+    // fraction of it so a minor client/server stat drift can never trip the autoban.
+    const int32_t cap = compute_damage_cap();
+    if (cap <= 0) {
+        return result;
+    }
+    const int32_t high = std::max<int32_t>(
+        1, static_cast<int32_t>(cap * Constants::SUMMON_DAMAGE_FRACTION));
+    const int32_t low = std::min<int32_t>(
+        high,
+        std::max<int32_t>(
+            1, static_cast<int32_t>(cap * Constants::SUMMON_DAMAGE_MIN_FRACTION)));
+
+    std::multimap<uint16_t, int32_t> by_distance;
+    for (auto &entry : *mobs.get_mobs()) {
+        const auto *mob = static_cast<const Mob *>(entry.second.get());
+        if (mob && mob->is_alive() && mob->is_in_range(range)) {
+            const uint16_t distance = mob->get_position().distance(origin);
+            by_distance.emplace(distance, mob->get_oid());
+        }
+    }
+
+    for (const auto &[distance, oid] : by_distance) {
+        const int32_t damage = low < high ? randomizer_.next_int(low, high + 1) : high;
+        result.emplace_back(oid, damage);
+    }
+
+    return result;
+}
+
+bool Summon::tick_attack(MapMobs &mobs) {
+    if (!is_owner_ || !can_attack_ || !has_attack_anim_ || !is_alive() || dying_) {
+        return false;
+    }
+
+    // Land a swing that was wound up on an earlier frame, so the damage coincides with the
+    // attack animation's impact instead of firing on its very first frame.
+    if (damage_delay_ > 0) {
+        // Unsigned countdown: flush on the last step rather than underflowing past zero.
+        if (damage_delay_ <= Constants::TIMESTEP) {
+            damage_delay_ = 0;
+            flush_pending_damage(mobs);
+        } else {
+            damage_delay_ -= Constants::TIMESTEP;
+        }
+    }
+
+    // The cadence timer always runs down; the animation hold only blocks a new swing
+    // while the current one is still playing, so the two never stack into a longer wait.
+    if (attack_timer_ > 0) {
+        attack_timer_ -= Constants::TIMESTEP;
+        return false;
+    }
+    // Also wait for the swing animation itself to finish before winding up the next one, so
+    // consecutive attacks play start-to-finish instead of overlapping mid-sequence.
+    if (attack_hold_ > 0 || stance_ == Stance::ATTACK) {
+        return false;
+    }
+
+    const std::vector<std::pair<int32_t, int32_t>> hits = compute_attack_damage(mobs);
+    if (hits.empty()) {
+        // Nothing in range: keep polling at a short interval instead of the full swing wait.
+        attack_timer_ = Constants::TIMESTEP * 8;
+        return false;
+    }
+    attack_timer_ = Constants::SUMMON_ATTACK_INTERVAL_MS;
+
+    // Face the nearest target for the swing.
+    const Point<int16_t> first = mobs.get_mob_position(hits.front().first);
+    flip_ = first.x() < get_position().x();
+
+    set_stance(Stance::ATTACK);
+    attack_hold_ = Constants::SUMMON_ATTACK_INTERVAL_MS / 2;
+
+    // Hold the blow until the swing reaches its impact — a fraction of this summon's own attack
+    // animation — so the damage lands when the art connects (e.g. Ifrit's fist meeting the ground).
+    pending_hits_ = hits;
+    const uint32_t impact_ms =
+        static_cast<uint32_t>(attack_anim_ms_ * Constants::SUMMON_ATTACK_IMPACT_FRACTION);
+    damage_delay_ = static_cast<uint16_t>(std::min<uint32_t>(impact_ms, 0xFFFF));
+    if (damage_delay_ == 0) {
+        flush_pending_damage(mobs);
+    }
+    return true;
+}
+
+void Summon::flush_pending_damage(MapMobs &mobs) {
+    if (pending_hits_.empty()) {
+        return;
+    }
+
+    std::vector<SummonAttackPacket::Target> targets;
+    targets.reserve(pending_hits_.size());
+    for (const auto &[oid, damage] : pending_hits_) {
+        auto mob = mobs.get_mobs()->get<Mob>(oid);
+        if (!mob || !mob->get().is_alive()) {
+            continue;  // the target moved out or died during the wind-up
+        }
+        const Point<int16_t> mobpos = mobs.get_mob_position(oid);
+        targets.push_back({ oid, mobpos, 0, damage });
+
+        // Show the blow locally: the server broadcasts summon damage to everyone but
+        // the owner, so the owner renders its own numbers and flinch.
+        const int16_t head = mobs.get_mob_head_position(oid).y();
+        damage_numbers_.emplace_back(DamageNumber::Type::NORMAL, damage, head, mobpos.x());
+        mob->get().apply_damage(damage, !flip_);
+    }
+    pending_hits_.clear();
+
+    if (!targets.empty()) {
+        fn_summon_attack(oid_, flip_ ? 1 : 0, targets);
+    }
+}
+
+void Summon::show_attack(
+    int8_t direction,
+    const std::vector<std::tuple<int32_t, int32_t, Point<int16_t>>> &targets) {
+    if (!is_alive() || dying_) {
+        return;
+    }
+
+    flip_ = direction != 0;
+    if (has_attack_anim_) {
+        set_stance(Stance::ATTACK);
+        attack_hold_ = Constants::SUMMON_ATTACK_INTERVAL_MS / 2;
+    }
+
+    for (const auto &[oid, damage, mob_pos] : targets) {
+        const int16_t head_y = mob_pos.y() - 60;
+        damage_numbers_.emplace_back(DamageNumber::Type::NORMAL, damage, head_y, mob_pos.x());
+    }
+}
+
+void Summon::draw(double viewx, double viewy, float alpha) const {
+    const Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
+
+    if (!dead_ && animations_.count(stance_)) {
+        animations_.at(stance_).draw(DrawArgument(absp, flip_), alpha);
+    }
+
+    for (const auto &number : damage_numbers_) {
+        number.draw(viewx, viewy, alpha);
+    }
+}
+}  // namespace ms

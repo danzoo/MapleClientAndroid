@@ -201,4 +201,28 @@ class SpawnReactorHandler : public PacketHandler {
 class RemoveReactorHandler : public PacketHandler {
     void handle(InPacket &recv) const override;
 };
+
+// Spawn a skill summon on the current stage
+// Opcode: SPAWN_SPECIAL_MAPOBJECT(175)
+class SpawnSummonHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+// Remove a skill summon from the stage
+// Opcode: REMOVE_SPECIAL_MAPOBJECT(176)
+class RemoveSummonHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+// Relay a summon's movement from its controller
+// Opcode: MOVE_SUMMON(177)
+class MoveSummonHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+// Relay a summon's attack from its controller
+// Opcode: SUMMON_ATTACK(178)
+class SummonAttackHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
 }  // namespace ms

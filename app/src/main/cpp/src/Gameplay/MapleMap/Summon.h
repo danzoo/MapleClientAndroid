@@ -1,0 +1,155 @@
+//	This file is part of the continued Journey MMORPG client
+//	Copyright (C) 2015-2019  Daniel Allendorf, Ryan Payton
+//
+//	This program is free software: you can redistribute it and/or modify
+//	it under the terms of the GNU Affero General Public License as published by
+//	the Free Software Foundation, either version 3 of the License, or
+//	(at your option) any later version.
+//
+//	This program is distributed in the hope that it will be useful,
+//	but WITHOUT ANY WARRANTY; without even the implied warranty of
+//	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+//	GNU Affero General Public License for more details.
+//
+//	You should have received a copy of the GNU Affero General Public License
+//	along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#pragma once
+
+#include <cstdint>
+#include <list>
+#include <map>
+#include <tuple>
+#include <vector>
+
+#include "../../Graphics/Animation.h"
+#include "../../Util/Randomizer.h"
+#include "../Combat/DamageNumber.h"
+#include "../Movement.h"
+#include "MapObject.h"
+
+namespace ms {
+class MapMobs;
+class Physics;
+
+// A skill summon (special map object). The server owns lifetime — it sends
+// SPAWN_SPECIAL_MAPOBJECT / REMOVE_SPECIAL_MAPOBJECT — but the owner's client
+// drives motion and attacks and reports them back, exactly as it does for mobs
+// it controls. Remote clients ease toward the relayed position.
+class Summon : public MapObject {
+public:
+    // Wire stance bytes follow the mob convention: even = facing left, odd =
+    // facing right. The server stores and relays the byte without interpreting it.
+    enum Stance : uint8_t {
+        SUMMONED = 0,
+        MOVE = 2,
+        STAND = 4,
+        ATTACK = 6,
+        DIE = 8
+    };
+
+    enum MovementType : int8_t {
+        STATIONARY = 0,
+        FOLLOW = 1,
+        CIRCLE_FOLLOW = 3
+    };
+
+    Summon(int32_t oid,
+           int32_t owner_cid,
+           int32_t skill_id,
+           int8_t skill_level,
+           Point<int16_t> position,
+           int8_t movement_type,
+           bool can_attack,
+           bool animated);
+
+    void draw(double viewx, double viewy, float alpha) const override;
+    int8_t update(const Physics &physics) override;
+
+    // Whether this client owns the summon and therefore drives its motion and attacks.
+    void set_owner(bool is_owner);
+    bool is_owner() const;
+
+    // Remote: adopt the controller's relayed position as the easing target.
+    void send_movement(Point<int16_t> start, std::vector<Movement> &&movements);
+
+    // Remote: play the attack animation and queue damage numbers.
+    // Each entry is (mob_oid, damage, mob_position).
+    void show_attack(int8_t direction,
+                     const std::vector<std::tuple<int32_t, int32_t, Point<int16_t>>> &targets);
+
+    // Begin the death animation. The object self-removes when it finishes.
+    void destroy(bool animated);
+
+    int32_t get_skill_id() const;
+    int32_t get_owner_cid() const;
+    MovementType get_movement_type() const;
+    bool is_alive() const;
+
+    // Owner-side: run one auto-attack tick against the supplied mob collection.
+    // Returns true when an attack was launched (the caller sends the packet).
+    bool tick_attack(MapMobs &mobs);
+
+    // Owner-side: report the current position to the server.
+    void report_movement();
+
+    // Build the damage lines for the current attack against the supplied mobs.
+    // Returns (mob_oid, damage) pairs. Damage is rolled strictly under the
+    // server's per-hit cap so the autoban check can never fire.
+    std::vector<std::pair<int32_t, int32_t>> compute_attack_damage(
+        MapMobs &mobs) const;
+
+#ifdef MS_DEBUG_HITBOXES
+    void draw_debug_hitbox(double viewx, double viewy) const;
+    Rectangle<int16_t> get_attack_bounds() const;
+#endif
+
+private:
+    static uint8_t value_of(Stance stance, bool flip);
+    void set_stance(Stance newstance);
+    void load_animations();
+    void update_owner_motion(const Physics &physics);
+    void update_remote_motion(const Physics &physics);
+    void flush_pending_damage(MapMobs &mobs);
+    int32_t compute_damage_cap() const;
+    Rectangle<int16_t> attack_range() const;
+
+    int32_t skill_id_;
+    int32_t owner_cid_;
+    int8_t skill_level_;
+    int32_t pad_ = 0;
+    int32_t mad_ = 0;
+    MovementType movement_type_;
+    bool can_attack_ = false;
+    bool is_owner_ = false;
+    bool animated_spawn_;
+    bool dying_ = false;
+    bool dead_ = false;
+    bool flip_ = false;
+    bool can_fly_ = false;
+    bool has_attack_anim_ = false;
+    uint32_t attack_anim_ms_ = 0;
+
+    Stance stance_ = Stance::STAND;
+    std::map<Stance, Animation> animations_;
+
+    // Owner-side timers.
+    uint16_t attack_timer_ = 0;
+    uint16_t sync_counter_ = 0;
+    double circle_angle_ = 0.0;
+
+    // A swing's damage is held until the animation reaches its impact, then reported in one go.
+    std::vector<std::pair<int32_t, int32_t>> pending_hits_;
+    uint16_t damage_delay_ = 0;
+
+    // Remote easing state.
+    bool remote_position_ = false;
+    double remote_x_ = 0.0;
+    double remote_y_ = 0.0;
+
+    // Attack animation hold (both owner and remote).
+    uint16_t attack_hold_ = 0;
+
+    std::list<DamageNumber> damage_numbers_;
+    Randomizer randomizer_;
+};
+}  // namespace ms

@@ -92,6 +92,9 @@ public:
 
     uint16_t getdelayuntil(int16_t frame) const;
 
+    // Sum of every frame's delay: the full one-shot playback time in milliseconds.
+    uint32_t get_total_delay() const;
+
     Point<int16_t> get_origin() const;
 
     Point<int16_t> get_dimensions() const;

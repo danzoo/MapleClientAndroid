@@ -508,7 +508,13 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
 
         int32_t moveid = move.get_id();
         int32_t level = player_.get_skills().get_level(moveid);
-        fn_use_skill(moveid, level);
+        if (SkillData::get(moveid).is_summon()) {
+            // The server spawns the summon only when USE_SKILL carries the cast position;
+            // the summon appears where the caster stands, facing the caster's direction.
+            fn_use_skill(moveid, level, player_.get_position(), !player_.getflip());
+        } else {
+            fn_use_skill(moveid, level);
+        }
     }
 }
 

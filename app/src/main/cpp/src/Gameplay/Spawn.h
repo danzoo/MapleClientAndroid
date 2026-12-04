@@ -96,6 +96,32 @@ private:
     Point<int16_t> position_;
 };
 
+class SummonSpawn {
+public:
+    SummonSpawn(int32_t oid,
+                int32_t owner_cid,
+                int32_t skill_id,
+                int8_t skill_level,
+                int8_t movement_type,
+                bool can_attack,
+                bool animated,
+                Point<int16_t> position);
+
+    int32_t get_oid() const;
+
+    std::unique_ptr<MapObject> instantiate(const Physics &physics) const;
+
+private:
+    int32_t oid_;
+    int32_t owner_cid_;
+    int32_t skill_id_;
+    int8_t skill_level_;
+    int8_t movement_type_;
+    bool can_attack_;
+    bool animated_;
+    Point<int16_t> position_;
+};
+
 class DropSpawn {
 public:
     DropSpawn(int32_t oid,

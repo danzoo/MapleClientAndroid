@@ -406,6 +406,10 @@ enum Opcode : uint16_t {
     SPAWN_PET = 168,
     MOVE_PET = 170,
     PET_EXCEPTION_LIST = 173,
+    SPAWN_SPECIAL_MAPOBJECT = 175,
+    REMOVE_SPECIAL_MAPOBJECT = 176,
+    MOVE_SUMMON = 177,
+    SUMMON_ATTACK = 178,
     CHAR_MOVED = 185,
 
     /// Attack
@@ -531,6 +535,10 @@ PacketSwitch::PacketSwitch() {
     emplace<HIT_REACTOR, HitReactorHandler>();
     emplace<SPAWN_REACTOR, SpawnReactorHandler>();
     emplace<REMOVE_REACTOR, RemoveReactorHandler>();
+    emplace<SPAWN_SPECIAL_MAPOBJECT, SpawnSummonHandler>();
+    emplace<REMOVE_SPECIAL_MAPOBJECT, RemoveSummonHandler>();
+    emplace<MOVE_SUMMON, MoveSummonHandler>();
+    emplace<SUMMON_ATTACK, SummonAttackHandler>();
 
     // Attack handlers
     emplace<ATTACKED_CLOSE, CloseAttackHandler>();

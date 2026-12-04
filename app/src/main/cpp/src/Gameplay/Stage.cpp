@@ -225,6 +225,7 @@ void Stage::clear() {
     mobs_.clear();
     drops_.clear();
     reactors_.clear();
+    summons_.clear();
     for (auto &pet : player_.get_pets()) {
         pet.reset_movement();
     }
@@ -279,6 +280,7 @@ void Stage::draw(float alpha) const {
         reactors_.draw(id, viewx, viewy, alpha);
         npcs_.draw(id, viewx, viewy, alpha);
         mobs_.draw(id, viewx, viewy, alpha);
+        summons_.draw(id, viewx, viewy, alpha);
         chars_.draw(id, viewx, viewy, alpha);
         player_.draw(id, viewx, viewy, alpha);
 
@@ -302,6 +304,7 @@ void Stage::draw(float alpha) const {
     // Draw after all map layers/effects, so foregrounds cannot hide the diagnostic outlines.
     tiles_objs_.draw_debug_trap_hitboxes(viewpos);
     combat_.draw_debug_hitboxes(viewx, viewy);
+    summons_.draw_debug_hitboxes(viewx, viewy);
     player_.draw_debug_hurtbox(viewx, viewy);
     combat_.draw_debug_teleport_box(viewx, viewy);
     drops_.draw_debug_pickup_boxes(viewx, viewy);
@@ -331,6 +334,9 @@ void Stage::update() {
     reactors_.update(physics_);
     npcs_.update(physics_);
     mobs_.update(physics_);
+    // Summons need the mob collection to pick their attack targets, so they update
+    // after mobs_ has flushed its own spawns and moved.
+    summons_.update(physics_, mobs_);
     chars_.update(physics_);
     drops_.update(physics_);
     player_.update(physics_);
@@ -622,6 +628,10 @@ MapReactors &Stage::get_reactors() {
     return reactors_;
 }
 
+MapSummons &Stage::get_summons() {
+    return summons_;
+}
+
 MapDrops &Stage::get_drops() {
     return drops_;
 }
@@ -681,6 +691,7 @@ void Stage::clear_channel_objects() {
     mobs_.clear();
     drops_.clear();
     reactors_.clear();
+    summons_.clear();
 }
 
 void Stage::change_channel(uint8_t ch) {

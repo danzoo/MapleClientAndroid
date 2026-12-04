@@ -23,6 +23,7 @@
 #include "MapleMap/Mob.h"
 #include "MapleMap/Npc.h"
 #include "MapleMap/Reactor.h"
+#include "MapleMap/Summon.h"
 
 namespace ms {
 NpcSpawn::NpcSpawn(int32_t o,
@@ -107,6 +108,40 @@ std::unique_ptr<MapObject> ReactorSpawn::instantiate(
     const Physics &physics) const {
     auto spawnposition = physics.get_y_below(position_);
     return std::make_unique<Reactor>(oid_, rid_, state_, spawnposition);
+}
+
+SummonSpawn::SummonSpawn(int32_t o,
+                         int32_t owner_cid,
+                         int32_t skill_id,
+                         int8_t skill_level,
+                         int8_t movement_type,
+                         bool can_attack,
+                         bool animated,
+                         Point<int16_t> p) :
+    oid_(o),
+    owner_cid_(owner_cid),
+    skill_id_(skill_id),
+    skill_level_(skill_level),
+    movement_type_(movement_type),
+    can_attack_(can_attack),
+    animated_(animated),
+    position_(p) {}
+
+int32_t SummonSpawn::get_oid() const {
+    return oid_;
+}
+
+std::unique_ptr<MapObject> SummonSpawn::instantiate(const Physics &) const {
+    // The server sends the summon's own spawn position; a summon floats or stands
+    // there rather than dropping to the ground below, so it is used as-is.
+    return std::make_unique<Summon>(oid_,
+                                    owner_cid_,
+                                    skill_id_,
+                                    skill_level_,
+                                    position_,
+                                    movement_type_,
+                                    can_attack_,
+                                    animated_);
 }
 
 DropSpawn::DropSpawn(int32_t o,

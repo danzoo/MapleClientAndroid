@@ -295,6 +295,38 @@ constexpr double PET_FLY_ACCEL = 3125.0;
 constexpr double DAMAGE_NUMBER_RISE = 31.25;
 constexpr double BACKGROUND_SCROLL_PER_POINT = 7.8125;
 
+// Summon (special map object) tuning. Like mobs, only the owner drives a summon's motion and its
+// attacks and streams them to the server; every other client eases toward the relayed position.
+// The sync cadence matches the mob's so remote summons walk as smoothly as remote mobs.
+constexpr uint16_t SUMMON_SYNC_MS = 120;
+// How long a summon holds its attack stance before it may swing again, and how far it reaches.
+// The interval is the client's own cadence; the server validates only the reported damage.
+constexpr uint16_t SUMMON_ATTACK_INTERVAL_MS = 1400;
+// The swing lands near the end of the attack animation (e.g. Ifrit's fist meeting the ground),
+// not on its first frame: damage is held back until this fraction of the animation has played,
+// so it scales with each summon's own animation length.
+constexpr double SUMMON_ATTACK_IMPACT_FRACTION = 0.8;
+constexpr int16_t SUMMON_ATTACK_RANGE_X = 220;
+constexpr int16_t SUMMON_ATTACK_RANGE_Y = 120;
+// Flying bird summons (CIRCLE_FOLLOW) orbit this far above the owner's head.
+constexpr double SUMMON_FOLLOW_Y = -60.0;
+constexpr double SUMMON_FOLLOW_DEADZONE = 40.0;
+constexpr double SUMMON_FOLLOW_MAX_DISTANCE = 220.0;
+// Ground/companion summons rest just above the owner and follow exactly like the meso-magnet
+// coin: anchored to the owner's x with a dead zone and a short leash, so they are dragged along
+// only once the owner walks away, and never teleport to the other side when the owner turns.
+constexpr double SUMMON_COMPANION_Y = -32.0;
+constexpr double SUMMON_COMPANION_DEADZONE = 50.0;
+constexpr double SUMMON_COMPANION_MAX_DISTANCE = 80.0;
+constexpr double SUMMON_FOLLOW_HEIGHT_TAU = 0.22;
+constexpr double SUMMON_CIRCLE_RADIUS = 70.0;
+constexpr double SUMMON_CIRCLE_SPEED = 1.6;  // radians per second
+// Reported summon damage is rolled strictly under the server's per-hit cap so a small client/server
+// stat discrepancy can never trip the damage autoban. Both ends derive the cap from the same
+// buffed totals; this margin keeps the local roll comfortably inside it.
+constexpr double SUMMON_DAMAGE_FRACTION = 0.8;
+constexpr double SUMMON_DAMAGE_MIN_FRACTION = 0.55;
+
 // Nothing that is not being pushed keeps going this slowly: below here an object has stopped.
 // The archive's minFriction is now used for slippery footholds (see PhysicsParams::clamp_friction
 // and Physics::move_normal); this remains the client's own restatement for when a foothold

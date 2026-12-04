@@ -31,6 +31,7 @@
 #include "MapleMap/MapNpcs.h"
 #include "MapleMap/MapPortals.h"
 #include "MapleMap/MapReactors.h"
+#include "MapleMap/MapSummons.h"
 #include "MapleMap/MapTilesObjs.h"
 #include "Physics/Physics.h"
 
@@ -88,6 +89,9 @@ public:
 
     // Returns a reference to the reactors on the current map.
     MapReactors &get_reactors();
+
+    // Returns a reference to the summons on the current map.
+    MapSummons &get_summons();
 
     // Returns a reference to the drops on the current map.
     MapDrops &get_drops();
@@ -165,6 +169,7 @@ private:
     MapChars chars_;
     MapMobs mobs_;
     MapDrops drops_;
+    MapSummons summons_;
     MapEffect effect_;
 
     Combat combat_;

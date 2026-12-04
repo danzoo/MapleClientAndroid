@@ -29,6 +29,11 @@ SkillData::SkillData(int32_t id) {
     img::node strsrc = img::wz::string["Skill.img"][strid];
     passive_ = (id % 10000) / 1000 == 0;
     flags_ = flags_of(id);
+    // A skill that carries a `summon` animation node spawns a special map object; the
+    // server reads the cast position only for these, so the client must send it.
+    if (src["summon"].size() > 0) {
+        flags_ |= SUMMON;
+    }
 
     // Load icons
     icons_ = { src["icon"], src["iconDisabled"], src["iconMouseOver"] };
@@ -461,6 +466,13 @@ bool SkillData::is_ranged() const {
 
 bool SkillData::is_invisible() const {
     return invisible_;
+}
+
+bool SkillData::is_summon() const {
+    // The SUMMON flag is set purely from the WZ `summon` node, which is definitive; it
+    // must not be gated on !passive_ because some summons (e.g. Wrath of the Octopi,
+    // 5220002) are classified passive by their id.
+    return (flags_ & SUMMON) != 0;
 }
 
 int32_t SkillData::get_masterlevel() const {

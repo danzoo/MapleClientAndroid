@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <vector>
+
 #include "MovementPacket.h"
 
 namespace ms {
@@ -222,6 +224,56 @@ public:
 
         write_byte(1);
         write_movement(movement);
+    }
+};
+
+// Opcode: MOVE_SUMMON(175)
+class MoveSummonPacket : public MovementPacket {
+public:
+    // Reports a summon's position with the server. The handler reads the oid, the start position
+    // and then the movement fragments, with no mob-style preamble in between.
+    MoveSummonPacket(int32_t oid, Point<int16_t> startpos, const Movement &movement) :
+        MovementPacket(OutPacket::Opcode::MOVE_SUMMON) {
+        write_int(oid);
+        write_point(startpos);
+
+        write_byte(1);
+        write_movement(movement);
+    }
+};
+
+// Opcode: SUMMON_ATTACK(176)
+class SummonAttackPacket : public OutPacket {
+public:
+    // Reports the damage a summon dealt. The layout matches the server's read order exactly:
+    // oid, a skipped int, the direction byte, the target count, a skipped 8 (mob x/y and summon
+    // x/y the server ignores), then per target the oid, a skipped 8, two positions, the delay and
+    // the damage.
+    struct Target {
+        int32_t oid;
+        Point<int16_t> position;
+        int16_t delay;
+        int32_t damage;
+    };
+
+    SummonAttackPacket(int32_t oid,
+                       int8_t direction,
+                       const std::vector<Target> &targets) :
+        OutPacket(OutPacket::Opcode::SUMMON_ATTACK) {
+        write_int(oid);
+        skip(4);
+        write_byte(direction);
+        write_byte(static_cast<int8_t>(targets.size()));
+        skip(8);
+
+        for (const Target &target : targets) {
+            write_int(target.oid);
+            skip(8);
+            write_point(target.position);
+            write_point(target.position);
+            write_short(target.delay);
+            write_int(target.damage);
+        }
     }
 };
 

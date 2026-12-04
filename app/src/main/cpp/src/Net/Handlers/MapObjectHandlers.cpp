@@ -917,4 +917,68 @@ void RemoveReactorHandler::handle(InPacket &recv) const {
 
     Stage::get().get_reactors().remove(oid, state, point);
 }
+
+void SpawnSummonHandler::handle(InPacket &recv) const {
+    // Layout per the server's PacketCreator.spawnSummon:
+    //   int owner, int oid, int skill, byte 0x0A, byte level, pos, byte stance,
+    //   short 0, byte movementType, bool canAttack, bool !animated.
+    int32_t owner_cid = recv.read_int();
+    int32_t oid = recv.read_int();
+    int32_t skill_id = recv.read_int();
+    recv.skip(1);  // constant 0x0A (v83)
+    int8_t skill_level = recv.read_byte();
+    Point<int16_t> position = recv.read_point();
+    recv.skip(1);  // stance (bMoveAction & foothold); the client picks its own
+    recv.skip(2);  // reserved short
+    int8_t movement_type = recv.read_byte();
+    bool can_attack = recv.read_bool();
+    bool not_animated = recv.read_bool();
+
+    Stage::get().get_summons().spawn(
+        { oid,
+          owner_cid,
+          skill_id,
+          skill_level,
+          movement_type,
+          can_attack,
+          !not_animated,
+          position });
+}
+
+void RemoveSummonHandler::handle(InPacket &recv) const {
+    recv.skip(4);  // owner id
+    int32_t oid = recv.read_int();
+    int8_t animation = recv.read_byte();  // 4 = animated removal, 1 = instant
+
+    Stage::get().get_summons().remove(oid, animation == 4);
+}
+
+void MoveSummonHandler::handle(InPacket &recv) const {
+    recv.skip(4);  // owner cid
+    int32_t oid = recv.read_int();
+    Point<int16_t> position = recv.read_point();
+    std::vector<Movement> movements = parse_movement_fragments(recv);
+
+    Stage::get().get_summons().send_movement(oid, position, std::move(movements));
+}
+
+void SummonAttackHandler::handle(InPacket &recv) const {
+    recv.skip(4);  // owner cid
+    int32_t oid = recv.read_int();
+    recv.skip(1);  // char level
+    int8_t direction = recv.read_byte();
+    uint8_t count = recv.read_ubyte();
+
+    std::vector<std::tuple<int32_t, int32_t, Point<int16_t>>> targets;
+    targets.reserve(count);
+    for (uint8_t i = 0; i < count; ++i) {
+        int32_t mob_oid = recv.read_int();
+        recv.skip(1);  // "who knows"
+        int32_t damage = recv.read_int();
+        Point<int16_t> mob_pos = Stage::get().get_mobs().get_mob_position(mob_oid);
+        targets.emplace_back(mob_oid, damage, mob_pos);
+    }
+
+    Stage::get().get_summons().show_attack(oid, direction, targets);
+}
 }  // namespace ms
