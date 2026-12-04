@@ -109,7 +109,7 @@ public:
 
     void update(Player &) const override;
 
-    void update_state(Player &) const override {}
+    void update_state(Player &player) const override;
 };
 
 // The sitting state

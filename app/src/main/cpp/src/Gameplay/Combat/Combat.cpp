@@ -60,6 +60,7 @@ Combat::Combat(Player &player,
     chars_(chars),
     mobs_(mobs),
     reactors_(reactors),
+    teleport_(player),
     attack_results_([&](const QueuedAttack &attack) { apply_attack(attack); }),
     bullet_effects_(
         [&](const BulletEffect &effect) { apply_bullet_effect(effect); }),
@@ -166,6 +167,10 @@ void Combat::draw_debug_hitboxes(double viewx, double viewy) const {
         AttackHitbox(snapshot.bounds).for_each_outline_edge(draw_edge);
     }
 }
+
+void Combat::draw_debug_teleport_box(double viewx, double viewy) const {
+    teleport_.draw_debug_box(viewx, viewy);
+}
 #endif
 
 void Combat::update() {
@@ -183,6 +188,7 @@ void Combat::update() {
     attack_results_.update();
     bullet_effects_.update();
     damage_effects_.update();
+    teleport_.update();
 
     bullets_.remove_if([&](BulletEffect &mb) {
         int32_t target_oid = mb.damageeffect.target_oid;
@@ -238,13 +244,13 @@ void Combat::use_move(int32_t move_id) {
     }
 
     if (SkillId::is_teleport_skill(move_id)) {
-        // Teleport needs a platform to land on when up or down is held. Otherwise refuse
+        // Teleport needs a reachable platform to land on, in every direction. Otherwise refuse
         // silently - no MP spent, no effect, no message.
         const int32_t level = player_.get_skilllevel(move_id);
         const int32_t distance =
             SkillData::get(move_id).get_stats(level).teleport_range;
         Point<int16_t> dest;
-        if (!player_.teleport_destination(distance, dest)) {
+        if (!teleport_.destination(distance, dest)) {
             return;
         }
     }
@@ -560,8 +566,8 @@ void Combat::apply_use_movement(const SpecialMove &move) {
             const int32_t distance =
                 SkillData::get(moveid).get_stats(level).teleport_range;
             Point<int16_t> dest;
-            if (player_.teleport_destination(distance, dest)) {
-                player_.teleport_to(dest);
+            if (teleport_.destination(distance, dest)) {
+                teleport_.teleport_to(dest);
             }
             break;
         }

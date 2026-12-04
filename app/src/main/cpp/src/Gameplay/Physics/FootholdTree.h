@@ -51,10 +51,33 @@ public:
     uint16_t get_fhid_below(double fx, double fy,
                            const PhysicsObject *object = nullptr) const;
 
-    // Determine the platform directly above the specified position at column fx, or zero if
-    // none exists. Picks the closest surface whose ground y is strictly less than fy. Used by
-    // vertical teleport to find the platform overhead.
-    uint16_t get_fhid_above(double fx, double fy) const;
+    // Teleport landing query. Scans the columns between near_x and target_x (the horizontal
+    // span of the landing box, whose near edge sits a deadzone away from the caster) for a
+    // standable surface whose ground lies within the vertical band [top_y, bottom_y]. Walking
+    // back from the far column toward the near edge, the first column holding such a surface
+    // wins, so the result travels the greatest horizontal distance; at that column the surface
+    // closest to foot_y is chosen. Writes the landing position (feet one pixel above the
+    // ground, matching the rest of the client) and returns true, or returns false when the box
+    // holds nothing to stand on. This keeps a horizontal teleport from dropping the player into
+    // a pit or off-map when the destination column has no floor at a reachable height, and from
+    // landing on a platform right under the caster when the skill is meant to cover ground.
+    bool find_teleport_landing(double near_x, double foot_y, double target_x,
+                               double top_y, double bottom_y,
+                               Point<int16_t> &out) const;
+
+    // Vertical (up/down) Teleport landing query, the counterpart of the horizontal one
+    // above. The landing box spans [left_x, right_x] horizontally and [top_y, bottom_y]
+    // vertically (the deadzone and distance are already folded into these bounds by the
+    // caller). Among the standable surfaces inside the box the one farthest along the
+    // travel direction wins - the highest for up=true, the lowest for up=false - and among
+    // surfaces at that extreme the one closest to from_x horizontally is chosen, so the
+    // character lands with the least sideways drift. Writes the landing position (feet one
+    // pixel above the ground) and returns true, or returns false when the box holds nothing
+    // to stand on.
+    bool find_teleport_landing_vertical(double from_x, bool up,
+                                        double left_x, double right_x,
+                                        double top_y, double bottom_y,
+                                        Point<int16_t> &out) const;
 
     // Returns the platform with the specified identifier, or a null platform.
     const Foothold &get_foothold(uint16_t fhid) const;

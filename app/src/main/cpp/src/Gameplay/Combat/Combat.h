@@ -24,6 +24,7 @@
 #include "../MapleMap/MapMobs.h"
 #include "../MapleMap/MapReactors.h"
 #include "RegularAttack.h"
+#include "Teleport.h"
 
 #ifdef MS_DEBUG_HITBOXES
 #include <optional>
@@ -47,6 +48,9 @@ public:
 #ifdef MS_DEBUG_HITBOXES
     // Draw the local attack while attacking and current mob collision bounds every frame.
     void draw_debug_hitboxes(double viewx, double viewy) const;
+
+    // Draw the Teleport landing box of the cast that last fired.
+    void draw_debug_teleport_box(double viewx, double viewy) const;
 #endif
 
     // Poll attacks, damage effects, etc.
@@ -154,6 +158,7 @@ private:
 
     std::unordered_map<int32_t, Skill> skills_;
     RegularAttack regular_attack_;
+    Teleport teleport_;
 
     // Minimum repeat-cast throttle; Player separately tracks the actual rope cast action.
     TimedBool rope_skill_delay_;
@@ -183,8 +188,11 @@ private:
     std::deque<int32_t> preload_queue_;
     bool preloading_ = false;
 
-    // Time budget per frame for preloading (milliseconds).
-    // Kept low enough to not cause visible frame drops.
-    static constexpr int32_t PRELOAD_BUDGET_MS = 4;
+    // Time budget per frame for skill preloading (milliseconds). This phase runs behind the
+    // presented black frame while vsync still paces the loop, so there is no visible frame to
+    // protect: get_move() only parses WZ on the CPU and touches no GPU/atlas state. The old 4 ms
+    // left ~12.7 ms of every 16.7 ms frame idle and stretched a busy skillbook's parse across many
+    // black frames for no reason; matched to Stage's upload budget.
+    static constexpr int32_t PRELOAD_BUDGET_MS = 32;
 };
 }  // namespace ms

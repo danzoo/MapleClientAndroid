@@ -304,6 +304,16 @@ void PlayerProneState::update(Player &player) const {
     }
 }
 
+void PlayerProneState::update_state(Player &player) const {
+    // Prone is a ground-only posture, so leaving the ground must drop it, exactly as the
+    // standing and walking states do. Without this a down-pressed that lands in the same
+    // window as a jump impulse (before the physics tick flips onground) carries the prone
+    // pose into the air, showing the character flying and landing while lying down.
+    if (!player.get_phobj().onground) {
+        player.set_state(Char::State::FALL);
+    }
+}
+
 // Sitting
 void PlayerSitState::send_action(Player &player,
                                  KeyAction::Id ka,

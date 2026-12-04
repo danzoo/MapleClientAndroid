@@ -133,7 +133,28 @@ constexpr uint16_t CLIMB_COOLDOWN_MS = 1000;
 
 // How long one Teleport keeps the next from firing. A local rate limit, not a skill cooltime:
 // it carries no description line and no icon cover, and the server never hears about it.
-constexpr uint16_t TELEPORT_INTERVAL_MS = 500;
+constexpr uint16_t TELEPORT_INTERVAL_MS = 1000;
+
+// Vertical padding of the horizontal Teleport landing box, in pixels, above and below the
+// player's feet. The client's body sprite is roughly 60-70px tall standing; the padding keeps
+// the box slightly wider than the sprite so a landing platform at head height or a shallow
+// dip still counts, but a floor far above or a pit far below does not.
+constexpr int16_t TELEPORT_LANDING_HALF_HEIGHT = 55;
+
+// Horizontal padding of the vertical (up/down) Teleport landing box, in pixels, on either
+// side of the caster. The box is taller than the character sprite, so a slope or a
+// slightly-offset platform still counts as a landing, but a platform far to the side does not.
+constexpr int16_t TELEPORT_LANDING_HALF_WIDTH = 40;
+
+// Horizontal deadzone, in pixels, between the caster and the near edge of the Teleport
+// landing box. A teleport must actually cover ground, so platforms within this distance of
+// the player are not chosen as a landing; the box starts this far along the travel direction.
+constexpr int16_t TELEPORT_MIN_GAP = 40;
+
+// How long the debug build keeps drawing the Teleport landing box after the cast, in
+// milliseconds. The box is frozen at the moment the skill fires so it stays on screen long
+// enough to inspect, but never floats around on its own.
+constexpr uint16_t TELEPORT_DEBUG_BOX_MS = 1000;
 
 // A moving rope climber resists positive damage below this value; idle climbers do not.
 constexpr int32_t ROPE_KNOCKBACK_DAMAGE = 30;

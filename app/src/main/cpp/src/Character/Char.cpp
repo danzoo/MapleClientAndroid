@@ -40,11 +40,10 @@ Char::Char(int32_t o, const CharLook &lk, const std::string &name) :
     look_(lk),
     look_preview_(lk),
     name_label_(Text(Text::Font::A13M,
-                     Text::Alignment::CENTER,
-                     Color::Name::WHITE,
-                     Text::Background::NAMETAG,
-                     name)),
-    magnet_follow_(MAGNET_FOLLOW_CONFIG) {}
+                      Text::Alignment::CENTER,
+                      Color::Name::WHITE,
+                      Text::Background::NAMETAG,
+                      name)) {}
 
 void Char::draw(double viewx, double viewy, float alpha) const {
     Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
@@ -53,9 +52,7 @@ void Char::draw(double viewx, double viewy, float alpha) const {
     recurring_effects_.drawbelow(absp, alpha);
 
     // Draw before the body so the coin sits behind the character, like a far-side summon.
-    if (magnet_effect_) {
-        magnet_effect_->draw(magnet_follow_.get_absolute(viewx, viewy, alpha), alpha);
-    }
+    magnet_.draw(viewx, viewy, alpha);
 
     // The chair a seated character sits on stands behind the whole look; its effect node carries
     // z = -1. The anchor lifts the sprite so its legs meet the ground line at absp.
@@ -130,14 +127,7 @@ bool Char::update(const Physics &physics, float speed) {
         chair_anim_.update();
     }
 
-    if (magnet_effect_) {
-        magnet_follow_.update(physics, get_position(), is_climbing(),
-                              companion_layout_.offset(*magnet_slot_));
-
-        if (magnet_effect_->update()) {
-            magnet_effect_->reset();
-        }
-    }
+    magnet_.update(physics, get_position(), is_climbing(), companion_layout_);
 
     chat_balloon_.update();
     invincible_.update();
@@ -268,28 +258,15 @@ void Char::remove_recurring_effect() {
 }
 
 void Char::show_magnet_effect() {
-    if (magnet_effect_) {
-        return;
-    }
-
-    auto slot = companion_layout_.acquire();
-    try {
-        magnet_follow_.reset(get_position(), companion_layout_.offset(slot));
-        magnet_effect_.emplace(img::wz::effect["PixelfxEff.img"]["CoinSpin"],
-                               DrawArgument());
-        magnet_slot_ = slot;
-    } catch (...) {
-        companion_layout_.release(slot);
-        throw;
-    }
+    magnet_.activate(MAGNET_FOLLOW_CONFIG,
+                     Sprite(img::wz::effect["PixelfxEff.img"]["CoinSpin"],
+                            DrawArgument()),
+                     get_position(),
+                     companion_layout_);
 }
 
 void Char::remove_magnet_effect() {
-    magnet_effect_.reset();
-    if (magnet_slot_) {
-        companion_layout_.release(*magnet_slot_);
-        magnet_slot_.reset();
-    }
+    magnet_.deactivate(companion_layout_);
 }
 
 CompanionFollowLayout &Char::get_companion_layout() {

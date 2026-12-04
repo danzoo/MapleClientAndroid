@@ -109,18 +109,6 @@ public:
     // Execute a rush movement
     void rush(double targetx);
 
-    // Compute the landing point for a Teleport given the currently held direction
-    // keys and the skill's horizontal distance. Left/right shift by `distance`
-    // along that axis, no key at all shifts the way the character faces; up lands on
-    // the platform overhead and down on the platform below (diagonals combine both).
-    // Returns false while the local repeat interval is running, or when there is no
-    // platform in the requested vertical direction.
-    bool teleport_destination(int32_t distance, Point<int16_t> &out) const;
-
-    // Move the player to a precomputed teleport destination, reattaching to the
-    // terrain so the reported foothold and draw layer are correct immediately.
-    void teleport_to(Point<int16_t> destination);
-
     // Check whether the player is invincible
     bool is_invincible() const override;
 
@@ -290,8 +278,6 @@ private:
     std::optional<std::reference_wrapper<const Ladder>> ladder_;
 
     TimedBool climb_cooldown_;
-
-    TimedBool teleport_interval_;
 
     bool underwater_;
     std::optional<int16_t> waterline_;

@@ -58,6 +58,7 @@ add_library(OpenMapleClient SHARED
         src/Character/Look/Hair.cpp
         src/Character/Look/PetLook.cpp
         src/Character/Look/Stance.cpp
+        src/Character/Look/SummonLook.cpp
         src/Data/BulletData.cpp
         src/Data/EquipData.cpp
         src/Data/ItemData.cpp
@@ -181,6 +182,7 @@ add_library(OpenMapleClient SHARED
         src/Gameplay/Combat/SkillHitEffect.cpp
         src/Gameplay/Combat/SkillSound.cpp
         src/Gameplay/Combat/SkillUseEffect.cpp
+        src/Gameplay/Combat/Teleport.cpp
         src/Gameplay/Physics/CompanionFollow.cpp
         src/Gameplay/Physics/Foothold.cpp
         src/Gameplay/Physics/FootholdTree.cpp

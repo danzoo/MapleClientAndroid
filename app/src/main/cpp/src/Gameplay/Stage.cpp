@@ -299,6 +299,7 @@ void Stage::draw(float alpha) const {
     tiles_objs_.draw_debug_trap_hitboxes(viewpos);
     combat_.draw_debug_hitboxes(viewx, viewy);
     player_.draw_debug_hurtbox(viewx, viewy);
+    combat_.draw_debug_teleport_box(viewx, viewy);
     drops_.draw_debug_pickup_boxes(viewx, viewy);
     MapDrops::draw_debug_pickup_line(player_.get_position(),
                                      player_.get_look().get_body_height(),

@@ -29,6 +29,7 @@
 #include "Look/Afterimage.h"
 #include "Look/CharLook.h"
 #include "Look/PetLook.h"
+#include "Look/SummonLook.h"
 #include "math.h"
 
 namespace ms {
@@ -234,9 +235,7 @@ private:
     EffectLayer effects_;
     RecurringEffect recurring_effects_;
     CompanionFollowLayout companion_layout_;
-    std::optional<CompanionFollowLayout::Slot> magnet_slot_;
-    std::optional<Sprite> magnet_effect_;
-    CompanionFollow magnet_follow_;
+    SummonLook magnet_;
     Afterimage after_image_;
     TimedBool invincible_;
     TimedBool iron_body_;

@@ -890,44 +890,116 @@ int16_t FootholdTree::get_y_below(Point<int16_t> position) const {
     return borders_.second();
 }
 
-uint16_t FootholdTree::get_fhid_above(double fx, double fy) const {
-    const double coordinate_min = std::numeric_limits<int16_t>::min();
-    const double coordinate_max = std::numeric_limits<int16_t>::max();
-    if (!std::isfinite(fx) || !std::isfinite(fy)
-        || fx < coordinate_min || fx > coordinate_max
-        || fy < coordinate_min || fy > coordinate_max) {
-        return 0;
-    }
-
-    uint16_t ret = 0;
-    double best_y = std::numeric_limits<double>::lowest();
-
-    auto x = static_cast<int16_t>(fx);
-    auto range = footholds_by_x_.equal_range(x);
-
-    for (auto iter = range.first; iter != range.second; ++iter) {
-        const Foothold &fh = footholds_.at(iter->second);
-        if (fx < fh.l() || fx > fh.r() || fh.is_wall()) {
-            continue;
-        }
-
-        double ycomp = fh.ground_below(fx);
-        // Strictly above: exclude the platform the caller is already standing on.
-        if (ycomp >= fy) {
-            continue;
-        }
-        // Prefer the platform closest to fy from above (largest ycomp that is still < fy).
-        if (ycomp > best_y) {
-            best_y = ycomp;
-            ret = fh.id();
-        }
-    }
-
-    return ret;
-}
-
 Range<int16_t> FootholdTree::get_walls() const {
     return walls_;
+}
+
+bool FootholdTree::find_teleport_landing(double near_x, double foot_y, double target_x,
+                                         double top_y, double bottom_y,
+                                         Point<int16_t> &out) const {
+    const double coordinate_min = std::numeric_limits<int16_t>::min();
+    const double coordinate_max = std::numeric_limits<int16_t>::max();
+    if (!std::isfinite(near_x) || !std::isfinite(target_x)
+        || !std::isfinite(top_y) || !std::isfinite(bottom_y)) {
+        return false;
+    }
+
+    // Clamp the swept columns to the map so a wild distance cannot walk off the int16 range.
+    const int far_x = static_cast<int>(std::clamp(target_x, coordinate_min, coordinate_max));
+    const int near = static_cast<int>(std::clamp(near_x, coordinate_min, coordinate_max));
+    const int step = far_x >= near ? -1 : 1;
+
+    // Walk from the far column back toward the near edge; the first column holding a standable
+    // surface inside the vertical band is the farthest reachable landing. The near edge sits a
+    // deadzone from the caster, so the teleport always covers real ground.
+    for (int x = far_x; step < 0 ? x >= near : x <= near; x += step) {
+        auto range = footholds_by_x_.equal_range(static_cast<int16_t>(x));
+
+        uint16_t best_id = 0;
+        double best_gap = std::numeric_limits<double>::max();
+        double best_y = 0.0;
+        for (auto iter = range.first; iter != range.second; ++iter) {
+            const Foothold &fh = footholds_.at(iter->second);
+            if (fh.is_wall()) {
+                continue;
+            }
+            const double ground = fh.ground_below(x);
+            // Only surfaces whose top lies inside the landing box count as candidates.
+            if (ground < top_y || ground > bottom_y) {
+                continue;
+            }
+            // At this column prefer the surface whose height is closest to the player's feet.
+            const double gap = std::abs(ground - foot_y);
+            if (gap < best_gap) {
+                best_gap = gap;
+                best_id = fh.id();
+                best_y = ground;
+            }
+        }
+
+        if (best_id) {
+            out = { static_cast<int16_t>(x), static_cast<int16_t>(best_y - 1.0) };
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool FootholdTree::find_teleport_landing_vertical(double from_x, bool up,
+                                                  double left_x, double right_x,
+                                                  double top_y, double bottom_y,
+                                                  Point<int16_t> &out) const {
+    const double coordinate_min = std::numeric_limits<int16_t>::min();
+    const double coordinate_max = std::numeric_limits<int16_t>::max();
+    if (!std::isfinite(from_x) || !std::isfinite(left_x) || !std::isfinite(right_x)
+        || !std::isfinite(top_y) || !std::isfinite(bottom_y)) {
+        return false;
+    }
+
+    const int lo_x = static_cast<int>(std::clamp(std::min(left_x, right_x),
+                                                 coordinate_min, coordinate_max));
+    const int hi_x = static_cast<int>(std::clamp(std::max(left_x, right_x),
+                                                 coordinate_min, coordinate_max));
+
+    // Scan every column of the box once. The travel direction decides which surface is
+    // "farthest": for up the highest ground (smallest y) wins, for down the lowest ground
+    // (largest y). Ties - a flat platform spanning several columns - break toward the
+    // column closest to the caster so the landing drifts sideways as little as possible.
+    bool found = false;
+    double best_y = 0.0;
+    double best_x_dist = 0.0;
+    int best_x = 0;
+    for (int x = lo_x; x <= hi_x; ++x) {
+        auto range = footholds_by_x_.equal_range(static_cast<int16_t>(x));
+        for (auto iter = range.first; iter != range.second; ++iter) {
+            const Foothold &fh = footholds_.at(iter->second);
+            if (fh.is_wall()) {
+                continue;
+            }
+            const double ground = fh.ground_below(x);
+            if (ground < top_y || ground > bottom_y) {
+                continue;
+            }
+
+            const double x_dist = std::abs(x - from_x);
+            const bool better = !found
+                || (up ? ground < best_y : ground > best_y)
+                || (ground == best_y && x_dist < best_x_dist);
+            if (better) {
+                found = true;
+                best_y = ground;
+                best_x_dist = x_dist;
+                best_x = x;
+            }
+        }
+    }
+
+    if (!found) {
+        return false;
+    }
+    out = { static_cast<int16_t>(best_x), static_cast<int16_t>(best_y - 1.0) };
+    return true;
 }
 
 const Foothold &FootholdTree::get_foothold(uint16_t fhid) const {
