@@ -133,6 +133,17 @@ void Summon::load_animations() {
     can_fly_ = art["fly"].size() > 0;
     has_attack_anim_ = art["attack1"].size() > 0;
 
+    // The skill's own hit overlay lives at the skill root (not under `summon`), mirroring how
+    // SingleHitEffect reads it. Drawn on each struck mob so a summon's blow flashes the same
+    // impact sprite a player attack does.
+    img::node hit = src["hit"]["0"];
+    if (hit.size() > 0) {
+        has_hit_effect_ = true;
+        hit_effect_ = hit;
+        hit_effect_pos_ = hit["pos"];
+        hit_effect_z_ = hit["z"];
+    }
+
     animations_[Stance::STAND] = art["stand"];
     animations_[Stance::MOVE] = can_fly_ ? art["fly"] : art["move"];
     animations_[Stance::DIE] = art["die"];
@@ -279,7 +290,13 @@ int8_t Summon::update(const Physics &physics) {
 }
 
 void Summon::update_owner_motion(const Physics &physics) {
-    const Player &player = Stage::get().get_player();
+    // Non-const: get_phobj() is a non-const accessor.
+    Player &player = Stage::get().get_player();
+    // Anchor off the owner's continuous position rather than the int16 map position, whose +-1px
+    // quantization leaks through the easing as a visible jitter while the owner walks or stands.
+    const PhysicsObject &owner_phobj = player.get_phobj();
+    const double owner_x = owner_phobj.crnt_x();
+    const double owner_y = owner_phobj.crnt_y();
     const Point<int16_t> owner = player.get_position();
 
     // Birds orbit above the owner's head. Summon Dragon is tagged CIRCLE_FOLLOW by the server
@@ -294,8 +311,8 @@ void Summon::update_owner_motion(const Physics &physics) {
         if (circle_angle_ > TWO_PI) {
             circle_angle_ -= TWO_PI;
         }
-        target_x = owner.x() + std::cos(circle_angle_) * Constants::SUMMON_CIRCLE_RADIUS;
-        target_y = owner.y() + Constants::SUMMON_FOLLOW_Y
+        target_x = owner_x + std::cos(circle_angle_) * Constants::SUMMON_CIRCLE_RADIUS;
+        target_y = owner_y + Constants::SUMMON_FOLLOW_Y
                    + std::sin(circle_angle_) * Constants::SUMMON_CIRCLE_RADIUS * 0.5;
     } else {
         // Anchor behind the owner along the last WALK direction. Latching onto actual movement
@@ -303,11 +320,10 @@ void Summon::update_owner_motion(const Physics &physics) {
         // say — never swings the anchor or the summon's facing to the other side.
         if (owner.x() != last_owner_x_) {
             behind_dir_ = player.getflip() ? 1.0 : -1.0;  // +1 = owner faces/walks right
-            flip_ = player.getflip();
             last_owner_x_ = owner.x();
         }
-        target_x = owner.x() - behind_dir_ * Constants::SUMMON_COMPANION_BACK;
-        target_y = owner.y() + Constants::SUMMON_COMPANION_Y;
+        target_x = owner_x - behind_dir_ * Constants::SUMMON_COMPANION_BACK;
+        target_y = owner_y + Constants::SUMMON_COMPANION_Y;
     }
 
     // Ease both axes exponentially toward the anchor. Unlike a bang-bang force this never
@@ -332,13 +348,27 @@ void Summon::update_owner_motion(const Physics &physics) {
 
     if (orbit) {
         flip_ = (target_x - prev_x) < 0.0;  // a bird faces the way it travels around the owner
+    } else {
+        // Face the direction the summon is actually traveling, not the owner's instantaneous
+        // facing. When the owner turns and walks the other way the anchor jumps to the new
+        // behind-side; keying flip on real per-frame displacement makes the summon turn to lead
+        // the move instead of snapping its facing first and then sliding backwards across.
+        // Held steady once settled so it never flickers at the anchor. (Summon polarity: +x = right.)
+        const double dx = eased_x - prev_x;
+        if (std::abs(dx) > 0.5) {
+            flip_ = dx > 0.0;
+        }
     }
 
     // The owner got too far (e.g. ran off during a frozen swing): fade out here and reappear
     // beside them instead of easing the whole way across the map.
-    if (!orbit && std::abs(eased_x - owner.x()) > Constants::SUMMON_TELEPORT_DISTANCE) {
-        begin_teleport(Point<int16_t>(static_cast<int16_t>(target_x),
-                                      static_cast<int16_t>(target_y)));
+    // Land beside the CURRENT owner (raw anchor), never a lagging value, or the threshold
+    // re-trips on the next frame and the summon loops in place.
+    if (!orbit && std::abs(eased_x - owner_x) > Constants::SUMMON_TELEPORT_DISTANCE) {
+        const double snap_x = owner_x - behind_dir_ * Constants::SUMMON_COMPANION_BACK;
+        const double snap_y = owner_y + Constants::SUMMON_COMPANION_Y;
+        begin_teleport(Point<int16_t>(static_cast<int16_t>(snap_x),
+                                      static_cast<int16_t>(snap_y)));
         return;
     }
 
@@ -653,6 +683,9 @@ void Summon::flush_pending_damage(MapMobs &mobs) {
         const int16_t head = mobs.get_mob_head_position(oid).y();
         damage_numbers_.emplace_back(DamageNumber::Type::NORMAL, damage, head, mobpos.x());
         mob->get().apply_damage(damage, !flip_);
+        if (has_hit_effect_) {
+            mob->get().show_effect(hit_effect_, hit_effect_pos_, hit_effect_z_, flip_);
+        }
     }
     pending_hits_.clear();
 
@@ -677,6 +710,14 @@ void Summon::show_attack(
     for (const auto &[oid, damage, mob_pos] : targets) {
         const int16_t head_y = mob_pos.y() - 60;
         damage_numbers_.emplace_back(DamageNumber::Type::NORMAL, damage, head_y, mob_pos.x());
+        // The mob's flinch rides on the server's generic hit broadcast, but that path cannot
+        // know which summon skill's overlay to flash, so draw the impact sprite here or struck
+        // mobs show numbers with no hit effect. Purely a draw overlay; it never touches stance.
+        if (has_hit_effect_) {
+            if (auto mob = Stage::get().get_mobs().get_mobs()->get<Mob>(oid)) {
+                mob->get().show_effect(hit_effect_, hit_effect_pos_, hit_effect_z_, flip_);
+            }
+        }
     }
 }
 

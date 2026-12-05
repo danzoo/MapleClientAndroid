@@ -153,6 +153,13 @@ private:
     std::vector<std::pair<int32_t, int32_t>> pending_hits_;
     uint16_t damage_delay_ = 0;
 
+    // The summon skill's own hit overlay (WZ `hit/0`), drawn on each struck mob exactly as a
+    // player attack draws its skill hit effect. Absent for summons whose art carries no hit node.
+    bool has_hit_effect_ = false;
+    Animation hit_effect_;
+    int8_t hit_effect_pos_ = 0;
+    int8_t hit_effect_z_ = 0;
+
     // Remote easing state.
     bool remote_position_ = false;
     double remote_x_ = 0.0;

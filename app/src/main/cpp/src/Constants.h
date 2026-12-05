@@ -323,13 +323,16 @@ constexpr double SUMMON_COMPANION_Y = -20.0;
 constexpr double SUMMON_COMPANION_BACK = 24.0;
 // Beyond this distance from the owner a companion stops easing back and instead fades out and
 // reappears beside the owner; within ATTACK_RESUME it may swing again, otherwise it flies home
-// first instead of stopping to attack every mob en route.
-constexpr double SUMMON_TELEPORT_DISTANCE = 320.0;
+// first instead of stopping to attack every mob en route. Lowered from 320 so the long
+// cross-screen glide (which reads as sluggish) gives way to the fade sooner.
+constexpr double SUMMON_TELEPORT_DISTANCE = 200.0;
 constexpr double SUMMON_ATTACK_RESUME_DISTANCE = 48.0;
 // The teleport is a short procedural fade (out, jump, in), not an animation, so it stays snappy.
 constexpr uint16_t SUMMON_TELEPORT_FADE_MS = 130;
 constexpr double SUMMON_FOLLOW_HEIGHT_TAU = 0.22;
-constexpr double SUMMON_FOLLOW_X_TAU = 0.12;
+// Horizontal easing time constant. Larger = softer start/stop; 0.12 felt abrupt next to the
+// coin's inertial follow, 0.18 glides without lagging visibly behind a walking owner.
+constexpr double SUMMON_FOLLOW_X_TAU = 0.18;
 constexpr double SUMMON_CIRCLE_RADIUS = 70.0;
 constexpr double SUMMON_CIRCLE_SPEED = 1.6;  // radians per second
 // Reported summon damage is rolled strictly under the server's per-hit cap so a small client/server
