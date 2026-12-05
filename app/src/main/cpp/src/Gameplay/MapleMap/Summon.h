@@ -109,6 +109,7 @@ private:
     void load_animations();
     void update_owner_motion(const Physics &physics);
     void update_remote_motion(const Physics &physics);
+    void begin_teleport(Point<int16_t> dest);
     void flush_pending_damage(MapMobs &mobs);
     int32_t compute_damage_cap() const;
     Rectangle<int16_t> attack_range() const;
@@ -132,10 +133,21 @@ private:
     Stance stance_ = Stance::STAND;
     std::map<Stance, Animation> animations_;
 
+    // Long-distance teleport: a short procedural fade rather than an animation.
+    // phase 0 = none, 1 = fading out at the old spot, 2 = fading in at the destination.
+    uint8_t teleport_phase_ = 0;
+    uint16_t teleport_t_ = 0;
+    Point<int16_t> teleport_dest_;
+
     // Owner-side timers.
     uint16_t attack_timer_ = 0;
     uint16_t sync_counter_ = 0;
     double circle_angle_ = 0.0;
+
+    // Companion follow: the behind-anchor direction is latched to the owner's last walk direction
+    // so an in-place turn does not swing the summon to the other side.
+    double behind_dir_ = 1.0;
+    int16_t last_owner_x_ = 0;
 
     // A swing's damage is held until the animation reaches its impact, then reported in one go.
     std::vector<std::pair<int32_t, int32_t>> pending_hits_;

@@ -92,12 +92,16 @@ bool Teleport::landing_box(int32_t distance, Rectangle<int16_t> &box, bool &vert
 
     // The box starts a deadzone away from the caster so a teleport always covers real ground.
     const double nearx = crnt + (farx < crnt ? -gap : gap);
+    // The box is shifted so its lower edge rests just below the player's feet (the origin) by
+    // TELEPORT_LANDING_DROP: it reaches well above head height but stops a little under foot
+    // level, so a platform slightly below the caster still counts while one far below does not.
     const double half =
         static_cast<double>(Constants::TELEPORT_LANDING_HALF_HEIGHT);
+    const double drop = static_cast<double>(Constants::TELEPORT_LANDING_DROP);
     box = Rectangle<int16_t>(static_cast<int16_t>(std::min(nearx, farx)),
                              static_cast<int16_t>(std::max(nearx, farx)),
-                             static_cast<int16_t>(foot_y - half),
-                             static_cast<int16_t>(foot_y + half));
+                             static_cast<int16_t>(foot_y - 2.0 * half + drop),
+                             static_cast<int16_t>(foot_y + drop));
     return true;
 }
 

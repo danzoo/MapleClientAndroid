@@ -135,11 +135,15 @@ constexpr uint16_t CLIMB_COOLDOWN_MS = 1000;
 // it carries no description line and no icon cover, and the server never hears about it.
 constexpr uint16_t TELEPORT_INTERVAL_MS = 700;
 
-// Vertical padding of the horizontal Teleport landing box, in pixels, above and below the
-// player's feet. The client's body sprite is roughly 60-70px tall standing; the padding keeps
-// the box slightly wider than the sprite so a landing platform at head height or a shallow
-// dip still counts, but a floor far above or a pit far below does not.
+// Half the vertical span of the horizontal Teleport landing box, in pixels. The box is built
+// twice this tall, then shifted so its lower edge rests just below the player's feet by
+// TELEPORT_LANDING_DROP: it reaches well above head height but stops a little under foot level.
 constexpr int16_t TELEPORT_LANDING_HALF_HEIGHT = 55;
+
+// How far, in pixels, the horizontal Teleport landing box is dropped below the player's feet
+// (the origin). Its lower edge sits this far under foot level, so a platform slightly below
+// the caster still counts as a landing while one far below does not.
+constexpr int16_t TELEPORT_LANDING_DROP = 20;
 
 // Horizontal padding of the vertical (up/down) Teleport landing box, in pixels, on either
 // side of the caster. The box is taller than the character sprite, so a slope or a
@@ -302,23 +306,30 @@ constexpr uint16_t SUMMON_SYNC_MS = 120;
 // How long a summon holds its attack stance before it may swing again, and how far it reaches.
 // The interval is the client's own cadence; the server validates only the reported damage.
 constexpr uint16_t SUMMON_ATTACK_INTERVAL_MS = 1400;
-// The swing lands near the end of the attack animation (e.g. Ifrit's fist meeting the ground),
-// not on its first frame: damage is held back until this fraction of the animation has played,
-// so it scales with each summon's own animation length.
-constexpr double SUMMON_ATTACK_IMPACT_FRACTION = 0.8;
+// The swing lands on its impact frame, not its first frame: damage is held back until this
+// fraction of the attack animation has played, so it scales with each summon's own animation.
+// ~0.5 lands mid-slam (e.g. Ifrit's fist meeting the ground at frame 9 of 19), before the
+// long recovery tail; too high and the hit reads as landing after the swing already finished.
+constexpr double SUMMON_ATTACK_IMPACT_FRACTION = 0.5;
 constexpr int16_t SUMMON_ATTACK_RANGE_X = 220;
 constexpr int16_t SUMMON_ATTACK_RANGE_Y = 120;
 // Flying bird summons (CIRCLE_FOLLOW) orbit this far above the owner's head.
 constexpr double SUMMON_FOLLOW_Y = -60.0;
-constexpr double SUMMON_FOLLOW_DEADZONE = 40.0;
-constexpr double SUMMON_FOLLOW_MAX_DISTANCE = 220.0;
-// Ground/companion summons rest just above the owner and follow exactly like the meso-magnet
-// coin: anchored to the owner's x with a dead zone and a short leash, so they are dragged along
-// only once the owner walks away, and never teleport to the other side when the owner turns.
-constexpr double SUMMON_COMPANION_Y = -32.0;
-constexpr double SUMMON_COMPANION_DEADZONE = 50.0;
-constexpr double SUMMON_COMPANION_MAX_DISTANCE = 80.0;
+// Ground/companion summons rest just behind and below the owner. The behind anchor keys off the
+// owner's last WALK direction (not the instantaneous facing), so an in-place turn never swings the
+// summon to the other side; both axes ease exponentially toward the anchor so a fast return home
+// glides in instead of overshooting and jittering.
+constexpr double SUMMON_COMPANION_Y = -20.0;
+constexpr double SUMMON_COMPANION_BACK = 24.0;
+// Beyond this distance from the owner a companion stops easing back and instead fades out and
+// reappears beside the owner; within ATTACK_RESUME it may swing again, otherwise it flies home
+// first instead of stopping to attack every mob en route.
+constexpr double SUMMON_TELEPORT_DISTANCE = 320.0;
+constexpr double SUMMON_ATTACK_RESUME_DISTANCE = 48.0;
+// The teleport is a short procedural fade (out, jump, in), not an animation, so it stays snappy.
+constexpr uint16_t SUMMON_TELEPORT_FADE_MS = 130;
 constexpr double SUMMON_FOLLOW_HEIGHT_TAU = 0.22;
+constexpr double SUMMON_FOLLOW_X_TAU = 0.12;
 constexpr double SUMMON_CIRCLE_RADIUS = 70.0;
 constexpr double SUMMON_CIRCLE_SPEED = 1.6;  // radians per second
 // Reported summon damage is rolled strictly under the server's per-hit cap so a small client/server

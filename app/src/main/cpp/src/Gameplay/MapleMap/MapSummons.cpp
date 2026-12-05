@@ -36,7 +36,19 @@ void MapSummons::update(const Physics &physics, MapMobs &mobs) {
         } else {
             std::unique_ptr<MapObject> object = spawn.instantiate(physics);
             auto *summon = static_cast<Summon *>(object.get());
-            summon->set_owner(summon->get_owner_cid() == player_oid);
+            const bool owned = summon->get_owner_cid() == player_oid;
+            summon->set_owner(owned);
+            if (owned) {
+                // Only one player-owned summon at a time: casting a new one retires the previous
+                // instantly, mirroring the server cancelling the old SUMMON buff.
+                for (auto &entry : summons_) {
+                    if (auto *old = static_cast<Summon *>(entry.second.get())) {
+                        if (old->is_owner()) {
+                            old->destroy(false);
+                        }
+                    }
+                }
+            }
             summons_.add(std::move(object));
         }
     }

@@ -229,6 +229,25 @@ int8_t Summon::update(const Physics &physics) {
         return -1;
     }
 
+    // Long-distance teleport: a short procedural fade, not an animation. Phase 1 fades out at the
+    // old spot then jumps to the destination; phase 2 fades back in. Keeping it off the frame
+    // data makes it snappy regardless of how long the summon's death/spawn art is.
+    if (teleport_phase_ != 0) {
+        teleport_t_ += Constants::TIMESTEP;
+        if (teleport_t_ >= Constants::SUMMON_TELEPORT_FADE_MS) {
+            if (teleport_phase_ == 1) {
+                phobj_.set_x(teleport_dest_.x());
+                phobj_.set_y(teleport_dest_.y());
+                phobj_.hspeed = 0.0;
+                phobj_.vspeed = 0.0;
+                teleport_phase_ = 2;
+            } else {
+                teleport_phase_ = 0;
+            }
+            teleport_t_ = 0;
+        }
+    }
+
     // An attack pose is held for its own window before the summon may swing again; the
     // animation-end above returns it to idle, this only gates the owner's next attack.
     if (attack_hold_ > 0) {
@@ -238,7 +257,10 @@ int8_t Summon::update(const Physics &physics) {
     // While dying, let the death animation play out untouched. The follow logic below would
     // otherwise override the DIE stance back to idle, so the summon would never finish
     // despawning and would linger as a ghost that still swings at mobs.
-    if (!dying_) {
+    // While attacking, hold position too: the swing animates in place and the summon only
+    // resumes following the owner once the attack animation has finished.
+    // While teleporting, hold position so the fade plays out at each endpoint.
+    if (!dying_ && stance_ != Stance::ATTACK && teleport_phase_ == 0) {
         if (movement_type_ != STATIONARY) {
             if (is_owner_) {
                 update_owner_motion(physics);
@@ -264,10 +286,9 @@ void Summon::update_owner_motion(const Physics &physics) {
     // but should hover low like a ground companion, so it is excluded from the orbit.
     const bool orbit = movement_type_ == CIRCLE_FOLLOW && skill_id_ != SUMMON_DRAGON_SKILL;
 
+    const double prev_x = phobj_.crnt_x();
     double target_x;
     double target_y;
-    double deadzone;
-    double leash;
     if (orbit) {
         circle_angle_ += Constants::SUMMON_CIRCLE_SPEED * Constants::TICK_SECONDS;
         if (circle_angle_ > TWO_PI) {
@@ -276,59 +297,55 @@ void Summon::update_owner_motion(const Physics &physics) {
         target_x = owner.x() + std::cos(circle_angle_) * Constants::SUMMON_CIRCLE_RADIUS;
         target_y = owner.y() + Constants::SUMMON_FOLLOW_Y
                    + std::sin(circle_angle_) * Constants::SUMMON_CIRCLE_RADIUS * 0.5;
-        deadzone = Constants::SUMMON_FOLLOW_DEADZONE;
-        leash = Constants::SUMMON_FOLLOW_MAX_DISTANCE;
     } else {
-        // Companion: anchor to the owner's x exactly like the meso-magnet coin. There is no
-        // facing-based side offset, so turning in place never teleports the summon to the other
-        // side; it is only dragged along once the owner walks past the dead zone, and the short
-        // leash keeps it from falling too far behind.
-        target_x = owner.x();
+        // Anchor behind the owner along the last WALK direction. Latching onto actual movement
+        // (not the instantaneous facing) means an in-place turn — facing the other way to attack,
+        // say — never swings the anchor or the summon's facing to the other side.
+        if (owner.x() != last_owner_x_) {
+            behind_dir_ = player.getflip() ? 1.0 : -1.0;  // +1 = owner faces/walks right
+            flip_ = player.getflip();
+            last_owner_x_ = owner.x();
+        }
+        target_x = owner.x() - behind_dir_ * Constants::SUMMON_COMPANION_BACK;
         target_y = owner.y() + Constants::SUMMON_COMPANION_Y;
-        deadzone = Constants::SUMMON_COMPANION_DEADZONE;
-        leash = Constants::SUMMON_COMPANION_MAX_DISTANCE;
     }
 
-    // Ease the height and drive horizontally toward the anchor, exactly as the floating
-    // companion policy does.
-    const double height_ease =
+    // Ease both axes exponentially toward the anchor. Unlike a bang-bang force this never
+    // overshoots, so a fast return home glides to a stop instead of oscillating around the owner.
+    const double x_ease =
+        1.0 - std::exp(-Constants::TIMESTEP / (1000.0 * Constants::SUMMON_FOLLOW_X_TAU));
+    const double y_ease =
         1.0 - std::exp(-Constants::TIMESTEP / (1000.0 * Constants::SUMMON_FOLLOW_HEIGHT_TAU));
-    const double eased_y = phobj_.crnt_y() + (target_y - phobj_.crnt_y()) * height_ease;
+    const double eased_x = prev_x + (target_x - prev_x) * x_ease;
+    const double eased_y = phobj_.crnt_y() + (target_y - phobj_.crnt_y()) * y_ease;
 
     phobj_.type = PhysicsObject::Type::FLYING;
-    const double dx = target_x - phobj_.crnt_x();
-    if (std::abs(dx) > deadzone) {
-        phobj_.hforce = dx > 0.0 ? Constants::PET_FLY_ACCEL : -Constants::PET_FLY_ACCEL;
-        if (orbit) {
-            flip_ = dx < 0.0;  // a bird faces the way it travels around the owner
-        }
-    } else {
-        phobj_.hforce = 0.0;
-    }
-    // A companion faces the same way as its owner, except mid-swing: the attack faces its target
-    // and must hold that facing for the whole animation, which outlasts attack_hold_.
-    if (!orbit && stance_ != Stance::ATTACK) {
-        flip_ = player.getflip();
-    }
+    phobj_.hforce = 0.0;
+    phobj_.hspeed = 0.0;
     phobj_.vspeed = 0.0;
     phobj_.vforce = 0.0;
+    phobj_.set_x(eased_x);
     phobj_.set_y(eased_y);
-
     physics.move_object(phobj_);
+    phobj_.set_x(eased_x);
     phobj_.set_y(eased_y);
 
-    const double gap = phobj_.crnt_x() - owner.x();
-    if (gap > leash) {
-        phobj_.set_x(owner.x() + leash);
-        phobj_.hspeed = 0.0;
-    } else if (gap < -leash) {
-        phobj_.set_x(owner.x() - leash);
-        phobj_.hspeed = 0.0;
+    if (orbit) {
+        flip_ = (target_x - prev_x) < 0.0;  // a bird faces the way it travels around the owner
     }
 
-    // An idle summon that is chasing shows its travel pose; otherwise it stands.
+    // The owner got too far (e.g. ran off during a frozen swing): fade out here and reappear
+    // beside them instead of easing the whole way across the map.
+    if (!orbit && std::abs(eased_x - owner.x()) > Constants::SUMMON_TELEPORT_DISTANCE) {
+        begin_teleport(Point<int16_t>(static_cast<int16_t>(target_x),
+                                      static_cast<int16_t>(target_y)));
+        return;
+    }
+
+    // Travel pose only while actually closing on the anchor; otherwise stand. Keyed on real
+    // per-frame displacement so the pose never flickers near the anchor.
     if (stance_ != Stance::ATTACK && stance_ != Stance::SUMMONED) {
-        const bool moving = std::abs(phobj_.hspeed) > Constants::STOP_SPEED;
+        const bool moving = std::abs(eased_x - prev_x) > 0.5;
         set_stance(moving ? Stance::MOVE : Stance::STAND);
     }
 
@@ -337,6 +354,17 @@ void Summon::update_owner_motion(const Physics &physics) {
         sync_counter_ = 0;
         report_movement();
     }
+}
+
+void Summon::begin_teleport(Point<int16_t> dest) {
+    if (dying_ || teleport_phase_ != 0) {
+        return;
+    }
+    teleport_dest_ = dest;
+    teleport_phase_ = 1;
+    teleport_t_ = 0;
+    pending_hits_.clear();
+    damage_delay_ = 0;
 }
 
 void Summon::update_remote_motion(const Physics &physics) {
@@ -562,8 +590,18 @@ bool Summon::tick_attack(MapMobs &mobs) {
         return false;
     }
     // Also wait for the swing animation itself to finish before winding up the next one, so
-    // consecutive attacks play start-to-finish instead of overlapping mid-sequence.
-    if (attack_hold_ > 0 || stance_ == Stance::ATTACK) {
+    // consecutive attacks play start-to-finish instead of overlapping mid-sequence. Never cut
+    // into the spawn flourish or a teleport fade either.
+    if (attack_hold_ > 0 || stance_ == Stance::ATTACK || stance_ == Stance::SUMMONED
+        || teleport_phase_ != 0) {
+        return false;
+    }
+
+    // After a frozen swing the owner may have moved off: fly home first and only resume
+    // attacking once back beside them, instead of stopping to swing at every mob en route.
+    const Point<int16_t> owner = Stage::get().get_player().get_position();
+    if (std::abs(get_position().x() - owner.x()) > Constants::SUMMON_ATTACK_RESUME_DISTANCE) {
+        attack_timer_ = Constants::TIMESTEP * 8;
         return false;
     }
 
@@ -575,9 +613,10 @@ bool Summon::tick_attack(MapMobs &mobs) {
     }
     attack_timer_ = Constants::SUMMON_ATTACK_INTERVAL_MS;
 
-    // Face the nearest target for the swing.
+    // Face the nearest target for the swing (flip_ true = facing right, so face right only
+    // when the target is to the right).
     const Point<int16_t> first = mobs.get_mob_position(hits.front().first);
-    flip_ = first.x() < get_position().x();
+    flip_ = first.x() > get_position().x();
 
     set_stance(Stance::ATTACK);
     attack_hold_ = Constants::SUMMON_ATTACK_INTERVAL_MS / 2;
@@ -644,8 +683,18 @@ void Summon::show_attack(
 void Summon::draw(double viewx, double viewy, float alpha) const {
     const Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
 
+    // During a teleport the summon fades out at the old spot and fades in at the new one. The
+    // fade rides on the DrawArgument opacity (operator+ multiplies color alpha) — the `alpha`
+    // parameter is the frame-interpolation factor, not transparency, so it must stay untouched.
+    DrawArgument args(absp, flip_);
+    if (teleport_phase_ != 0) {
+        const float t = std::min(1.0f, static_cast<float>(teleport_t_)
+                                     / static_cast<float>(Constants::SUMMON_TELEPORT_FADE_MS));
+        args = args + ((teleport_phase_ == 1) ? (1.0f - t) : t);
+    }
+
     if (!dead_ && animations_.count(stance_)) {
-        animations_.at(stance_).draw(DrawArgument(absp, flip_), alpha);
+        animations_.at(stance_).draw(args, alpha);
     }
 
     for (const auto &number : damage_numbers_) {
