@@ -108,7 +108,9 @@ float Frame::scalestep(uint16_t timestep) const {
            / delay_;
 }
 
-Animation::Animation(const img::node &src) {
+Animation::Animation(const img::node &src) : Animation(src, {}) {}
+
+Animation::Animation(const img::node &src, const std::set<int16_t> &keep_frames) {
     bool istexture = src.data_type() == img::node::type::bitmap;
 
     if (istexture) {
@@ -121,7 +123,7 @@ Animation::Animation(const img::node &src) {
                 auto fid =
                     string_conversion::or_default<int16_t>(sub.name(), -1);
 
-                if (fid >= 0) {
+                if (fid >= 0 && (keep_frames.empty() || keep_frames.count(fid) > 0)) {
                     frameids.insert(fid);
                 }
             }

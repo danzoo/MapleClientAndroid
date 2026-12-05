@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 
 #include "../../Character/CharStats.h"
 #include "../../Character/Player.h"
@@ -49,6 +50,25 @@ constexpr double TWO_PI = 6.283185307179586;
 // 圣龙召唤 (Summon Dragon, Priest). The server tags it CIRCLE_FOLLOW like the birds, but it
 // should hover low beside the owner rather than orbit at head height.
 constexpr int32_t SUMMON_DRAGON_SKILL = 2311006;
+
+// MapleRoyals ships trimmed versions of a few summon animations. Keep the
+// frame sets here instead of rewriting the shared WZ-derived resources, so the
+// rest of the client keeps the stock v83 frames.
+const std::set<int16_t> &royals_frames(int32_t skill_id, Summon::Stance stance) {
+    static const std::set<int16_t> puppet_stand = { 0, 1, 2, 5, 6, 7, 8 };
+    static const std::set<int16_t> hawk_attack = { 5 };
+    static const std::set<int16_t> all_frames;
+
+    if ((skill_id == 3111002 || skill_id == 3211002)
+        && stance == Summon::Stance::STAND) {
+        return puppet_stand;
+    }
+    if ((skill_id == 3121006 || skill_id == 3221005)
+        && stance == Summon::Stance::ATTACK) {
+        return hawk_attack;
+    }
+    return all_frames;
+}
 
 // The server's WeaponType multiplier table, keyed by the client's Weapon::Type. A
 // summon's reported damage is validated against a cap built from this, so the client
@@ -144,14 +164,15 @@ void Summon::load_animations() {
         hit_effect_z_ = hit["z"];
     }
 
-    animations_[Stance::STAND] = art["stand"];
+    animations_[Stance::STAND] = Animation(art["stand"], royals_frames(skill_id_, Stance::STAND));
     animations_[Stance::MOVE] = can_fly_ ? art["fly"] : art["move"];
     animations_[Stance::DIE] = art["die"];
     if (art["summoned"].size() > 0) {
         animations_[Stance::SUMMONED] = art["summoned"];
     }
     if (has_attack_anim_) {
-        animations_[Stance::ATTACK] = art["attack1"];
+        animations_[Stance::ATTACK] =
+            Animation(art["attack1"], royals_frames(skill_id_, Stance::ATTACK));
         attack_anim_ms_ = animations_[Stance::ATTACK].get_total_delay();
     }
 }
@@ -322,7 +343,27 @@ void Summon::update_owner_motion(const Physics &physics) {
             behind_dir_ = player.getflip() ? 1.0 : -1.0;  // +1 = owner faces/walks right
             last_owner_x_ = owner.x();
         }
-        target_x = owner_x - behind_dir_ * Constants::SUMMON_COMPANION_BACK;
+
+        // Free-roam hysteresis. Commit to flying home only once the owner leaves the roam
+        // radius, and stand the summon down again only once it is back inside the tighter
+        // resume radius; the wide gap between the two thresholds keeps the latch from flapping
+        // right at the edge as the owner walks back and forth.
+        const double gap = std::abs(prev_x - owner_x);
+        if (!returning_ && gap > Constants::SUMMON_FREE_ROAM_RADIUS) {
+            returning_ = true;
+        } else if (returning_ && gap <= Constants::SUMMON_ATTACK_RESUME_DISTANCE) {
+            returning_ = false;
+        }
+
+        if (returning_) {
+            target_x = owner_x - behind_dir_ * Constants::SUMMON_COMPANION_BACK;
+        } else {
+            // Free-roaming: hold the current horizontal spot instead of snapping to the owner
+            // every frame, so the summon may stay put and keep swinging at mobs around it while
+            // the owner moves anywhere inside the roam radius. Height still eases to the owner's
+            // feet so it never drifts to a stale floor level.
+            target_x = prev_x;
+        }
         target_y = owner_y + Constants::SUMMON_COMPANION_Y;
     }
 
@@ -627,10 +668,10 @@ bool Summon::tick_attack(MapMobs &mobs) {
         return false;
     }
 
-    // After a frozen swing the owner may have moved off: fly home first and only resume
-    // attacking once back beside them, instead of stopping to swing at every mob en route.
-    const Point<int16_t> owner = Stage::get().get_player().get_position();
-    if (std::abs(get_position().x() - owner.x()) > Constants::SUMMON_ATTACK_RESUME_DISTANCE) {
+    // While the free-roam latch is set the owner has walked off, so fly home first and do not
+    // stop to swing at every mob en route — this is what removes the attack/creep/attack stutter.
+    // Free-roaming (latch clear) the summon holds its ground and attacks whatever is in reach.
+    if (returning_) {
         attack_timer_ = Constants::TIMESTEP * 8;
         return false;
     }

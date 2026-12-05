@@ -148,6 +148,11 @@ private:
     // so an in-place turn does not swing the summon to the other side.
     double behind_dir_ = 1.0;
     int16_t last_owner_x_ = 0;
+    // Free-roam hysteresis latch. Set once the owner walks beyond SUMMON_FREE_ROAM_RADIUS; while
+    // set the summon flies straight home and will not stop to swing at mobs en route, and it
+    // clears only after the summon is back within SUMMON_ATTACK_RESUME_DISTANCE. This is what
+    // stops the attack/creep/attack stutter when the owner keeps moving after a swing.
+    bool returning_ = false;
 
     // A swing's damage is held until the animation reaches its impact, then reported in one go.
     std::vector<std::pair<int32_t, int32_t>> pending_hits_;

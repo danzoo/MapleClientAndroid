@@ -34,6 +34,10 @@ public:
 
     Rectangle<int32_t> bounds() const override;
 
+protected:
+    // Coins, bundles and bags stay upright instead of tumbling through the toss.
+    bool spins() const override;
+
 private:
     const Animation &icon_;
 };

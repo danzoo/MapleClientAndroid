@@ -42,4 +42,8 @@ void MesoDrop::draw(double viewx, double viewy, float alpha) const {
 Rectangle<int32_t> MesoDrop::bounds() const {
     return icon_bounds(icon_.get_origin(), icon_.get_dimensions());
 }
+
+bool MesoDrop::spins() const {
+    return false;
+}
 }  // namespace ms

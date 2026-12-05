@@ -93,6 +93,10 @@ protected:
     static Point<int16_t> icon_shift(Point<int16_t> origin,
                                      Point<int16_t> dimensions);
 
+    // Whether the icon tumbles while it flies to the ground. Mesos stay upright even when the
+    // character throws them; ordinary item icons keep spinning.
+    virtual bool spins() const;
+
     Linear<float> opacity_;
     Linear<float> angle_;
 

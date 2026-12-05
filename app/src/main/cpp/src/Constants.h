@@ -103,16 +103,19 @@ constexpr int16_t PLATFORM_EDGE_MARGIN = 8;
 // fall is capped so that an item dropped from a high platform onto a low one falls rather than
 // snapping across the gap. The two rises are how far above the ground an item is carried: the toss
 // a mob bursts into and the bag throw share the higher one, and being picked up reads as handed
-// over rather than thrown again, so it uses the lower one.
-constexpr double DROP_FLIGHT_SECONDS = 0.608;
+// over rather than thrown again, so it uses the lower one. The pickup hop has its own duration so
+// slowing the toss does not hold an item on its way to the hand.
+constexpr double DROP_FLIGHT_SECONDS = 0.9;
 constexpr double DROP_RISE_SECONDS = DROP_FLIGHT_SECONDS / 2.0;
+constexpr double PICKUP_FLIGHT_SECONDS = 0.608;
 constexpr double DROP_MAX_FALL_SPEED = 375.0;
-constexpr double DROP_TOSS_RISE = 56.0;
+constexpr double DROP_TOSS_RISE = 96.0;
 constexpr double PICKUP_RISE = 42.0;
 
-// Degrees a second the falling icon spins (a fifth of a degree an update), and the idle bob's wave
-// (a fortieth). Pixels a second the item is lifted as it leaves for the player's hand (five a tick);
-// it is fixated, so that speed is walked at, never accelerated into.
+// Degrees a second a tumbling icon spins (a fifth of a degree an update), and the idle bob's wave
+// (a fortieth). Meso icons keep their upright facing for the whole flight; only item icons tumble.
+// Pixels a second the item is lifted as it leaves for the player's hand (five a tick); it is
+// fixated, so that speed is walked at, never accelerated into.
 constexpr float DROP_SPIN_DEGREES_PER_SECOND = 25.0f;
 constexpr float DROP_BOB_DEGREES_PER_SECOND = 3.125f;
 constexpr double PICKUP_LIFT_SPEED = 625.0;
@@ -315,18 +318,25 @@ constexpr int16_t SUMMON_ATTACK_RANGE_X = 220;
 constexpr int16_t SUMMON_ATTACK_RANGE_Y = 120;
 // Flying bird summons (CIRCLE_FOLLOW) orbit this far above the owner's head.
 constexpr double SUMMON_FOLLOW_Y = -60.0;
-// Ground/companion summons rest just behind and below the owner. The behind anchor keys off the
-// owner's last WALK direction (not the instantaneous facing), so an in-place turn never swings the
-// summon to the other side; both axes ease exponentially toward the anchor so a fast return home
-// glides in instead of overshooting and jittering.
+// Ground/companion summons free-roam instead of snapping to the owner every frame. While the
+// owner stays inside FREE_ROAM_RADIUS the summon holds its ground (and may still swing at mobs
+// in reach); only once the owner leaves that radius does it commit to flying home. The behind
+// anchor still keys off the owner's last WALK direction (not the instantaneous facing), so an
+// in-place turn never swings the summon to the other side; both axes ease exponentially toward
+// the anchor while returning so a fast trip home glides in instead of overshooting.
 constexpr double SUMMON_COMPANION_Y = -20.0;
 constexpr double SUMMON_COMPANION_BACK = 24.0;
-// Beyond this distance from the owner a companion stops easing back and instead fades out and
-// reappears beside the owner; within ATTACK_RESUME it may swing again, otherwise it flies home
-// first instead of stopping to attack every mob en route. Lowered from 320 so the long
-// cross-screen glide (which reads as sluggish) gives way to the fade sooner.
-constexpr double SUMMON_TELEPORT_DISTANCE = 200.0;
+// Free-roam hysteresis band. Crossing FREE_ROAM_RADIUS (owner leaving) latches the summon into
+// "returning" mode where it flies home and refuses to stop and swing at mobs en route — this is
+// what removes the old attack/creep/attack stutter. It only clears returning once back within
+// ATTACK_RESUME_DISTANCE, so the two thresholds must stay well apart to avoid flapping at the edge.
+constexpr double SUMMON_FREE_ROAM_RADIUS = 130.0;
 constexpr double SUMMON_ATTACK_RESUME_DISTANCE = 48.0;
+// Beyond this distance from the owner a returning companion stops easing back and instead fades
+// out and reappears beside the owner. Must exceed FREE_ROAM_RADIUS so the fade only ever happens
+// mid-return, never while free-roaming. Lowered from 320 so the long cross-screen glide (which
+// reads as sluggish) gives way to the fade sooner.
+constexpr double SUMMON_TELEPORT_DISTANCE = 200.0;
 // The teleport is a short procedural fade (out, jump, in), not an animation, so it stays snappy.
 constexpr uint16_t SUMMON_TELEPORT_FADE_MS = 130;
 constexpr double SUMMON_FOLLOW_HEIGHT_TAU = 0.22;

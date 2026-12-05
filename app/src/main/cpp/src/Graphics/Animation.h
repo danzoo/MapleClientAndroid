@@ -15,6 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <set>
 #include <vector>
 
 #include "../Template/Interpolated.h"
@@ -64,6 +65,11 @@ private:
 class Animation {
 public:
     Animation(const img::node &source);
+
+    // Same as above, but only keeps the listed numeric frame ids. An empty set
+    // keeps every frame; this lets a caller match a server's trimmed animation
+    // without rewriting the shared WZ resources.
+    Animation(const img::node &source, const std::set<int16_t> &keep_frames);
 
     Animation();
 

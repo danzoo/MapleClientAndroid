@@ -22,15 +22,16 @@
 
 namespace ms {
 namespace {
-// The rise is half of the level-ground flight, and the same acceleration governs both halves of
-// every flight so the arc is one curve.
-constexpr double RISE_SECONDS = Constants::DROP_RISE_SECONDS;
+// The rise is half of that route's level-ground flight, and the same acceleration governs both
+// halves of the flight so the arc is one curve. The toss and the pickup hop have separate clocks.
+constexpr double SPAWN_RISE_SECONDS = Constants::DROP_RISE_SECONDS;
+constexpr double PICKUP_RISE_SECONDS = Constants::PICKUP_FLIGHT_SECONDS / 2.0;
 
-// The acceleration that carries a peak of this height through the rise in RISE_SECONDS. Picking it
-// from the height is what keeps a flight over level ground at Constants::DROP_FLIGHT_SECONDS
+// The acceleration that carries a peak of this height through the rise in rise_seconds. Picking it
+// from the height and the duration is what keeps a flight over level ground at the chosen duration
 // however high the peak is set, so raising the arc does not slow the drop down with it.
-constexpr double arc_accel(double rise) {
-    return 2.0 * rise / (RISE_SECONDS * RISE_SECONDS);
+constexpr double arc_accel(double rise, double rise_seconds) {
+    return 2.0 * rise / (rise_seconds * rise_seconds);
 }
 
 // One ballistic route: how high it peaks, and the gravity that carries it there and back down.
@@ -41,12 +42,12 @@ struct Arc {
     double cap_seconds;
     double cap_dist;
 
-    constexpr Arc(double r) :
+    constexpr Arc(double r, double rise_seconds) :
         rise(r),
-        accel(arc_accel(r)),
-        cap_seconds(Constants::DROP_MAX_FALL_SPEED / arc_accel(r)),
+        accel(arc_accel(r, rise_seconds)),
+        cap_seconds(Constants::DROP_MAX_FALL_SPEED / arc_accel(r, rise_seconds)),
         cap_dist(Constants::DROP_MAX_FALL_SPEED * Constants::DROP_MAX_FALL_SPEED
-                 / (2.0 * arc_accel(r))) {}
+                 / (2.0 * arc_accel(r, rise_seconds))) {}
 
     // Seconds spent falling from the peak through the height of the destination below it.
     double seconds(double distance) const {
@@ -71,12 +72,16 @@ struct Arc {
 // bag. Kept away from the destination so an item that ends up on a platform below still gets the
 // same toss up out of the mob, rather than having its arc flattened into a fall by the height it
 // has left to drop.
-constexpr Arc SPAWN(Constants::DROP_TOSS_RISE);
+constexpr Arc SPAWN(Constants::DROP_TOSS_RISE, SPAWN_RISE_SECONDS);
 
 // The hop an item gets when someone picks it up.
-constexpr Arc PICKUP(Constants::PICKUP_RISE);
+constexpr Arc PICKUP(Constants::PICKUP_RISE, PICKUP_RISE_SECONDS);
 
 }  // namespace
+
+bool Drop::spins() const {
+    return true;
+}
 
 Drop::Drop(int32_t id,
            int32_t own,
@@ -183,7 +188,7 @@ int8_t Drop::update(const Physics &physics) {
         } else {
             phobj_.x = launch_.x() + (dest_.x() - launch_.x()) * progress;
 
-            const Arc arc(rise_);
+            const Arc arc(rise_, SPAWN_RISE_SECONDS);
 
             if (fallen_ <= rise_seconds_) {
                 // The rise is the fall run backwards from the peak, so both halves are one curve.
@@ -194,8 +199,10 @@ int8_t Drop::update(const Physics &physics) {
                 phobj_.y = apex_ + arc.offset(fallen_ - rise_seconds_);
             }
 
-            // How fast the icon spins on its way down.
-            angle_ += Constants::DROP_SPIN_DEGREES_PER_SECOND * Constants::TICK_SECONDS;
+            // How fast the icon spins on its way down. Mesos are drawn upright throughout.
+            if (spins()) {
+                angle_ += Constants::DROP_SPIN_DEGREES_PER_SECOND * Constants::TICK_SECONDS;
+            }
         }
     }
 
@@ -210,9 +217,10 @@ int8_t Drop::update(const Physics &physics) {
     if (state_ == Drop::State::PICKED_UP) {
         // The fade is spread over exactly the flight, so the item reaches the hand at the moment it
         // disappears. With nothing to fly to (someone else's loot, or a plain despawn) it fades out
-        // where it lies, over the length of a toss across level ground. Either way it is one unit
-        // of opacity for the whole flight, so what this update takes is its share of a second.
-        const double flight = looter_ ? air_seconds_ : Constants::DROP_FLIGHT_SECONDS;
+        // where it lies, over the length of the pickup hop across level ground. Either way it is
+        // one unit of opacity for the whole flight, so what this update takes is its share of a
+        // second. The slower toss must not hold a vanished drop on screen.
+        const double flight = looter_ ? air_seconds_ : Constants::PICKUP_FLIGHT_SECONDS;
         const float step = static_cast<float>(Constants::TICK_SECONDS / flight);
 
         if (looter_) {
@@ -226,7 +234,7 @@ int8_t Drop::update(const Physics &physics) {
 
             phobj_.x = launch_.x() + (handx - launch_.x()) * progress;
 
-            const Arc arc(rise_);
+            const Arc arc(rise_, PICKUP_RISE_SECONDS);
 
             if (fallen_ <= rise_seconds_) {
                 const double since = fallen_ - rise_seconds_;
