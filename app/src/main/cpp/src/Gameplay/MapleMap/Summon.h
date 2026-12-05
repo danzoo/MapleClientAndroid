@@ -108,6 +108,15 @@ private:
     void set_stance(Stance newstance);
     void load_animations();
     void update_owner_motion(const Physics &physics);
+    // Owner-side, Beholder only: the original-client model recovered in REPORT.md 5.13.
+    // owner_vx is the owner's horizontal velocity in px/s (used only to latch the walk
+    // direction), the displacement mirror itself is measured between consecutive ticks.
+    void update_beholder_motion(const Physics &physics,
+                                double owner_x,
+                                double owner_y,
+                                double owner_vx);
+    // Write an owner-driven position without running the player's integrator.
+    void apply_owner_position(const Physics &physics, double x, double y);
     void update_remote_motion(const Physics &physics);
     void begin_teleport(Point<int16_t> dest);
     void flush_pending_damage(MapMobs &mobs);
@@ -153,6 +162,12 @@ private:
     // clears only after the summon is back within SUMMON_ATTACK_RESUME_DISTANCE. This is what
     // stops the attack/creep/attack stutter when the owner keeps moving after a swing.
     bool returning_ = false;
+
+    // Beholder (REPORT.md 5.13): the summon mirrors the owner's displacement between two
+    // owner-side updates, so keep the owner's continuous x from the previous tick. This is
+    // independent of whether Stage updates the player before or after the summons.
+    double beholder_owner_x_ = 0.0;
+    bool beholder_owner_x_valid_ = false;
 
     // A swing's damage is held until the animation reaches its impact, then reported in one go.
     std::vector<std::pair<int32_t, int32_t>> pending_hits_;

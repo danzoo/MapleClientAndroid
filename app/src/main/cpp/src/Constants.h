@@ -304,7 +304,30 @@ constexpr double BACKGROUND_SCROLL_PER_POINT = 7.8125;
 
 // Summon (special map object) tuning. Like mobs, only the owner drives a summon's motion and its
 // attacks and streams them to the server; every other client eases toward the relayed position.
-// The sync cadence matches the mob's so remote summons walk as smoothly as remote mobs.
+//
+// === ORIGINAL PC Beholder (skill 1321007): REVERSE-ENGINEERED, NOT TUNED ===
+// Source: F:\Rb\pys\evidence\baseline\beholder.csv (193.6 s / 49,732 rows / 300 Hz),
+// beholder_parity.json (12/12 PASS), REPORT.md 5.13. Every value here was measured on the
+// live client by read-only sampling; none was chosen to make the port feel better. The
+// original client ran a fixed 30 ms tick (ORIGINAL_TICK_SECONDS), this port re-samples the
+// same rule with TICK_SECONDS (14 ms), so the speeds are written per second, not per tick.
+// Beholder is the ONLY summon with a measured baseline; the block below is for the others.
+constexpr int16_t SUMMON_BEHOLDER_FOLLOW_DISTANCE_PX = 70;  // object +0x264, 1575/1575 snapshots
+// Fixed LINEAR height chase: 7 px per original 30 ms tick (593/637 small steps were exactly 7 px).
+constexpr double SUMMON_BEHOLDER_VERTICAL_FOLLOW_SPEED = 7.0 / ORIGINAL_TICK_SECONDS;
+// The exact warp thresholds could NOT be recovered. The four observed vertical warps fired at
+// 183.9 / 188.2 / 188.9 / 201.0 px of lag and the three horizontal ones at 155.2 / 155.5 /
+// 156.0 px. These are OBSERVED LOWER BOUNDS (also used by maple_physics/summon.py), so the true
+// thresholds lie in (180, 183.9] and (150, 155.2] px. Bounds, not recovered constants; the
+// unclassified t=180.709 s event is deliberately not covered by widening them.
+constexpr double SUMMON_BEHOLDER_VERTICAL_WARP_MIN_LAG_PX = 180.0;
+constexpr double SUMMON_BEHOLDER_HORIZONTAL_WARP_MIN_LAG_PX = 150.0;
+
+// === LEGACY summon model: CALIBRATION / HAND-TUNED, NOT reverse-engineered ===
+// Used only by summons other than Beholder, for which there is no original-client baseline.
+// Do NOT present any of these as 1:1 original behaviour (REPORT.md 5.13). The sync cadence
+// matches the mob's so remote summons walk as smoothly as remote mobs; 120 ms is a guess
+// because the sampler never touched network packets.
 constexpr uint16_t SUMMON_SYNC_MS = 120;
 // How long a summon holds its attack stance before it may swing again, and how far it reaches.
 // The interval is the client's own cadence; the server validates only the reported damage.
@@ -324,30 +347,25 @@ constexpr double SUMMON_FOLLOW_Y = -60.0;
 // anchor still keys off the owner's last WALK direction (not the instantaneous facing), so an
 // in-place turn never swings the summon to the other side; both axes ease exponentially toward
 // the anchor while returning so a fast trip home glides in instead of overshooting.
+// All four values below are hand-tuned; the original Beholder has no free-roam hysteresis.
 constexpr double SUMMON_COMPANION_Y = -20.0;
 constexpr double SUMMON_COMPANION_BACK = 24.0;
-// Free-roam hysteresis band. Crossing FREE_ROAM_RADIUS (owner leaving) latches the summon into
-// "returning" mode where it flies home and refuses to stop and swing at mobs en route — this is
-// what removes the old attack/creep/attack stutter. It only clears returning once back within
-// ATTACK_RESUME_DISTANCE, so the two thresholds must stay well apart to avoid flapping at the edge.
 constexpr double SUMMON_FREE_ROAM_RADIUS = 130.0;
 constexpr double SUMMON_ATTACK_RESUME_DISTANCE = 48.0;
 // Beyond this distance from the owner a returning companion stops easing back and instead fades
-// out and reappears beside the owner. Must exceed FREE_ROAM_RADIUS so the fade only ever happens
-// mid-return, never while free-roaming. Lowered from 320 so the long cross-screen glide (which
-// reads as sluggish) gives way to the fade sooner.
+// out and reappears beside the owner. Hand-tuned: the original snaps in ONE tick with NO fade.
 constexpr double SUMMON_TELEPORT_DISTANCE = 200.0;
-// The teleport is a short procedural fade (out, jump, in), not an animation, so it stays snappy.
 constexpr uint16_t SUMMON_TELEPORT_FADE_MS = 130;
+// Exponential easing time constants. Hand-tuned ("0.12 felt abrupt"); the original uses a
+// per-tick displacement mirror and a fixed 7 px/tick chase, with no easing at all.
 constexpr double SUMMON_FOLLOW_HEIGHT_TAU = 0.22;
-// Horizontal easing time constant. Larger = softer start/stop; 0.12 felt abrupt next to the
-// coin's inertial follow, 0.18 glides without lagging visibly behind a walking owner.
 constexpr double SUMMON_FOLLOW_X_TAU = 0.18;
 constexpr double SUMMON_CIRCLE_RADIUS = 70.0;
 constexpr double SUMMON_CIRCLE_SPEED = 1.6;  // radians per second
 // Reported summon damage is rolled strictly under the server's per-hit cap so a small client/server
 // stat discrepancy can never trip the damage autoban. Both ends derive the cap from the same
-// buffed totals; this margin keeps the local roll comfortably inside it.
+// buffed totals; this margin keeps the local roll comfortably inside it. Hand-tuned; Beholder
+// never attacks, so none of the attack values above are verifiable against its baseline.
 constexpr double SUMMON_DAMAGE_FRACTION = 0.8;
 constexpr double SUMMON_DAMAGE_MIN_FRACTION = 0.55;
 
