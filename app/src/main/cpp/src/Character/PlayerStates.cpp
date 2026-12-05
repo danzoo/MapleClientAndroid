@@ -19,6 +19,10 @@
 
 namespace ms {
 namespace {
+// The rope-top release keeps its climb speed as the hop. A down-jump gets a little more lift than
+// that so the hop reads clearly on a touch screen, without turning into an ordinary jump.
+constexpr double DOWN_JUMP_HOP_SCALE = 2.5;
+
 // Current steering sign, using the same key state the ground integrator reads.
 double steer_dir(const Player &player) {
     return (player.is_key_down(KeyAction::Id::RIGHT) ? 1.0 : 0.0)
@@ -38,6 +42,15 @@ void arm_jump(Player &player) {
 // Base class
 void PlayerState::play_jumpsound() const {
     Sound(Sound::JUMP).play();
+}
+
+void PlayerState::down_jump(Player &player) const {
+    // The rope-top release keeps its climb speed as an upward velocity; give the down-jump a
+    // slightly stronger version so it visibly hops before dropping instead of simply sinking.
+    if (player.get_phobj().drop_through(player.get_climbspeed() * DOWN_JUMP_HOP_SCALE)) {
+        play_jumpsound();
+        player.set_state(Char::State::FALL);
+    }
 }
 
 // Null state
@@ -98,10 +111,7 @@ void PlayerStandState::send_action(Player &player,
                 break;
             case KeyAction::Id::JUMP:
                 if (player.is_key_down(KeyAction::Id::DOWN)) {
-                    if (player.get_phobj().drop_through()) {
-                        play_jumpsound();
-                        player.set_state(Char::State::FALL);
-                    }
+                    down_jump(player);
                 } else {
                     play_jumpsound();
                     arm_jump(player);
@@ -149,10 +159,7 @@ void PlayerWalkState::send_action(Player &player,
             case KeyAction::Id::JUMP:
                 // A rejected down-jump must neither jump upward nor play a sound.
                 if (player.is_key_down(KeyAction::Id::DOWN)) {
-                    if (player.get_phobj().drop_through()) {
-                        play_jumpsound();
-                        player.set_state(Char::State::FALL);
-                    }
+                    down_jump(player);
                 } else {
                     play_jumpsound();
                     arm_jump(player);
@@ -280,10 +287,8 @@ void PlayerProneState::send_action(Player &player,
     if (down) {
         switch (ka) {
             case KeyAction::Id::JUMP:
-                if (player.is_key_down(KeyAction::Id::DOWN)
-                    && player.get_phobj().drop_through()) {
-                    play_jumpsound();
-                    player.set_state(Char::State::FALL);
+                if (player.is_key_down(KeyAction::Id::DOWN)) {
+                    down_jump(player);
                 }
 
                 break;

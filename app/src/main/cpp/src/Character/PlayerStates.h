@@ -40,6 +40,10 @@ public:
 protected:
     // Play the jumping sound
     void play_jumpsound() const;
+
+    // Down + jump: drop through the platform with the same short upward hop that reaching the top
+    // of a rope leaves the body with.
+    void down_jump(Player &player) const;
 };
 
 // The initial state, determines which state the player should be in.

@@ -209,7 +209,11 @@ struct PhysicsObject : public MovingObject {
     uint16_t drop_from_fhid = 0;
     std::vector<uint16_t> drop_footholds;
 
-    bool drop_through() {
+    // hop_speed is an upward launch speed like the one a climber keeps at the top of a rope: the
+    // body leaves the old floor with it, rises a few pixels, then falls through it. The
+    // floor being dropped from is ignored for the whole descent, so the hop cannot seat him back on
+    // it. Passing zero keeps any caller that has no hop unchanged.
+    bool drop_through(double hop_speed = 0.0) {
         if (!onground || !enablejd || !fhid || !std::isfinite(groundbelow)
             || groundbelow <= crnt_y()) {
             return false;
@@ -217,6 +221,7 @@ struct PhysicsObject : public MovingObject {
         drop_from_fhid = fhid;
         drop_footholds.clear();
         y = groundbelow;
+        vspeed = -std::max(0.0, hop_speed);
         onground = false;
         return true;
     }
