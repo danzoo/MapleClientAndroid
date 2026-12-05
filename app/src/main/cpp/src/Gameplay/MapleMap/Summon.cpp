@@ -48,14 +48,19 @@ auto fn_summon_attack = []<typename... T>(T &&...args) {
 
 constexpr double TWO_PI = 6.283185307179586;
 
-// 圣龙召唤 (Summon Dragon, Priest). The server tags it CIRCLE_FOLLOW like the birds, but it
-// should hover low beside the owner rather than orbit at head height.
+// 圣龙召唤 (Summon Dragon, Priest). Uses the Beholder trailing-leash motion model.
 constexpr int32_t SUMMON_DRAGON_SKILL = 2311006;
 
 // Only this summon has a measured original-client baseline (REPORT.md 5.13,
 // evidence/baseline/beholder_parity.json 12/12). Everything else keeps the legacy
 // hand-tuned model, which must never be described as 1:1 reverse-engineered.
 constexpr int32_t BEHOLDER_SKILL_ID = static_cast<int32_t>(SkillId::BEHOLDER);
+
+// Summons that share the Beholder trailing-leash motion model (displacement mirror,
+// linear height chase, leashed warp). They still attack unlike Beholder itself.
+constexpr int32_t ELQUINES_SKILL_ID = static_cast<int32_t>(SkillId::ELQUINES);
+constexpr int32_t IFRIT_SKILL_ID = static_cast<int32_t>(SkillId::IFRIT);
+constexpr int32_t BAHAMUT_SKILL_ID = static_cast<int32_t>(SkillId::BAHAMUT);
 
 // MapleRoyals ships trimmed versions of a few summon animations. Keep the
 // frame sets here instead of rewriting the shared WZ-derived resources, so the
@@ -150,8 +155,11 @@ void Summon::load_animations() {
 
     img::node art = src["summon"];
     if (!art) {
-        // No summon art at all: keep a default STAND entry so the current stance
-        // always resolves to a drawable (empty) animation instead of throwing.
+        // v209 stripped summon animations from most summon skills (only Beholder retains
+        // its own). Fall back to Beholder's art so the summon is visible and functional.
+        art = img::wz::skill["132.img"]["skill"]["1321007"]["summon"];
+    }
+    if (!art) {
         animations_[Stance::STAND] = Animation();
         return;
     }
@@ -281,6 +289,11 @@ int8_t Summon::update(const Physics &physics) {
                 phobj_.hspeed = 0.0;
                 phobj_.vspeed = 0.0;
                 teleport_phase_ = 2;
+                // Relay the arrival at once. The fade hid a jump of up to ~200 px, and a remote
+                // client that only learns about it on the next regular sync would ease across the
+                // whole gap instead of appearing beside the owner.
+                sync_counter_ = 0;
+                report_movement();
             } else {
                 teleport_phase_ = 0;
             }
@@ -333,16 +346,19 @@ void Summon::update_owner_motion(const Physics &physics) {
     const Point<int16_t> owner = player.get_position();
 
     // Beholder (1321007) is the only summon with a measured original-client baseline.
-    // Run that recovered model and skip the entire hand-tuned orbit / free-roam /
-    // exponential-easing / fade-teleport block below, which has no original evidence.
-    if (skill_id_ == BEHOLDER_SKILL_ID) {
+    // Elquines, Ifrit, Bahamut and Summon Dragon share the same trailing-leash motion model;
+    // they still attack (handled by tick_attack), but movement follows the Beholder path.
+    if (skill_id_ == BEHOLDER_SKILL_ID
+        || skill_id_ == ELQUINES_SKILL_ID
+        || skill_id_ == IFRIT_SKILL_ID
+        || skill_id_ == BAHAMUT_SKILL_ID
+        || skill_id_ == SUMMON_DRAGON_SKILL) {
         update_beholder_motion(physics, owner_x, owner_y, owner_phobj.hspeed);
         return;
     }
 
-    // Birds orbit above the owner's head. Summon Dragon is tagged CIRCLE_FOLLOW by the server
-    // but should hover low like a ground companion, so it is excluded from the orbit.
-    const bool orbit = movement_type_ == CIRCLE_FOLLOW && skill_id_ != SUMMON_DRAGON_SKILL;
+    // Birds orbit above the owner's head.
+    const bool orbit = movement_type_ == CIRCLE_FOLLOW;
 
     const double prev_x = phobj_.crnt_x();
     double target_x;
@@ -472,6 +488,10 @@ void Summon::update_beholder_motion(const Physics &physics,
     // mirror of the owner's displacement, fixed 7 px / 30 ms height chase, one-tick
     // snaps at ~200 px vertical / ~155 px horizontal lag, no attack, no timer, no fade.
     //
+    // DEPARTURE from that baseline, on request: the two snaps keep their measured
+    // thresholds and destinations but travel through the shared teleport fade
+    // (SUMMON_TELEPORT_FADE_MS out, then in) instead of landing in one tick.
+    //
     // Tick conversion: the original ran at 30 ms and stored integer coordinates. This
     // port runs at TICK_SECONDS (14 ms), so rates are expressed per second and positions
     // stay continuous; get_position() and the draw path still quantize to int16. A
@@ -499,52 +519,53 @@ void Summon::update_beholder_motion(const Physics &physics,
         behind_dir_ = -1.0;
     }
 
-    double new_x;
-    double new_y;
-    bool warped = false;
-
     const double dy = owner_y - prev_y;
     if (std::fabs(dy) >= Constants::SUMMON_BEHOLDER_VERTICAL_WARP_MIN_LAG_PX) {
-        // Height lag ~200 px: ONE tick straight onto the owner's exact (x,y). All four
-        // measured events landed within 1 px of the owner's coordinates, no fade.
-        new_x = owner_x;
-        new_y = owner_y;
-        warped = true;
-    } else {
-        // Fixed linear height chase (7 px per original 30 ms tick = 233.33 px/s),
-        // clamped so the final short step lands exactly on the owner's height.
-        const double vstep = Constants::SUMMON_BEHOLDER_VERTICAL_FOLLOW_SPEED * dt;
-        new_y = prev_y;
-        if (dy > 0.0) {
-            new_y = prev_y + std::min(vstep, dy);
-        } else if (dy < 0.0) {
-            new_y = prev_y - std::min(vstep, -dy);
-        }
+        // Height lag ~180 px: the measured original landed straight onto the owner's exact
+        // (x,y) in ONE tick (all four events within 1 px of the owner's coordinates). Keep
+        // that destination, but travel to it through the shared teleport fade rather than
+        // popping across the map.
+        begin_teleport(Point<int16_t>(static_cast<int16_t>(owner_x),
+                                      static_cast<int16_t>(owner_y)));
+        return;
+    }
 
-        // Horizontal: mirror the owner's displacement only while the summon is on the
-        // TRAILING side at the 70 px leash. 591/616 (95.9%) of measured small steps
-        // equal round(|owner.vx| * 0.030 s) within 1 px; full speed gives 4..5 px.
-        //
-        // RECONSTRUCTION, not a recovered machine-code formula: the capture shows the
-        // summon standing still for ~1 s on a direction reversal while the owner covers
-        // the 140 px crossing between +70 and -70 (REPORT.md 5.13). This gate is the
-        // geometric consequence of the measured 70 px anchor - the summon never walks
-        // towards the owner - not a separately measured rule. The 0.5 px tolerance is
-        // a port-side implementation epsilon, NOT a reverse-engineered value.
-        new_x = prev_x;
-        const double trailing_gap = behind_dir_ * (owner_x - prev_x);
-        if (trailing_gap
-            >= Constants::SUMMON_BEHOLDER_FOLLOW_DISTANCE_PX - 0.5) {
-            new_x = prev_x + owner_dx;
-        }
+    // Fixed linear height chase (7 px per original 30 ms tick = 233.33 px/s),
+    // clamped so the final short step lands exactly on the owner's height.
+    const double vstep = Constants::SUMMON_BEHOLDER_VERTICAL_FOLLOW_SPEED * dt;
+    double new_y = prev_y;
+    if (dy > 0.0) {
+        new_y = prev_y + std::min(vstep, dy);
+    } else if (dy < 0.0) {
+        new_y = prev_y - std::min(vstep, -dy);
+    }
 
-        // Horizontal lag ~155 px: ONE tick back onto the 70 px anchor, no fade.
-        if (std::fabs(owner_x - new_x)
-            >= Constants::SUMMON_BEHOLDER_HORIZONTAL_WARP_MIN_LAG_PX) {
-            new_x = owner_x
-                    - behind_dir_ * Constants::SUMMON_BEHOLDER_FOLLOW_DISTANCE_PX;
-            warped = true;
-        }
+    // Horizontal: mirror the owner's displacement only while the summon is on the
+    // TRAILING side at the 70 px leash. 591/616 (95.9%) of measured small steps
+    // equal round(|owner.vx| * 0.030 s) within 1 px; full speed gives 4..5 px.
+    //
+    // RECONSTRUCTION, not a recovered machine-code formula: the capture shows the
+    // summon standing still for ~1 s on a direction reversal while the owner covers
+    // the 140 px crossing between +70 and -70 (REPORT.md 5.13). This gate is the
+    // geometric consequence of the measured 70 px anchor - the summon never walks
+    // towards the owner - not a separately measured rule. The 0.5 px tolerance is
+    // a port-side implementation epsilon, NOT a reverse-engineered value.
+    double new_x = prev_x;
+    const double trailing_gap = behind_dir_ * (owner_x - prev_x);
+    if (trailing_gap
+        >= Constants::SUMMON_BEHOLDER_FOLLOW_DISTANCE_PX - 0.5) {
+        new_x = prev_x + owner_dx;
+    }
+
+    // Horizontal lag ~150 px: the measured original snapped back onto the 70 px anchor in
+    // ONE tick. Same treatment as the vertical warp - measured destination, faded travel.
+    if (std::fabs(owner_x - new_x)
+        >= Constants::SUMMON_BEHOLDER_HORIZONTAL_WARP_MIN_LAG_PX) {
+        const double anchor_x = owner_x
+                                - behind_dir_ * Constants::SUMMON_BEHOLDER_FOLLOW_DISTANCE_PX;
+        begin_teleport(Point<int16_t>(static_cast<int16_t>(anchor_x),
+                                      static_cast<int16_t>(new_y)));
+        return;
     }
 
     apply_owner_position(physics, new_x, new_y);
@@ -561,19 +582,12 @@ void Summon::update_beholder_motion(const Physics &physics,
         set_stance(dx != 0.0 ? Stance::MOVE : Stance::STAND);
     }
 
-    if (warped) {
-        pending_hits_.clear();
-        damage_delay_ = 0;
-        // Protocol-side decision, NOT a measured value: an instantaneous ~200 px snap
-        // must be relayed at once or remote clients ease across the whole gap instead.
+    // A warp never reaches this point: both warp branches return through begin_teleport,
+    // which relays the arrival from the fade's landing instead (see Summon::update).
+    sync_counter_ += Constants::TIMESTEP;
+    if (sync_counter_ >= Constants::SUMMON_SYNC_MS) {
         sync_counter_ = 0;
         report_movement();
-    } else {
-        sync_counter_ += Constants::TIMESTEP;
-        if (sync_counter_ >= Constants::SUMMON_SYNC_MS) {
-            sync_counter_ = 0;
-            report_movement();
-        }
     }
 }
 
@@ -586,6 +600,10 @@ void Summon::begin_teleport(Point<int16_t> dest) {
     teleport_t_ = 0;
     pending_hits_.clear();
     damage_delay_ = 0;
+    // The displacement mirror measures the owner's movement since the previous owner-side tick.
+    // The freeze below skips ~2 fade phases worth of those ticks, so restart the mirror on the
+    // first tick after landing rather than dumping the whole skipped movement into one step.
+    beholder_owner_x_valid_ = false;
 }
 
 void Summon::update_remote_motion(const Physics &physics) {

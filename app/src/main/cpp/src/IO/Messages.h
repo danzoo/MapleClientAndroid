@@ -30,6 +30,7 @@ enum Type {
     SKILL_NOBULLETS,
     SKILL_NOSTARS,
     SKILL_COOLDOWN,
+    SKILL_NOITEM,
 
     // Scrolling result
     SCROLL_SUCCESS,

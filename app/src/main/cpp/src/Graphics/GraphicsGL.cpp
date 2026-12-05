@@ -668,6 +668,13 @@ namespace ms {
         glFinish();
     }
 
+    double GraphicsGL::scene_atlas_usage() const {
+        const AtlasState &atlas = scene_atlas_;
+        size_t used = static_cast<size_t>(atlas.width) * atlas.border.y()
+                      + static_cast<size_t>(atlas.border.x()) * atlas.y_range.second();
+        return static_cast<double>(used) / (static_cast<double>(atlas.width) * atlas.height);
+    }
+
     void GraphicsGL::end_preload() {
         if (preload_capacity_misses_ != 0) {
             __android_log_print(ANDROID_LOG_WARN, "Preload",

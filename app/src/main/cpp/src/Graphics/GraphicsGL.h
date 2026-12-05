@@ -62,6 +62,7 @@ namespace ms {
         void prepare_preload_atlas();
         bool preload_bitmap(const img::bitmap &bmp);
         size_t preload_upload_count() const { return preload_upload_count_; }
+        double scene_atlas_usage() const;
         void finish_preload_gpu();
         void end_preload();
 

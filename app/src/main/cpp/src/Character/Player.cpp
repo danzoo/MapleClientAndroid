@@ -106,6 +106,7 @@ void Player::respawn(Point<int16_t> pos,
     attacking_ = false;
     clear_rope_cast();
     ladder_ = {};
+    leap_exclusion_ = nullptr;
     nullstate.update_state(*this);
 }
 
@@ -539,7 +540,12 @@ MobAttackResult Player::damage(const MobAttack &attack) {
     bool immovable = state_ == Char::State::DIED;
     bool knockback = !missed && !immovable;
 
-    if (ladder_ && !ladder_->get().is_ladder()) {
+    if (ladder_ && !attack.trap) {
+        // A monster brushed against mid-climb costs health but not the climb; only terrain, which is
+        // what the trap flag marks, still puts the character back on the ground. Without this a rope
+        // ride ends at the first mob that happens to walk past underneath it.
+        knockback = false;
+    } else if (ladder_ && !ladder_->get().is_ladder()) {
         // Only a moving rope climber resists hits below the threshold. A held up key at a
         // dead-end top has zero speed and counts as idle; stance never protects an idle rope.
         knockback = knockback
@@ -552,9 +558,10 @@ MobAttackResult Player::damage(const MobAttack &attack) {
     if (knockback) {
         if (ladder_) {
             // The grab cooldown prevents a held up key from undoing the knock-off next frame.
+            const Ladder *was_on = &ladder_->get();
             set_state(Char::State::FALL);
             set_ladder({});
-            set_climb_cooldown();
+            set_climb_cooldown(was_on);
         }
         // The hop is the two figures in Constants - how high, how far back - and its speeds are worked
         // out from them against the gravity this map is using: the lift is whatever speed comes back
@@ -712,6 +719,7 @@ void Player::set_ladder(
     ladder_ = ldr;
 
     if (ladder_) {
+        leap_exclusion_ = nullptr;
         phobj_.set_x(ldr->get().get_x());
         phobj_.hspeed = 0.0;
         phobj_.vspeed = 0.0;
@@ -727,12 +735,16 @@ void Player::set_ladder(
     }
 }
 
-void Player::set_climb_cooldown() {
+void Player::set_climb_cooldown(const Ladder *exclude) {
     climb_cooldown_.set_for(Constants::CLIMB_COOLDOWN_MS);
+    leap_exclusion_ = exclude;
 }
 
-bool Player::can_climb() const {
-    return !climb_cooldown_;
+bool Player::can_climb(const Ladder *ladder) const {
+    if (!climb_cooldown_) {
+        return true;
+    }
+    return ladder != leap_exclusion_;
 }
 
 bool Player::is_prone() const {

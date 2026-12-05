@@ -272,10 +272,13 @@ int8_t Mob::update(const Physics &physics) {
     effects_.update();
     show_hp_.update();
 
-    // remove later
-    if (!buffs_.empty()) {
-        effects_.add(buffs_.at(0).anim,
-                     DrawArgument(get_head_position(Point<int16_t>()), false));
+    if (buff_active_) {
+        buff_remaining_ -= Constants::TIMESTEP;
+        if (buff_remaining_ <= 0) {
+            buff_active_ = false;
+        } else {
+            buff_sprite_.update();
+        }
     }
 
     if (!dying_) {
@@ -564,7 +567,9 @@ void Mob::update_movement(int16_t type,
 }
 
 void Mob::give_buff(const MobBuff &buff) {
-    buffs_.push_back(buff);
+    buff_sprite_ = Sprite(buff.anim, DrawArgument());
+    buff_remaining_ = buff.time * 1000;
+    buff_active_ = true;
 }
 
 void Mob::use_skill(const MobSkill &skill) {
@@ -575,8 +580,8 @@ void Mob::use_skill(const MobSkill &skill) {
     animations_[Stance::SKILL] = skill_stands_.at(skill.get_id());
     set_stance(Stance::SKILL);
 
-    if (skill.is_buff() && buffs_.empty()) {
-        buffs_.push_back(skill.get_buff());
+    if (skill.is_buff() && !buff_active_) {
+        give_buff(skill.get_buff());
     }
 }
 
@@ -600,11 +605,12 @@ void Mob::use_some_attack() {
 }
 
 void Mob::cancel_buff(int32_t buff) {
-    buffs_.clear();
+    buff_active_ = false;
+    buff_remaining_ = 0;
 }
 
 bool Mob::has_buff() const {
-    return !buffs_.empty();
+    return buff_active_;
 }
 
 void Mob::draw(double viewx, double viewy, float alpha) const {
@@ -641,6 +647,10 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
                 hp_bar_.draw(headpos, hp_percent_);
             }
         }
+    }
+
+    if (buff_active_) {
+        buff_sprite_.draw(headpos, alpha);
     }
 
     effects_.drawabove(absp, alpha);

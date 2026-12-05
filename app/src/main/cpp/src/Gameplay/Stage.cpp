@@ -87,6 +87,7 @@ void Stage::start_preload() {
     preload_begin_ = std::chrono::steady_clock::now();
     preload_textures_.clear();
     preload_texture_index_ = 0;
+    preload_critical_count_ = 0;
     preload_collected_ = false;
     preload_scene_ready_ = false;
     preload_missing_textures_ = 0;
@@ -105,14 +106,10 @@ bool Stage::preload() {
         if (!combat_.preload()) {
             return false;
         }
+        // Critical textures first: these are always visible or triggered by the player's own
+        // actions, so they must be resident regardless of atlas pressure.
         player_.get_look().collect_textures(preload_textures_);
-        tiles_objs_.collect_textures(preload_textures_);
-        backgrounds_.collect_textures(preload_textures_);
-        portals_.collect_textures(preload_textures_);
         combat_.collect_preload_textures(preload_textures_);
-        // BasicEff.img effects live in a static table built once at startup; without collecting
-        // them here the new map's atlas wipe drops their offsets and a teleport arrival (or any
-        // other char effect) shown right after the fade-in renders as a white box.
         Char::collect_char_effect_textures(preload_textures_);
 
         std::unordered_set<size_t> seen;
@@ -123,11 +120,21 @@ bool Stage::preload() {
                 unique.push_back(texture);
             }
         }
+        preload_critical_count_ = unique.size();
+
+        // Bulk map textures second: portals and backgrounds are small, tiles/objs are the mass.
+        preload_textures_.clear();
+        portals_.collect_textures(preload_textures_);
+        backgrounds_.collect_textures(preload_textures_);
+        tiles_objs_.collect_textures(preload_textures_);
+        for (const auto *texture : preload_textures_) {
+            if (texture && texture->is_valid() && seen.insert(texture->bitmap().id()).second) {
+                unique.push_back(texture);
+            }
+        }
         preload_textures_ = std::move(unique);
         GraphicsGL::get().prepare_preload_atlas();
         preload_collected_ = true;
-        // Reserve the first scene/UI before dormant skill frames fill the atlas. Physics and
-        // input remain suspended; Window still presents these pictures completely black.
         preload_scene_ready_ = true;
         preload_collect_done_ = std::chrono::steady_clock::now();
         GraphicsGL::get().unlock();
@@ -139,6 +146,11 @@ bool Stage::preload() {
                               + std::chrono::milliseconds(PRELOAD_BUDGET_MS);
         while (preload_texture_index_ < preload_textures_.size()
                && std::chrono::steady_clock::now() < deadline) {
+            if (preload_texture_index_ >= preload_critical_count_
+                && GraphicsGL::get().scene_atlas_usage() > PRELOAD_ATLAS_LIMIT) {
+                preload_texture_index_ = preload_textures_.size();
+                break;
+            }
             if (!GraphicsGL::get().preload_bitmap(
                     preload_textures_[preload_texture_index_]->bitmap())) {
                 ++preload_missing_textures_;
@@ -178,9 +190,11 @@ bool Stage::preload() {
             std::chrono::duration_cast<std::chrono::milliseconds>(to - from).count());
     };
     __android_log_print(ANDROID_LOG_INFO, "Preload",
-                        "%zu textures processed, %zu nonresident, %zu uploads; "
+                        "%zu textures (%zu critical), %zu nonresident, %zu uploads, atlas %.0f%%; "
                         "load %lld ms, collect %lld ms, upload %lld ms, settle %lld ms",
-                        preload_textures_.size(), preload_missing_textures_, uploads,
+                        preload_textures_.size(), preload_critical_count_,
+                        preload_missing_textures_, uploads,
+                        GraphicsGL::get().scene_atlas_usage() * 100.0,
                         ms_between(preload_load_start_, preload_begin_),
                         ms_between(preload_begin_, preload_collect_done_),
                         ms_between(preload_collect_done_, preload_settle_start_),
@@ -280,9 +294,9 @@ void Stage::draw(float alpha) const {
         reactors_.draw(id, viewx, viewy, alpha);
         npcs_.draw(id, viewx, viewy, alpha);
         mobs_.draw(id, viewx, viewy, alpha);
-        summons_.draw(id, viewx, viewy, alpha);
         chars_.draw(id, viewx, viewy, alpha);
         player_.draw(id, viewx, viewy, alpha);
+        summons_.draw(id, viewx, viewy, alpha);
 
         // Loot comes last within its own layer: the mob it fell out of and the character walking
         // over it cannot paint it out, but the layer above still can. Grass and railings someone
@@ -385,7 +399,7 @@ void Stage::update() {
         // swept body the mob touch uses so a fast fall cannot tunnel through a thin row. Mob touch
         // wins the tick; the 2s i-frames show_damage sets then gate the trap to once per window.
         if (int16_t trap_damage = tiles_objs_.trap_damage_at(player_rect)) {
-            MobAttack attack(trap_damage, player_.get_position(), 0, 0);
+            MobAttack attack(trap_damage, player_.get_position(), 0, 0, true);
             MobAttackResult result = player_.damage(attack);
             fn_take_damage(result, TakeDamagePacket::From::TRAP);
         }
@@ -433,7 +447,7 @@ void Stage::check_seats() {
 }
 
 void Stage::check_ladders(bool up) {
-    if (!player_.can_climb() || player_.is_climbing() || player_.is_attacking()) {
+    if (player_.is_climbing() || player_.is_attacking()) {
         return;
     }
 
@@ -441,6 +455,9 @@ void Stage::check_ladders(bool up) {
     // leap across one is not read as an attempt to grab it.
     auto ladder = map_info_.findladder(player_.get_position(), up,
                                        player_.get_phobj().onground);
+    if (ladder && !player_.can_climb(&ladder->get())) {
+        return;
+    }
     player_.set_ladder(ladder);
 }
 
@@ -650,6 +667,10 @@ Combat &Stage::get_combat() {
 
 MobCombat &Stage::get_mob_combat() {
     return mob_combat_;
+}
+
+void Stage::shake_camera(int16_t intensity, int32_t duration_ms, int32_t delay_ms) {
+    camera_.shake(intensity, duration_ms, delay_ms);
 }
 
 std::optional<std::reference_wrapper<Char>> Stage::get_character(int32_t cid) {

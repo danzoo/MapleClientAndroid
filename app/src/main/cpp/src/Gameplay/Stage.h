@@ -108,6 +108,9 @@ public:
     // Return a reference to the mob attack and buff component.
     MobCombat &get_mob_combat();
 
+    // Begin a screen shake after an optional delay.
+    void shake_camera(int16_t intensity, int32_t duration_ms, int32_t delay_ms = 0);
+
     // Returns the current map ID.
     int32_t get_mapid();
 
@@ -181,6 +184,7 @@ private:
     bool magnet_active_ = false;
     std::vector<const Texture *> preload_textures_;
     size_t preload_texture_index_ = 0;
+    size_t preload_critical_count_ = 0;
     bool preload_collected_ = false;
     bool preload_scene_ready_ = false;
     size_t preload_missing_textures_ = 0;
@@ -202,5 +206,10 @@ private:
     // 3000 ms and always ran to it (measured: 3015/3013 ms), a third of the whole transition.
     static constexpr int32_t PRELOAD_SETTLE_MS = 1000;
     static constexpr int32_t PRELOAD_QUIET_MS = 250;
+    // Stop uploading bulk map textures once the scene atlas reaches this fraction of capacity.
+    // The remainder loads on demand when the camera first shows it. Without headroom the first
+    // on-demand texture after a move overflows the atlas, which triggers a full reclaim and
+    // flashes every sprite white for a frame.
+    static constexpr double PRELOAD_ATLAS_LIMIT = 0.75;
 };
 }  // namespace ms

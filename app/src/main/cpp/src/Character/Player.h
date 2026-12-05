@@ -205,11 +205,11 @@ public:
     // Char::ROPE.
     void set_ladder(std::optional<std::reference_wrapper<const Ladder>> ladder);
 
-    // Keep the character off any rope or ladder for a moment.
-    void set_climb_cooldown();
+    // Keep the character off the rope it just left for a moment.
+    void set_climb_cooldown(const Ladder *exclude);
 
-    // Whether a rope or ladder can be grabbed right now.
-    bool can_climb() const;
+    // Whether a specific rope or ladder can be grabbed right now.
+    bool can_climb(const Ladder *ladder) const;
 
     bool is_prone() const;
 
@@ -278,6 +278,7 @@ private:
     std::optional<std::reference_wrapper<const Ladder>> ladder_;
 
     TimedBool climb_cooldown_;
+    const Ladder *leap_exclusion_ = nullptr;
 
     bool underwater_;
     std::optional<int16_t> waterline_;

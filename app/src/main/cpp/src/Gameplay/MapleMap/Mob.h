@@ -228,7 +228,9 @@ private:
     std::unordered_map<int32_t, MobSpecialAttack> attacks_;
     std::unordered_map<int32_t, Animation> skill_stands_;
     std::unordered_map<int32_t, Animation> attack_stands_;
-    std::vector<MobBuff> buffs_;
+    Sprite buff_sprite_;
+    int64_t buff_remaining_ = 0;
+    bool buff_active_ = false;
     std::string name_;
     Sound hit_sound_;
     Sound die_sound_;

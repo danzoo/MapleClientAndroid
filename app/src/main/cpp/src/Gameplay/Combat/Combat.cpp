@@ -373,6 +373,11 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
 
         player_.set_afterimage(move.get_id());
 
+        if (move.get_id() == SkillId::DRAGONS_ROAR) {
+            uint16_t roar_delay = player_.get_attackdelay(0);
+            Stage::get().shake_camera(7, 500, roar_delay);
+        }
+
         move.apply_stats(player_, attack);
 
         // All hit ranges share the physical feet anchor, independent of animation/action move.
@@ -493,6 +498,16 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
         debug_attack_hitbox_.reset();
         debug_targets_.clear();
 #endif
+        int32_t moveid = move.get_id();
+        int32_t level = player_.get_skills().get_level(moveid);
+        const auto &skillstats = SkillData::get(moveid).get_stats(level);
+        if (skillstats.item_con_no > 0
+            && player_.get_inventory().get_total_item_count(skillstats.item_con)
+                   < skillstats.item_con_no) {
+            InChatMessage(Messages::SKILL_NOITEM).drop();
+            return;
+        }
+
         move.apply_useeffects(player_);
         if (player_.is_climbing()) {
             // The cast action runs off-screen: lock only skills that also lock ground movement,
@@ -506,8 +521,6 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
         // Teleport moves the player without an attack result, so it is applied here.
         apply_use_movement(move);
 
-        int32_t moveid = move.get_id();
-        int32_t level = player_.get_skills().get_level(moveid);
         if (SkillData::get(moveid).is_summon()) {
             // The server spawns the summon only when USE_SKILL carries the cast position;
             // the summon appears where the caster stands, facing the caster's direction.

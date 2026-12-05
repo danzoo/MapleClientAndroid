@@ -38,6 +38,9 @@ public:
     // Updates the view's boundaries. Determined by mapinfo or footholds.
     void set_view(Range<int16_t> hborders, Range<int16_t> vborders);
 
+    // Begin a screen shake after an optional delay.
+    void shake(int16_t intensity, int32_t duration_ms, int32_t delay_ms = 0);
+
     // Return the current position.
     Point<int16_t> position() const;
 
@@ -48,6 +51,9 @@ public:
     Point<double> real_position(float alpha) const;
 
 private:
+    double shake_offset_x() const;
+    double shake_offset_y() const;
+
     // offset y to see more above the player
     const int8_t Y_OFFSET = 80;
 
@@ -61,5 +67,12 @@ private:
 
     int16_t VWIDTH;
     int16_t VHEIGHT;
+
+    // Screen shake state.
+    int16_t shake_intensity_ = 0;
+    int32_t shake_duration_ms_ = 0;
+    int32_t shake_remaining_ms_ = 0;
+    int32_t shake_delay_ms_ = 0;
+    uint32_t shake_seed_ = 0;
 };
 }  // namespace ms

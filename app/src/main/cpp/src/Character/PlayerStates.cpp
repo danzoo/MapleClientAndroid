@@ -534,6 +534,7 @@ void PlayerClimbState::update_state(Player &player) const {
 }
 
 void PlayerClimbState::cancel_ladder(Player &player, bool cooldown) const {
+    auto prev = player.get_ladder();
     player.set_state(Char::State::FALL);
     player.set_ladder({});
 
@@ -541,10 +542,10 @@ void PlayerClimbState::cancel_ladder(Player &player, bool cooldown) const {
         return;
     }
 
-    // Leaping off a rope is followed by a moment in which no rope can be grabbed. The key that held
-    // this one is still down, and the ladder check now runs every frame it is held, so without this
-    // the leap - which leaves along the rope rather than past an end of it - is undone by the next
-    // frame's grab.
-    player.set_climb_cooldown();
+    // Leaping off a rope is followed by a moment in which that same rope cannot be grabbed back. The
+    // key that held it is still down, and the ladder check now runs every frame it is held, so without
+    // this the leap - which leaves along the rope rather than past an end of it - is undone by the
+    // next frame's grab. Other ropes remain grabbable so a mid-air transfer works.
+    player.set_climb_cooldown(prev ? &prev->get() : nullptr);
 }
 }  // namespace ms

@@ -144,8 +144,14 @@ enum Id : uint32_t {
     // I/L Mage
     IL_TELEPORT = 2201002,
 
+    // I/L Archmage
+    IFRIT = 2221005,
+
     // Priest
     PRIEST_TELEPORT = 2301001,
+
+    // Bishop
+    BAHAMUT = 2321003,
 
     // Bowman
     EYE_OF_AMAZON = 3000002,

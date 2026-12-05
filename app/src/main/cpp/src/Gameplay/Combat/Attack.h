@@ -71,15 +71,22 @@ struct MobAttack {
     int32_t oid = 0;
     Point<int16_t> origin;
     bool valid = false;
+    // Terrain damage, which is the one kind that still puts a climber back on the ground.
+    bool trap = false;
 
     // Create a mob attack for touch damage.
-    MobAttack(int32_t watk, Point<int16_t> origin, int32_t mobid, int32_t oid) :
+    MobAttack(int32_t watk,
+              Point<int16_t> origin,
+              int32_t mobid,
+              int32_t oid,
+              bool trap = false) :
         type(Attack::Type::CLOSE),
         watk(watk),
         mobid(mobid),
         oid(oid),
         origin(origin),
-        valid(true) {}
+        valid(true),
+        trap(trap) {}
 
     MobAttack() : valid(false) {}
 

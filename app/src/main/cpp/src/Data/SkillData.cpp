@@ -72,6 +72,8 @@ SkillData::SkillData(int32_t id) {
         int32_t teleport_range = SkillId::is_teleport_skill(id)
             ? static_cast<int32_t>(sub["range"].get_integer(0))
             : 0;
+        int32_t item_con = sub["itemCon"].get_integer(0);
+        int32_t item_con_no = sub["itemConNo"].get_integer(0);
         int32_t level = string_conversion::or_default<int32_t>(sub.name(), -1);
 
         stats_.emplace(std::piecewise_construct,
@@ -91,7 +93,9 @@ SkillData::SkillData(int32_t id) {
                                              ignoredef,
                                              hrange,
                                              range,
-                                             teleport_range));
+                                             teleport_range,
+                                             item_con,
+                                             item_con_no));
     }
 
     element_ = std::string(src["elemAttr"]);
@@ -436,7 +440,24 @@ int32_t SkillData::flags_of(int32_t id) const {
         { 9101002, BUFF },                   // Holy Symbol
         { 9101003, BUFF },                   // Bless
         { 9101004, BUFF },                   // Hide
-        { 9101008, BUFF }                    // Hyper Body
+        { 9101008, BUFF },                   // Hyper Body
+
+        // Summons whose v209 WZ data lacks a `summon` animation node. Without this
+        // flag the client omits the cast position from USE_SKILL and the server never
+        // spawns the summon entity (StatEffect checks pos != null).
+        { 2311006, SUMMON },                   // 圣龙召唤 Priest Summon Dragon
+        { 2321003, SUMMON },                   // Bahamut Bishop
+        { 2121005, SUMMON },                   // Elquines FP Archmage
+        { 2221005, SUMMON },                   // Ifrit IL Archmage
+        { 3111002, SUMMON },                   // Puppet Ranger
+        { 3111005, SUMMON },                   // Silver Hawk Ranger
+        { 3211002, SUMMON },                   // Puppet Sniper
+        { 3211005, SUMMON },                   // Golden Eagle Sniper
+        { 3121006, SUMMON },                   // Phoenix Bowmaster
+        { 3221005, SUMMON },                   // Frost Prey Marksman
+        { 5211001, SUMMON },                   // Octopus Outlaw
+        { 5211002, SUMMON },                   // Gaviota Outlaw
+        { 5220002, SUMMON }                    // Wrath of the Octopi Corsair
     };
 
     auto iter = skill_flags.find(id);
@@ -512,6 +533,8 @@ const SkillData::Stats &SkillData::get_stats(int32_t level) const {
                                                   0.0f,
                                                   0.0f,
                                                   Rectangle<int16_t>(),
+                                                  0,
+                                                  0,
                                                   0);
 
         return null_stats;

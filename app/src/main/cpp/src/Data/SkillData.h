@@ -43,6 +43,9 @@ public:
         // Horizontal teleport distance in pixels for Teleport skills (the WZ `range`
         // integer node); 0 for every other skill.
         int32_t teleport_range;
+        // Consumable item required to cast (WZ `itemCon`/`itemConNo`); 0 when none.
+        int32_t item_con;
+        int32_t item_con_no;
 
         constexpr Stats(float damage,
                         int32_t matk,
@@ -59,7 +62,9 @@ public:
                         float ignoredef,
                         float hrange,
                         Rectangle<int16_t> range,
-                        int32_t teleport_range) :
+                        int32_t teleport_range,
+                        int32_t item_con,
+                        int32_t item_con_no) :
             damage(damage),
             matk(matk),
             fixdamage(fixdamage),
@@ -75,7 +80,9 @@ public:
             ignoredef(ignoredef),
             hrange(hrange),
             range(range),
-            teleport_range(teleport_range) {}
+            teleport_range(teleport_range),
+            item_con(item_con),
+            item_con_no(item_con_no) {}
     };
 
     // Skill flags, unfortunately these just have to be hard-coded

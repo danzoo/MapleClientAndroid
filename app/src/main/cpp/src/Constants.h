@@ -127,11 +127,11 @@ constexpr uint16_t DROP_SOUND_COOLDOWN_MS = 120;
 constexpr uint16_t PORTAL_COOLDOWN_MS = 384;
 constexpr uint16_t OTHERCHAR_BUFFER_MS = 400;
 
-// How long a body that has just leapt off a rope or ladder is kept from grabbing one again. A leap
-// leaves along the rope rather than past an end of it, and the key is still held, so without this the
-// next frame undoes the jump. Reaching either end of a rope needs no such lock: the grab is measured
-// with the same margin as the release, so the rope is out of reach on the frame it lets go. The
-// reference client's own second.
+// How long a body that has just leapt off a rope or ladder is kept from grabbing that same one back.
+// A leap leaves along the rope rather than past an end of it, and the key is still held, so without
+// this the next frame undoes the jump. Other ropes stay grabbable during the cooldown so a mid-air
+// transfer between two ropes works. Reaching either end of a rope needs no such lock: the grab is
+// measured with the same margin as the release, so the rope is out of reach on the frame it lets go.
 constexpr uint16_t CLIMB_COOLDOWN_MS = 1000;
 
 // How long one Teleport keeps the next from firing. A local rate limit, not a skill cooltime:
@@ -353,8 +353,11 @@ constexpr double SUMMON_COMPANION_BACK = 24.0;
 constexpr double SUMMON_FREE_ROAM_RADIUS = 130.0;
 constexpr double SUMMON_ATTACK_RESUME_DISTANCE = 48.0;
 // Beyond this distance from the owner a returning companion stops easing back and instead fades
-// out and reappears beside the owner. Hand-tuned: the original snaps in ONE tick with NO fade.
+// out and reappears beside the owner. Hand-tuned: the original snaps in ONE tick.
 constexpr double SUMMON_TELEPORT_DISTANCE = 200.0;
+// Per-phase length of that fade (out at the old spot, then in at the destination). Shared by the
+// legacy companion path and the Beholder-family warps; for the latter the thresholds and
+// destinations stay the measured ones and only the travel is faded, which the original did not do.
 constexpr uint16_t SUMMON_TELEPORT_FADE_MS = 130;
 // Exponential easing time constants. Hand-tuned ("0.12 felt abrupt"); the original uses a
 // per-tick displacement mirror and a fixed 7 px/tick chase, with no easing at all.

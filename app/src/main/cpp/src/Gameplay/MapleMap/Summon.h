@@ -108,7 +108,7 @@ private:
     void set_stance(Stance newstance);
     void load_animations();
     void update_owner_motion(const Physics &physics);
-    // Owner-side, Beholder only: the original-client model recovered in REPORT.md 5.13.
+    // Owner-side trailing-leash motion (Beholder baseline, shared with Elquines/Ifrit/Bahamut).
     // owner_vx is the owner's horizontal velocity in px/s (used only to latch the walk
     // direction), the displacement mirror itself is measured between consecutive ticks.
     void update_beholder_motion(const Physics &physics,
