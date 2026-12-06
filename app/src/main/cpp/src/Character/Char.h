@@ -57,10 +57,11 @@ public:
     void draw(double viewx, double viewy, float alpha) const override;
     // Draw the chat bubble above map content.
     void draw_chat_balloon(double viewx, double viewy, float alpha) const;
-    // Draw look
+    // Draw the character's current look as a card avatar (UICharInfo). It reads look_ live,
+    // so equipment changes appear without a relog; animation comes from the map look's state.
     void draw_preview(Point<int16_t> position, float alpha) const;
-    // Advance only the preview look (the card avatar): it breathes through the idle stand
-    // ping-pong and blinks, independently of the map character's state.
+    // Advance the card avatar's own breathing clock, used only while the map character is
+    // on a rope or ladder (the card shows an idle stand instead of the back-facing pose).
     void update_preview();
     // Update look and movements
     int8_t update(const Physics &physics) override;
@@ -230,7 +231,9 @@ protected:
     float get_stancespeed() const;
 
     CharLook look_;
-    CharLook look_preview_;
+    // The card avatar's own idle-stand clock, run only while the map character climbs.
+    uint8_t preview_frame_ = 0;
+    uint16_t preview_elapsed_ = 0;
     std::array<PetLook, 3> pets_;
 
     State state_;

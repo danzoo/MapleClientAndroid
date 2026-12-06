@@ -267,7 +267,7 @@ void UICharInfo::draw(float inter) const {
     Point<int16_t> text_pos = position_ + Point<int16_t>(153, 65);
 
     // Feet rest higher in the display well (the plate's centre sits above the name band);
-    // the avatar breathes and blinks on its own preview look, ticked in update().
+    // the avatar reads the character's live look, so an equipment change shows right away.
     target_character_->draw_preview(position_ + Point<int16_t>(53, 128), inter);
 
     name_.draw(position_ + Point<int16_t>(59, 131));
@@ -388,10 +388,25 @@ void UICharInfo::update() {
         timestep_ += Constants::TIMESTEP;
     }
 
-    // The card avatar runs its own idle animation (breathing stand frames + blinking),
-    // independent of what the character is doing on the map.
+    // The worn-pieces list mirrors what the character wears on the map. Rebuild it when the
+    // look changes so equipping or unequipping shows without closing and reopening the card.
     if (target_character_) {
+        // While the map character climbs, the card shows an idle stand breathing on its
+        // own clock; tick it here (a no-op in every other stance).
         target_character_->update_preview();
+
+        bool changed = false;
+        const CharEquips &equips = target_character_->get_look().get_equips();
+        for (EquipSlot::Id slot : EquipSlot::values) {
+            if (equip_snapshot_[slot] != equips.get_equip(slot)) {
+                changed = true;
+                break;
+            }
+        }
+        if (changed) {
+            clear_item_tooltip();
+            load_equips();
+        }
     }
 }
 
@@ -556,6 +571,7 @@ void UICharInfo::load_equips() {
     item_reqlvs_.clear();
     item_rows_.clear();
     item_scroll_row_ = 0;
+    equip_snapshot_.clear();
 
     // The canonical top-to-bottom order; only the slots he actually wears become rows, so the
     // list is packed with no empty cells between pieces.
@@ -577,6 +593,7 @@ void UICharInfo::load_equips() {
 
         for (EquipSlot::Id slot : slot_order) {
             int32_t item_id = equips.get_equip(slot);
+            equip_snapshot_[slot] = item_id;
 
             // The look seeds every character with placeholder clothes (TOP_DEFAULT_ID /
             // BOTTOM_DEFAULT_ID) so a naked body still draws; those are not pieces he wears

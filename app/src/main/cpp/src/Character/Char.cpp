@@ -38,7 +38,6 @@ constexpr CompanionFollow::Config MAGNET_FOLLOW_CONFIG {
 Char::Char(int32_t o, const CharLook &lk, const std::string &name) :
     MapObject(o),
     look_(lk),
-    look_preview_(lk),
     name_label_(Text(Text::Font::A13M,
                       Text::Alignment::CENTER,
                       Color::Name::WHITE,
@@ -110,14 +109,66 @@ void Char::draw_chat_balloon(double viewx, double viewy, float alpha) const {
 }
 
 void Char::draw_preview(Point<int16_t> position, float alpha) const {
-    // The animated preview draws through the look's own state so the idle stand frames
-    // (the breathing run) and the blinking face come along; alpha is the simulation
-    // interpolation fraction, same as the map draw.
-    look_preview_.draw(DrawArgument(position), alpha);
+    // The card avatar draws through the same look the map character wears, so an equipment
+    // change shows on the card immediately. A snapshot copy taken at construction went stale
+    // until the next relog. The idle stand frames and blinking come from that look's own
+    // animation state; alpha is the simulation interpolation fraction, same as the map draw.
+    // Artwork convention (verified in-game): the unmirrored canvas faces LEFT; a net
+    // xscale of -1 (mirrored) faces RIGHT. The card always shows the right-facing figure.
+    if (Stance::is_climbing(look_.get_stance())) {
+        // A rope/ladder pose is back-facing artwork; on the card it reads as a turned-away
+        // figure. Show the weapon-adjusted idle stand facing right instead, breathing on
+        // the card's own clock (update_preview), so the map look's state is untouched.
+        Stance::Id stand =
+            look_.get_equips().adjust_stance(Stance::Id::STAND1);
+        if (const Body *body = look_.get_body()) {
+            // The mirrored (right-facing) artwork's centre sits at -center_x from the
+            // anchor; push the anchor right by that offset to centre it in the card.
+            position += Point<int16_t>(
+                static_cast<int16_t>(body->get_center_x(stand, preview_frame_)), 0);
+        }
+        look_.draw(position, true, stand, Expression::Id::DEFAULT, preview_frame_);
+        return;
+    }
+    Stance::Id stance = look_.get_stance();
+    uint8_t frame = look_.get_frame();
+    if ((stance == Stance::Id::STAND1 || stance == Stance::Id::STAND2)
+        && look_.get_alerted()) {
+        // The look draws an alerted stand as ALERT; measure the same pose it will draw.
+        stance = Stance::Id::ALERT;
+    }
+    if (const Body *body = look_.get_body()) {
+        // The card always draws the mirrored (right-facing) artwork below, whose body
+        // centre sits at -center_x from the foot anchor. Push the anchor right by that
+        // offset so the avatar sits centred in the card.
+        position += Point<int16_t>(
+            static_cast<int16_t>(body->get_center_x(stance, frame)), 0);
+    }
+    // Force the right-facing (mirrored, net xscale -1) artwork regardless of which way the
+    // map character faces; stance, frame and expression still come live from the look, so
+    // actions and faces stay in sync. The look's draw() multiplies its own flip_ into the
+    // scale passed here: pass the same sign as flip_ so the product is always -1. Read the
+    // look's flip_, not facing_right_ - Player::set_direction skips updates while attacking,
+    // so the two can differ. The map draw's own flip_ is not touched.
+    float xscale = look_.get_direction() ? 1.0f : -1.0f;
+    look_.draw(DrawArgument(position, position, xscale, 1.0f, 1.0f), alpha);
 }
 
 void Char::update_preview() {
-    look_preview_.update(Constants::TIMESTEP);
+    // Only the climbing card pose runs this clock: the idle stand breathes through its
+    // ping-pong frames at the artwork's own delays, independent of the climbing animation.
+    if (!Stance::is_climbing(look_.get_stance())) {
+        preview_frame_ = 0;
+        preview_elapsed_ = 0;
+        return;
+    }
+    Stance::Id stand = look_.get_equips().adjust_stance(Stance::Id::STAND1);
+    preview_elapsed_ += Constants::TIMESTEP;
+    uint16_t delay = look_.get_delay(stand, preview_frame_);
+    if (preview_elapsed_ >= delay) {
+        preview_elapsed_ -= delay;
+        preview_frame_ = look_.getnextframe(stand, preview_frame_);
+    }
 }
 
 bool Char::update(const Physics &physics, float speed) {

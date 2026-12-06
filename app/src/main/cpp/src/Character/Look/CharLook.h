@@ -44,6 +44,14 @@ public:
               Stance::Id stance,
               Expression::Id expression) const;
 
+    // Static pose draw with an explicit stance frame, for callers that run their own
+    // animation clock (the card avatar's breathing stand while the map character climbs).
+    void draw(Point<int16_t> pos,
+              bool flip,
+              Stance::Id stance,
+              Expression::Id expression,
+              uint8_t frame) const;
+
     void collect_textures(std::vector<const Texture *> &textures) const;
 
     bool update(uint16_t timestep);
@@ -72,6 +80,8 @@ public:
 
     void set_direction(bool mirrored);
 
+    bool get_direction() const;
+
     void set_alerted(int64_t millis);
 
     bool get_alerted() const;
@@ -79,6 +89,12 @@ public:
     bool is_twohanded(Stance::Id stance) const;
 
     uint16_t get_attackdelay(size_t no, uint8_t first_frame) const;
+
+    // The stance frame delay and the ping-pong next frame, public for a caller running its
+    // own animation clock on a static pose (see the frame-taking draw overload).
+    uint16_t get_delay(Stance::Id stance, uint8_t frame) const;
+
+    uint8_t getnextframe(Stance::Id stance, uint8_t frame);
 
     uint8_t get_frame() const;
 
@@ -109,10 +125,6 @@ private:
               Expression::Id interexp,
               uint8_t interframe,
               uint8_t interfcframe) const;
-
-    uint16_t get_delay(Stance::Id stance, uint8_t frame) const;
-
-    uint8_t getnextframe(Stance::Id stance, uint8_t frame);
 
     Stance::Id getattackstance(uint8_t attack, bool degenerate) const;
 

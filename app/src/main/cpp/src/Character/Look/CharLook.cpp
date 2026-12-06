@@ -493,8 +493,16 @@ namespace ms {
                         bool flipped,
                         Stance::Id interstance,
                         Expression::Id interexpression) const {
+        draw(position, flipped, interstance, interexpression, 0);
+    }
+
+    void CharLook::draw(Point<int16_t> position,
+                        bool flipped,
+                        Stance::Id interstance,
+                        Expression::Id interexpression,
+                        uint8_t frame) const {
         interstance = equips_.adjust_stance(interstance);
-        draw({position, flipped}, interstance, interexpression, 0, 0);
+        draw({position, flipped}, interstance, interexpression, frame, 0);
     }
 
     void CharLook::collect_textures(std::vector<const Texture *> &textures) const {
@@ -907,6 +915,10 @@ namespace ms {
 
     void CharLook::set_direction(bool f) {
         flip_ = f;
+    }
+
+    bool CharLook::get_direction() const {
+        return flip_;
     }
 
     void CharLook::set_alerted(int64_t millis) {

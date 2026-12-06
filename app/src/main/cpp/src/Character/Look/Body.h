@@ -51,6 +51,11 @@ public:
     // Vertical span of the assembled head and body canvases for this pose.
     int32_t get_height(Stance::Id stance, uint8_t frame) const;
 
+    // Horizontal centre of the assembled head and body canvases relative to the draw anchor
+    // (navel line), in the unflipped artwork's frame. Flipping mirrors this offset around the
+    // anchor, which is what a caller centring a mirrored pose has to compensate.
+    int32_t get_center_x(Stance::Id stance, uint8_t frame) const;
+
     const std::string &get_name() const;
 
     static Layer layer_by_name(const std::string &name);

@@ -138,6 +138,30 @@ int32_t Body::get_height(Stance::Id stance, uint8_t frame) const {
     return found ? bottom - top : 0;
 }
 
+int32_t Body::get_center_x(Stance::Id stance, uint8_t frame) const {
+    bool found = false;
+    int32_t left = 0;
+    int32_t right = 0;
+    const auto include = [&](const Texture *texture) {
+        if (!texture || !texture->is_valid() || texture->width() <= 0) {
+            return;
+        }
+        // Same origin convention as get_height: construction puts the navel/neck alignment
+        // into the texture origin, so -origin.x() is the canvas left relative to the anchor.
+        const int32_t layer_left = -static_cast<int32_t>(texture->get_origin().x());
+        const int32_t layer_right = layer_left + texture->width();
+        left = found ? std::min(left, layer_left) : layer_left;
+        right = found ? std::max(right, layer_right) : layer_right;
+        found = true;
+    };
+    include(get_texture(stance, Layer::BODY, frame));
+    include(get_texture(stance, Layer::HEAD, frame));
+    if (stance == Stance::Id::DEAD) {
+        include(get_texture(Stance::Id::STAND1, Layer::HEAD, 1));
+    }
+    return found ? (left + right) / 2 : 0;
+}
+
 const std::string &Body::get_name() const {
     return name_;
 }
