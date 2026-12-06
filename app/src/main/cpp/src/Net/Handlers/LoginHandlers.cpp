@@ -19,11 +19,9 @@
 
 #include "../../IO/UI.h"
 #include "../../IO/UITypes/Login/UICharSelect.h"
-#include "../../IO/UITypes/Login/UIGender.h"
 #include "../../IO/UITypes/Login/UILoginNotice.h"
 #include "../../IO/UITypes/Login/UILoginWait.h"
 #include "../../IO/UITypes/Login/UIExplorerCreation.h"
-#include "../../IO/UITypes/Login/UITermsOfService.h"
 #include "../../IO/UITypes/Login/UIWorldSelect.h"
 #include "../PacketProcessor.h"
 #include "../Packets/LoginPackets.h"
@@ -36,6 +34,17 @@ auto fn_server_req = []<typename... T>(T && ...args) {
 };
 auto fn_player_login = []<typename... T>(T && ...args) {
     PlayerLoginPacket(std::forward<T>(args)...).dispatch();
+};
+// The rules page and the first-login gender prompt are both completed here on the player's
+// behalf. They no longer depend on where the account was registered.
+auto fn_accept_tos = []() {
+    UI::get().emplace<UILoginWait>();
+    TOSPacket().dispatch();
+};
+auto fn_set_gender = []() {
+    UI::get().emplace<UILoginWait>();
+    // UIGender's default option is Male (index 0), so keep that visible choice as the implicit one.
+    GenderPacket(false).dispatch();
 };
 
 // Every reply to a login step arrives while the waiting box is up, and the box is the only
@@ -89,7 +98,7 @@ void LoginResultHandler::handle(InPacket &recv) const {
                         *okhandler);
                     break;
                 case 23:
-                    UI::get().emplace<UITermsOfService>(*okhandler);
+                    fn_accept_tos();
                     break;
                 default:
                     // Other reasons
@@ -116,7 +125,9 @@ void LoginResultHandler::handle(InPacket &recv) const {
             Configuration::get().set_account(account.name);
 
             if (account.female == 10) {
-                UI::get().emplace<UIGender>(*okhandler);
+                // The server asks for a gender on first login. Send the form's default choice
+                // directly instead of pausing the flow on UIGender.
+                fn_set_gender();
             } else {
                 // The login id was put away on the login screen as this attempt was made, which is
                 // what remembers an attempt the server turned down as well as one it took.
@@ -158,7 +169,7 @@ void AfterLoginHandler::handle(InPacket &recv) const {
                     message = UILoginNotice::Message::VERIFY_EMAIL;
                     break;
                 case 23:
-                    UI::get().emplace<UITermsOfService>(*okhandler);
+                    fn_accept_tos();
                     return;
                 default:
                     message = UILoginNotice::Message::UNKNOWN_ERROR;

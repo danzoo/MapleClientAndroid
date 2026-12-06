@@ -148,10 +148,18 @@ void SkillTooltip::set_skill(int32_t id,
     int16_t text_w = edge - text_x_;
     int16_t desc_w = edge - desc_x_;
 
+    std::string name_text = data.get_name();
+
+#ifdef MS_DEBUG_HITBOXES
+    // Debug builds only: the id makes it obvious which WZ entry the hovered skill resolves to,
+    // which matters when several skills share a name or were remapped to a canonical id.
+    name_text += "  [ID: " + std::to_string(skill_id_) + "]";
+#endif
+
     name_ = Text(Text::Font::A12B,
                  Text::Alignment::LEFT,
                  Color::Name::WHITE,
-                 data.get_name(),
+                 name_text,
                  text_w);
     desc_ = Text(Text::Font::A12M,
                  Text::Alignment::LEFT,
