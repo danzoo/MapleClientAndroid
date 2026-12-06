@@ -40,6 +40,15 @@ public:
     }
 };
 
+// Requests the server to cancel an active buff
+// Opcode: CANCEL_BUFF(92)
+class CancelBuffPacket : public OutPacket {
+public:
+    CancelBuffPacket(int32_t skill_id) : OutPacket(OutPacket::Opcode::CANCEL_BUFF) {
+        write_int(skill_id);
+    }
+};
+
 // Requests the server to change key mappings
 // Opcode: CHANGE_KEYMAP(135)
 class ChangeKeyMapPacket : public OutPacket {

@@ -67,6 +67,8 @@ public:
 
     Cursor::State send_cursor(bool pressed, Point<int16_t> position) override;
 
+    void doubleclick(Point<int16_t> cursorpos) override;
+
     bool is_in_range(Point<int16_t> cursorpos) const override;
 
     UIElement::Type get_type() const override;

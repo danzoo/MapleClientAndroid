@@ -21,6 +21,7 @@
 #include <algorithm>
 
 #include "../../Gameplay/Stage.h"
+#include "../../Net/Packets/PlayerPackets.h"
 #include "../Data/ItemData.h"
 #include "../UI.h"
 #include "StringHandling.h"
@@ -193,6 +194,34 @@ Cursor::State UIBuffList::send_cursor(bool pressed,
     }
 
     return Cursor::State::IDLE;
+}
+
+void UIBuffList::doubleclick(Point<int16_t> cursorpos) {
+    Point<int16_t> icpos = position_;
+
+    for (const auto &icon : icons_) {
+        const Rectangle<int16_t> cell(icpos.x(), icpos.x() + 32,
+                                      icpos.y() - 32, icpos.y());
+
+        if (cell.contains(cursorpos)) {
+            const int32_t buffid = icon.first;
+
+            // Item buffs (potions, monster cards, ...) use a negative source id, while skill
+            // buffs use a positive one. The server accepts either form and cancels the matching
+            // effect, so both kinds of icon can be dismissed by double-clicking them.
+            CancelBuffPacket(buffid).dispatch();
+            icons_.erase(buffid);
+
+            if (tooltip_buffid_ == buffid) {
+                UI::get().clear_tooltip(Tooltip::Parent::BUFF_LIST);
+                tooltip_buffid_ = 0;
+            }
+
+            return;
+        }
+
+        icpos.shift_x(-32);
+    }
 }
 
 UIElement::Type UIBuffList::get_type() const {
