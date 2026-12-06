@@ -41,6 +41,21 @@ constexpr int16_t ITEM_LV_DY = 16;
 constexpr uint16_t ITEM_NAME_W = 94;
 constexpr uint16_t ITEM_LV_W = 72;
 
+// The canonical top-to-bottom order of the pieces the item panel lists. This is the single
+// source of truth for both the rows and the equip snapshot in update(): a slot that is not
+// here (the look's placeholder TOP_DEFAULT / BOTTOM_DEFAULT, RING2, POCKET, ...) must never
+// be compared, or the snapshot would differ every frame and rebuild the list endlessly.
+constexpr EquipSlot::Id ITEM_SLOT_ORDER[] = {
+    EquipSlot::Id::HAT,     EquipSlot::Id::FACE,
+    EquipSlot::Id::EYE_ACC, EquipSlot::Id::EARACC,
+    EquipSlot::Id::TOP,     EquipSlot::Id::BOTTOM,
+    EquipSlot::Id::SHOES,   EquipSlot::Id::GLOVES,
+    EquipSlot::Id::CAPE,    EquipSlot::Id::WEAPON,
+    EquipSlot::Id::SHIELD,  EquipSlot::Id::RING1,
+    EquipSlot::Id::PENDANT1, EquipSlot::Id::BELT,
+    EquipSlot::Id::MEDAL
+};
+
 auto fn_char_info_request = []<typename... T>(T && ...args) {
     CharInfoRequestPacket(std::forward<T>(args)...).dispatch();
 };
@@ -64,7 +79,8 @@ UICharInfo::UICharInfo(int32_t cid) :
     personality_enabled_(false),
     collect_enabled_(false),
     damage_enabled_(false),
-    item_enabled_(false) {
+    item_enabled_(false),
+    item_scroll_row_(0) {
     img::node close = img::wz::ui["Basic.img"]["BtClose3"];
     img::node UserInfo = img::wz::ui["UIWindow2.img"]["UserInfo"];
     img::node character = UserInfo["character"];
@@ -268,7 +284,7 @@ void UICharInfo::draw(float inter) const {
 
     // Feet rest higher in the display well (the plate's centre sits above the name band);
     // the avatar reads the character's live look, so an equipment change shows right away.
-    target_character_->draw_preview(position_ + Point<int16_t>(53, 128), inter);
+    target_character_->draw_preview(position_ + Point<int16_t>(58, 128), inter);
 
     name_.draw(position_ + Point<int16_t>(59, 131));
     level_.draw(text_pos + Point<int16_t>(0, row_height * 0));
@@ -397,7 +413,7 @@ void UICharInfo::update() {
 
         bool changed = false;
         const CharEquips &equips = target_character_->get_look().get_equips();
-        for (EquipSlot::Id slot : EquipSlot::values) {
+        for (EquipSlot::Id slot : ITEM_SLOT_ORDER) {
             if (equip_snapshot_[slot] != equips.get_equip(slot)) {
                 changed = true;
                 break;
@@ -570,28 +586,20 @@ void UICharInfo::load_equips() {
     item_names_.clear();
     item_reqlvs_.clear();
     item_rows_.clear();
-    item_scroll_row_ = 0;
     equip_snapshot_.clear();
-
-    // The canonical top-to-bottom order; only the slots he actually wears become rows, so the
-    // list is packed with no empty cells between pieces.
-    static const EquipSlot::Id slot_order[] = {
-        EquipSlot::Id::HAT,     EquipSlot::Id::FACE,
-        EquipSlot::Id::EYE_ACC, EquipSlot::Id::EARACC,
-        EquipSlot::Id::TOP,     EquipSlot::Id::BOTTOM,
-        EquipSlot::Id::SHOES,   EquipSlot::Id::GLOVES,
-        EquipSlot::Id::CAPE,    EquipSlot::Id::WEAPON,
-        EquipSlot::Id::SHIELD,  EquipSlot::Id::RING1,
-        EquipSlot::Id::PENDANT1, EquipSlot::Id::BELT,
-        EquipSlot::Id::MEDAL
-    };
 
     if (target_character_) {
         // What the target wears is what the character on the map wears: the look holds one visual
         // id per slot (cash coverings already resolved by the server), which is all this shows.
         const CharEquips &equips = target_character_->get_look().get_equips();
 
-        for (EquipSlot::Id slot : slot_order) {
+        // Snapshot exactly the slots update() compares (ITEM_SLOT_ORDER). The look also seeds
+        // placeholder clothes in TOP_DEFAULT / BOTTOM_DEFAULT and can carry pieces in RING2,
+        // POCKET, ...; those are not rows, so they must not be part of the comparison. Previously
+        // the snapshot was cleared to 0 for them while the live look returned their ids, which
+        // made update() think the look changed every frame. It rebuilt the list and reset
+        // item_scroll_row_ to 0 on every tick, so a touch swipe could never move the column.
+        for (EquipSlot::Id slot : ITEM_SLOT_ORDER) {
             int32_t item_id = equips.get_equip(slot);
             equip_snapshot_[slot] = item_id;
 
@@ -629,7 +637,19 @@ void UICharInfo::load_equips() {
     }
 
     int16_t rows = static_cast<int16_t>(item_rows_.size());
-    item_slider_.setrows(0, ITEM_VISIBLE_ROWS,
+    int16_t last_row = rows > ITEM_VISIBLE_ROWS
+                           ? static_cast<int16_t>(rows - ITEM_VISIBLE_ROWS)
+                           : 0;
+
+    // A real equip change rebuilds the rows, but it must not yank the reader back to the top:
+    // keep the row (clamped to the new end) and put the slider on exactly the same row.
+    if (item_scroll_row_ < 0) {
+        item_scroll_row_ = 0;
+    } else if (item_scroll_row_ > last_row) {
+        item_scroll_row_ = last_row;
+    }
+
+    item_slider_.setrows(item_scroll_row_, ITEM_VISIBLE_ROWS,
                          rows > ITEM_VISIBLE_ROWS ? rows : ITEM_VISIBLE_ROWS);
 }
 

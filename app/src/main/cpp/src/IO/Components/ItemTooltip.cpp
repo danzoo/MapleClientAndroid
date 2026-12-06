@@ -106,10 +106,19 @@ bool ItemTooltip::set_item(int32_t iid) {
     int16_t desc_w = edge - DESC_X;
     int16_t quality_w = edge - QUALITY_X;
 
+    std::string name_text = idata.get_name();
+
+#ifdef MS_DEBUG_HITBOXES
+    // Debug builds only: the id makes it obvious which WZ entry the hovered item resolves to,
+    // which matters when several items share a name or an id was remapped. Release builds keep
+    // the plain name.
+    name_text += "  [ID: " + std::to_string(item_id_) + "]";
+#endif
+
     name_ = Text(Text::Font::A12B,
                  Text::Alignment::LEFT,
                  Color::Name::WHITE,
-                 idata.get_name(),
+                 name_text,
                  name_w);
     desc_ = Text(Text::Font::A12M,
                  Text::Alignment::LEFT,

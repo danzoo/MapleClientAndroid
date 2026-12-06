@@ -135,8 +135,10 @@ private:
     Point<int16_t> item_dimensions_;
     // The pieces he actually wears, packed with no gaps; item_scroll_row_ is the first row shown.
     std::vector<EquipSlot::Id> item_rows_;
-    // Per-slot ids the rows were built from; update() compares the live look against this so
-    // an equip change while the card is open rebuilds the list.
+    // Per-slot ids the rows were built from, for exactly the slots in ITEM_SLOT_ORDER;
+    // update() compares that same set against the live look so an equip change while the
+    // card is open rebuilds the list (and only then - a persistent mismatch resets the
+    // scroll row every frame, which reads as a list that will not scroll).
     EnumMap<EquipSlot::Id, int32_t> equip_snapshot_;
     int16_t item_scroll_row_;
     Slider item_slider_;

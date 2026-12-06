@@ -413,6 +413,12 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                     namestr.append(")");
                 }
 
+#ifdef MS_DEBUG_HITBOXES
+                // Debug builds only: the piece already worn gets its own id beside its name, so
+                // the two panels of a comparison can be told apart by their WZ entries too.
+                namestr += "  [ID: " + std::to_string(item_id) + "]";
+#endif
+
                 name_preview_ = Text(Text::Font::A12B,
                                      Text::Alignment::LEFT,
                                      namecolor,
@@ -610,6 +616,13 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
         namestr.append(std::to_string(equip.get_level()));
         namestr.append(")");
     }
+
+#ifdef MS_DEBUG_HITBOXES
+    // Debug builds only: the id makes it obvious which WZ entry the hovered piece resolves to,
+    // which matters when several pieces share a name or an id was remapped. Release builds keep
+    // the plain name.
+    namestr += "  [ID: " + std::to_string(item_id) + "]";
+#endif
 
     name_ =
         Text(Text::Font::A12B, Text::Alignment::LEFT, namecolor, namestr, name_w);
