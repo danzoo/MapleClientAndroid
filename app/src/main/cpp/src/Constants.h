@@ -169,8 +169,10 @@ constexpr int16_t TELEPORT_EDGE_MARGIN = 20;
 // enough to inspect, but never floats around on its own.
 constexpr uint16_t TELEPORT_DEBUG_BOX_MS = 1000;
 
-// A moving rope climber resists positive damage below this value; idle climbers do not.
-constexpr int32_t ROPE_KNOCKBACK_DAMAGE = 30;
+// How long the debug build keeps drawing the swept body a rope knock-off decision was made
+// on, in milliseconds. Frozen at the moment the hit lands (green: climb survived, red:
+// knocked off), never a standing overlay.
+constexpr uint16_t ROPE_HIT_DEBUG_BOX_MS = 1000;
 
 // How long the screen takes to go out and come back wherever the client fades between maps or
 // leaves the game (forty updates of a fortieth of the opacity apiece), and how long a mob takes to

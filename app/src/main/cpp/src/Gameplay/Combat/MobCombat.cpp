@@ -56,6 +56,9 @@ void MobCombat::apply_move(const MobSkill &move, Mob &mob) {
     mob.use_skill(move);
     move.apply_useeffects(mob);
     // move.apply_hiteffects(mob);
+    // Reserved: mob skills do not deal player damage yet. When that lands, build the
+    // MobAttack with skill = true and send it through Player::damage - a skill hit must
+    // knock a rope climber off in any state, unlike body contact.
 }
 
 void MobCombat::apply_move(const MobSpecialAttack &move, Mob &mob) {

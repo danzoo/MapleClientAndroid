@@ -320,6 +320,7 @@ void Stage::draw(float alpha) const {
     combat_.draw_debug_hitboxes(viewx, viewy);
     summons_.draw_debug_hitboxes(viewx, viewy);
     player_.draw_debug_hurtbox(viewx, viewy);
+    player_.draw_debug_rope_hit(viewx, viewy);
     combat_.draw_debug_teleport_box(viewx, viewy);
     drops_.draw_debug_pickup_boxes(viewx, viewy);
     MapDrops::draw_debug_pickup_line(player_.get_position(),

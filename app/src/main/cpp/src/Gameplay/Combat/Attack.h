@@ -71,22 +71,28 @@ struct MobAttack {
     int32_t oid = 0;
     Point<int16_t> origin;
     bool valid = false;
-    // Terrain damage, which is the one kind that still puts a climber back on the ground.
+    // Terrain damage, which always puts a climber back on the ground.
     bool trap = false;
+    // A mob's active skill attack rather than body contact. Reserved: no mob skill currently
+    // deals damage through this struct (MobCombat::apply_move only animates); when one does,
+    // it must set this flag - a skill hit knocks a rope climber off in any state.
+    bool skill = false;
 
     // Create a mob attack for touch damage.
     MobAttack(int32_t watk,
               Point<int16_t> origin,
               int32_t mobid,
               int32_t oid,
-              bool trap = false) :
+              bool trap = false,
+              bool skill = false) :
         type(Attack::Type::CLOSE),
         watk(watk),
         mobid(mobid),
         oid(oid),
         origin(origin),
         valid(true),
-        trap(trap) {}
+        trap(trap),
+        skill(skill) {}
 
     MobAttack() : valid(false) {}
 

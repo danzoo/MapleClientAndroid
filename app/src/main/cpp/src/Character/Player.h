@@ -45,6 +45,9 @@ public:
 
 #ifdef MS_DEBUG_HITBOXES
     void draw_debug_hurtbox(double viewx, double viewy) const;
+    // The swept body frozen at the last rope knock-off decision, green when the climb
+    // survived and red when it was knocked off. Only shown for the short window after a hit.
+    void draw_debug_rope_hit(double viewx, double viewy) const;
 #endif
 
     // World-space swept body used for mob contact and terrain trap damage.
@@ -292,5 +295,13 @@ private:
     int32_t cid_;
     uint8_t wid_;
     uint8_t channel_id_;
+
+#ifdef MS_DEBUG_HITBOXES
+    // Snapshot of the hit that last ran the rope knock-off decision, so the debug overlay
+    // shows the body as it was judged rather than one that follows the character around.
+    std::optional<Rectangle<int16_t>> debug_rope_hit_box_;
+    bool debug_rope_knockback_ = false;
+    TimedBool debug_rope_hit_timer_;
+#endif
 };
 }  // namespace ms

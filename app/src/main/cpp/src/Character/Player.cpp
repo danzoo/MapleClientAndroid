@@ -223,12 +223,37 @@ void Player::draw_debug_hurtbox(double viewx, double viewy) const {
     graphics.draw_debug_line(rb, lb, hurt_color);
     graphics.draw_debug_line(lb, lt, hurt_color);
 }
+
+void Player::draw_debug_rope_hit(double viewx, double viewy) const {
+    // Only the box frozen at the moment a rope hit was judged, and only for the short
+    // window after it - green when the climb survived, red when the hit knocked off.
+    if (!debug_rope_hit_timer_ || !debug_rope_hit_box_) {
+        return;
+    }
+    const Rectangle<int16_t> &box = *debug_rope_hit_box_;
+    const Point<double> lt(box.left() + viewx, box.top() + viewy);
+    const Point<double> rt(box.right() + viewx, box.top() + viewy);
+    const Point<double> rb(box.right() + viewx, box.bottom() + viewy);
+    const Point<double> lb(box.left() + viewx, box.bottom() + viewy);
+    const Color color = debug_rope_knockback_
+                            ? Color(1.0f, 0.2f, 0.2f, 0.95f)
+                            : Color(0.35f, 1.0f, 0.35f, 0.95f);
+    auto &graphics = GraphicsGL::get();
+
+    graphics.draw_debug_line(lt, rt, color);
+    graphics.draw_debug_line(rt, rb, color);
+    graphics.draw_debug_line(rb, lb, color);
+    graphics.draw_debug_line(lb, lt, color);
+}
 #endif
 
 int8_t Player::update(const Physics &physics) {
     const PlayerState *pst = get_state(state_);
 
     climb_cooldown_.update();
+#ifdef MS_DEBUG_HITBOXES
+    debug_rope_hit_timer_.update();
+#endif
 
     if (pst) {
         pst->update(*this);
@@ -540,20 +565,31 @@ MobAttackResult Player::damage(const MobAttack &attack) {
     bool immovable = state_ == Char::State::DIED;
     bool knockback = !missed && !immovable;
 
-    if (ladder_ && !attack.trap) {
-        // A monster brushed against mid-climb costs health but not the climb; only terrain, which is
-        // what the trap flag marks, still puts the character back on the ground. Without this a rope
-        // ride ends at the first mob that happens to walk past underneath it.
-        knockback = false;
-    } else if (ladder_ && !ladder_->get().is_ladder()) {
-        // Only a moving rope climber resists hits below the threshold. A held up key at a
-        // dead-end top has zero speed and counts as idle; stance never protects an idle rope.
+    if (ladder_ && ladder_->get().is_ladder()) {
+        // Ladders keep the existing stance chance against every kind of hit.
+        knockback = knockback && randomizer_.above(stats_.get_stance());
+    } else if (ladder_) {
+        // Ropes: a mob's active skill attack (or terrain) always knocks the climber off.
+        // Body contact only knocks off an idle rope - a climber actually moving along it
+        // (nonzero vertical speed) rides through the touch, however hard the hit. A held
+        // key at a dead-end top has zero speed and counts as idle.
         knockback = knockback
-                    && (phobj_.vspeed == 0.0 || damage >= Constants::ROPE_KNOCKBACK_DAMAGE);
+                    && (attack.trap || attack.skill || phobj_.vspeed == 0.0);
     } else {
-        // Keep the existing stance chance for ground movement and ladders.
+        // Keep the existing stance chance for ground movement.
         knockback = knockback && randomizer_.above(stats_.get_stance());
     }
+
+#ifdef MS_DEBUG_HITBOXES
+    if (ladder_) {
+        // Freeze the exact swept body this rope decision was made on, for the short window
+        // after the hit: green when the climb survives, red when the hit knocks off. Drawn
+        // only at the moment a hit is actually judged, never as a standing overlay.
+        debug_rope_hit_box_ = get_hurt_bounds();
+        debug_rope_knockback_ = knockback;
+        debug_rope_hit_timer_.set_for(Constants::ROPE_HIT_DEBUG_BOX_MS);
+    }
+#endif
 
     if (knockback) {
         if (ladder_) {
