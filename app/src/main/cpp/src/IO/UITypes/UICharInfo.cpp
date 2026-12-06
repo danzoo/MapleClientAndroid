@@ -17,12 +17,30 @@
 
 #include <imgwz/wz.hpp>
 
+#include "../../Data/ItemData.h"
 #include "../../Gameplay/Stage.h"
 #include "../../Net/Packets/PlayerInteractionPackets.h"
 #include "../Components/MapleButton.h"
+#include "../UI.h"
 
 namespace ms {
 namespace {
+// The panel background draws its own row plates: the 33x33 icon wells stand at x=11, tops at
+// y=26/68/110 (42px pitch). Each text field has a name band above a dashed line at row+16 and
+// a baked "ReqLv" label at x=49..70, y=row+20..30, so the level digits start right of it.
+constexpr int16_t ITEM_ROW_PITCH = 42;
+constexpr int16_t ITEM_VISIBLE_ROWS = 3;
+constexpr int16_t ITEM_ICON_X = 12;
+// Icon shifts the WZ origin 32px down, which turns the draw anchor into the TOP-left of the
+// 32px cell (ink lands at 32-origin.y inside it). 26 is the well's own top: cell = well.
+constexpr int16_t ITEM_ICON_Y = 26;
+constexpr int16_t ITEM_NAME_X = 52;
+constexpr int16_t ITEM_NAME_DY = -2;
+constexpr int16_t ITEM_LV_X = 85;
+constexpr int16_t ITEM_LV_DY = 16;
+constexpr uint16_t ITEM_NAME_W = 94;
+constexpr uint16_t ITEM_LV_W = 72;
+
 auto fn_char_info_request = []<typename... T>(T && ...args) {
     CharInfoRequestPacket(std::forward<T>(args)...).dispatch();
 };
@@ -199,12 +217,38 @@ UICharInfo::UICharInfo(int32_t cid) :
     item_sprites_.emplace_back(item["backgrnd2"], right_window_adj_);
 
     item_dimensions_ = Texture(item_backgrnd).get_dimensions();
+
+    // The item panel's own background already carries the row plates, so no borrowed slot art is
+    // drawn: each worn piece is just its 32x32 icon centred in the row's plate, with the piece's
+    // name and required level lettered to its right. The rows stand on the inventory's 41px pitch
+    // inside the 159x127 inner background at (6, 23); the strip at the right edge slides them.
+    item_scroll_row_ = 0;
+
+    // One row here is one worn piece. The strip spans the inner background: top arrow on the
+    // first row, bottom arrow ending on its last (137 + 13 = 150, the inner edge). The row count
+    // is set in load_equips(), once the pieces he actually wears are known.
+    item_slider_ = Slider(Slider::Type::DEFAULT_SILVER,
+                          Range<int16_t>(26, 135),
+                          152,
+                          ITEM_VISIBLE_ROWS,
+                          ITEM_VISIBLE_ROWS,
+                          [this](bool upwards) {
+                              int16_t next = item_scroll_row_ + (upwards ? -1 : 1);
+                              int16_t last = static_cast<int16_t>(
+                                  item_rows_.size() - ITEM_VISIBLE_ROWS);
+                              if (next >= 0 && next <= last) {
+                                  clear_item_tooltip();
+                                  item_scroll_row_ = next;
+                              }
+                          });
 #pragma endregion
 
     dimension_ = backgrnd_dim;
     drag_area_ = Point<int16_t>(dimension_.x(), 20);
 
     target_character_ = &Stage::get().get_character(cid)->get();
+
+    load_equips();
 
     fn_char_info_request(cid);
 }
@@ -222,7 +266,9 @@ void UICharInfo::draw(float inter) const {
     int16_t row_height = 18;
     Point<int16_t> text_pos = position_ + Point<int16_t>(153, 65);
 
-    target_character_->draw_preview(position_ + Point<int16_t>(63, 129), inter);
+    // Feet rest higher in the display well (the plate's centre sits above the name band);
+    // the avatar breathes and blinks on its own preview look, ticked in update().
+    target_character_->draw_preview(position_ + Point<int16_t>(53, 128), inter);
 
     name_.draw(position_ + Point<int16_t>(59, 131));
     level_.draw(text_pos + Point<int16_t>(0, row_height * 0));
@@ -301,6 +347,32 @@ void UICharInfo::draw(float inter) const {
         for (const Sprite &sprite : item_sprites_) {
             sprite.draw(position_, inter);
         }
+
+        for (int16_t row = 0; row < ITEM_VISIBLE_ROWS; row++) {
+            size_t index = static_cast<size_t>(item_scroll_row_ + row);
+            if (index >= item_rows_.size()) {
+                break;
+            }
+
+            EquipSlot::Id slot = item_rows_[index];
+            Point<int16_t> rowpos = position_ + item_row_pos(row);
+
+            const auto &icon = item_icons_[slot];
+            if (icon && icon->get_texture().is_valid()) {
+                icon->draw(rowpos);
+            }
+
+            // Name in the band above the dashed line; level digits beside the plate's own
+            // baked "ReqLv" label below it. Offsets are from the cell top (= the anchor).
+            item_names_[slot].draw(DrawArgument(
+                rowpos + Point<int16_t>(ITEM_NAME_X - ITEM_ICON_X,
+                                        ITEM_NAME_DY)));
+            item_reqlvs_[slot].draw(DrawArgument(
+                rowpos + Point<int16_t>(ITEM_LV_X - ITEM_ICON_X,
+                                        ITEM_LV_DY)));
+        }
+
+        item_slider_.draw(position_ + right_window_adj_);
     }
 }
 
@@ -315,11 +387,20 @@ void UICharInfo::update() {
         loading_.update();
         timestep_ += Constants::TIMESTEP;
     }
+
+    // The card avatar runs its own idle animation (breathing stand frames + blinking),
+    // independent of what the character is doing on the map.
+    if (target_character_) {
+        target_character_->update_preview();
+    }
 }
 
 Button::State UICharInfo::button_pressed(uint16_t buttonid) {
     switch (buttonid) {
-        case Buttons::BT_CLOSE: deactivate(); return Button::State::NORMAL;
+        case Buttons::BT_CLOSE:
+            clear_item_tooltip();
+            deactivate();
+            return Button::State::NORMAL;
         case Buttons::BT_FAMILY:
         case Buttons::BT_PARTY: break;
         case Buttons::BT_ITEM:
@@ -362,9 +443,6 @@ bool UICharInfo::is_in_range(Point<int16_t> cursorpos) const {
     Rectangle<int16_t> right_bounds =
         Rectangle<int16_t>(Point<int16_t>(0, 0), Point<int16_t>(0, 0));
 
-    int16_t cur_x = cursorpos.x();
-    int16_t cur_y = cursorpos.y();
-
     if (personality_enabled_) {
         bottom_bounds =
             Rectangle<int16_t>(position_, position_ + personality_dimensions_);
@@ -396,6 +474,7 @@ bool UICharInfo::is_in_range(Point<int16_t> cursorpos) const {
 
 void UICharInfo::send_key(int32_t keycode, bool pressed, bool escape) {
     if (pressed && escape) {
+        clear_item_tooltip();
         deactivate();
     }
 }
@@ -432,6 +511,9 @@ void UICharInfo::update_stats(int32_t character_id,
     guild_.change_text((g.empty() ? "-" : g));
     alliance_.change_text(a);
 
+    clear_item_tooltip();
+    load_equips();
+
     farm_name_.change_text("");
     farm_level_text_ = "1";
 }
@@ -462,5 +544,189 @@ void UICharInfo::show_right_window(uint16_t buttonid) {
     switch (buttonid) {
         case Buttons::BT_ITEM: item_enabled_ = !was_item_enabled; break;
     }
+
+    if (!item_enabled_) {
+        clear_item_tooltip();
+    }
+}
+
+void UICharInfo::load_equips() {
+    item_icons_.clear();
+    item_names_.clear();
+    item_reqlvs_.clear();
+    item_rows_.clear();
+    item_scroll_row_ = 0;
+
+    // The canonical top-to-bottom order; only the slots he actually wears become rows, so the
+    // list is packed with no empty cells between pieces.
+    static const EquipSlot::Id slot_order[] = {
+        EquipSlot::Id::HAT,     EquipSlot::Id::FACE,
+        EquipSlot::Id::EYE_ACC, EquipSlot::Id::EARACC,
+        EquipSlot::Id::TOP,     EquipSlot::Id::BOTTOM,
+        EquipSlot::Id::SHOES,   EquipSlot::Id::GLOVES,
+        EquipSlot::Id::CAPE,    EquipSlot::Id::WEAPON,
+        EquipSlot::Id::SHIELD,  EquipSlot::Id::RING1,
+        EquipSlot::Id::PENDANT1, EquipSlot::Id::BELT,
+        EquipSlot::Id::MEDAL
+    };
+
+    if (target_character_) {
+        // What the target wears is what the character on the map wears: the look holds one visual
+        // id per slot (cash coverings already resolved by the server), which is all this shows.
+        const CharEquips &equips = target_character_->get_look().get_equips();
+
+        for (EquipSlot::Id slot : slot_order) {
+            int32_t item_id = equips.get_equip(slot);
+
+            // The look seeds every character with placeholder clothes (TOP_DEFAULT_ID /
+            // BOTTOM_DEFAULT_ID) so a naked body still draws; those are not pieces he wears
+            // and must not take a cell in the list.
+            if (item_id == Clothing::TOP_DEFAULT_ID
+                || item_id == Clothing::BOTTOM_DEFAULT_ID) {
+                continue;
+            }
+
+            if (item_id > 0 && ItemData::get(item_id).is_valid()) {
+                const ItemData &data = ItemData::get(item_id);
+                // The raw icon: the panel's wells are flat, the drop-shadow variant is for
+                // the bag's raised cells.
+                item_icons_[slot] =
+                    std::make_unique<Icon>(std::make_unique<Icon::NullType>(),
+                                           data.get_icon(true),
+                                           -1);
+                item_names_[slot] = Text(Text::Font::A11M,
+                                         Text::Alignment::LEFT,
+                                         Color::Name::EMPEROR,
+                                         data.get_name(),
+                                         ITEM_NAME_W);
+                // Digits only: the plate already carries the "ReqLv" label they follow.
+                item_reqlvs_[slot] =
+                    Text(Text::Font::A11M,
+                         Text::Alignment::LEFT,
+                         Color::Name::DARKGREY,
+                         std::to_string(data.get_reqlevel()),
+                         ITEM_LV_W);
+                item_rows_.push_back(slot);
+            }
+        }
+    }
+
+    int16_t rows = static_cast<int16_t>(item_rows_.size());
+    item_slider_.setrows(0, ITEM_VISIBLE_ROWS,
+                         rows > ITEM_VISIBLE_ROWS ? rows : ITEM_VISIBLE_ROWS);
+}
+
+Point<int16_t> UICharInfo::item_row_pos(int16_t row) const {
+    return right_window_adj_
+           + Point<int16_t>(ITEM_ICON_X, ITEM_ICON_Y + ITEM_ROW_PITCH * row);
+}
+
+void UICharInfo::clear_item_tooltip() {
+    UI::get().clear_tooltip(Tooltip::Parent::CHAR_INFO);
+}
+
+EquipSlot::Id UICharInfo::item_slot_at(Point<int16_t> cursorpos) const {
+    if (!item_enabled_) {
+        return EquipSlot::Id::NONE;
+    }
+
+    for (int16_t row = 0; row < ITEM_VISIBLE_ROWS; row++) {
+        size_t index = static_cast<size_t>(item_scroll_row_ + row);
+        if (index >= item_rows_.size()) {
+            break;
+        }
+
+        Point<int16_t> pos = position_ + item_row_pos(row);
+        // The row's plate: the icon well plus its text field, so a tap on the name reads
+        // the same piece as a tap on the icon. The anchor is the cell's top-left.
+        Rectangle<int16_t> cell =
+            Rectangle<int16_t>(pos + Point<int16_t>(-1, 0),
+                               pos + Point<int16_t>(137, 33));
+
+        if (cell.contains(cursorpos)) {
+            return item_rows_[index];
+        }
+    }
+
+    return EquipSlot::Id::NONE;
+}
+
+Cursor::State UICharInfo::send_cursor(bool pressed, Point<int16_t> cursorpos) {
+    Cursor::State dstate = UIDragElement::send_cursor(pressed, cursorpos);
+
+    if (dragged_) {
+        return dstate;
+    }
+
+    if (item_enabled_) {
+        // The strip is asked in the same right-panel space it is drawn in, before the cells:
+        // a press on the track scrolls the column instead of dragging the window.
+        Cursor::State sstate = item_slider_.send_cursor(
+            cursorpos - position_ - right_window_adj_, pressed);
+
+        if (sstate != Cursor::State::IDLE) {
+            clear_item_tooltip();
+            return sstate;
+        }
+    }
+
+    EquipSlot::Id slot = item_slot_at(cursorpos);
+
+    if (slot != EquipSlot::Id::NONE && item_icons_[slot]
+        && item_icons_[slot]->get_texture().is_valid()) {
+        if (!pressed) {
+            return Cursor::State::CAN_CLICK;
+        }
+
+        // Another character's piece is only ever read, never carried: the preview is built from
+        // the item type's own numbers, because what was scrolled into his piece is not known here.
+        const CharEquips &equips = target_character_->get_look().get_equips();
+        int16_t row = 0;
+        for (size_t i = item_scroll_row_; i < item_rows_.size(); i++) {
+            if (item_rows_[i] == slot) {
+                row = static_cast<int16_t>(i - item_scroll_row_);
+                break;
+            }
+        }
+        const Point<int16_t> centre =
+            position_ + item_row_pos(row) + Point<int16_t>(16, 16);
+
+        UI::get().show_goods(Tooltip::Parent::CHAR_INFO,
+                             equips.get_equip(slot),
+                             centre);
+
+        return Cursor::State::IDLE;
+    }
+
+    if (item_enabled_ && is_in_range(cursorpos)) {
+        clear_item_tooltip();
+    }
+
+    return dstate;
+}
+
+void UICharInfo::send_scroll(double yoffset) {
+    // A swipe belongs to the column only while the finger is over the item panel; a swipe
+    // over the card itself must not slide a list the finger is not on.
+    if (!item_enabled_) {
+        return;
+    }
+
+    Rectangle<int16_t> panel(
+        position_ + right_window_adj_,
+        position_ + right_window_adj_ + item_dimensions_);
+
+    if (panel.contains(UI::get().get_cursor_position())) {
+        item_slider_.send_scroll(yoffset);
+    }
+}
+
+bool UICharInfo::is_in_drag_range(Point<int16_t> cursorpos) const {
+    // The open item panel never carries the window: a finger put down anywhere on it either
+    // taps a piece or swipes the list (the touch layer commits a vertical swipe to send_scroll
+    // before any hold). The window is carried by its own title strip only.
+    auto bounds = Rectangle<int16_t>(position_, position_ + drag_area_);
+
+    return bounds.contains(cursorpos);
 }
 }  // namespace ms

@@ -18,7 +18,10 @@
 #include "../../Character/Char.h"
 #include "../../Graphics/Text.h"
 #include "../../Template/BoolPair.h"
+#include "../../Template/EnumMap.h"
 #include "../Components/Charset.h"
+#include "../Components/Icon.h"
+#include "../Components/Slider.h"
 #include "../UIDragElement.h"
 
 namespace ms {
@@ -35,6 +38,10 @@ public:
 
     Button::State button_pressed(uint16_t buttonid) override;
 
+    Cursor::State send_cursor(bool clicked, Point<int16_t> cursorpos) override;
+
+    void send_scroll(double yoffset) override;
+
     bool is_in_range(Point<int16_t> cursorpos) const override;
     void send_key(int32_t keycode, bool pressed, bool escape) override;
 
@@ -50,6 +57,11 @@ public:
 private:
     void show_bottom_window(uint16_t buttonid);
     void show_right_window(uint16_t buttonid);
+    void load_equips();
+    void clear_item_tooltip();
+    Point<int16_t> item_row_pos(int16_t row) const;
+    EquipSlot::Id item_slot_at(Point<int16_t> cursorpos) const;
+    bool is_in_drag_range(Point<int16_t> cursorpos) const override;
 
     enum Buttons : uint16_t {
         BT_CLOSE,
@@ -121,5 +133,12 @@ private:
     bool item_enabled_;
     std::vector<Sprite> item_sprites_;
     Point<int16_t> item_dimensions_;
+    // The pieces he actually wears, packed with no gaps; item_scroll_row_ is the first row shown.
+    std::vector<EquipSlot::Id> item_rows_;
+    int16_t item_scroll_row_;
+    Slider item_slider_;
+    EnumMap<EquipSlot::Id, std::unique_ptr<Icon>> item_icons_;
+    EnumMap<EquipSlot::Id, Text> item_names_;
+    EnumMap<EquipSlot::Id, Text> item_reqlvs_;
 };
 }  // namespace ms

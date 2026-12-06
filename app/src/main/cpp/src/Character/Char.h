@@ -59,6 +59,9 @@ public:
     void draw_chat_balloon(double viewx, double viewy, float alpha) const;
     // Draw look
     void draw_preview(Point<int16_t> position, float alpha) const;
+    // Advance only the preview look (the card avatar): it breathes through the idle stand
+    // ping-pong and blinks, independently of the map character's state.
+    void update_preview();
     // Update look and movements
     int8_t update(const Physics &physics) override;
     // Return the current map layer, or seven if on a ladder or rope.

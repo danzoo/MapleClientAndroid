@@ -60,7 +60,8 @@ public:
         GAMEPAD_CONFIG,
         WORLD_MAP,
         MINI_MAP,
-        BUFF_LIST
+        BUFF_LIST,
+        CHAR_INFO
     };
 
     Tooltip();

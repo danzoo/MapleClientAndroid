@@ -77,6 +77,8 @@ namespace ms {
                     return UIElement::Type::MINI_MAP;
                 case Tooltip::Parent::BUFF_LIST:
                     return UIElement::Type::BUFF_LIST;
+                case Tooltip::Parent::CHAR_INFO:
+                    return UIElement::Type::CHAR_INFO;
                 case Tooltip::Parent::NONE:
                 default:
                     return UIElement::Type::NONE;

@@ -110,10 +110,14 @@ void Char::draw_chat_balloon(double viewx, double viewy, float alpha) const {
 }
 
 void Char::draw_preview(Point<int16_t> position, float alpha) const {
-    look_preview_.draw(position,
-                       false,
-                       Stance::Id::STAND1,
-                       Expression::Id::DEFAULT);
+    // The animated preview draws through the look's own state so the idle stand frames
+    // (the breathing run) and the blinking face come along; alpha is the simulation
+    // interpolation fraction, same as the map draw.
+    look_preview_.draw(DrawArgument(position), alpha);
+}
+
+void Char::update_preview() {
+    look_preview_.update(Constants::TIMESTEP);
 }
 
 bool Char::update(const Physics &physics, float speed) {
