@@ -256,5 +256,14 @@ const std::unordered_map<std::string, Clothing::Layer>
         // CAP
         { "capOverHair", Clothing::Layer::CAP_OVER_HAIR },
         { "capBelowBody", Clothing::Layer::CAP_BELOW_BODY },
+        // Without these entries the parts fell back to the plain CAP layer, which is drawn
+        // after the face - a cap's rear cloth (capAccessoryBelowBody, e.g. 1002029) then
+        // covered the whole face instead of hanging behind the body.
+        { "capAccessoryBelowBody", Clothing::Layer::CAP_BELOW_BODY },
+        { "capBelowAccessory", Clothing::Layer::CAP_BELOW_ACC },
+        { "capAccessoryBelowAccFace", Clothing::Layer::CAP_ACC_BELOW_FACE_ACC },
+        { "backHair", Clothing::Layer::CAP_BACK_HAIR },
+        { "backHairOverCape", Clothing::Layer::CAP_BACK_HAIR_OVER_CAPE },
+        { "capeOverHead", Clothing::Layer::CAPE_OVER_HEAD },
     };
 }  // namespace ms

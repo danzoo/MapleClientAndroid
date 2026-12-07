@@ -86,6 +86,11 @@ namespace ms {
                          Clothing::Layer::CAP_BELOW_BODY,
                          interframe,
                          args);
+            equips_.draw(EquipSlot::Id::HAT,
+                         interstance,
+                         Clothing::Layer::CAP_BACK_HAIR,
+                         interframe,
+                         args);
             body_->draw(interstance, Body::Layer::BODY, interframe, args);
             hair_->draw(interstance, Hair::Layer::DEFAULT, interframe, args);
             body_->draw(Stance::Id::STAND1, Body::Layer::HEAD, 1, args);
@@ -95,6 +100,21 @@ namespace ms {
             body_->draw(interstance, Body::Layer::HEAD, interframe, args);
             hair_->draw(interstance, Hair::Layer::SHADE, interframe, args);
             face_->draw(interexpression, interexpframe, faceargs);
+            equips_.draw(EquipSlot::Id::HAT,
+                         interstance,
+                         Clothing::Layer::CAP_ACC_BELOW_FACE_ACC,
+                         interframe,
+                         args);
+            equips_.draw(EquipSlot::Id::FACE,
+                         interstance,
+                         Clothing::Layer::FACE_ACC,
+                         0,
+                         faceargs);
+            equips_.draw(EquipSlot::Id::EYE_ACC,
+                         interstance,
+                         Clothing::Layer::EYE_ACC,
+                         interframe,
+                         args);
 
             switch (equips_.getcaptype()) {
                 case CharEquips::CapType::NONE:
@@ -104,6 +124,11 @@ namespace ms {
                                 args);
                     break;
                 case CharEquips::CapType::HEADBAND:
+                    equips_.draw(EquipSlot::Id::HAT,
+                                 Stance::Id::STAND1,
+                                 Clothing::Layer::CAP_BELOW_ACC,
+                                 1,
+                                 args);
                     equips_.draw(EquipSlot::Id::HAT,
                                  Stance::Id::STAND1,
                                  Clothing::Layer::CAP,
@@ -124,11 +149,21 @@ namespace ms {
                     hair_->draw(Stance::Id::STAND1, Hair::Layer::DEFAULT, 1, args);
                     equips_.draw(EquipSlot::Id::HAT,
                                  Stance::Id::STAND1,
+                                 Clothing::Layer::CAP_BELOW_ACC,
+                                 1,
+                                 args);
+                    equips_.draw(EquipSlot::Id::HAT,
+                                 Stance::Id::STAND1,
                                  Clothing::Layer::CAP,
                                  1,
                                  args);
                     break;
                 case CharEquips::CapType::FULL_COVER:
+                    equips_.draw(EquipSlot::Id::HAT,
+                                 Stance::Id::STAND1,
+                                 Clothing::Layer::CAP_BELOW_ACC,
+                                 1,
+                                 args);
                     equips_.draw(EquipSlot::Id::HAT,
                                  Stance::Id::STAND1,
                                  Clothing::Layer::CAP,
@@ -226,9 +261,19 @@ namespace ms {
                          args);
         } else {
             hair_->draw(interstance, Hair::Layer::BELOW_BODY, interframe, args);
+            equips_.draw(EquipSlot::Id::HAT,
+                         interstance,
+                         Clothing::Layer::CAP_BACK_HAIR,
+                         interframe,
+                         args);
             equips_.draw(EquipSlot::Id::CAPE,
                          interstance,
                          Clothing::Layer::CAPE,
+                         interframe,
+                         args);
+            equips_.draw(EquipSlot::Id::HAT,
+                         interstance,
+                         Clothing::Layer::CAP_BACK_HAIR_OVER_CAPE,
                          interframe,
                          args);
             equips_.draw(EquipSlot::Id::SHIELD,
@@ -303,6 +348,11 @@ namespace ms {
             body_->draw(interstance, Body::Layer::HEAD, interframe, args);
             hair_->draw(interstance, Hair::Layer::SHADE, interframe, args);
             face_->draw(interexpression, interexpframe, faceargs);
+            equips_.draw(EquipSlot::Id::HAT,
+                         interstance,
+                         Clothing::Layer::CAP_ACC_BELOW_FACE_ACC,
+                         interframe,
+                         args);
             equips_.draw(EquipSlot::Id::FACE,
                          interstance,
                          Clothing::Layer::FACE_ACC,
@@ -329,6 +379,11 @@ namespace ms {
                 case CharEquips::CapType::HEADBAND:
                     equips_.draw(EquipSlot::Id::HAT,
                                  interstance,
+                                 Clothing::Layer::CAP_BELOW_ACC,
+                                 interframe,
+                                 args);
+                    equips_.draw(EquipSlot::Id::HAT,
+                                 interstance,
                                  Clothing::Layer::CAP,
                                  interframe,
                                  args);
@@ -353,11 +408,21 @@ namespace ms {
                                 args);
                     equips_.draw(EquipSlot::Id::HAT,
                                  interstance,
+                                 Clothing::Layer::CAP_BELOW_ACC,
+                                 interframe,
+                                 args);
+                    equips_.draw(EquipSlot::Id::HAT,
+                                 interstance,
                                  Clothing::Layer::CAP,
                                  interframe,
                                  args);
                     break;
                 case CharEquips::CapType::FULL_COVER:
+                    equips_.draw(EquipSlot::Id::HAT,
+                                 interstance,
+                                 Clothing::Layer::CAP_BELOW_ACC,
+                                 interframe,
+                                 args);
                     equips_.draw(EquipSlot::Id::HAT,
                                  interstance,
                                  Clothing::Layer::CAP,
@@ -449,6 +514,11 @@ namespace ms {
             equips_.draw(EquipSlot::Id::GLOVES,
                          interstance,
                          Clothing::Layer::GLOVE_OVER_HAIR,
+                         interframe,
+                         args);
+            equips_.draw(EquipSlot::Id::HAT,
+                         interstance,
+                         Clothing::Layer::CAPE_OVER_HEAD,
                          interframe,
                          args);
         }
