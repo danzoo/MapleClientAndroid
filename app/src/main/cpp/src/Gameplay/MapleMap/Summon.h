@@ -64,6 +64,13 @@ public:
 
     void draw(double viewx, double viewy, float alpha) const override;
     int8_t update(const Physics &physics) override;
+    // The layer this summon is registered on in MapObjects. It follows the owner's
+    // draw layer (7 while the owner climbs), but must be a CACHED value: MapObjects
+    // migrates an object between layer buckets by comparing get_layer() before
+    // update() with update()'s return value. A live getter would report the new
+    // layer on both sides of that comparison, the migration would never fire, and
+    // the summon would keep drawing from its spawn-layer bucket.
+    int8_t get_layer() const override;
 
     // Whether this client owns the summon and therefore drives its motion and attacks.
     void set_owner(bool is_owner);
@@ -104,6 +111,9 @@ public:
 #endif
 
 private:
+    // Resolve the owner's current draw layer; the summon paints on the same layer.
+    int8_t owner_layer() const;
+
     static uint8_t value_of(Stance stance, bool flip);
     void set_stance(Stance newstance);
     void load_animations();
@@ -141,6 +151,11 @@ private:
 
     Stance stance_ = Stance::STAND;
     std::map<Stance, Animation> animations_;
+
+    // Layer bucket this summon is currently registered on (see get_layer()).
+    // Refreshed at the end of update(), which returns the new value so MapObjects
+    // can migrate the bucket.
+    int8_t draw_layer_ = 0;
 
     // Long-distance teleport: a short procedural fade rather than an animation.
     // phase 0 = none, 1 = fading out at the old spot, 2 = fading in at the destination.

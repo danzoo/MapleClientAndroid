@@ -430,6 +430,11 @@ void Stage::check_portals() {
                         map_info_.is_underwater(),
                         map_info_.get_water_surface_y());
     } else if (warpinfo.valid) {
+        // Only a character standing on terrain may take a map-warp portal. A jump or mid-air fall
+        // through the door's bounds is silently ignored; landing inside it and pressing up warps.
+        if (!player_.get_phobj().onground) {
+            return;
+        }
         // Which map this lands on is the server's to answer, so nothing here records the door's own
         // target: a door the server won't open leaves the character on the map it is actually on.
         fn_change_map(false, -1, warpinfo.name, false);

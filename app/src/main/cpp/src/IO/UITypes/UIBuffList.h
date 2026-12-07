@@ -40,9 +40,12 @@ private:
 
     Texture icon_;
     // The generic buff frame under a piece that has no stat icon of its own, and the shift that
-    // seats the piece's bottle inside it.
+    // seats the piece's bottle inside it. Monster cards skip the frame entirely.
     Texture base_;
     Point<int16_t> icon_offset_{ 0, 0 };
+    // Where the time fill's top-left sits relative to the icon anchor: the shared 30x30 slot
+    // for framed icons, the card texture's own top-left for a shaped monster-card fill.
+    Point<int16_t> cover_offset_{ 1, -31 };
     bool has_base_ = false;
     IconCover cover_;
     int32_t buffid_;

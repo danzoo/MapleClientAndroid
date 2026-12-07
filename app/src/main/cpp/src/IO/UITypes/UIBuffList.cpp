@@ -44,19 +44,34 @@ BuffIcon::BuffIcon(int32_t buff, int32_t dur, int32_t total) :
             img::wz::skill[strid.substr(0, 3) + ".img"]["skill"][strid];
         icon_ = src["icon"];
     } else {
-        icon_ = ItemData::get(-buffid_).get_icon(true);
+        const int32_t itemid = -buffid_;
+        icon_ = ItemData::get(itemid).get_icon(true);
 
-        // The bottle alone read as a missing frame: skill buffs carry their frame baked into the
-        // icon, item icons do not. Seat the bottle in the empty buff slot (BuffIcon.img's generic
-        // frame, cut from a skill icon's border) so both kinds read the same.
-        base_ = img::wz::ui["BuffIcon.img"]["united"]["buff"]["0"];
-        has_base_ = base_.is_valid();
-
-        if (has_base_) {
-            const Point<int16_t> bdim = base_.get_dimensions();
+        if (itemid / 10000 == 238) {
+            // Monster card buff: show the bare card, no square slot under it. Seat the tall
+            // card art in the middle of the same 32x32 cell the other icons occupy (the cell
+            // spans [x, x+32] x [y-32, y] around the anchor), and clip the time fill to the
+            // card's own silhouette.
             const Point<int16_t> idim = icon_.get_dimensions();
-            icon_offset_ = icon_.get_origin() - base_.get_origin()
-                + Point<int16_t>((bdim.x() - idim.x()) / 2, (bdim.y() - idim.y()) / 2);
+            icon_offset_ = icon_.get_origin()
+                + Point<int16_t>(16 - idim.x() / 2, -16 - idim.y() / 2);
+            cover_.set_shape(icon_);
+            cover_offset_ = icon_offset_ - icon_.get_origin();
+        } else {
+            // The bottle alone read as a missing frame: skill buffs carry their frame baked
+            // into the icon, item icons do not. Seat the bottle in the empty buff slot
+            // (BuffIcon.img's generic frame, cut from a skill icon's border) so both kinds
+            // read the same.
+            base_ = img::wz::ui["BuffIcon.img"]["united"]["buff"]["0"];
+            has_base_ = base_.is_valid();
+
+            if (has_base_) {
+                const Point<int16_t> bdim = base_.get_dimensions();
+                const Point<int16_t> idim = icon_.get_dimensions();
+                icon_offset_ = icon_.get_origin() - base_.get_origin()
+                    + Point<int16_t>((bdim.x() - idim.x()) / 2,
+                                     (bdim.y() - idim.y()) / 2);
+            }
         }
     }
 }
@@ -68,7 +83,7 @@ void BuffIcon::draw(Point<int16_t> position, float alpha) const {
         base_.draw(DrawArgument(position, opacity));
     }
     icon_.draw(DrawArgument(position + icon_offset_, opacity));
-    cover_.draw(position + Point<int16_t>(1, -31), alpha);
+    cover_.draw(position + cover_offset_, alpha);
 }
 
 bool BuffIcon::update() {

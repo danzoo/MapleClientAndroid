@@ -134,6 +134,9 @@ Summon::Summon(int32_t oid,
     remote_x_ = phobj_.crnt_x();
     remote_y_ = phobj_.crnt_y();
 
+    // Register on the owner's layer from the first frame (MapObjects::add reads get_layer()).
+    draw_layer_ = owner_layer();
+
     // Play the summoning flourish first when the spawn is animated; otherwise rest
     // in the idle pose right away.
     if (animated_spawn_ && animations_.count(Stance::SUMMONED)) {
@@ -250,9 +253,37 @@ void Summon::destroy(bool animated) {
     }
 }
 
+int8_t Summon::owner_layer() const {
+    // Draw with the owner's layer, never the summon's own physics-derived one. The
+    // summon hovers next to the owner, so move_object may resolve a foothold on a
+    // different layer than the owner stands on — or none at all (layer 0), which
+    // let map tiles paint over it. A climbing owner draws at layer 7 (Char::get_layer);
+    // inheriting that keeps the summon in front of the rope-climber too. Stage draws
+    // summons after the player within the same layer, so equal layers still put the
+    // summon on top of its owner.
+    Stage &stage = Stage::get();
+    if (owner_cid_ == stage.get_player().get_cid()) {
+        return stage.get_player().get_layer();
+    }
+    if (auto owner = stage.get_chars().get_char(owner_cid_)) {
+        return owner->get().get_layer();
+    }
+    // Owner not on this map (yet): keep the physics-derived layer.
+    return phobj_.fhlayer;
+}
+
+int8_t Summon::get_layer() const {
+    // Cached bucket layer, NOT a live read of the owner. MapObjects::update migrates
+    // an object between draw buckets only when update()'s return differs from
+    // get_layer() read before the update; a live getter makes both sides equal and
+    // the summon would stay drawn from its spawn-layer bucket forever.
+    return draw_layer_;
+}
+
 int8_t Summon::update(const Physics &physics) {
     if (!active_) {
-        return phobj_.fhlayer;
+        draw_layer_ = owner_layer();
+        return draw_layer_;
     }
 
     // Advance the current animation. A one-shot pose (summoned / attack / die) falls
@@ -332,7 +363,8 @@ int8_t Summon::update(const Physics &physics) {
     damage_numbers_.remove_if(
         [](DamageNumber &number) { return number.update(); });
 
-    return phobj_.fhlayer;
+    draw_layer_ = owner_layer();
+    return draw_layer_;
 }
 
 void Summon::update_owner_motion(const Physics &physics) {
