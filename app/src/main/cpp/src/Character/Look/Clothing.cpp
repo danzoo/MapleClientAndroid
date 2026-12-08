@@ -114,6 +114,14 @@ Clothing::Clothing(int32_t id, const BodyDrawInfo &drawinfo) : item_id_(id) {
 
                 if (part == "mailArm") {
                     z = Clothing::Layer::MAILARM;
+                } else if (eq_slot_ == EquipSlot::Id::SHIELD
+                           && stance == Stance::Id::ALERT) {
+                    // The alert pose is the breathing stance used for a few
+                    // seconds after an attack. Whatever z the WZ gives the
+                    // alert frames (shieldOverHair / shield / shieldBelowBody),
+                    // draw them last so the shield sits on top of the face and
+                    // hands instead of being covered by them.
+                    z = Clothing::Layer::SHIELD_OVER_HAND;
                 } else {
                     auto sublayer_iter = sub_layer_names_.find(zs);
 
@@ -246,7 +254,9 @@ const std::unordered_map<std::string, Clothing::Layer>
         // SHIELD
         { "shieldOverHair", Clothing::Layer::SHIELD_OVER_HAIR },
         { "shieldBelowBody", Clothing::Layer::SHIELD_BELOW_BODY },
+        { "shieldBelowArm", Clothing::Layer::SHIELD_BELOW_ARM },
         { "backShield", Clothing::Layer::BACK_SHIELD },
+        { "backShieldBelowBody", Clothing::Layer::BACK_SHIELD_BELOW_BODY },
         // GLOVE
         { "gloveWrist", Clothing::Layer::WRIST },
         { "gloveOverHair", Clothing::Layer::GLOVE_OVER_HAIR },

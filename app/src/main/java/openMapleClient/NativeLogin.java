@@ -1,9 +1,17 @@
 package openMapleClient;
 
 import android.app.Activity;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
@@ -60,13 +68,33 @@ public final class NativeLogin {
     private static boolean clickPending;
     private static boolean switching;
 
-    // The game's own palette: Color::ORANGE, Color::JAMBALAYA, Color::BROWNDERBY and
-    // Color::HALFANDHALF from Graphics/Color.h. The old login dialog was drawn in these browns
-    // with an orange edge, so the platform form uses the same numbers instead of a new scheme.
-    private static final int ORANGE = 0xFFFF8000;
-    private static final int JAMBALAYA = 0xFF573312;
-    private static final int BROWNDERBY = 0xFF4D331A;
-    private static final int HALFANDHALF = 0xFFFFFFDE;
+    // The classic MapleStory login palette, drawn entirely in code (no art assets): a porcelain
+    // panel with a slate frame, sky-blue primary buttons and grey-blue secondary ones. The blues
+    // derive from Color::MALIBU and Color::ENDEAVOUR in Graphics/Color.h; the light neutrals
+    // follow the original login window's white-and-grey look. The game's own brown notices keep
+    // their palette - only this platform form is light.
+    private static final int PANEL_TOP = 0xFFFDFDFB;
+    private static final int PANEL_BOTTOM = 0xFFE9EDF1;
+    private static final int PANEL_EDGE = 0xFF8B97A3;
+    private static final int TITLE_INK = 0xFF2B4A66;
+    private static final int RULE = 0xFFC9D3DC;
+    private static final int INK = 0xFF333B44;
+    private static final int HINT = 0xFF9AA6B0;
+    private static final int FIELD_EDGE = 0xFFB9C4CE;
+    private static final int FIELD_FOCUS = 0xFF3FA9E8;
+    private static final int PRIMARY_TOP = 0xFF63BEF2;
+    private static final int PRIMARY_BOTTOM = 0xFF2E8FD0;
+    private static final int PRIMARY_DOWN_TOP = 0xFF2E8FD0;
+    private static final int PRIMARY_DOWN_BOTTOM = 0xFF1E6FA8;
+    private static final int PRIMARY_EDGE = 0xFF1D6FA6;
+    private static final int SECOND_TOP = 0xFFF7F9FA;
+    private static final int SECOND_BOTTOM = 0xFFDDE3E8;
+    private static final int SECOND_DOWN = 0xFFC9D2D9;
+    private static final int SECOND_EDGE = 0xFFA9B4BE;
+    private static final int SECOND_INK = 0xFF44515E;
+    private static final int LINK = 0xFF1E7FC2;
+    private static final int WARN = 0xFFD9534F;
+    private static final int GOOD = 0xFF2E8B57;
 
     private NativeLogin() {
     }
@@ -96,6 +124,7 @@ public final class NativeLogin {
     public static void setMessage(final String text) {
         UI.post(() -> {
             if (loginMessage != null) {
+                loginMessage.setTextColor(WARN);
                 loginMessage.setText(text == null ? "" : text);
             }
             if (registerMessage != null) {
@@ -323,28 +352,30 @@ public final class NativeLogin {
         font(rememberBox);
         rememberBox.setText("保存账号密码");
         rememberBox.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(14));
-        rememberBox.setTextColor(HALFANDHALF);
+        rememberBox.setTextColor(SECOND_INK);
+        rememberBox.setButtonDrawable(new CheckMark());
+        rememberBox.setPadding(px(6), px(4), 0, px(4));
         options.addView(rememberBox, weight());
 
         passwordToggle = new TextView(target);
         font(passwordToggle);
         passwordToggle.setText("显示密码");
-        passwordToggle.setTextColor(Color.rgb(255, 180, 64));
+        passwordToggle.setTextColor(LINK);
         passwordToggle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(14));
         passwordToggle.setPadding(px(6), px(6), px(6), px(6));
         passwordToggle.setOnClickListener(v -> togglePassword());
         options.addView(passwordToggle);
 
         LinearLayout buttons = row(target);
-        Button login = button(target, "登录");
+        Button login = button(target, "登录", true);
         login.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(20));
         login.setOnClickListener(v -> {
             clickPending = true;
             submitLogin();
         });
-        buttons.addView(login, weight());
+        buttons.addView(login);
 
-        Button register = button(target, "注册");
+        Button register = button(target, "注册", false);
         register.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(20));
         register.setOnClickListener(v -> {
             clickPending = true;
@@ -353,11 +384,12 @@ public final class NativeLogin {
             loginMessage.setText("");
             switchPanel(loginPanel, registerPanel, () -> confirmField.requestFocus());
         });
-        buttons.addView(register, weight());
+        buttons.addView(register, weightGap());
 
         loginMessage = message(target);
 
         panel.addView(title);
+        panel.addView(rule(target));
         panel.addView(accountField);
         panel.addView(passwordField);
         panel.addView(options);
@@ -376,7 +408,7 @@ public final class NativeLogin {
         confirmField = field(target, "确认密码", true);
 
         LinearLayout buttons = row(target);
-        Button back = button(target, "返回登录");
+        Button back = button(target, "返回登录", false);
         back.setOnClickListener(v -> {
             clickPending = true;
             registerMessage.setText("");
@@ -385,18 +417,19 @@ public final class NativeLogin {
             setError(confirmField, null);
             switchPanel(registerPanel, loginPanel, () -> accountField.requestFocus());
         });
-        buttons.addView(back, weight());
+        buttons.addView(back);
 
-        Button confirm = button(target, "确认注册");
+        Button confirm = button(target, "确认注册", true);
         confirm.setOnClickListener(v -> {
             clickPending = true;
             register(registerAccount, registerPassword, confirmField);
         });
-        buttons.addView(confirm, weight());
+        buttons.addView(confirm, weightGap());
 
         registerMessage = message(target);
 
         panel.addView(title);
+        panel.addView(rule(target));
         panel.addView(registerAccount);
         panel.addView(registerPassword);
         panel.addView(confirmField);
@@ -456,6 +489,7 @@ public final class NativeLogin {
 
         AccountStore store = AccountStore.getInstance(owner.getApplicationContext());
         if (!store.register(accountText, passwordText)) {
+            registerMessage.setTextColor(WARN);
             registerMessage.setText("注册失败，请重试");
             return;
         }
@@ -463,6 +497,7 @@ public final class NativeLogin {
         switchPanel(registerPanel, loginPanel, null);
         accountField.setText(accountText);
         passwordField.setText(passwordText);
+        loginMessage.setTextColor(GOOD);
         loginMessage.setText("注册成功，请登录");
         toast("注册成功");
     }
@@ -495,11 +530,22 @@ public final class NativeLogin {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(px(16), px(14), px(16), px(14));
 
-        GradientDrawable face = new GradientDrawable();
-        face.setColor(Color.argb(238, 87, 51, 18));
-        face.setStroke(px(2), ORANGE);
-        face.setCornerRadius(px(8));
-        panel.setBackground(face);
+        // A porcelain plate with a soft top-to-bottom shade, a slate frame and a white inner
+        // highlight line - the bevelled look of the original login window, drawn in code.
+        GradientDrawable face = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{PANEL_TOP, PANEL_BOTTOM});
+        face.setCornerRadius(px(10));
+        face.setStroke(px(1), PANEL_EDGE);
+
+        GradientDrawable highlight = new GradientDrawable();
+        highlight.setColor(Color.TRANSPARENT);
+        highlight.setCornerRadius(px(9));
+        highlight.setStroke(px(1), Color.argb(200, 255, 255, 255));
+
+        LayerDrawable frame = new LayerDrawable(new Drawable[]{face, highlight});
+        frame.setLayerInset(1, px(1), px(1), px(1), px(1));
+        panel.setBackground(frame);
         return panel;
     }
 
@@ -507,18 +553,33 @@ public final class NativeLogin {
         TextView view = new TextView(target);
         font(view);
         view.setText(text);
-        view.setTextColor(Color.rgb(255, 204, 0));
+        view.setTextColor(TITLE_INK);
         view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(18));
         view.setGravity(Gravity.CENTER);
-        view.setPadding(0, 0, 0, px(10));
+        view.setShadowLayer(px(1), 0, px(1), Color.argb(90, 255, 255, 255));
+        view.setPadding(0, 0, 0, px(6));
+        return view;
+    }
+
+    /** A thin rule under the title, fading out at both ends like the original window's divider. */
+    private static View rule(Activity target) {
+        View view = new View(target);
+        GradientDrawable line = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Color.TRANSPARENT, RULE, RULE, Color.TRANSPARENT});
+        view.setBackground(line);
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, px(1));
+        size.bottomMargin = px(10);
+        view.setLayoutParams(size);
         return view;
     }
 
     private static EditText field(Activity target, String hint, boolean password) {
         EditText view = new EditText(target);
         view.setHint(hint);
-        view.setHintTextColor(Color.rgb(190, 150, 110));
-        view.setTextColor(HALFANDHALF);
+        view.setHintTextColor(HINT);
+        view.setTextColor(INK);
         view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(16));
         view.setSingleLine(true);
         view.setMinHeight(px(34));
@@ -529,13 +590,36 @@ public final class NativeLogin {
         // bundled face has to be applied after it rather than before.
         font(view);
         view.setPadding(px(10), px(10), px(10), px(10));
+        view.setTextCursorDrawable(cursor(target));
 
-        GradientDrawable face = new GradientDrawable();
-        face.setColor(Color.argb(242, 77, 51, 26));
-        face.setStroke(px(1), ORANGE);
-        face.setCornerRadius(px(4));
-        view.setBackground(face);
+        // A white input well; the frame turns sky-blue while the field has the focus.
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_focused},
+                fieldFace(Color.WHITE, FIELD_FOCUS, px(2)));
+        states.addState(new int[]{}, fieldFace(0xFFF6F8FA, FIELD_EDGE, px(1)));
+        view.setBackground(states);
+
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        size.bottomMargin = px(8);
+        view.setLayoutParams(size);
         return view;
+    }
+
+    private static GradientDrawable fieldFace(int fill, int edge, int stroke) {
+        GradientDrawable face = new GradientDrawable();
+        face.setColor(fill);
+        face.setStroke(stroke, edge);
+        face.setCornerRadius(px(6));
+        return face;
+    }
+
+    /** The sky-blue text cursor, replacing the theme's default tint. */
+    private static Drawable cursor(Activity target) {
+        GradientDrawable bar = new GradientDrawable();
+        bar.setColor(FIELD_FOCUS);
+        bar.setSize(px(2), 1);
+        return bar;
     }
 
     private static LinearLayout row(Activity target) {
@@ -549,34 +633,69 @@ public final class NativeLogin {
         return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
     }
 
-    private static Button button(Activity target, String text) {
+    /** The gutter between two buttons in a row: wide enough that they read as separate keys. */
+    private static LinearLayout.LayoutParams weightGap() {
+        LinearLayout.LayoutParams size = weight();
+        size.leftMargin = px(10);
+        return size;
+    }
+
+    private static Button button(Activity target, String text, boolean primary) {
         Button view = new Button(target);
         font(view);
         view.setText(text);
-        view.setTextColor(Color.rgb(45, 28, 10));
+        view.setTextColor(primary ? Color.WHITE : SECOND_INK);
         view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(15));
         view.setGravity(Gravity.CENTER);
         view.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         view.setIncludeFontPadding(false);
         // The theme's default Button padding made the text sit off-centre once the bundled bold
-        // face was applied. Symmetric padding keeps it centred in the orange box for every button.
+        // face was applied. Symmetric padding keeps it centred in the box for every button.
         view.setPadding(0, px(4), 0, px(4));
         view.setMinHeight(px(34));
+        view.setStateListAnimator(null);
+        if (primary) {
+            view.setShadowLayer(px(1), 0, px(1), Color.argb(110, 0, 40, 70));
+        }
 
-        GradientDrawable face = new GradientDrawable();
-        face.setColor(ORANGE);
-        face.setStroke(px(1), Color.rgb(255, 204, 0));
-        face.setCornerRadius(px(4));
-        view.setBackground(face);
+        // Primary: a sky-blue gradient that sinks darker while pressed. Secondary: a light grey
+        // plate with a slate edge, the original window's cancel-button look.
+        StateListDrawable states = new StateListDrawable();
+        if (primary) {
+            states.addState(new int[]{android.R.attr.state_pressed},
+                    buttonFace(PRIMARY_DOWN_TOP, PRIMARY_DOWN_BOTTOM, PRIMARY_EDGE));
+            states.addState(new int[]{},
+                    buttonFace(PRIMARY_TOP, PRIMARY_BOTTOM, PRIMARY_EDGE));
+        } else {
+            states.addState(new int[]{android.R.attr.state_pressed},
+                    buttonFace(SECOND_DOWN, SECOND_DOWN, SECOND_EDGE));
+            states.addState(new int[]{},
+                    buttonFace(SECOND_TOP, SECOND_BOTTOM, SECOND_EDGE));
+        }
+        view.setBackground(states);
+
+        // A clear gutter between the two buttons: the first sits flush left, the second is
+        // pushed away by a full gap, so the pair never reads as one joined bar.
+        LinearLayout.LayoutParams size = weight();
+        view.setLayoutParams(size);
         return view;
+    }
+
+    private static GradientDrawable buttonFace(int top, int bottom, int edge) {
+        GradientDrawable face = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom});
+        face.setStroke(px(1), edge);
+        face.setCornerRadius(px(6));
+        return face;
     }
 
     private static TextView message(Activity target) {
         TextView view = new TextView(target);
         font(view);
-        view.setTextColor(Color.rgb(255, 180, 120));
+        view.setTextColor(WARN);
         view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(14));
         view.setMinHeight(px(20));
+        view.setPadding(px(2), px(6), 0, 0);
         return view;
     }
 
@@ -613,14 +732,15 @@ public final class NativeLogin {
         TextView view = new TextView(owner);
         font(view);
         view.setText(message);
-        view.setTextColor(HALFANDHALF);
+        view.setTextColor(INK);
         view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(14));
         view.setPadding(px(14), px(8), px(14), px(8));
 
-        GradientDrawable face = new GradientDrawable();
-        face.setColor(Color.argb(235, 87, 51, 18));
-        face.setStroke(px(1), ORANGE);
-        face.setCornerRadius(px(6));
+        GradientDrawable face = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{PANEL_TOP, PANEL_BOTTOM});
+        face.setStroke(px(1), PANEL_EDGE);
+        face.setCornerRadius(px(8));
         view.setBackground(face);
 
         Toast toast = new Toast(owner);
@@ -631,6 +751,89 @@ public final class NativeLogin {
 
     private static String text(EditText field) {
         return field == null ? "" : field.getText().toString();
+    }
+
+    /**
+     * The remember-me box, drawn in code: a rounded white well with a slate edge that fills
+     * sky-blue with a white tick when checked. Sized in the same interface units as the form.
+     */
+    private static final class CheckMark extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path tick = new Path();
+        private final int side = px(16);
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            float x = b.left, y = b.centerY() - side / 2.0f, r = px(4);
+            boolean on = isChecked();
+
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(on ? FIELD_FOCUS : Color.WHITE);
+            canvas.drawRoundRect(x, y, x + side, y + side, r, r, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(px(1));
+            paint.setColor(on ? PRIMARY_EDGE : FIELD_EDGE);
+            canvas.drawRoundRect(x, y, x + side, y + side, r, r, paint);
+
+            if (on) {
+                tick.reset();
+                tick.moveTo(x + side * 0.24f, y + side * 0.52f);
+                tick.lineTo(x + side * 0.43f, y + side * 0.70f);
+                tick.lineTo(x + side * 0.76f, y + side * 0.30f);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(px(2));
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setStrokeJoin(Paint.Join.ROUND);
+                paint.setColor(Color.WHITE);
+                canvas.drawPath(tick, paint);
+            }
+        }
+
+        private boolean isChecked() {
+            for (int state : getState()) {
+                if (state == android.R.attr.state_checked) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override
+        public int getIntrinsicWidth() {
+            return side;
+        }
+
+        @Override
+        public int getIntrinsicHeight() {
+            return side;
+        }
+
+        @Override
+        public boolean isStateful() {
+            return true;
+        }
+
+        @Override
+        protected boolean onStateChange(int[] state) {
+            invalidateSelf();
+            return true;
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            paint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter filter) {
+            paint.setColorFilter(filter);
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
     }
 
     private static int px(float units) {

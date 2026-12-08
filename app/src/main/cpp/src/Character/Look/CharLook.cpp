@@ -254,6 +254,11 @@ namespace ms {
                          Clothing::Layer::BACK_SHIELD,
                          interframe,
                          args);
+            equips_.draw(EquipSlot::Id::SHIELD,
+                         interstance,
+                         Clothing::Layer::SHIELD_OVER_HAIR,
+                         interframe,
+                         args);
             equips_.draw(EquipSlot::Id::WEAPON,
                          interstance,
                          Clothing::Layer::BACK_WEAPON,
@@ -274,6 +279,11 @@ namespace ms {
             equips_.draw(EquipSlot::Id::HAT,
                          interstance,
                          Clothing::Layer::CAP_BACK_HAIR_OVER_CAPE,
+                         interframe,
+                         args);
+            equips_.draw(EquipSlot::Id::SHIELD,
+                         interstance,
+                         Clothing::Layer::BACK_SHIELD_BELOW_BODY,
                          interframe,
                          args);
             equips_.draw(EquipSlot::Id::SHIELD,
@@ -431,6 +441,11 @@ namespace ms {
                     break;
             }
 
+            equips_.draw(EquipSlot::Id::SHIELD,
+                         interstance,
+                         Clothing::Layer::SHIELD_BELOW_ARM,
+                         interframe,
+                         args);
             equips_.draw(EquipSlot::Id::WEAPON,
                          interstance,
                          Clothing::Layer::WEAPON_BELOW_ARM,
@@ -521,6 +536,11 @@ namespace ms {
                          Clothing::Layer::CAPE_OVER_HEAD,
                          interframe,
                          args);
+            equips_.draw(EquipSlot::Id::SHIELD,
+                         interstance,
+                         Clothing::Layer::SHIELD_OVER_HAND,
+                         interframe,
+                         args);
         }
     }
 
@@ -546,6 +566,12 @@ namespace ms {
             case Stance::Id::STAND1:
             case Stance::Id::STAND2:
                 if (alerted_) {
+                    // Attack stances already resolve to ALERT through the action
+                    // itself; this only redirects the idle breathing stand. The
+                    // relaxed stand1 shield art is tagged shieldBelowBody, so
+                    // using it here buried the shield under the face and hands
+                    // for the whole post-attack window. The alert frames are
+                    // routed to SHIELD_OVER_HAND and drawn last instead.
                     interstance = Stance::Id::ALERT;
                 }
 
