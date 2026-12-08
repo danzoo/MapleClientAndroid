@@ -57,8 +57,10 @@ private:
         bool update() {
             // The speed an effect carries is a rate on real time - the attacker's attackspeed - so
             // it spends one timestep of the artwork's timeline per update at rate one.
+            // Effects are always one-shot: a single-frame hit effect (e.g. Savage Blow's 4201005
+            // hit/1 and hit/2) must finish after its delay instead of being held on screen forever.
             return sprite_.update(
-                static_cast<uint16_t>(Constants::TIMESTEP * speed_));
+                static_cast<uint16_t>(Constants::TIMESTEP * speed_), true);
         }
 
     private:

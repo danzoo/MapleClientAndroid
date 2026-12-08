@@ -44,6 +44,8 @@ public:
 
     Animation get_bullet(const Char &user, int32_t bulletid) const override;
 
+    Animation get_explosion(uint8_t stage) const override;
+
     void collect_textures(std::vector<const Texture *> &textures) const;
 
     bool is_attack() const override;
@@ -66,6 +68,10 @@ private:
     std::unique_ptr<SkillUseEffect> use_effect_;
     std::unique_ptr<SkillHitEffect> hit_effect_;
     std::unique_ptr<SkillAffectedEffect> affected_effects_;
+
+    // Arrow Bomb uses its two hit animations as explosion stages, not weapon variants.
+    Animation explosion_big_;
+    Animation explosion_small_;
 
     int32_t skill_id_;
     bool over_regular_;

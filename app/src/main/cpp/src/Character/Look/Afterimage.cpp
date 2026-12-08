@@ -40,6 +40,7 @@ Afterimage::Afterimage(int32_t skill_id,
     range_ = src;
     first_frame_ = 0;
     displayed_ = false;
+    visible_ = true;
 
     for (const img::node &sub : src) {
         auto frame = string_conversion::or_default<uint8_t>(sub.name(), 255);
@@ -51,12 +52,13 @@ Afterimage::Afterimage(int32_t skill_id,
     }
 }
 
-Afterimage::Afterimage() : first_frame_(0), displayed_(true) {}
+Afterimage::Afterimage() :
+    first_frame_(0), displayed_(true), visible_(true) {}
 
 void Afterimage::draw(uint8_t stframe,
                       const DrawArgument &args,
                       float alpha) const {
-    if (!displayed_ && stframe >= first_frame_) {
+    if (visible_ && !displayed_ && stframe >= first_frame_) {
         animation_.draw(args, alpha);
     }
 }
@@ -73,5 +75,9 @@ uint8_t Afterimage::get_first_frame() const {
 
 Rectangle<int16_t> Afterimage::get_range() const {
     return range_;
+}
+
+void Afterimage::set_visible(bool visible) {
+    visible_ = visible;
 }
 }  // namespace ms

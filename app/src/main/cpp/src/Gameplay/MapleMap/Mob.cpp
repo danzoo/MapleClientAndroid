@@ -97,6 +97,10 @@ Mob::Mob(int32_t oi,
     animations_[Stance::HIT] = art["hit1"];
     animations_[Stance::DIE] = art["die1"];
 
+    // The stun ring reuses the spore's stand frame: it is the game's own small mushroom sprite, so
+    // the effect needs no extra WZ resources. Three scaled copies orbit the head while stunned.
+    stun_animation_ = Animation(img::wz::mob["0100100.img"]["stand"]);
+
     name_ = std::string(img::wz::string["Mob.img"][std::to_string(mid)]["name"]);
 
     img::node sndsrc = img::wz::sound["Mob.img"][strid];
@@ -281,6 +285,19 @@ int8_t Mob::update(const Physics &physics) {
         }
     }
 
+    // Advance the stun clock and the mushroom ring in lockstep. Both stop as soon as the status is
+    // over so the effect and the movement lock never disagree about whether the mob is stunned.
+    bool was_stunned = is_stunned();
+    if (was_stunned) {
+        stun_remaining_ -= Constants::TIMESTEP;
+        stun_timestep_ += Constants::TIMESTEP;
+        stun_animation_.update(Constants::TIMESTEP);
+
+        if (stun_remaining_ <= 0) {
+            stun_remaining_ = 0;
+        }
+    }
+
     if (!dying_) {
         if (!control_ && remote_position_) {
             // The controller's relayed path is authoritative. Ease toward the latest reported
@@ -321,10 +338,21 @@ int8_t Mob::update(const Physics &physics) {
             }
         }
 
+        // A stunned mob keeps whatever knockback arc it had when the status landed, but once it
+        // touches ground it is held there for the duration: no walk drive, no hop, no wander roll.
+        // The position stays authoritative with the server, so this is purely the local motion.
+        bool held_by_stun = false;
+        if (is_stunned() && phobj_.onground) {
+            held_by_stun = true;
+            phobj_.hforce = 0.0;
+            phobj_.hspeed = 0.0;
+            phobj_.vforce = 0.0;
+        }
+
         // Where an angry mob goes is decided at the roll point in next_move, not here: re-deriving
         // the facing every update is what made it glue itself to the player and walk him down, and
         // the wander's own cadence is what gives the chase back up.
-        switch (stance_) {
+        if (!held_by_stun) switch (stance_) {
             case Stance::MOVE:
                 if (can_fly_) {
                     const double drive =
@@ -444,16 +472,18 @@ int8_t Mob::update(const Physics &physics) {
 
             bool next = false;
 
-            switch (stance_) {
-                case Stance::HIT: next = counter_ > Constants::MOB_WANDER_MS; break;
-                case Stance::JUMP: next = leftground; break;
-                default:
-                    // A static (single-frame) idle pose - the red snail's stand, for one - never
-                    // reports aniend, so gating the roll on it freezes the mob in that pose for
-                    // good. Roll on the wander timer alone when the pose has nothing to play out.
-                    next = (aniend || !animations_.at(stance_).is_animated())
-                           && counter_ > Constants::MOB_WANDER_MS;
-                    break;
+            if (!is_stunned() || !phobj_.onground) {
+                switch (stance_) {
+                    case Stance::HIT: next = counter_ > Constants::MOB_WANDER_MS; break;
+                    case Stance::JUMP: next = leftground; break;
+                    default:
+                        // A static (single-frame) idle pose - the red snail's stand, for one - never
+                        // reports aniend, so gating the roll on it freezes the mob in that pose for
+                        // good. Roll on the wander timer alone when the pose has nothing to play out.
+                        next = (aniend || !animations_.at(stance_).is_animated())
+                               && counter_ > Constants::MOB_WANDER_MS;
+                        break;
+                }
             }
 
             if (next) {
@@ -572,6 +602,23 @@ void Mob::give_buff(const MobBuff &buff) {
     buff_active_ = true;
 }
 
+void Mob::apply_stun(int32_t duration) {
+    if (duration <= 0 || !is_alive()) {
+        return;
+    }
+
+    stun_remaining_ = duration;
+    stun_timestep_ = 0;
+    stun_animation_.reset();
+
+    // A stun applied while the mob is in the air keeps its knockback arc. The movement lock below
+    // takes over the moment it lands, so the flinch still reads as a flinch.
+}
+
+void Mob::cancel_stun() {
+    stun_remaining_ = 0;
+}
+
 void Mob::use_skill(const MobSkill &skill) {
     if (!is_alive()) {
         return;
@@ -651,6 +698,28 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
 
     if (buff_active_) {
         buff_sprite_.draw(headpos, alpha);
+    }
+
+    if (is_stunned() && !dead_) {
+        // Three small mushrooms circle the head. The orbit is driven by the same timestep that
+        // counts down the stun, so the ring stays in sync with the status on every client.
+        constexpr float RADIUS_X = 22.0f;
+        constexpr float RADIUS_Y = 7.0f;
+        constexpr float SCALE = 0.55f;
+        constexpr float ANGLE_STEP = 2.0f * 3.14159265f / 3.0f;
+
+        float phase = static_cast<float>(stun_timestep_) * 0.004f;
+        float interopc = opacity_.get(alpha);
+
+        for (int8_t i = 0; i < 3; ++i) {
+            float angle = phase + ANGLE_STEP * i;
+            auto pos = Point<int16_t>(
+                headpos.x() + static_cast<int16_t>(std::cos(angle) * RADIUS_X),
+                headpos.y() - 16 + static_cast<int16_t>(std::sin(angle) * RADIUS_Y));
+
+            stun_animation_.draw(
+                DrawArgument(pos, SCALE, SCALE, interopc), alpha);
+        }
     }
 
     effects_.drawabove(absp, alpha);

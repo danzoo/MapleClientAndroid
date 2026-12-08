@@ -134,6 +134,15 @@ Skill::Skill(int32_t id) : skill_id_(id) {
         hit_effect_ = std::make_unique<NoHitEffect>();
     }
 
+    if (skill_id_ == SkillId::ARROW_BOMB && has_hit0 && has_hit1) {
+        // The game treats hit/0 and hit/1 as two weapon variants for most skills, but for
+        // Arrow Bomb they are the 9-frame primary blast and the 4-frame chain blast. Combat
+        // spawns them at world positions; the generic per-mob hit animation must not also fire.
+        hit_effect_ = std::make_unique<NoHitEffect>();
+        explosion_big_ = Animation(src["hit"]["0"]);
+        explosion_small_ = Animation(src["hit"]["1"]);
+    }
+
     bool has_action0 = src["action"]["0"].data_type() == img::node::type::string;
     bool has_action1 = src["action"]["1"].data_type() == img::node::type::string;
 
@@ -221,6 +230,17 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
         attack.hrange = 1.0f;
     }
 
+    // 3101005's img lt/rb is the explosion radius, not the arrow's own hit strip. The WZ box
+    // stays untouched for the server's explosion AoE, but arrow target selection and flight
+    // distance must use the same default bow strip as a plain shot: 370px reach, 192px tall,
+    // tapered from the feet instead of the 130px explosion rectangle.
+    if (skill_id_ == SkillId::ARROW_BOMB) {
+        attack.range = Rectangle<int16_t>(Constants::DEFAULT_RANGED_LT,
+                                          Constants::DEFAULT_RANGED_RB);
+        attack.preserve_rectangular_range = false;
+        attack.hrange = 1.0f;
+    }
+
     if (projectile_ && !attack.bullet) {
         switch (skill_id_) {
             case SkillId::THREE_SNAILS:
@@ -234,17 +254,26 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
         }
     }
 
+    // Melee attacks without an img lt/rb (or a skill afterimage rectangle) inherit the
+    // equipped weapon's afterimage hitbox. This covers skills with their own action too,
+    // e.g. 4201005 Savage Blow uses action "savage" and must not fall back to the 400px
+    // feet-origin cone meant for ranged/fallback skills.
+    if (attack.type == Attack::CLOSE && !projectile_ && attack.bullet == 0
+        && !default_ranged_range && stats.range.empty() && !preserve_rectangular_range_) {
+        const Rectangle<int16_t> weapon_range = user.get_afterimage().get_range();
+
+        if (!weapon_range.empty()) {
+            attack.range = weapon_range;
+            attack.preserve_rectangular_range = true;
+        }
+    }
+
     if (over_regular_) {
         attack.stance = user.get_look().get_stance();
 
-        if (attack.type == Attack::CLOSE && !projectile_ && !default_ranged_range) {
-            attack.range = user.get_afterimage().get_range();
-            attack.preserve_rectangular_range = true;
-
-            if (skill_id_ == SkillId::SLASH_BLAST) {
-                // Its weapon afterimage is drawn without the skill level's range multiplier.
-                attack.hrange = 1.0f;
-            }
+        if (attack.preserve_rectangular_range && skill_id_ == SkillId::SLASH_BLAST) {
+            // Its weapon afterimage is drawn without the skill level's range multiplier.
+            attack.hrange = 1.0f;
         }
     }
 }
@@ -263,6 +292,14 @@ Animation Skill::get_bullet(const Char &user, int32_t bulletid) const {
     return bullet_->get(user, bulletid);
 }
 
+Animation Skill::get_explosion(uint8_t stage) const {
+    if (skill_id_ != SkillId::ARROW_BOMB) {
+        return Animation();
+    }
+
+    return stage == 2 ? explosion_small_ : explosion_big_;
+}
+
 void Skill::collect_textures(std::vector<const Texture *> &textures) const {
     if (use_effect_) {
         use_effect_->collect_textures(textures);
@@ -275,6 +312,10 @@ void Skill::collect_textures(std::vector<const Texture *> &textures) const {
     }
     if (bullet_) {
         bullet_->collect_textures(textures);
+    }
+    if (skill_id_ == SkillId::ARROW_BOMB) {
+        explosion_big_.collect_textures(textures);
+        explosion_small_.collect_textures(textures);
     }
 }
 

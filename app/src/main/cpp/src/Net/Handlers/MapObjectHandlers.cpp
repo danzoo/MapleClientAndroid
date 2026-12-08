@@ -20,6 +20,8 @@
 #include <limits>
 #include <optional>
 
+#include <imgwz/wz.hpp>
+
 #include "../../Constants.h"
 #include "../../Gameplay/Stage.h"
 #include "Helpers/LoginParser.h"
@@ -695,6 +697,68 @@ void MobMoveResponseHandler::handle(InPacket &recv) const {
     }
 }
 
+namespace {
+// MonsterStatus.STUN is 0x80 and lives in the second mask on the server.
+constexpr int32_t MOB_STUN_BIT = 0x80;
+
+// How long a stun lasts is not sent in the status packet (the server writes -1 for the time),
+// so read it from the skill's WZ `time` node - 2/4/6 seconds for ARROW_BOMB - using the player's
+// current skill level. Falls back to two seconds for statuses whose skill is not in the WZ.
+int32_t mob_stun_duration(int32_t skillid) {
+    constexpr int32_t FALLBACK_MS = 2000;
+
+    if (skillid <= 0) {
+        return FALLBACK_MS;
+    }
+
+    int32_t level = Stage::get().get_player().get_skilllevel(skillid);
+    if (level <= 0) {
+        return FALLBACK_MS;
+    }
+
+    std::string strid = std::to_string(skillid);
+    img::node skill = img::wz::skill[strid.substr(0, 3) + ".img"]["skill"][strid];
+    int64_t seconds = skill["level"][level]["time"].get_integer();
+
+    return seconds > 0 ? static_cast<int32_t>(seconds * 1000) : FALLBACK_MS;
+}
+
+// Advance past one status entry. The server writes a short value, the int skill id (or a mob
+// skill id packed as two shorts, which is the same four bytes) and a short time for each set
+// bit in the two masks, in mask order. Returns the skill id for the STUN entry if present.
+bool skip_mob_status_entries(InPacket &recv,
+                             int32_t first_mask,
+                             int32_t second_mask,
+                             int32_t &stun_skillid) {
+    bool found = false;
+
+    for (uint32_t mask : { static_cast<uint32_t>(first_mask),
+                           static_cast<uint32_t>(second_mask) }) {
+        for (int bit = 0; bit < 32; ++bit) {
+            if (!(mask & (1U << bit))) {
+                continue;
+            }
+
+            if (recv.length() < 8) {
+                return found;
+            }
+
+            recv.read_short();  // value
+            int32_t skillid = recv.read_int();
+            recv.read_short();  // time, always -1 from the server
+
+            if ((mask == static_cast<uint32_t>(second_mask) && bit == 7)
+                && !found) {
+                stun_skillid = skillid;
+                found = true;
+            }
+        }
+    }
+
+    return found;
+}
+}  // namespace
+
 void ApplyMobStatusHandler::handle(InPacket &recv) const {
     int32_t oid = recv.read_int();
 
@@ -703,11 +767,15 @@ void ApplyMobStatusHandler::handle(InPacket &recv) const {
     int32_t first_mask = recv.read_int();
     int32_t second_mask = recv.read_int();
 
-    // and some more ...
+    int32_t stun_skillid = 0;
+    bool stunned = skip_mob_status_entries(
+        recv, first_mask, second_mask, stun_skillid);
 
-    std::cerr << std::endl
-              << "Opcode [242] Error: Handler exists but is not implemented."
-              << std::endl;
+    if (stunned) {
+        if (auto mob = Stage::get().get_mobs().get_mobs()->get<Mob>(oid)) {
+            mob->get().apply_stun(mob_stun_duration(stun_skillid));
+        }
+    }
 }
 
 void CancelMobStatusHandler::handle(InPacket &recv) const {
@@ -721,12 +789,12 @@ void CancelMobStatusHandler::handle(InPacket &recv) const {
     recv.read_int();
 
     if (auto mob = Stage::get().get_mobs().get_mobs()->get<Mob>(oid)) {
-        mob->get().cancel_buff(12345);  // TODO
+        if (second_mask & MOB_STUN_BIT) {
+            mob->get().cancel_stun();
+        } else {
+            mob->get().cancel_buff(12345);  // TODO: other statuses still unimplemented
+        }
     }
-
-    std::cerr << std::endl
-              << "Opcode [243] Error: Handler exists but is not implemented."
-              << std::endl;
 }
 
 void ShowMobHpHandler::handle(InPacket &recv) const {

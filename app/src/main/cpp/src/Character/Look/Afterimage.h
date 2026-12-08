@@ -36,10 +36,14 @@ public:
 
     Rectangle<int16_t> get_range() const;
 
+    // Keep the range/first frame for range and timing calculations, but skip drawing the sprite.
+    void set_visible(bool visible);
+
 private:
     Animation animation_;
     Rectangle<int16_t> range_;
     uint8_t first_frame_;
     bool displayed_;
+    bool visible_;
 };
 }  // namespace ms

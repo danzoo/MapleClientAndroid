@@ -17,6 +17,7 @@
 
 #include "../../Character/Char.h"
 #include "../../Character/Job.h"
+#include "../../Graphics/Animation.h"
 #include "../MapleMap/Mob.h"
 
 namespace ms {
@@ -47,6 +48,10 @@ public:
     virtual void apply_affected_effects(Char &user) const = 0;
 
     virtual Animation get_bullet(const Char &user, int32_t bulletid) const = 0;
+
+    // Stage 1 is the big blast at the arrow's impact, stage 2 the small chain blast on
+    // other mobs inside the explosion rectangle. Only Arrow Bomb overrides this.
+    virtual Animation get_explosion(uint8_t) const { return Animation(); }
 
     virtual bool is_attack() const = 0;
 

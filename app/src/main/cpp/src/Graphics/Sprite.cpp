@@ -35,8 +35,8 @@ void Sprite::draw(Point<int16_t> parentpos, float alpha) const {
     animation_.draw(absargs, alpha);
 }
 
-bool Sprite::update(uint16_t timestep) {
-    return animation_.update(timestep);
+bool Sprite::update(uint16_t timestep, bool finish_static) {
+    return animation_.update(timestep, finish_static);
 }
 
 bool Sprite::update() {

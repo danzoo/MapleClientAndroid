@@ -70,7 +70,8 @@ public:
     void attack(Stance::Id stance);
 
     // Arms the weapon sound queued by attack() to fire once the stance reaches this frame.
-    void set_attack_sound_frame(uint8_t frame);
+    // play_sound = false silently drops it, e.g. for spells that only use their own skill sound.
+    void set_attack_sound_frame(uint8_t frame, bool play_sound = true);
 
     void set_stance(Stance::Id stance);
 

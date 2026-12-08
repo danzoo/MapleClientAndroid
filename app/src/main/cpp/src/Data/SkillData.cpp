@@ -52,6 +52,14 @@ SkillData::SkillData(int32_t id) {
 
     for (const auto &sub : levelsrc) {
         float damage = (float)sub["damage"] / 100;
+        if (id == SkillId::ARROW_BOMB &&
+            sub["damage"].data_type() == img::node::type::none) {
+            // 3101005 的 WZ 没有 damage 节点，攻击力百分比写在 x（72%~130%）。
+            // 取 x/100 作为技能倍率，基数仍是人物当前攻击力：
+            // Skill::apply_stats 里 attack.mindamage/maxdamage *= stats.damage，
+            // 与其他攻击技能走同一条「当前攻击力 x 技能倍率」公式，不写固定伤害。
+            damage = (float)sub["x"] / 100;
+        }
         int32_t matk = sub["mad"];
         int32_t fixdamage = sub["fixdamage"];
         int32_t mastery = sub["mastery"];

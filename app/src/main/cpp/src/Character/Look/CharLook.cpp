@@ -799,7 +799,12 @@ namespace ms {
         attack_sound_pending_ = false;
     }
 
-    void CharLook::set_attack_sound_frame(uint8_t frame) {
+    void CharLook::set_attack_sound_frame(uint8_t frame, bool play_sound) {
+        if (!play_sound) {
+            attack_sound_pending_ = false;
+            return;
+        }
+
         // No afterimage means no windup to wait for: get_attackdelay reports 0 for these too.
         if (frame == 0) {
             attack_sound_.play();

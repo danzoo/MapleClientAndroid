@@ -31,7 +31,9 @@ public:
 
     void draw(Point<int16_t> parentpos, float alpha) const;
 
-    bool update(uint16_t timestep);
+    // finish_static lets one-shot effects retire a single-frame animation after its delay;
+    // static backdrops keep the default and hold their first value forever.
+    bool update(uint16_t timestep, bool finish_static = false);
 
     bool update();
 

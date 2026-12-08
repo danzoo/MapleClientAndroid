@@ -171,6 +171,15 @@ public:
 
     void give_buff(const MobBuff &buff);
 
+    // Stun applied by a player skill: the mushroom ring is drawn above the head and the mob is
+    // held still once it has landed. Duration comes from the applied status (milliseconds).
+    void apply_stun(int32_t duration);
+
+    // Clear an active stun, e.g. when the server cancels the status early.
+    void cancel_stun();
+
+    bool is_stunned() const { return stun_remaining_ > 0; }
+
     void use_skill(const MobSkill &skill);
 
     void use_attack(const MobSpecialAttack &attack);
@@ -231,6 +240,12 @@ private:
     Sprite buff_sprite_;
     int64_t buff_remaining_ = 0;
     bool buff_active_ = false;
+    // Remaining stun in milliseconds. The server owns the authoritative status; this is only a
+    // client-side mirror so the effect and the movement lock end together with the packet.
+    int32_t stun_remaining_ = 0;
+    // Animation state for the mushrooms that circle the head while stunned.
+    Animation stun_animation_;
+    uint16_t stun_timestep_ = 0;
     std::string name_;
     Sound hit_sound_;
     Sound die_sound_;

@@ -33,6 +33,25 @@ constexpr CompanionFollow::Config MAGNET_FOLLOW_CONFIG {
     80.0,                      // hard horizontal leash
     0.22                       // vertical smoothing time constant, in seconds
 };
+
+// These spells are cast with their own effects: the weapon's swing sprite and swing sound must
+// not be layered on top. Only presentation is suppressed - the weapon afterimage still supplies
+// its range and first-frame timing exactly as before.
+bool uses_no_weapon_swing(int32_t skill_id) {
+    switch (skill_id) {
+        case 2001004:  // 能量弹
+        case 2001005:  // 魔法飞弹
+        case 2101005:  // 毒爆
+        case 2201004:  // 冰冻术
+        case 2201005:  // 雷电术
+        case 2221003:  // 冰凤球
+        case 2121003:  // 火魔
+        case 2121001:  // 创世之破
+            return true;
+        default:
+            return false;
+    }
+}
 }  // namespace
 
 Char::Char(int32_t o, const CharLook &lk, const std::string &name) :
@@ -441,9 +460,12 @@ void Char::set_afterimage(int32_t skill_id) {
         weapon.get_equipdata().get_reqstat(MapleStat::Id::LEVEL);
     const std::string &ai_name = weapon.get_afterimage();
 
-    after_image_ = Afterimage(skill_id, ai_name, stance_name, weapon_level);
+    const bool no_weapon_swing = uses_no_weapon_swing(skill_id);
 
-    look_.set_attack_sound_frame(after_image_.get_first_frame());
+    after_image_ = Afterimage(skill_id, ai_name, stance_name, weapon_level);
+    after_image_.set_visible(!no_weapon_swing);
+
+    look_.set_attack_sound_frame(after_image_.get_first_frame(), !no_weapon_swing);
 }
 
 const Afterimage &Char::get_afterimage() const {

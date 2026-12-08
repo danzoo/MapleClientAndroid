@@ -50,6 +50,9 @@ uint64_t next_hit_token() {
     static std::atomic<uint64_t> token { 0 };
     return token.fetch_add(1, std::memory_order_relaxed) + 1;
 }
+
+// The small chain blasts start while the primary fireball is still expanding.
+constexpr int64_t ARROW_BOMB_CHAIN_DELAY_MS = 120;
 }  // namespace
 
 Combat::Combat(Player &player,
@@ -73,6 +76,7 @@ void Combat::clear() {
     damage_effects_.clear();
     bullets_.clear();
     damage_numbers_.clear();
+    explosions_.clear();
     preload_queue_.clear();
     preloading_ = false;
     rope_skill_delay_ = false;
@@ -122,6 +126,15 @@ void Combat::draw(double viewx, double viewy, float alpha) const {
 
     for (const auto &dmg_eff : damage_numbers_) {
         dmg_eff.draw(viewx, viewy, alpha);
+    }
+
+    // Blasts are anchored to the world, not to a mob sprite, so they stay at the exact
+    // impact position even if the target walks or dies while the animation is playing.
+    for (const auto &explosion : explosions_) {
+        Point<int16_t> screen(
+            static_cast<int16_t>(explosion.position.x() + viewx),
+            static_cast<int16_t>(explosion.position.y() + viewy));
+        explosion.animation.draw(DrawArgument(screen, explosion.flip), alpha);
     }
 }
 
@@ -200,7 +213,7 @@ void Combat::update() {
 
             switch (flight) {
                 case Bullet::Flight::ARRIVED:
-                    apply_damage_effect(mb.damageeffect);
+                    apply_bullet_damage(mb);
                     break;
                 case Bullet::Flight::FLYING:
                     mobs_.expect_hit(target_oid, 2 * Constants::TIMESTEP);
@@ -218,6 +231,9 @@ void Combat::update() {
     });
 
     damage_numbers_.remove_if([](DamageNumber &dn) { return dn.update(); });
+    explosions_.remove_if([](Explosion &explosion) {
+        return explosion.animation.update();
+    });
 }
 
 void Combat::use_move(int32_t move_id) {
@@ -630,8 +646,22 @@ void Combat::apply_bullet_effect(const BulletEffect &effect) {
     }
 
     if (bullet_effect.bullet.settarget(effect.target)) {
-        apply_damage_effect(damage);
+        apply_bullet_damage(bullet_effect);
         bullets_.pop_back();
+    }
+}
+
+void Combat::apply_bullet_damage(const BulletEffect &effect) {
+    // The arrow lands on the first victim: big blast now, small blasts shortly after.
+    apply_damage_effect(effect.damageeffect);
+
+    for (const auto &victim : effect.splash) {
+        // Stage 3 is an extra damage line on the impact target, not a second blast.
+        if (victim.explosion_stage == 3) {
+            apply_damage_effect(victim);
+        } else {
+            damage_effects_.push(ARROW_BOMB_CHAIN_DELAY_MS, victim);
+        }
     }
 }
 
@@ -642,6 +672,13 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
         || !mobs_.has_pending_hit(effect.target_oid, effect.hit_token)) {
         mobs_.finish_hit(effect.target_oid, effect.hit_token);
         return;
+    }
+
+    if (effect.explosion_stage != 0) {
+        const SpecialMove &move = get_move(effect.move_id);
+        explosions_.push_back(
+            { move.get_explosion(effect.explosion_stage),
+              effect.explosion_position, !effect.toleft });
     }
 
     Point<int16_t> head_position =
@@ -773,54 +810,123 @@ void Combat::extract_effects(const Char &user,
         Animation bullet_anim = move.get_bullet(user, result.bullet);
         Point<int16_t> origin = user.get_position();
 
-        for (const auto &[oid, wait] : order) {
-            const auto &vec = result.damage_lines.at(oid);
-            std::vector<DamageNumber> numbers = place_numbers(oid, vec);
-            Point<int16_t> body = mobs_.get_mob_body_position(oid);
+        if (result.skill == SkillId::ARROW_BOMB) {
+            // 3101005 fires one arrow; the blast at its impact point damages every listed
+            // victim. The ordinary path below would spawn one arrow per damage line, which
+            // for a 6-target explosion looks like six separate shots. Reserve every hit at
+            // the same attack frame, aim the single arrow at the nearest victim, and carry
+            // the remaining blows on that projectile until it lands.
+            const int32_t impact_oid = order.empty() ? 0 : order.front().first;
+            const uint16_t hitdelay = user.get_attackdelay(0);
 
-            size_t n = numbers.size();
-            size_t i = 0;
-
-            for (auto &number : numbers) {
-                DamageEffect effect {
-                    attack_user,   number, vec[i].first,
-                    result.toleft, oid,    move.get_id()
-                };
-
-                uint16_t hitdelay = user.get_attackdelay(i) + wait;
-                effect.hit_token = reserve_hit(oid, i, hitdelay);
-
-                int16_t yoff = static_cast<int16_t>(
-                    (static_cast<int32_t>(i) * 2 - static_cast<int32_t>(n) + 1)
-                    * Constants::ARROW_SPREAD_Y / 2);
-                Bullet hit_bullet { bullet_anim, origin + Point<int16_t>(0, yoff),
-                                    result.toleft };
-
-                bullet_effects_.emplace(hitdelay,
-                                        std::move(effect),
-                                        hit_bullet,
-                                        body + Point<int16_t>(0, yoff));
-                i++;
+            Point<int16_t> target;
+            if (impact_oid != 0) {
+                target = mobs_.get_mob_body_position(impact_oid);
+            } else {
+                int16_t flight = result.shootdistance != 0 ? result.shootdistance : 400;
+                int16_t xshift = result.toleft ? -flight : flight;
+                target = origin + Point<int16_t>(xshift, -26);
             }
-        }
 
-        if (result.damage_lines.empty()) {
-            // An unaimed projectile flies to the far edge of its attack's strip, which apply_move
-            // worked out from the weapon band (carrying the 远程箭 bonus) or the skill's own lt/rb.
-            int16_t flight = result.shootdistance != 0 ? result.shootdistance : 400;
-            int16_t xshift = result.toleft ? -flight : flight;
-            Point<int16_t> target = origin + Point<int16_t>(xshift, -26);
+            std::vector<DamageEffect> victims;
+            for (const auto &entry : order) {
+                const int32_t oid = entry.first;
+                const auto &vec = result.damage_lines.at(oid);
+                std::vector<DamageNumber> numbers = place_numbers(oid, vec);
 
-            for (int i = 0; i < result.hitcount; i++) {
-                DamageEffect effect { attack_user, {}, 0, false, 0, 0 };
-                int16_t yoff = static_cast<int16_t>(
-                    (i * 2 - result.hitcount + 1) * Constants::ARROW_SPREAD_Y / 2);
-                Bullet hit_bullet { bullet_anim, origin + Point<int16_t>(0, yoff),
-                                    result.toleft };
-                bullet_effects_.emplace(user.get_attackdelay(i),
-                                        std::move(effect),
-                                        hit_bullet,
-                                        target + Point<int16_t>(0, yoff));
+                size_t i = 0;
+                for (auto &number : numbers) {
+                    DamageEffect effect {
+                        attack_user,   number, vec[i].first,
+                        result.toleft, oid,    move.get_id()
+                    };
+                    effect.hit_token = reserve_hit(oid, i, hitdelay);
+                    victims.push_back(std::move(effect));
+                    i++;
+                }
+            }
+
+            DamageEffect impact { attack_user, {}, 0, false, 0, 0 };
+            bool impact_assigned = false;
+            std::vector<DamageEffect> splash;
+            for (auto &victim : victims) {
+                if (victim.target_oid == impact_oid && !impact_assigned) {
+                    victim.explosion_stage = 1;
+                    victim.explosion_position = target;
+                    impact = std::move(victim);
+                    impact_assigned = true;
+                    continue;
+                }
+
+                if (victim.target_oid == impact_oid) {
+                    // Extra damage lines on the impact target share the primary blast.
+                    victim.explosion_stage = 3;
+                } else {
+                    // Every other damaged mob gets the small chain blast, regardless of
+                    // where it stands relative to the WZ lt/rb explosion rectangle.
+                    victim.explosion_stage = 2;
+                    victim.explosion_position =
+                        mobs_.get_mob_body_position(victim.target_oid);
+                }
+                splash.push_back(std::move(victim));
+            }
+
+            Bullet hit_bullet { bullet_anim, origin, result.toleft };
+            bullet_effects_.emplace(hitdelay,
+                                    std::move(impact),
+                                    std::move(hit_bullet),
+                                    target,
+                                    std::move(splash));
+        } else {
+            for (const auto &[oid, wait] : order) {
+                const auto &vec = result.damage_lines.at(oid);
+                std::vector<DamageNumber> numbers = place_numbers(oid, vec);
+                Point<int16_t> body = mobs_.get_mob_body_position(oid);
+
+                size_t n = numbers.size();
+                size_t i = 0;
+
+                for (auto &number : numbers) {
+                    DamageEffect effect {
+                        attack_user,   number, vec[i].first,
+                        result.toleft, oid,    move.get_id()
+                    };
+
+                    uint16_t hitdelay = user.get_attackdelay(i) + wait;
+                    effect.hit_token = reserve_hit(oid, i, hitdelay);
+
+                    int16_t yoff = static_cast<int16_t>(
+                        (static_cast<int32_t>(i) * 2 - static_cast<int32_t>(n) + 1)
+                        * Constants::ARROW_SPREAD_Y / 2);
+                    Bullet hit_bullet { bullet_anim, origin + Point<int16_t>(0, yoff),
+                                        result.toleft };
+
+                    bullet_effects_.emplace(hitdelay,
+                                            std::move(effect),
+                                            hit_bullet,
+                                            body + Point<int16_t>(0, yoff));
+                    i++;
+                }
+            }
+
+            if (result.damage_lines.empty()) {
+                // An unaimed projectile flies to the far edge of its attack's strip, which apply_move
+                // worked out from the weapon band (carrying the 远程箭 bonus) or the skill's own lt/rb.
+                int16_t flight = result.shootdistance != 0 ? result.shootdistance : 400;
+                int16_t xshift = result.toleft ? -flight : flight;
+                Point<int16_t> target = origin + Point<int16_t>(xshift, -26);
+
+                for (int i = 0; i < result.hitcount; i++) {
+                    DamageEffect effect { attack_user, {}, 0, false, 0, 0 };
+                    int16_t yoff = static_cast<int16_t>(
+                        (i * 2 - result.hitcount + 1) * Constants::ARROW_SPREAD_Y / 2);
+                    Bullet hit_bullet { bullet_anim, origin + Point<int16_t>(0, yoff),
+                                        result.toleft };
+                    bullet_effects_.emplace(user.get_attackdelay(i),
+                                            std::move(effect),
+                                            hit_bullet,
+                                            target + Point<int16_t>(0, yoff));
+                }
             }
         }
     } else {

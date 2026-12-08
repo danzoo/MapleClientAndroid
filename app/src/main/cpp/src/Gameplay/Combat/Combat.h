@@ -17,8 +17,10 @@
 
 #include <chrono>
 #include <deque>
+#include <vector>
 
 #include "../../Character/Player.h"
+#include "../../Graphics/Animation.h"
 #include "../../Template/TimedQueue.h"
 #include "../MapleMap/MapChars.h"
 #include "../MapleMap/MapMobs.h"
@@ -101,12 +103,25 @@ private:
         uint8_t knockback = 0;
         // Nonzero for an aimed damage line registered on the original mob instance.
         uint64_t hit_token = 0;
+        // Arrow Bomb only: 1 = primary blast at the impact point, 2 = chain blast on
+        // another mob inside the WZ lt/rb rectangle, 3 = extra damage line on the impact
+        // target (lands with the primary blast but draws no second explosion). 0 = none.
+        uint8_t explosion_stage = 0;
+        Point<int16_t> explosion_position;
+    };
+
+    struct Explosion {
+        Animation animation;
+        Point<int16_t> position;
+        bool flip;
     };
 
     struct BulletEffect {
         DamageEffect damageeffect;
         Bullet bullet;
         Point<int16_t> target;
+        // Explosion-arrow victims: one projectile lands, then every listed blow is applied.
+        std::vector<DamageEffect> splash;
     };
 
     using HitTokens = std::unordered_map<int32_t, std::vector<uint64_t>>;
@@ -137,6 +152,8 @@ private:
     void apply_rush(const AttackResult &result);
 
     void apply_bullet_effect(const BulletEffect &effect);
+
+    void apply_bullet_damage(const BulletEffect &effect);
 
     void apply_damage_effect(const DamageEffect &effect);
 
@@ -170,6 +187,7 @@ private:
 
     std::list<BulletEffect> bullets_;
     std::list<DamageNumber> damage_numbers_;
+    std::list<Explosion> explosions_;
 
 #ifdef MS_DEBUG_HITBOXES
     struct DebugTarget {
