@@ -70,6 +70,9 @@ public:
                       const SpecialMove &move,
                       uint8_t knockback = 0);
 
+    // Reveal a stun that was waiting for its Arrow Bomb blast on this mob.
+    void reveal_stun(int32_t oid);
+
     // Record damage a character dealt to a mob, mirroring the server's drop-ownership rule.
     void note_damage(int32_t oid, int32_t cid, int32_t damage);
 

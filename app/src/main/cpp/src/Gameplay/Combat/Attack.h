@@ -151,6 +151,9 @@ struct AttackResult {
     // learns this on its own - nothing here reports mob movement - so without it the server
     // computes range, aggro and drop positions around the spot the mob spawned at.
     std::unordered_map<int32_t, Point<int16_t>> target_positions;
+    // Arrow Bomb only: body centre of the mob the arrow lands on. The client anchors its WZ
+    // lt/rb blast rectangle here; target selection and packet damage stay client-authoritative.
+    Point<int16_t> blast_position;
     // Milliseconds until this attack actually lands, reported to the server so it can hold back
     // the mob's death and its loot until then instead of killing it mid-swing.
     uint16_t hitdelay = 0;

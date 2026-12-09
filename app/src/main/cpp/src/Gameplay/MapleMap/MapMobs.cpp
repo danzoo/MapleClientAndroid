@@ -174,6 +174,13 @@ void MapMobs::apply_damage(int32_t oid,
     }
 }
 
+void MapMobs::reveal_stun(int32_t oid) {
+    flush_spawn_events();
+    if (auto mob = mobs_.get<Mob>(oid); mob) {
+        mob->get().reveal_stun();
+    }
+}
+
 void MapMobs::queue_hit(int32_t oid, uint64_t token, uint16_t delay) {
     flush_spawn_events();
     if (auto mob = mobs_.get<Mob>(oid)) {

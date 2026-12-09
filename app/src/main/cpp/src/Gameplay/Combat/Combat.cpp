@@ -53,6 +53,11 @@ uint64_t next_hit_token() {
 
 // The small chain blasts start while the primary fireball is still expanding.
 constexpr int64_t ARROW_BOMB_CHAIN_DELAY_MS = 120;
+
+#ifdef MS_DEBUG_HITBOXES
+// Long enough to cover the arrow flight plus the blast animation after a cast.
+constexpr int64_t ARROW_BOMB_DEBUG_RANGE_MS = 1500;
+#endif
 }  // namespace
 
 Combat::Combat(Player &player,
@@ -84,6 +89,8 @@ void Combat::clear() {
 #ifdef MS_DEBUG_HITBOXES
     debug_attack_hitbox_.reset();
     debug_targets_.clear();
+    debug_explosion_range_.reset();
+    debug_explosion_range_timer_ = false;
 #endif
 }
 
@@ -147,6 +154,18 @@ void Combat::draw_debug_hitboxes(double viewx, double viewy) const {
         }
     }
 
+    // 3101005's WZ lt/rb is the blast area, not the arrow's hit strip. Draw that area
+    // around the impact point so it can be compared with the arrow hitbox above.
+    if (debug_explosion_range_timer_ && debug_explosion_range_) {
+        const Color explosion_color(1.0f, 0.75f, 0.1f, 0.95f);
+        AttackHitbox(*debug_explosion_range_).for_each_outline_edge(
+            [viewx, viewy, &explosion_color](Point<int32_t> from, Point<int32_t> to) {
+                GraphicsGL::get().draw_debug_line(
+                    Point<double>(from.x() + viewx, from.y() + viewy),
+                    Point<double>(to.x() + viewx, to.y() + viewy), explosion_color);
+            });
+    }
+
     if (!player_.is_attacking() || !debug_attack_hitbox_
         || player_.get_stats().get_stat(MapleStat::Id::HP) == 0) {
         return;
@@ -193,6 +212,7 @@ void Combat::update() {
         rope_skill_delay_ = false;
     }
 #ifdef MS_DEBUG_HITBOXES
+    debug_explosion_range_timer_.update();
     if (!player_.is_attacking() || player_.get_stats().get_stat(MapleStat::Id::HP) == 0) {
         debug_attack_hitbox_.reset();
         debug_targets_.clear();
@@ -489,6 +509,36 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
         }
 #endif
 
+        // 3101005 targets are chosen here, like every other skill. The arrow lands on the
+        // nearest mob in its bow strip; the WZ lt/rb rectangle around that body centre is the
+        // real blast area, so every mob standing in it joins the same packet as a normal target.
+        if (result.skill == SkillId::ARROW_BOMB && !mob_targets.empty()) {
+            const Point<int16_t> centre = mobs_.get_mob_body_position(mob_targets.front());
+            result.blast_position = centre;
+
+            const Rectangle<int16_t> blast = SkillData::get(move.get_id())
+                                                 .get_stats(player_.get_skilllevel(move.get_id()))
+                                                 .range;
+            if (!blast.empty()) {
+                Rectangle<int16_t> blast_box = blast;
+                blast_box.shift(centre);
+                for (const auto &entry : *mob_objs) {
+                    const auto *mob = static_cast<const Mob *>(entry.second.get());
+                    if (!mob || !mob->is_alive()) {
+                        continue;
+                    }
+                    const int32_t oid = mob->get_oid();
+                    if (std::find(mob_targets.begin(), mob_targets.end(), oid)
+                        != mob_targets.end()) {
+                        continue;
+                    }
+                    if (blast_box.contains(mob->get_position())) {
+                        mob_targets.push_back(oid);
+                    }
+                }
+            }
+        }
+
         mobs_.send_attack(result, attack, mob_targets, mobcount);
         result.attacker = player_.get_oid();
         extract_effects(player_, move, result);
@@ -679,6 +729,11 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
         explosions_.push_back(
             { move.get_explosion(effect.explosion_stage),
               effect.explosion_position, !effect.toleft });
+
+        // The stun status packet arrives when the server processes the hit, but the blast is
+        // queued behind the arrow's flight. Release the pending stun here so the mushroom ring
+        // and the movement lock start on the same frame the explosion is drawn.
+        mobs_.reveal_stun(effect.target_oid);
     }
 
     Point<int16_t> head_position =
@@ -786,6 +841,16 @@ void Combat::extract_effects(const Char &user,
                 total += amount;
             }
             mobs_.note_damage(oid, result.attacker, static_cast<int32_t>(total));
+        } else if (original_target && reserved_hits) {
+            // A kill can arrive before the echoed attack is applied. The mob is then DIE/fading
+            // and cannot be selected again, so none of these reserved lines will ever be turned
+            // into a damage effect. Retire them here or the mob waits on its own tokens forever.
+            auto target = reserved_hits->find(oid);
+            if (target != reserved_hits->end()) {
+                for (uint64_t token : target->second) {
+                    mobs_.finish_hit(oid, token);
+                }
+            }
         }
     }
 
@@ -820,13 +885,34 @@ void Combat::extract_effects(const Char &user,
             const uint16_t hitdelay = user.get_attackdelay(0);
 
             Point<int16_t> target;
-            if (impact_oid != 0) {
+            if (result.skill == SkillId::ARROW_BOMB && impact_oid != 0) {
+                // Keep the visual explosion pinned to the same centre apply_move() used to
+                // select the blast victims, even if another victim ends up closer to the player.
+                target = result.blast_position;
+            } else if (impact_oid != 0) {
                 target = mobs_.get_mob_body_position(impact_oid);
             } else {
                 int16_t flight = result.shootdistance != 0 ? result.shootdistance : 400;
                 int16_t xshift = result.toleft ? -flight : flight;
                 target = origin + Point<int16_t>(xshift, -26);
             }
+
+            const Rectangle<int16_t> blast = SkillData::get(move.get_id())
+                                                 .get_stats(attack_user.skill_level).range;
+
+#ifdef MS_DEBUG_HITBOXES
+            // Snapshot the WZ blast rectangle at the same impact point the explosion uses,
+            // so the debug overlay shows the real area instead of the bow's attack strip.
+            if (impact_oid != 0 && !blast.empty()) {
+                Rectangle<int16_t> debug_blast = blast;
+                debug_blast.shift(target);
+                debug_explosion_range_ = debug_blast;
+                debug_explosion_range_timer_.set_for(ARROW_BOMB_DEBUG_RANGE_MS);
+            } else {
+                debug_explosion_range_.reset();
+                debug_explosion_range_timer_ = false;
+            }
+#endif
 
             std::vector<DamageEffect> victims;
             for (const auto &entry : order) {

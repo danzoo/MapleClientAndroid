@@ -31,6 +31,7 @@
 #ifdef MS_DEBUG_HITBOXES
 #include <optional>
 #include <vector>
+#include "../../Util/TimedBool.h"
 #include "AttackHitbox.h"
 #endif
 
@@ -200,6 +201,11 @@ private:
     // Exact world-space snapshots used to select targets; never move them with the sprites.
     std::optional<AttackHitbox> debug_attack_hitbox_;
     std::vector<DebugTarget> debug_targets_;
+
+    // Arrow Bomb only: the WZ lt/rb blast rectangle anchored at the arrow's impact point,
+    // kept until the short post-cast draw window expires.
+    std::optional<Rectangle<int16_t>> debug_explosion_range_;
+    TimedBool debug_explosion_range_timer_;
 #endif
 
     // Skill preloading state

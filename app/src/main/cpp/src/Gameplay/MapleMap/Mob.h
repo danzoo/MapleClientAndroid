@@ -22,6 +22,7 @@
 #include "../../Audio/Audio.h"
 #include "../../Graphics/EffectLayer.h"
 #include "../../Graphics/Geometry.h"
+#include "../../Graphics/RecurringEffect.h"
 #include "../../Util/Randomizer.h"
 #include "../../Util/TimedBool.h"
 #include "../Combat/Attack.h"
@@ -171,14 +172,20 @@ public:
 
     void give_buff(const MobBuff &buff);
 
-    // Stun applied by a player skill: the mushroom ring is drawn above the head and the mob is
-    // held still once it has landed. Duration comes from the applied status (milliseconds).
-    void apply_stun(int32_t duration);
+    // Stun applied by a player skill: the stun ring animation from that skill's WZ node is
+    // played and the mob is held still once it has landed. Duration comes from the applied
+    // status (milliseconds). Arrow Bomb's status packet arrives before its blast, so that
+    // skill waits for reveal_stun() instead of showing the ring while the arrow is in flight.
+    void apply_stun(int32_t duration, bool wait_for_explosion, int32_t skillid);
+
+    // Start a stun that was waiting for its explosion. Also the fallback for status packets whose
+    // blast never plays locally (e.g. another player's arrow bomb).
+    void reveal_stun();
 
     // Clear an active stun, e.g. when the server cancels the status early.
     void cancel_stun();
 
-    bool is_stunned() const { return stun_remaining_ > 0; }
+    bool is_stunned() const { return stun_remaining_ > 0 && !stun_visual_pending_; }
 
     void use_skill(const MobSkill &skill);
 
@@ -201,8 +208,15 @@ private:
     // Set the stance by enum value.
     void set_stance(Stance newstance);
 
-    // Start the death animation.
+    // Start the death sequence. The DIE pose and sound start as soon as the kill is accepted;
+    // a ground mob that was airborne keeps falling while that animation plays.
     void apply_death();
+
+    // Switch to the DIE pose and play the death sound.
+    void start_death_pose();
+
+    // Add the WZ stun-ring animation to the recurring overlay.
+    void start_stun_effect();
 
     // Decide on the next state.
     void next_move();
@@ -243,9 +257,15 @@ private:
     // Remaining stun in milliseconds. The server owns the authoritative status; this is only a
     // client-side mirror so the effect and the movement lock end together with the packet.
     int32_t stun_remaining_ = 0;
-    // Animation state for the mushrooms that circle the head while stunned.
+    // True between the status packet and the explosion that should reveal the effect. While set,
+    // is_stunned() is false, so neither the ring nor the movement lock starts early.
+    bool stun_visual_pending_ = false;
+    // Upper bound on the wait, in case the matching blast never reaches this client.
+    int32_t stun_visual_wait_ = 0;
+    // The stun ring from the applied skill's WZ "mob" node, played as a recurring overlay.
     Animation stun_animation_;
-    uint16_t stun_timestep_ = 0;
+    bool stun_has_effect_ = false;
+    RecurringEffect stun_effects_;
     std::string name_;
     Sound hit_sound_;
     Sound die_sound_;
@@ -310,12 +330,22 @@ private:
     // Set when the kill arrived while the client still had a blow coming for this mob: the flinch
     // waits for that blow, and the death animation waits for the flinch.
     bool death_pending_;
+    // A ground mob killed while airborne keeps its knockback arc and falls to a foothold while the
+    // DIE animation already plays. The corpse is held until that landing; the loot's origin stays
+    // at the in-air kill point because it is carried by the server's drop packet, untouched here.
+    bool death_falling_ = false;
+    // Watchdog for a fall that never reaches a foothold: never leave a dead sprite in the air.
+    int16_t death_fall_time_ = 0;
     // Set once the flinch and its sound for the blow being waited on have been played, so the
     // death doesn't add a second reaction for the same swing.
     bool hit_played_;
     // Both countdowns are in milliseconds of game time; tokens, not the estimate, gate death.
     int16_t death_wait_;
     int32_t pending_hit_;
+    // Time since the queued-hit estimate ran out while tokens are still registered. An effect
+    // that never arrives (for example an echo attack suppressed by an earlier kill) would
+    // otherwise hold death_pending_ open forever and leave the sprite on the map.
+    int16_t pending_hit_stale_ = 0;
     std::unordered_set<uint64_t> pending_hits_;
     Linear<float> opacity_;
 };

@@ -22,6 +22,7 @@
 
 #include <imgwz/wz.hpp>
 
+#include "../../Character/SkillId.h"
 #include "../../Constants.h"
 #include "../../Gameplay/Stage.h"
 #include "Helpers/LoginParser.h"
@@ -725,37 +726,41 @@ int32_t mob_stun_duration(int32_t skillid) {
 
 // Advance past one status entry. The server writes a short value, the int skill id (or a mob
 // skill id packed as two shorts, which is the same four bytes) and a short time for each set
-// bit in the two masks, in mask order. Returns the skill id for the STUN entry if present.
+// bit in the two masks, in mask order. The status map on the server is a ConcurrentHashMap, so
+// its entry order is not tied to mask order - but every entry in one packet comes from the same
+// MonsterStatusEffect and therefore carries the same skill id. We only need to know that STUN is
+// in the packet, then any entry gives us the skill id to look the duration up with.
 bool skip_mob_status_entries(InPacket &recv,
                              int32_t first_mask,
                              int32_t second_mask,
                              int32_t &stun_skillid) {
-    bool found = false;
+    const uint32_t masks[] = { static_cast<uint32_t>(first_mask),
+                               static_cast<uint32_t>(second_mask) };
+    const bool has_stun = (masks[1] & MOB_STUN_BIT) != 0;
+    bool got_skillid = false;
 
-    for (uint32_t mask : { static_cast<uint32_t>(first_mask),
-                           static_cast<uint32_t>(second_mask) }) {
+    for (uint32_t mask : masks) {
         for (int bit = 0; bit < 32; ++bit) {
             if (!(mask & (1U << bit))) {
                 continue;
             }
 
             if (recv.length() < 8) {
-                return found;
+                return false;
             }
 
-            recv.read_short();  // value
+            recv.read_short();  // status value
             int32_t skillid = recv.read_int();
             recv.read_short();  // time, always -1 from the server
 
-            if ((mask == static_cast<uint32_t>(second_mask) && bit == 7)
-                && !found) {
+            if (has_stun && !got_skillid && skillid != 0) {
                 stun_skillid = skillid;
-                found = true;
+                got_skillid = true;
             }
         }
     }
 
-    return found;
+    return has_stun && got_skillid;
 }
 }  // namespace
 
@@ -773,7 +778,11 @@ void ApplyMobStatusHandler::handle(InPacket &recv) const {
 
     if (stunned) {
         if (auto mob = Stage::get().get_mobs().get_mobs()->get<Mob>(oid)) {
-            mob->get().apply_stun(mob_stun_duration(stun_skillid));
+            // Arrow Bomb's status packet beats its blast to the client. Hold the ring and the
+            // movement lock until Combat draws the explosion; other stun skills start at once.
+            mob->get().apply_stun(mob_stun_duration(stun_skillid),
+                                  stun_skillid == SkillId::ARROW_BOMB,
+                                  stun_skillid);
         }
     }
 }
@@ -783,7 +792,7 @@ void CancelMobStatusHandler::handle(InPacket &recv) const {
 
     recv.read_long();
 
-    int32_t first_mask = recv.read_int();
+    recv.read_int();  // first mask - only STUN (second mask) is handled here
     int32_t second_mask = recv.read_int();
 
     recv.read_int();

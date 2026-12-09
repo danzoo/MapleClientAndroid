@@ -39,6 +39,15 @@ auto fn_move_mob = []<typename... T>(T && ...args) {
 // How long a mob spends coming in and going out. The time is named in Constants and the step is
 // whatever the updates it takes to spend it work out to.
 constexpr float FADE_STEP = Constants::TIMESTEP / Constants::MOB_FADE_MS;
+
+// Grace period after the queued-hit estimate expires. Real blows either arrive before this or
+// keep the estimate alive while their projectile is flying; anything left after the grace is a
+// token whose effect was dropped and must not block the death animation.
+constexpr int16_t PENDING_HIT_STALE_MS = 600;
+
+// Upper bound on the post-kill fall. Almost every drop ends on a foothold well before this; the
+// timer only exists so a mob knocked off the bottom of the map still finishes its death animation.
+constexpr int16_t DEATH_FALL_TIMEOUT_MS = 3000;
 }  // namespace
 
 Mob::Mob(int32_t oi,
@@ -97,10 +106,6 @@ Mob::Mob(int32_t oi,
     animations_[Stance::HIT] = art["hit1"];
     animations_[Stance::DIE] = art["die1"];
 
-    // The stun ring reuses the spore's stand frame: it is the game's own small mushroom sprite, so
-    // the effect needs no extra WZ resources. Three scaled copies orbit the head while stunned.
-    stun_animation_ = Animation(img::wz::mob["0100100.img"]["stand"]);
-
     name_ = std::string(img::wz::string["Mob.img"][std::to_string(mid)]["name"]);
 
     img::node sndsrc = img::wz::sound["Mob.img"][strid];
@@ -152,9 +157,12 @@ Mob::Mob(int32_t oi,
     dead_ = false;
     fading_ = false;
     death_pending_ = false;
+    death_falling_ = false;
+    death_fall_time_ = 0;
     hit_played_ = false;
     death_wait_ = 0;
     pending_hit_ = 0;
+    pending_hit_stale_ = 0;
     set_stance(st);
     fly_direction_ = STRAIGHT;
     counter_ = 0;
@@ -218,7 +226,9 @@ int8_t Mob::update(const Physics &physics) {
         set_stance(Stance::STAND);
     }
 
-    if (aniend && stance_ == Stance::DIE) {
+    // The DIE animation plays during the fall too. Its end does not remove the sprite until the
+    // mob has actually landed, otherwise a long knockback arc would erase it in mid-air.
+    if (aniend && stance_ == Stance::DIE && !death_falling_) {
         dead_ = true;
     }
 
@@ -235,18 +245,43 @@ int8_t Mob::update(const Physics &physics) {
             // An old HIT may finish while another arrow is queued or flying. Neither its
             // animation end nor the flinch timeout may start DIE before those hits settle.
             death_wait_ = 0;
-        } else if (stance_ == Stance::HIT) {
-            if (aniend || (death_wait_ += Constants::TIMESTEP)
-                >= Constants::HIT_DEATH_WAIT) {
+
+            // A token whose effect was dropped has no arrival to retire it. Once the wait
+            // estimate is long past and nothing has extended it, stop waiting so the death
+            // animation can finish instead of leaving the sprite standing on the map.
+            if (pending_hit_ > 0) {
+                pending_hit_stale_ = 0;
+            } else if ((pending_hit_stale_ += Constants::TIMESTEP)
+                       >= PENDING_HIT_STALE_MS) {
+                pending_hits_.clear();
+                pending_hit_ = 0;
                 apply_death();
             }
-        } else if (hit_played_ || !can_hit_) {
-            apply_death();
         } else {
-            // No local attack is available to supply the final flinch.
-            set_stance(Stance::HIT);
-            hit_sound_.play();
-            hit_played_ = true;
+            pending_hit_stale_ = 0;
+
+            if (stance_ == Stance::HIT) {
+                if (aniend || (death_wait_ += Constants::TIMESTEP)
+                    >= Constants::HIT_DEATH_WAIT) {
+                    apply_death();
+                }
+            } else if (hit_played_ || !can_hit_) {
+                apply_death();
+            } else {
+                // No local attack is available to supply the final flinch.
+                set_stance(Stance::HIT);
+                hit_sound_.play();
+                hit_played_ = true;
+            }
+        }
+    }
+
+    if (death_falling_) {
+        death_fall_time_ += Constants::TIMESTEP;
+
+        if (death_fall_time_ >= DEATH_FALL_TIMEOUT_MS) {
+            death_falling_ = false;
+            death_fall_time_ = 0;
         }
     }
 
@@ -274,6 +309,7 @@ int8_t Mob::update(const Physics &physics) {
     }
 
     effects_.update();
+    stun_effects_.update();
     show_hp_.update();
 
     if (buff_active_) {
@@ -285,20 +321,51 @@ int8_t Mob::update(const Physics &physics) {
         }
     }
 
-    // Advance the stun clock and the mushroom ring in lockstep. Both stop as soon as the status is
+    // Advance the stun clock alongside the WZ ring overlay. Both stop as soon as the status is
     // over so the effect and the movement lock never disagree about whether the mob is stunned.
-    bool was_stunned = is_stunned();
-    if (was_stunned) {
+    // A stun waiting for its explosion still counts down (the server's clock has already started),
+    // but nothing is drawn and no movement is held until reveal_stun() releases it.
+    if (stun_remaining_ > 0) {
         stun_remaining_ -= Constants::TIMESTEP;
-        stun_timestep_ += Constants::TIMESTEP;
-        stun_animation_.update(Constants::TIMESTEP);
+
+        if (stun_visual_pending_) {
+            stun_visual_wait_ -= Constants::TIMESTEP;
+
+            if (stun_visual_wait_ <= 0) {
+                reveal_stun();
+            }
+        } else {
+            // Hold the idle pose too. Zeroing the forces stops the mob walking, but leaving it in
+            // a MOVE/JUMP stance would play a walk cycle in place beneath the stun ring.
+            if (phobj_.onground && !dying_ && !dead_ && stance_ != Stance::STAND) {
+                set_stance(Stance::STAND);
+            }
+        }
 
         if (stun_remaining_ <= 0) {
-            stun_remaining_ = 0;
+            cancel_stun();
         }
     }
 
-    if (!dying_) {
+    // A ground mob killed in mid-air is still carried by gravity to its foothold. The DIE pose is
+    // already playing; no stance drive, wander roll or movement packet runs during the fall, and
+    // the sprite is only allowed to disappear once it has landed.
+    const bool falling_to_death = dying_ && !phobj_.onground && !can_fly_
+                                  && (death_pending_ || death_falling_)
+                                  && phobj_.is_flag_not_set(
+                                      PhysicsObject::Flag::NO_GRAVITY);
+
+    if (falling_to_death) {
+        phobj_.hforce = 0.0;
+        phobj_.vforce = 0.0;
+        physics.move_object(phobj_);
+
+        if (death_falling_ && phobj_.onground) {
+            // Touchdown: let the in-flight DIE animation finish from here instead of restarting it.
+            death_falling_ = false;
+            death_fall_time_ = 0;
+        }
+    } else if (!dying_) {
         if (!control_ && remote_position_) {
             // The controller's relayed path is authoritative. Ease toward the latest reported
             // position: a hard set makes every correction (handoff, range re-entry, skill move)
@@ -602,21 +669,60 @@ void Mob::give_buff(const MobBuff &buff) {
     buff_active_ = true;
 }
 
-void Mob::apply_stun(int32_t duration) {
+void Mob::apply_stun(int32_t duration, bool wait_for_explosion, int32_t skillid) {
     if (duration <= 0 || !is_alive()) {
         return;
     }
 
     stun_remaining_ = duration;
-    stun_timestep_ = 0;
-    stun_animation_.reset();
+    stun_visual_pending_ = wait_for_explosion;
+    stun_visual_wait_ = 1000;
+    stun_effects_ = RecurringEffect();
+    stun_has_effect_ = false;
+
+    // The circle of stars is authored per skill as the "mob" node in Skill.wz. Play that
+    // existing animation instead of composing an effect out of mob sprites.
+    std::string strid = std::to_string(skillid);
+    img::node src = img::wz::skill[strid.substr(0, 3) + ".img"]["skill"][strid]["mob"];
+    if (src.size() > 0) {
+        stun_animation_ = Animation(src);
+        stun_has_effect_ = true;
+    }
+
+    if (!wait_for_explosion) {
+        start_stun_effect();
+    }
 
     // A stun applied while the mob is in the air keeps its knockback arc. The movement lock below
     // takes over the moment it lands, so the flinch still reads as a flinch.
 }
 
+void Mob::start_stun_effect() {
+    stun_effects_ = RecurringEffect();
+    if (!stun_has_effect_) {
+        return;
+    }
+
+    stun_animation_.reset();
+    stun_effects_.add(stun_animation_, DrawArgument(), 0);
+}
+
+void Mob::reveal_stun() {
+    if (stun_remaining_ <= 0 || !stun_visual_pending_) {
+        return;
+    }
+
+    // Start the WZ ring from its first frame on the exact frame the blast plays.
+    stun_visual_pending_ = false;
+    start_stun_effect();
+}
+
 void Mob::cancel_stun() {
     stun_remaining_ = 0;
+    stun_visual_pending_ = false;
+    stun_visual_wait_ = 0;
+    stun_has_effect_ = false;
+    stun_effects_ = RecurringEffect();
 }
 
 void Mob::use_skill(const MobSkill &skill) {
@@ -700,29 +806,12 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
         buff_sprite_.draw(headpos, alpha);
     }
 
-    if (is_stunned() && !dead_) {
-        // Three small mushrooms circle the head. The orbit is driven by the same timestep that
-        // counts down the stun, so the ring stays in sync with the status on every client.
-        constexpr float RADIUS_X = 22.0f;
-        constexpr float RADIUS_Y = 7.0f;
-        constexpr float SCALE = 0.55f;
-        constexpr float ANGLE_STEP = 2.0f * 3.14159265f / 3.0f;
-
-        float phase = static_cast<float>(stun_timestep_) * 0.004f;
-        float interopc = opacity_.get(alpha);
-
-        for (int8_t i = 0; i < 3; ++i) {
-            float angle = phase + ANGLE_STEP * i;
-            auto pos = Point<int16_t>(
-                headpos.x() + static_cast<int16_t>(std::cos(angle) * RADIUS_X),
-                headpos.y() - 16 + static_cast<int16_t>(std::sin(angle) * RADIUS_Y));
-
-            stun_animation_.draw(
-                DrawArgument(pos, SCALE, SCALE, interopc), alpha);
-        }
-    }
-
     effects_.drawabove(absp, alpha);
+
+    // The stun ring is registered at z=0, which RecurringEffect treats as an above-layer
+    // effect. Anchor it at the head (the WZ frame has a centred origin) so it circles above
+    // the mob instead of sitting at its feet or being hidden behind the sprite.
+    stun_effects_.drawabove(headpos, alpha);
 }
 
 void Mob::set_control(int8_t mode) {
@@ -847,7 +936,11 @@ void Mob::kill(int8_t animation) {
         case 0:
             pending_hits_.clear();
             pending_hit_ = 0;
+            pending_hit_stale_ = 0;
             death_pending_ = false;
+            death_falling_ = false;
+            death_fall_time_ = 0;
+            cancel_stun();
             deactivate();
             break;
         case 1:
@@ -861,8 +954,9 @@ void Mob::kill(int8_t animation) {
                 death_pending_ = true;
                 death_wait_ = 0;
 
-                // Movement stops the moment the mob is marked dying, so a mob that was walking has
-                // to stop moving its legs too or it slides through the wait.
+                // A mob that was walking stops its legs during the wait. One that was already in
+                // the air keeps falling (see falling_to_death in update) while the DIE animation
+                // plays, and only disappears after it lands.
                 if (stance_ == Stance::MOVE) {
                     set_stance(Stance::STAND);
                 }
@@ -873,7 +967,11 @@ void Mob::kill(int8_t animation) {
         case 2:
             pending_hits_.clear();
             pending_hit_ = 0;
+            pending_hit_stale_ = 0;
             death_pending_ = false;
+            death_falling_ = false;
+            death_fall_time_ = 0;
+            cancel_stun();
             fading_ = true;
             dying_ = true;
             break;
@@ -1077,6 +1175,7 @@ void Mob::apply_damage(int32_t damage, bool toleft, uint8_t knockback) {
 void Mob::queue_hit(uint64_t token, int32_t millis) {
     if (token != 0 && can_receive_hit() && pending_hits_.insert(token).second) {
         hit_played_ = false;
+        pending_hit_stale_ = 0;
         expect_hit(millis);
     }
 }
@@ -1088,6 +1187,7 @@ bool Mob::has_pending_hit(uint64_t token) const {
 void Mob::finish_hit(uint64_t token) {
     if (pending_hits_.erase(token) != 0 && pending_hits_.empty()) {
         pending_hit_ = 0;
+        pending_hit_stale_ = 0;
     }
 }
 
@@ -1117,6 +1217,26 @@ void Mob::apply_death() {
     death_pending_ = false;
     pending_hits_.clear();
     pending_hit_ = 0;
+    pending_hit_stale_ = 0;
+    cancel_stun();
+
+    // A ground mob killed in the air plays DIE while it falls. Flyers never reach a foothold, so
+    // they keep the old behaviour: die in place where the blow landed.
+    const bool fall_to_ground = !phobj_.onground && !can_fly_
+                                && phobj_.is_flag_not_set(
+                                    PhysicsObject::Flag::NO_GRAVITY);
+
+    start_death_pose();
+
+    if (fall_to_ground) {
+        death_falling_ = true;
+        death_fall_time_ = 0;
+    }
+}
+
+void Mob::start_death_pose() {
+    death_falling_ = false;
+    death_fall_time_ = 0;
     set_stance(Stance::DIE);
     die_sound_.play();
     dying_ = true;
