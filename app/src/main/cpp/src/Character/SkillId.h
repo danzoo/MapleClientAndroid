@@ -38,18 +38,18 @@ enum Id : uint32_t {
     SLASH_BLAST = 1001005,
 
     // Fighter
-    SWORD_MASTERY_FIGHTER = 1100000,
+    SWORD_MASTERY_FIGHTER = 10000,
     AXE_MASTERY = 1100001,
-    SWORD_FA_FIGHTER = 1100002,
+    SWORD_FA_FIGHTER = 10003,
     AXE_FA = 1100003,
-    SWORD_BOOSTER_FIGHTER = 1101004,
+    SWORD_BOOSTER_FIGHTER = 11004,
     AXE_BOOSTER = 1101005,
     RAGE = 1101006,
-    POWER_GUARD_FIGHTER = 1101007,
+    POWER_GUARD_FIGHTER = 11007,
 
     // Crusader
-    IMPROVED_MP_RECOVERY_CRUSADER = 1110000,
-    SHIELD_MASTERY = 1110001,
+    IMPROVED_MP_RECOVERY_CRUSADER = 10001,
+    SHIELD_MASTERY = 10002,
     SWORD_PANIC = 1111003,
     AXE_PANIC = 1111004,
     SWORD_COMA = 1111005,
@@ -58,29 +58,29 @@ enum Id : uint32_t {
 
     // Hero
     ADVANCED_COMBO_ATTACK = 1120003,
-    ACHILLES_HERO = 1120004,
-    GUARDIAN_HERO = 1120005,
-    RUSH_HERO = 1121006,
+    ACHILLES_HERO = 10004,
+    GUARDIAN_HERO = 10005,
+    RUSH_HERO = 11006,
     BRANDISH = 1121008,
 
     // Page
-    SWORD_MASTERY_PAGE = 1200000,
+    SWORD_MASTERY_PAGE = 10000,
     BW_MASTERY = 1200001,
-    SWORD_FA_PAGE = 1200002,
+    SWORD_FA_PAGE = 10003,
     BW_FA = 1200003,
-    SWORD_BOOSTER_PAGE = 1201004,
+    SWORD_BOOSTER_PAGE = 11004,
     BW_BOOSTER = 1201005,
     THREATEN = 1201006,
-    POWER_GUARD_PAGE = 1201007,
+    POWER_GUARD_PAGE = 11007,
 
     // White Knight
     CHARGE = 1211002,
 
     // Paladin
-    ACHILLES_PALADIN = 1220005,
-    GUARDIAN_PALADIN = 1220006,
+    ACHILLES_PALADIN = 10004,
+    GUARDIAN_PALADIN = 10005,
     ADVANCED_CHARGE = 1220010,
-    RUSH_PALADIN = 1221007,
+    RUSH_PALADIN = 11006,
     BLAST = 1221009,
     HEAVENS_HAMMER = 1221011,
 
@@ -103,11 +103,11 @@ enum Id : uint32_t {
     DRAGONS_ROAR = 1311006,
 
     // Dark Knight
-    ACHILLES_DK = 1320005,
+    ACHILLES_DK = 10004,
     BERSERK = 1320006,
     BEHOLDER_HEAL = 1320008,
     BEHOLDER_BUFF = 1320009,
-    RUSH_DK = 1321003,
+    RUSH_DK = 11006,
     BEHOLDER = 1321007,
 
     // Magician
@@ -119,20 +119,20 @@ enum Id : uint32_t {
     MAGIC_CLAW = 2001005,
 
     // F/P Mage
-    MP_EATER_FP = 2100000,
-    MEDITATION_FP = 2101001,
-    TELEPORT_FP = 2101002,
-    SLOW_FP = 2101003,
+    MP_EATER_FP = 20000,
+    MEDITATION_FP = 21002,
+    TELEPORT_FP = 21003,
+    SLOW_FP = 21005,
     FIRE_ARROW = 2101004,
     POISON_BREATH = 2101005,
 
     // F/P Archmage
     PARTIAL_RESISTANCE_FP = 2110000,
-    ELEMENT_AMPLIFICATION_FP = 2110001,
+    ELEMENT_AMPLIFICATION_FP = 20001,
     EXPLOSION = 2111002,
     POISON_MIST = 2111003,
-    SEAL_FP = 2111004,
-    SPELL_BOOSTER_FP = 2111005,
+    SEAL_FP = 21006,
+    SPELL_BOOSTER_FP = 21008,
     ELEMENT_COMPOSITION_FP = 2111006,
 
     // TODO: ?
@@ -142,13 +142,13 @@ enum Id : uint32_t {
     METEOR_SHOWER = 2121007,
 
     // I/L Mage
-    IL_TELEPORT = 2201002,
+    IL_TELEPORT = 21003,
 
     // I/L Archmage
     IFRIT = 2221005,
 
     // Priest
-    PRIEST_TELEPORT = 2301001,
+    PRIEST_TELEPORT = 21003,
 
     // Bishop
     BAHAMUT = 2321003,
@@ -159,20 +159,20 @@ enum Id : uint32_t {
     DOUBLE_SHOT = 3001005,
     POWER_KNOCKBACK_BOW = 3101003,
     ARROW_BOMB = 3101005,
-    MORTAL_BLOW_BOW = 3110001,
+    MORTAL_BLOW_BOW = 30001,
     FIRE_SHOT = 3111003,
     ARROW_RAIN = 3111004,
-    STRAFE_BOW = 3111006,
-    DRAGON_PULSE_BOW = 3121003,
+    STRAFE_BOW = 31007,
+    DRAGON_PULSE_BOW = 31004,
     HURRICANE = 3121004,
     POWER_KNOCKBACK_CROSSBOW = 3201003,
-    IRON_ARROW = 3201005,
-    MORTAL_BLOW_CROSSBOW = 3210001,
+    IRON_ARROW = 31006,
+    MORTAL_BLOW_CROSSBOW = 30001,
     ICE_SHOT = 3211003,
     ARROW_ERUPTION = 3211004,
-    STRAFE_CROSSBOW = 3211006,
-    PIERCING_ARROW = 3221001,
-    DRAGON_PULSE_CROSSBOW = 3221003,
+    STRAFE_CROSSBOW = 31007,
+    PIERCING_ARROW = 31006,
+    DRAGON_PULSE_CROSSBOW = 31004,
     SNIPE = 3221007,
 
     // Hermit
@@ -191,9 +191,7 @@ enum Id : uint32_t {
 // instant teleport, and is excluded here.
 constexpr bool is_teleport_skill(int32_t id) {
     switch (id) {
-        case TELEPORT_FP:     // 2101002
-        case IL_TELEPORT:     // 2201002
-        case PRIEST_TELEPORT: // 2301001
+        case TELEPORT_FP:     // 21003, shared by 快速移动 across mage/priest jobs
             return true;
         default:
             return false;
@@ -205,14 +203,12 @@ constexpr bool is_teleport_skill(int32_t id) {
 // in both the client can_use check and the server SpecialMoveHandler.
 constexpr bool is_booster_skill(int32_t id) {
     switch (id) {
-        case SWORD_BOOSTER_FIGHTER:   // 1101004
+        case SWORD_BOOSTER_FIGHTER:   // 11004, shared sword booster (Fighter/Page)
         case AXE_BOOSTER:             // 1101005
-        case SWORD_BOOSTER_PAGE:      // 1201004
         case BW_BOOSTER:              // 1201005
         case SPEAR_BOOSTER:           // 1301004
         case PA_BOOSTER:              // 1301005
-        case SPELL_BOOSTER_FP:        // 2111005
-        case 2211005:                 // Spell Booster (I/L)
+        case SPELL_BOOSTER_FP:        // 21008, shared spell booster (F/P and I/L)
         case 3101002:                 // Bow Booster
         case 3201002:                 // Crossbow Booster
         case 4101003:                 // Claw Booster
@@ -238,15 +234,12 @@ constexpr bool bow_requires_ground(int32_t id) {
         case ARROW_BOMB:
         case FIRE_SHOT:
         case ARROW_RAIN:
-        case STRAFE_BOW:
-        case DRAGON_PULSE_BOW:
+        case STRAFE_BOW:          // 31007, shared by both bow/crossbow strafe
+        case DRAGON_PULSE_BOW:    // 31004, shared by both dragon pulse skills
         case HURRICANE:
-        case IRON_ARROW:
+        case IRON_ARROW:          // 31006, shared by Iron Arrow / Piercing Arrow
         case ICE_SHOT:
         case ARROW_ERUPTION:
-        case STRAFE_CROSSBOW:
-        case PIERCING_ARROW:
-        case DRAGON_PULSE_CROSSBOW:
         case SNIPE: return true;
         // Period discussions distinguish jump-shot timing from starting an attack airborne;
         // only Power Knockback is identified as an airborne exception, not Rain/Eruption.
@@ -262,14 +255,47 @@ constexpr bool bow_has_minimum_range(int32_t id) {
         case DOUBLE_SHOT:
         case ARROW_BOMB:
         case FIRE_SHOT:
-        case STRAFE_BOW:
+        case STRAFE_BOW:          // 31007, shared strafe
         case HURRICANE:
-        case IRON_ARROW:
+        case IRON_ARROW:          // 31006, shared by Iron Arrow / Piercing Arrow
         case ICE_SHOT:
-        case STRAFE_CROSSBOW:
-        case PIERCING_ARROW:
         case SNIPE: return true;
         // Knockback/area attacks and Dragon Pulse remain usable against nearby mobs.
+        default: return false;
+    }
+}
+
+// Skills whose hit strip / flight distance must also grow with 远程箭 (3000002).
+// Plain shots get this bonus in Player::prepare_attack; these skills override the
+// range there, so Skill::apply_stats re-applies it after their own range is set.
+constexpr bool uses_bow_range_bonus(int32_t id) {
+    switch (id) {
+        case ARROW_BLOW:        // 3001004
+        case DOUBLE_SHOT:       // 3001005
+        case ARROW_BOMB:        // 3101005
+        case IRON_ARROW:        // 31006
+        case FIRE_SHOT:         // 3111003
+        case STRAFE_BOW:        // 31007
+        case ICE_SHOT:          // 3211003
+        case DRAGON_PULSE_BOW:  // 31004
+        case HURRICANE:         // 3121004
+        case SNIPE:             // 3221007
+            return true;
+        default: return false;
+    }
+}
+
+// Skills whose WZ lt/rb is a blast rectangle centred on the arrow's first victim rather
+// than a hit strip anchored on the player. Combat first picks the nearest mob in the normal
+// bow strip, anchors the lt/rb box at that mob's body centre, then adds every living mob
+// inside it to the same attack packet. Target selection stays client-authoritative; the
+// server only validates the resulting mob count.
+constexpr bool is_ltrb_blast(int32_t id) {
+    switch (id) {
+        case ARROW_BOMB:  // 3101005 爆炸箭
+        case FIRE_SHOT:   // 3111003 烈火箭
+        case ICE_SHOT:    // 3211003 寒冰箭
+            return true;
         default: return false;
     }
 }

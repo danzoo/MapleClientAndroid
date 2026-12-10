@@ -49,7 +49,7 @@ public:
             skip(1);
             write_byte(attack.toleft);
             skip(7);
-            if (attack.skill == 3121004 || attack.skill == 3221001
+            if (attack.skill == 3121004 || attack.skill == 31006
                 || attack.skill == 13111002 || attack.skill == 5221004) {
                 // The server's ranged parser expects this extra field for held/charged shots.
                 skip(4);

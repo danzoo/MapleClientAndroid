@@ -19,6 +19,8 @@
 #include "../Graphics/Texture.h"
 #include "../Template/Cache.h"
 
+#include <vector>
+
 namespace ms {
 // Contains information about a skill
 class SkillData : public Cache<SkillData> {
@@ -118,8 +120,9 @@ public:
     Weapon::Type get_required_weapon() const;
 
     // Return whether the given weapon satisfies this skill's requirement.
-    // Handles booster-style skills that accept both 1H and 2H variants of a
-    // weapon family, which the WZ `weapon` field cannot express.
+    // Besides the primary `weapon` from WZ, accepts booster families' 1H/2H
+    // variant and any extra types listed in the WZ `weapon2` node, so a skill
+    // can allow several weapons purely from data.
     bool is_weapon_allowed(Weapon::Type weapon) const;
 
     // Return the stats of one level.
@@ -156,8 +159,12 @@ private:
     std::unordered_map<int32_t, Stats> stats_;
     std::string element_;
     Weapon::Type req_weapon_;
-    // Extra weapon types accepted by this skill (booster families accept 1H and 2H).
+    // Extra weapon type accepted by this skill. Booster families use it for the
+    // 1H/2H variant (they have no WZ `weapon` node); it is set from code.
     Weapon::Type req_weapon_alt_;
+    // Further weapon types granted by the WZ `weapon2` node (data-driven). Empty
+    // for skills without that node.
+    std::vector<Weapon::Type> extra_weapons_;
     int32_t master_level_;
     int32_t flags_;
     bool passive_;

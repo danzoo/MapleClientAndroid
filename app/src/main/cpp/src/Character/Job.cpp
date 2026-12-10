@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "Job.h"
 
+#include "SharedSkillIds.h"
+
 #include "../Data/JobData.h"
 
 namespace ms {
@@ -63,6 +65,13 @@ bool Job::can_use(int32_t skill_id) const {
     // equip; its synthetic subjob ids match no real skill, so without this it could use none.
     if (id_ == TEST_JOB) {
         return true;
+    }
+
+    // Shared skills live in 1.img..5.img / 666.img with short IDs. The generated
+    // table keeps the exact job IDs each one came from, matching the server's
+    // skill-book and job-tree checks.
+    if (shared_skills::is_shared(skill_id)) {
+        return shared_skills::is_for_job(skill_id, id_);
     }
 
     uint16_t required = static_cast<uint16_t>(skill_id / 10000);

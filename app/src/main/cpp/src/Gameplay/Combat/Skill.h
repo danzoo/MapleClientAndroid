@@ -15,6 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -38,6 +39,10 @@ public:
 
     void apply_stats(const Char &user, Attack &attack) const override;
 
+    // 远程箭 (3000002) grants extra bow/crossbow reach in raw pixels. Shared by
+    // plain shots (Player::prepare_attack) and skills that replace their range.
+    static int16_t bow_range_bonus(const Char &user);
+
     void apply_hiteffects(const AttackUser &user, Mob &target) const override;
 
     void apply_affected_effects(Char &user) const override;
@@ -45,6 +50,8 @@ public:
     Animation get_bullet(const Char &user, int32_t bulletid) const override;
 
     Animation get_explosion(uint8_t stage) const override;
+
+    FallingEffectData get_falling_effect() const override;
 
     void collect_textures(std::vector<const Texture *> &textures) const;
 
@@ -69,9 +76,13 @@ private:
     std::unique_ptr<SkillHitEffect> hit_effect_;
     std::unique_ptr<SkillAffectedEffect> affected_effects_;
 
-    // Arrow Bomb uses its two hit animations as explosion stages, not weapon variants.
+    // Impact-centred lt/rb skills (Arrow Bomb / Inferno / Blizzard) reuse their hit
+    // animations as explosion stages instead of per-mob weapon variants.
     Animation explosion_big_;
     Animation explosion_small_;
+
+    // WZ `special` / `tile` barrage, empty for skills without those nodes.
+    FallingEffectData falling_effect_;
 
     int32_t skill_id_;
     bool over_regular_;

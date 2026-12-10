@@ -15,6 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "CharacterParser.h"
 
+#include "../../../Character/SharedSkillIds.h"
 #include "../../../IO/NativeChat.h"
 #include "ItemParser.h"
 
@@ -72,7 +73,13 @@ void CharacterParser::parse_skillbook(InPacket &recv, SkillBook &skills) {
         int32_t skill_id = recv.read_int();
         int32_t level = recv.read_int();
         int64_t expiration = recv.read_long();
-        bool fourthtjob = ((skill_id % 100000) / 10000 == 2);
+        // The server writes masterlevel when the skill is a 4th-job skill. For
+        // migrated shared skills the original job is recorded in the generated
+        // table, so the 5-digit ID alone cannot answer this (e.g. 10004 came
+        // from 112/122/132, while 10000 came from 110/120).
+        bool fourthtjob = shared_skills::is_shared(skill_id)
+                              ? shared_skills::is_fourth_job(skill_id)
+                              : ((skill_id % 100000) / 10000 == 2);
         int32_t masterlevel = fourthtjob ? recv.read_int() : 0;
         skills.set_skill(skill_id, level, masterlevel, expiration);
     }

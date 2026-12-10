@@ -104,9 +104,9 @@ private:
         uint8_t knockback = 0;
         // Nonzero for an aimed damage line registered on the original mob instance.
         uint64_t hit_token = 0;
-        // Arrow Bomb only: 1 = primary blast at the impact point, 2 = chain blast on
-        // another mob inside the WZ lt/rb rectangle, 3 = extra damage line on the impact
-        // target (lands with the primary blast but draws no second explosion). 0 = none.
+        // Impact-centred lt/rb skills only: 1 = primary blast at the impact point, 2 = chain
+        // blast on another mob inside the WZ lt/rb rectangle, 3 = extra damage line on the
+        // impact target (lands with the primary blast but draws no second explosion). 0 = none.
         uint8_t explosion_stage = 0;
         Point<int16_t> explosion_position;
     };
@@ -115,6 +115,33 @@ private:
         Animation animation;
         Point<int16_t> position;
         bool flip;
+    };
+
+    // One meteor from an img-driven barrage. The rock glides down along its own
+    // sprite axis (its head points down-left, mirrored down-right) from up the
+    // flame trail onto a ground point, then leaves a scattered cluster of looping
+    // ground flames that burns for the WZ `duration`. Flame positions are world
+    // coordinates on the struck mob's foothold, never on its body centre. Every
+    // timing comes from the skill's WZ nodes; the launch order, landing X,
+    // variants and jitter are random so the barrage reads like a real shower.
+    struct FallingEffect {
+        Animation rock;
+        std::vector<Animation> flames;
+        Point<int16_t> ground;
+        std::vector<Point<int16_t>> flame_positions;
+        int32_t delay = 0;
+        int32_t elapsed = 0;
+        int32_t fall_ms = 0;
+        int32_t burn_ms = 0;
+        int32_t height = 0;
+        // Signed horizontal distance from the start of the descent to the impact
+        // point, derived from the rock frame's aspect ratio so the flight follows
+        // the sprite's diagonal instead of dropping straight down.
+        int32_t drift_x = 0;
+        bool flip = false;
+
+        bool update(uint16_t timestep);
+        void draw(double viewx, double viewy, float alpha) const;
     };
 
     struct BulletEffect {
@@ -163,6 +190,15 @@ private:
                          const AttackResult &result,
                          const HitTokens *reserved_hits = nullptr);
 
+    // Spawn the WZ `special` / `tile` barrage at an impact point. Landing points are
+    // projected onto the actual foothold so the flames never hang on a mob's body,
+    // and launch order / positions / variants are randomised. base_delay lines the
+    // start up with the arrow landing, so the flames appear with the blast.
+    void queue_falling_effects(const FallingEffectData &data,
+                               Point<int16_t> impact,
+                               uint16_t base_delay,
+                               bool toleft);
+
     std::vector<DamageNumber> place_numbers(
         int32_t oid,
         const std::vector<std::pair<int32_t, bool>> &damage_lines);
@@ -189,6 +225,7 @@ private:
     std::list<BulletEffect> bullets_;
     std::list<DamageNumber> damage_numbers_;
     std::list<Explosion> explosions_;
+    std::list<FallingEffect> falling_effects_;
 
 #ifdef MS_DEBUG_HITBOXES
     struct DebugTarget {
@@ -202,8 +239,8 @@ private:
     std::optional<AttackHitbox> debug_attack_hitbox_;
     std::vector<DebugTarget> debug_targets_;
 
-    // Arrow Bomb only: the WZ lt/rb blast rectangle anchored at the arrow's impact point,
-    // kept until the short post-cast draw window expires.
+    // Impact-centred lt/rb skills only: the WZ blast rectangle anchored at the arrow's
+    // impact point, kept until the short post-cast draw window expires.
     std::optional<Rectangle<int16_t>> debug_explosion_range_;
     TimedBool debug_explosion_range_timer_;
 #endif

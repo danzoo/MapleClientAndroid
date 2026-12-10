@@ -19,6 +19,7 @@
 
 #include <imgwz/wz.hpp>
 
+#include "../../Character/SkillLookup.h"
 #include "../../Constants.h"
 #include "../../Net/Packets/GameplayPackets.h"
 #include "../Combat/AttackHitbox.h"
@@ -682,8 +683,8 @@ void Mob::apply_stun(int32_t duration, bool wait_for_explosion, int32_t skillid)
 
     // The circle of stars is authored per skill as the "mob" node in Skill.wz. Play that
     // existing animation instead of composing an effect out of mob sprites.
-    std::string strid = std::to_string(skillid);
-    img::node src = img::wz::skill[strid.substr(0, 3) + ".img"]["skill"][strid]["mob"];
+    std::string strid = skill_lookup::string_id(skillid);
+    img::node src = img::wz::skill[skill_lookup::img_name(skillid)]["skill"][strid]["mob"];
     if (src.size() > 0) {
         stun_animation_ = Animation(src);
         stun_has_effect_ = true;

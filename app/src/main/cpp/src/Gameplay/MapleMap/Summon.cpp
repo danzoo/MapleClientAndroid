@@ -25,6 +25,7 @@
 #include "../../Character/CharStats.h"
 #include "../../Character/Player.h"
 #include "../../Character/SkillId.h"
+#include "../../Character/SkillLookup.h"
 #include "../../Constants.h"
 #include "../../Net/Packets/GameplayPackets.h"
 #include "../Stage.h"
@@ -70,7 +71,7 @@ const std::set<int16_t> &royals_frames(int32_t skill_id, Summon::Stance stance) 
     static const std::set<int16_t> hawk_attack = { 5 };
     static const std::set<int16_t> all_frames;
 
-    if ((skill_id == 3111002 || skill_id == 3211002)
+    if ((skill_id == 31002 || skill_id == 31002)
         && stance == Summon::Stance::STAND) {
         return puppet_stand;
     }
@@ -147,8 +148,8 @@ Summon::Summon(int32_t oid,
 }
 
 void Summon::load_animations() {
-    std::string strid = string_format::extend_id(skill_id_, 7);
-    std::string jobid = strid.substr(0, 3);
+    std::string strid = skill_lookup::string_id(skill_id_);
+    std::string jobid = skill_lookup::img_stem(skill_id_);
     img::node src = img::wz::skill[jobid + ".img"]["skill"][strid];
 
     // Damage comes from the same level node the server reads (pad = watk, mad = matk).

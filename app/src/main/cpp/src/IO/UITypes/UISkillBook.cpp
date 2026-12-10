@@ -21,6 +21,7 @@
 #include <unordered_set>
 
 #include "../../Audio/Audio.h"
+#include "../../Character/SharedSkillIds.h"
 #include "../../Character/SkillId.h"
 #include "../../Data/JobData.h"
 #include "../../Data/SkillData.h"
@@ -748,7 +749,7 @@ void UISkillBook::change_tab(uint16_t new_tab) {
         std::unordered_set<std::string> listed_names;
 
         for (int32_t skill_id : learned) {
-            if (Job::level_by_id(static_cast<uint16_t>(skill_id / 10000))
+            if (Job::level_by_id(shared_skills::representative_job(skill_id))
                 != joblevel) {
                 continue;
             }

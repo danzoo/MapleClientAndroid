@@ -23,6 +23,7 @@
 #include <imgwz/wz.hpp>
 
 #include "../../Character/SkillId.h"
+#include "../../Character/SkillLookup.h"
 #include "../../Constants.h"
 #include "../../Gameplay/Stage.h"
 #include "Helpers/LoginParser.h"
@@ -717,8 +718,8 @@ int32_t mob_stun_duration(int32_t skillid) {
         return FALLBACK_MS;
     }
 
-    std::string strid = std::to_string(skillid);
-    img::node skill = img::wz::skill[strid.substr(0, 3) + ".img"]["skill"][strid];
+    std::string strid = skill_lookup::string_id(skillid);
+    img::node skill = img::wz::skill[skill_lookup::img_name(skillid)]["skill"][strid];
     int64_t seconds = skill["level"][level]["time"].get_integer();
 
     return seconds > 0 ? static_cast<int32_t>(seconds * 1000) : FALLBACK_MS;

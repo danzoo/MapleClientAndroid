@@ -22,6 +22,7 @@
 #include "../Constants.h"
 #include "../Data/SkillData.h"
 #include "../Data/WeaponData.h"
+#include "../Gameplay/Combat/Skill.h"
 #include "../Gameplay/Physics/PhysicsParams.h"
 #include "../Gameplay/Stage.h"
 #include "../IO/UI.h"
@@ -504,15 +505,9 @@ Attack Player::prepare_attack(int32_t skill_id, bool close) const {
         // Skills with their own lt/rb still replace this rectangle in apply_stats.
         const Rectangle<int16_t> ranged(Constants::DEFAULT_RANGED_LT,
                                          Constants::DEFAULT_RANGED_RB);
-        int16_t extra = 0;
-        Weapon::Type rangedtype = get_weapontype();
-        if (rangedtype == Weapon::BOW || rangedtype == Weapon::CROSSBOW) {
-            // 远程箭 buys extra bow/crossbow flight distance per level; its range stat is the
-            // pixel gain straight out of Skill.wz.
-            float gain = SkillData::get(SkillId::EYE_OF_AMAZON)
-                             .get_stats(get_skilllevel(SkillId::EYE_OF_AMAZON)).hrange;
-            extra = static_cast<int16_t>(gain * 100.0f + 0.5f);
-        }
+        // 远程箭 buys extra bow/crossbow flight distance per level; the shared helper
+        // reads the pixel gain straight out of Skill.wz for both plain shots and skills.
+        const int16_t extra = Skill::bow_range_bonus(*this);
         attack.range = Rectangle<int16_t>(static_cast<int16_t>(ranged.left() - extra),
                                           ranged.right(),
                                           ranged.top(),

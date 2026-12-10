@@ -25,6 +25,7 @@
 #include "../../IO/Messages.h"
 #include "../../Net/Packets/AttackAndSkillPackets.h"
 #include "../../Net/Packets/GameplayPackets.h"
+#include "../../Util/Randomizer.h"
 #include "../Stage.h"
 #include "AttackHitbox.h"
 
@@ -51,12 +52,12 @@ uint64_t next_hit_token() {
     return token.fetch_add(1, std::memory_order_relaxed) + 1;
 }
 
-// The small chain blasts start while the primary fireball is still expanding.
-constexpr int64_t ARROW_BOMB_CHAIN_DELAY_MS = 120;
+// The small chain blasts start while the primary blast is still expanding.
+constexpr int64_t LTRB_BLAST_CHAIN_DELAY_MS = 120;
 
 #ifdef MS_DEBUG_HITBOXES
 // Long enough to cover the arrow flight plus the blast animation after a cast.
-constexpr int64_t ARROW_BOMB_DEBUG_RANGE_MS = 1500;
+constexpr int64_t LTRB_BLAST_DEBUG_RANGE_MS = 1500;
 #endif
 }  // namespace
 
@@ -82,6 +83,7 @@ void Combat::clear() {
     bullets_.clear();
     damage_numbers_.clear();
     explosions_.clear();
+    falling_effects_.clear();
     preload_queue_.clear();
     preloading_ = false;
     rope_skill_delay_ = false;
@@ -143,6 +145,71 @@ void Combat::draw(double viewx, double viewy, float alpha) const {
             static_cast<int16_t>(explosion.position.y() + viewy));
         explosion.animation.draw(DrawArgument(screen, explosion.flip), alpha);
     }
+
+    for (const auto &falling : falling_effects_) {
+        falling.draw(viewx, viewy, alpha);
+    }
+}
+
+bool Combat::FallingEffect::update(uint16_t timestep) {
+    elapsed += timestep;
+
+    if (elapsed < delay) {
+        return false;
+    }
+
+    const int32_t t = elapsed - delay;
+
+    if (t < fall_ms) {
+        // Falling: loop the meteor animation for the whole descent.
+        if (rock.update()) {
+            rock.reset();
+        }
+        return false;
+    }
+
+    if (t >= fall_ms + burn_ms) {
+        return true;
+    }
+
+    // Landed: keep the ground flames looping until the WZ duration runs out.
+    for (auto &flame : flames) {
+        if (flame.update()) {
+            flame.reset();
+        }
+    }
+    return false;
+}
+
+void Combat::FallingEffect::draw(double viewx, double viewy, float alpha) const {
+    if (elapsed < delay) {
+        return;
+    }
+
+    const int32_t t = elapsed - delay;
+
+    if (t < fall_ms) {
+        const float progress = fall_ms > 0
+            ? static_cast<float>(t) / static_cast<float>(fall_ms) : 1.0f;
+        // Start up the sprite's flame trail and glide down along its diagonal to
+        // the impact point. Both axes reach the ground together, so the rock's own
+        // drawn direction and its motion agree instead of it dropping vertically.
+        const int16_t sx = static_cast<int16_t>(
+            ground.x() + drift_x * (1.0f - progress) + viewx);
+        const int16_t sy = static_cast<int16_t>(
+            ground.y() - height * (1.0f - progress) + viewy);
+        rock.draw(DrawArgument(Point<int16_t>(sx, sy), flip), alpha);
+        return;
+    }
+
+    const size_t n = std::min(flames.size(), flame_positions.size());
+    for (size_t i = 0; i < n; ++i) {
+        const Point<int16_t> &position = flame_positions[i];
+        const Point<int16_t> screen(
+            static_cast<int16_t>(position.x() + viewx),
+            static_cast<int16_t>(position.y() + viewy));
+        flames[i].draw(DrawArgument(screen, flip), alpha);
+    }
 }
 
 #ifdef MS_DEBUG_HITBOXES
@@ -154,8 +221,8 @@ void Combat::draw_debug_hitboxes(double viewx, double viewy) const {
         }
     }
 
-    // 3101005's WZ lt/rb is the blast area, not the arrow's hit strip. Draw that area
-    // around the impact point so it can be compared with the arrow hitbox above.
+    // An impact-centred lt/rb skill's WZ box is the blast area, not the arrow's hit strip.
+    // Draw that area around the impact point so it can be compared with the arrow hitbox above.
     if (debug_explosion_range_timer_ && debug_explosion_range_) {
         const Color explosion_color(1.0f, 0.75f, 0.1f, 0.95f);
         AttackHitbox(*debug_explosion_range_).for_each_outline_edge(
@@ -253,6 +320,9 @@ void Combat::update() {
     damage_numbers_.remove_if([](DamageNumber &dn) { return dn.update(); });
     explosions_.remove_if([](Explosion &explosion) {
         return explosion.animation.update();
+    });
+    falling_effects_.remove_if([](FallingEffect &fx) {
+        return fx.update(static_cast<uint16_t>(Constants::TIMESTEP));
     });
 }
 
@@ -509,10 +579,12 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
         }
 #endif
 
-        // 3101005 targets are chosen here, like every other skill. The arrow lands on the
-        // nearest mob in its bow strip; the WZ lt/rb rectangle around that body centre is the
-        // real blast area, so every mob standing in it joins the same packet as a normal target.
-        if (result.skill == SkillId::ARROW_BOMB && !mob_targets.empty()) {
+        // Impact-centred lt/rb skills choose their targets here, like every other skill. The
+        // arrow lands on the nearest mob in its bow strip; the WZ lt/rb rectangle around that
+        // body centre is the real blast area, so every mob standing in it joins the same packet
+        // as a normal target. The attack packet encodes numAttacked in 4 bits, so cap the total
+        // at 15 - the same ceiling the server allows for these skills.
+        if (SkillId::is_ltrb_blast(result.skill) && !mob_targets.empty()) {
             const Point<int16_t> centre = mobs_.get_mob_body_position(mob_targets.front());
             result.blast_position = centre;
 
@@ -523,6 +595,9 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
                 Rectangle<int16_t> blast_box = blast;
                 blast_box.shift(centre);
                 for (const auto &entry : *mob_objs) {
+                    if (mob_targets.size() >= 15) {
+                        break;
+                    }
                     const auto *mob = static_cast<const Mob *>(entry.second.get());
                     if (!mob || !mob->is_alive()) {
                         continue;
@@ -645,9 +720,7 @@ void Combat::apply_use_movement(const SpecialMove &move) {
     const int32_t moveid = move.get_id();
 
     switch (moveid) {
-        case SkillId::Id::TELEPORT_FP:
-        case SkillId::Id::IL_TELEPORT:
-        case SkillId::Id::PRIEST_TELEPORT: {
+        case SkillId::Id::TELEPORT_FP: {  // 21003, shared teleport
             // The Teleport skills carry their horizontal distance in the WZ `range`
             // node for the current level. The destination was already validated by
             // use_move before MP was spent; recompute it here to move.
@@ -668,9 +741,7 @@ void Combat::apply_use_movement(const SpecialMove &move) {
 void Combat::apply_result_movement(const SpecialMove &move,
                                    const AttackResult &result) {
     switch (move.get_id()) {
-        case SkillId::Id::RUSH_HERO:
-        case SkillId::Id::RUSH_PALADIN:
-        case SkillId::Id::RUSH_DK: apply_rush(result); break;
+        case SkillId::Id::RUSH_HERO: apply_rush(result); break;  // 11006, shared rush
         default: break;
     }
 }
@@ -710,7 +781,7 @@ void Combat::apply_bullet_damage(const BulletEffect &effect) {
         if (victim.explosion_stage == 3) {
             apply_damage_effect(victim);
         } else {
-            damage_effects_.push(ARROW_BOMB_CHAIN_DELAY_MS, victim);
+            damage_effects_.push(LTRB_BLAST_CHAIN_DELAY_MS, victim);
         }
     }
 }
@@ -730,10 +801,13 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
             { move.get_explosion(effect.explosion_stage),
               effect.explosion_position, !effect.toleft });
 
-        // The stun status packet arrives when the server processes the hit, but the blast is
-        // queued behind the arrow's flight. Release the pending stun here so the mushroom ring
-        // and the movement lock start on the same frame the explosion is drawn.
-        mobs_.reveal_stun(effect.target_oid);
+        // Arrow Bomb's stun status packet arrives when the server processes the hit, but the
+        // blast is queued behind the arrow's flight. Release the pending stun here so the WZ
+        // stun ring and movement lock start on the same frame the explosion is drawn. The
+        // other lt/rb skills have no delayed stun, so revealing would be a no-op for them.
+        if (effect.move_id == SkillId::ARROW_BOMB) {
+            mobs_.reveal_stun(effect.target_oid);
+        }
     }
 
     Point<int16_t> head_position =
@@ -789,6 +863,92 @@ void Combat::apply_attack(const QueuedAttack &queued) {
                 mobs_.finish_hit(oid, token);
             }
         }
+    }
+}
+
+void Combat::queue_falling_effects(const FallingEffectData &data,
+                                   Point<int16_t> impact,
+                                   uint16_t base_delay,
+                                   bool toleft) {
+    if (!data.valid()) {
+        return;
+    }
+
+    // A real meteor shower arrives in no particular order. Shuffle the launch
+    // slots, scatter the landing points across the WZ `x` spread and pick random
+    // animation variants, instead of sweeping left-to-right on a fixed beat.
+    Randomizer rng;
+    const int32_t count = data.count;
+    const int32_t spread = std::max(0, data.spread_x);
+    const int32_t spacing = std::max(1, data.effect_distance);
+    const Physics &physics = Stage::get().get_physics();
+
+    // The barrage belongs to the ground the struck mob stands on, not to its body
+    // centre. Resolve that foothold once and keep every flame on the same ground
+    // line while their X positions scatter freely.
+    const Point<int16_t> ground = physics.get_y_below(impact);
+
+    std::vector<int32_t> slots(static_cast<size_t>(count));
+    for (int32_t i = 0; i < count; ++i) {
+        slots[static_cast<size_t>(i)] = i;
+    }
+    for (int32_t i = count - 1; i > 0; --i) {
+        std::swap(slots[static_cast<size_t>(i)],
+                  slots[static_cast<size_t>(rng.next_int<int32_t>(i + 1))]);
+    }
+
+    for (int32_t i = 0; i < count; ++i) {
+        FallingEffect fx;
+        fx.rock = data.rocks[rng.next_int<size_t>(data.rocks.size())];
+
+        const int32_t offset_x = spread > 0
+            ? rng.next_int<int32_t>(-spread, spread + 1) : 0;
+        const int16_t landing_x = static_cast<int16_t>(impact.x() + offset_x);
+        fx.ground = Point<int16_t>(landing_x, ground.y());
+
+        // Each rock lights a slightly different number of flames, with random
+        // variants and small horizontal jitter around the WZ tile spacing.
+        const int32_t flame_count = rng.next_int<int32_t>(2, 5);
+        for (int32_t k = 0; k < flame_count; ++k) {
+            fx.flames.push_back(
+                data.flames[rng.next_int<size_t>(data.flames.size())]);
+
+            const int16_t base_dx = static_cast<int16_t>(
+                (static_cast<float>(k) - (flame_count - 1) / 2.0f) * spacing);
+            const int16_t jitter = static_cast<int16_t>(
+                rng.next_int<int32_t>(-spacing / 2, spacing / 2 + 1));
+            const int16_t flame_x =
+                static_cast<int16_t>(landing_x + base_dx + jitter);
+            fx.flame_positions.emplace_back(flame_x, ground.y());
+        }
+
+        const int32_t slot = slots[static_cast<size_t>(i)];
+        const int32_t delay_jitter = data.interval > 0
+            ? rng.next_int<int32_t>(0, data.interval + 1) : 0;
+        fx.delay = base_delay + data.start + slot * data.interval + delay_jitter;
+
+        // Vary the descent a little so the rocks do not all travel in lockstep.
+        const int32_t fall_var = std::max(1, data.fall / 6);
+        fx.fall_ms = std::max(
+            1, data.fall + rng.next_int<int32_t>(-fall_var, fall_var + 1));
+        fx.height = fx.fall_ms + data.height_extra;
+        fx.burn_ms = data.duration;
+        fx.flip = !toleft;
+
+        // The rock sprite is drawn as a diagonal streak: head down-left, flame
+        // trail up-right (mirrored when flip). Derive the flight slope from that
+        // frame's own aspect ratio so it glides along its artwork instead of
+        // dropping vertically, starting up the trail and reaching the ground at
+        // the same time on both axes. A little jitter keeps the streaks unequal.
+        const Point<int16_t> dims = fx.rock.get_dimensions();
+        const float slope = dims.y() > 0
+            ? static_cast<float>(dims.x()) / static_cast<float>(dims.y())
+            : 1.0f;
+        const int32_t drift = static_cast<int32_t>(
+            fx.height * slope * rng.next_real<float>(0.85f, 1.15f));
+        fx.drift_x = fx.flip ? -drift : drift;
+
+        falling_effects_.push_back(std::move(fx));
     }
 }
 
@@ -875,26 +1035,42 @@ void Combat::extract_effects(const Char &user,
         Animation bullet_anim = move.get_bullet(user, result.bullet);
         Point<int16_t> origin = user.get_position();
 
-        if (result.skill == SkillId::ARROW_BOMB) {
-            // 3101005 fires one arrow; the blast at its impact point damages every listed
+        if (SkillId::is_ltrb_blast(result.skill)) {
+            // These skills fire one arrow; the blast at its impact point damages every listed
             // victim. The ordinary path below would spawn one arrow per damage line, which
             // for a 6-target explosion looks like six separate shots. Reserve every hit at
-            // the same attack frame, aim the single arrow at the nearest victim, and carry
-            // the remaining blows on that projectile until it lands.
+            // the same attack frame, aim the single arrow at the chosen impact point, and
+            // carry the remaining blows on that projectile until it lands.
             const int32_t impact_oid = order.empty() ? 0 : order.front().first;
             const uint16_t hitdelay = user.get_attackdelay(0);
 
             Point<int16_t> target;
-            if (result.skill == SkillId::ARROW_BOMB && impact_oid != 0) {
-                // Keep the visual explosion pinned to the same centre apply_move() used to
-                // select the blast victims, even if another victim ends up closer to the player.
+            if (SkillId::is_ltrb_blast(result.skill) && impact_oid != 0
+                && reserved_hits == nullptr) {
+                // Local casts: keep the visual explosion pinned to the same centre
+                // apply_move() used to select the blast victims, even if another victim
+                // ends up closer to the player.
                 target = result.blast_position;
             } else if (impact_oid != 0) {
+                // Echo/other-player packets carry no blast_position - the server never learns
+                // the impact centre - so anchor the blast on the nearest victim's body instead.
                 target = mobs_.get_mob_body_position(impact_oid);
             } else {
                 int16_t flight = result.shootdistance != 0 ? result.shootdistance : 400;
                 int16_t xshift = result.toleft ? -flight : flight;
                 target = origin + Point<int16_t>(xshift, -26);
+            }
+
+            // Inferno's img-driven barrage: meteors glide down along their sprite
+            // axis onto the ground around the impact column and leave looping
+            // flames there. The blast itself stays anchored to the impact point;
+            // the falling effects resolve their own foothold so they never hang on
+            // the mob's body. A cast that hit no monster has no damage_lines and
+            // no impact_oid - its synthetic arrow-end point is not a blast centre -
+            // so it must not spawn rocks or ground flames either.
+            if (!result.damage_lines.empty() && impact_oid != 0) {
+                queue_falling_effects(move.get_falling_effect(), target, hitdelay,
+                                      result.toleft);
             }
 
             const Rectangle<int16_t> blast = SkillData::get(move.get_id())
@@ -907,7 +1083,7 @@ void Combat::extract_effects(const Char &user,
                 Rectangle<int16_t> debug_blast = blast;
                 debug_blast.shift(target);
                 debug_explosion_range_ = debug_blast;
-                debug_explosion_range_timer_.set_for(ARROW_BOMB_DEBUG_RANGE_MS);
+                debug_explosion_range_timer_.set_for(LTRB_BLAST_DEBUG_RANGE_MS);
             } else {
                 debug_explosion_range_.reset();
                 debug_explosion_range_timer_ = false;

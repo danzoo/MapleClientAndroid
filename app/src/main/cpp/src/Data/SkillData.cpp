@@ -18,13 +18,14 @@
 #include <imgwz/wz.hpp>
 
 #include "../Character/SkillId.h"
+#include "../Character/SkillLookup.h"
 #include "StringHandling.h"
 
 namespace ms {
 SkillData::SkillData(int32_t id) {
     /// Locate sources
-    std::string strid = string_format::extend_id(id, 7);
-    std::string jobid = strid.substr(0, 3);
+    std::string strid = skill_lookup::string_id(id);
+    std::string jobid = skill_lookup::img_stem(id);
     img::node src = img::wz::skill[jobid + ".img"]["skill"][strid];
     img::node strsrc = img::wz::string["Skill.img"][strid];
     passive_ = (id % 10000) / 1000 == 0;
@@ -117,7 +118,6 @@ SkillData::SkillData(int32_t id) {
         // where they exist (standard MapleStory behavior).
         switch (id) {
             case SkillId::SWORD_BOOSTER_FIGHTER:
-            case SkillId::SWORD_BOOSTER_PAGE:
                 req_weapon_ = Weapon::Type::SWORD_1H;
                 req_weapon_alt_ = Weapon::Type::SWORD_2H;
                 break;
@@ -137,8 +137,7 @@ SkillData::SkillData(int32_t id) {
                 req_weapon_ = Weapon::Type::POLEARM;
                 req_weapon_alt_ = Weapon::Type::NONE;
                 break;
-            case SkillId::SPELL_BOOSTER_FP:
-            case 2211005:  // Spell Booster (I/L)
+            case SkillId::SPELL_BOOSTER_FP:  // 21008, shared spell booster
                 req_weapon_ = Weapon::Type::WAND;
                 req_weapon_alt_ = Weapon::Type::STAFF;
                 break;
@@ -174,6 +173,29 @@ SkillData::SkillData(int32_t id) {
     } else {
         req_weapon_ = Weapon::by_value(100 + (int32_t)src["weapon"]);
         req_weapon_alt_ = Weapon::Type::NONE;
+
+        // `weapon` can only name one type. `weapon2` is an optional WZ node that
+        // grants any number of additional weapons, so skills can be opened up
+        // purely from data. It is either a single int or a sub-tree of ints;
+        // values use the same numbering as `weapon` (45=bow, 46=crossbow, ...),
+        // i.e. Weapon::Type minus 100. Unknown/0 values map to NONE and are
+        // ignored, so a missing node needs no special case.
+        img::node extra = src["weapon2"];
+        if (extra.size() > 0) {
+            for (const auto &entry : extra) {
+                Weapon::Type type =
+                    Weapon::by_value(100 + (int32_t)entry.get_integer());
+                if (type != Weapon::Type::NONE) {
+                    extra_weapons_.push_back(type);
+                }
+            }
+        } else if (extra.data_type() == img::node::type::integer) {
+            Weapon::Type type =
+                Weapon::by_value(100 + (int32_t)extra.get_integer());
+            if (type != Weapon::Type::NONE) {
+                extra_weapons_.push_back(type);
+            }
+        }
     }
 
     master_level_ = static_cast<int32_t>(stats_.size());
@@ -250,18 +272,18 @@ int32_t SkillData::flags_of(int32_t id) const {
         // Crusader
         { 1111008, ATTACK },                  // 虎咆哮
         // F/P Archmage
-        { 2121001, ATTACK | RANGED },         // 创世之破
+        { 21001, ATTACK | RANGED },         // 创世之破
         // I/L Wizard
-        { 2201003, ATTACK },                  // 迟缓术
+        { 21005, ATTACK },                  // 迟缓术
         { 2201004, ATTACK | RANGED },         // 冰冻术
         { 2201005, ATTACK | RANGED },         // 雷电术
         // I/L Mage
         { 2211002, ATTACK | RANGED },         // 冰咆哮
         { 2211003, ATTACK | RANGED },         // 落雷枪
-        { 2211004, ATTACK },                  // 封印术
+        { 21006, ATTACK },                  // 封印术
         { 2211006, ATTACK | RANGED },         // 冰雷合击
         // I/L Archmage
-        { 2221001, ATTACK | RANGED },         // 创世之破
+        { 21001, ATTACK | RANGED },         // 创世之破
         { 2221003, ATTACK | RANGED },         // 冰凤球
         { 2221006, ATTACK | RANGED },         // 链环闪电
         { 2221007, ATTACK | RANGED },         // 落霜冰破
@@ -270,7 +292,7 @@ int32_t SkillData::flags_of(int32_t id) const {
         // Priest
         { 2311004, ATTACK | RANGED },         // 圣光
         // Bishop
-        { 2321001, ATTACK | RANGED },         // 创世之破
+        { 21001, ATTACK | RANGED },         // 创世之破
         { 2321007, ATTACK | RANGED },         // 光芒飞箭
         { 2321008, ATTACK | RANGED },         // 圣光普照
         // Hunter
@@ -279,20 +301,20 @@ int32_t SkillData::flags_of(int32_t id) const {
         // Ranger
         { 3111003, ATTACK | RANGED },         // 烈火箭
         { 3111004, ATTACK | RANGED },         // 箭雨
-        { 3111006, ATTACK | RANGED },         // 箭扫射
+        { 31007, ATTACK | RANGED },         // 箭扫射
         // Bowmaster
-        { 3121003, ATTACK | RANGED },         // 飞龙冲击波
+        { 31004, ATTACK | RANGED },         // 飞龙冲击波
         { 3121004, ATTACK | RANGED },         // 暴风箭雨
         // Crossbowman
         { SkillId::POWER_KNOCKBACK_CROSSBOW, ATTACK }, // 强弩：近战击退
-        { 3201005, ATTACK | RANGED },         // 穿透箭
+        { 31006, ATTACK | RANGED },         // 穿透箭
         // Sniper
         { 3211003, ATTACK | RANGED },         // 寒冰箭
         { 3211004, ATTACK | RANGED },         // 升龙弩
-        { 3211006, ATTACK | RANGED },         // 箭扫射
+        { 31007, ATTACK | RANGED },         // 箭扫射
         // Marksman
-        { 3221001, ATTACK | RANGED },         // 穿透箭
-        { 3221003, ATTACK | RANGED },         // 飞龙冲击波
+        { 31006, ATTACK | RANGED },         // 穿透箭
+        { 31004, ATTACK | RANGED },         // 飞龙冲击波
         { 3221007, ATTACK | RANGED },         // 一击要害
         // Rogue
         { 4001334, ATTACK },                  // 二连击
@@ -300,7 +322,7 @@ int32_t SkillData::flags_of(int32_t id) const {
         // Assassin
         { 4101005, ATTACK | RANGED },         // 生命吸收
         // Night Lord
-        { 4121004, ATTACK | RANGED },         // 忍者伏击
+        { 41004, ATTACK | RANGED },         // 忍者伏击
         { 4121008, ATTACK | RANGED },         // 忍者冲击
         // Bandit
         { 4201004, ATTACK },                  // 神通术
@@ -310,7 +332,7 @@ int32_t SkillData::flags_of(int32_t id) const {
         { 4211004, ATTACK },                  // 分身术
         // Shadower
         { 4221001, ATTACK },                  // 暗杀
-        { 4221004, ATTACK },                  // 忍者伏击
+        { 41004, ATTACK },                  // 忍者伏击
         { 4221007, ATTACK },                  // 一出双击
         // Pirate
         { 5001001, ATTACK },                  // 百裂拳
@@ -352,98 +374,98 @@ int32_t SkillData::flags_of(int32_t id) const {
         { 1002, BUFF },                      // Nimble Feet
         { 1005, BUFF },                      // Echo of Hero
         { SkillId::IRON_BODY, BUFF },
-        { 1101004, BUFF },                   // Sword Booster
+        { 11004, BUFF },                   // Sword Booster
         { 1101005, BUFF },                   // Axe Booster
         { 1101006, BUFF },                   // Rage
-        { 1101007, BUFF },                   // Power Guard
+        { 11007, BUFF },                   // Power Guard
         { 1111002, BUFF },                   // Combo
-        { 1121000, BUFF },                   // Maple Warrior
-        { 1121002, BUFF },                   // Stance
+        { 66601, BUFF },                   // Maple Warrior
+        { 11002, BUFF },                   // Stance
         { 1121010, BUFF },                   // Enrage
-        { 1121011, BUFF },                   // Hero's Will
-        { 1201004, BUFF },                   // Sword Booster
+        { 66602, BUFF },                   // Hero's Will
+        { 11004, BUFF },                   // Sword Booster
         { 1201005, BUFF },                   // BW Booster
-        { 1201007, BUFF },                   // Power Guard
+        { 11007, BUFF },                   // Power Guard
         { 1211003, BUFF },                   // Sword Fire Charge
         { 1211004, BUFF },                   // BW Fire Charge
         { 1211005, BUFF },                   // Sword Ice Charge
         { 1211006, BUFF },                   // BW Ice Charge
         { 1211007, BUFF },                   // Sword Lightning Charge
         { 1211008, BUFF },                   // BW Lightning Charge
-        { 1221000, BUFF },                   // Maple Warrior
-        { 1221002, BUFF },                   // Stance
+        { 66601, BUFF },                   // Maple Warrior
+        { 11002, BUFF },                   // Stance
         { 1221003, BUFF },                   // Sword Holy Charge
         { 1221004, BUFF },                   // BW Holy Charge
-        { 1221012, BUFF },                   // Hero's Will
+        { 66602, BUFF },                   // Hero's Will
         { 1301004, BUFF },                   // Spear Booster
         { 1301005, BUFF },                   // Polearm Booster
         { 1301006, BUFF },                   // Iron Will
         { 1301007, BUFF },                   // Hyper Body
         { 1311008, BUFF },                   // Dragon Blood
-        { 1321000, BUFF },                   // Maple Warrior
-        { 1321002, BUFF },                   // Stance
-        { 1321010, BUFF },                   // Hero's Will
+        { 66601, BUFF },                   // Maple Warrior
+        { 11002, BUFF },                   // Stance
+        { 66602, BUFF },                   // Hero's Will
         { 2001002, BUFF },                   // Magic Guard
         { 2001003, BUFF },                   // Magic Armor
-        { 2101001, BUFF },                   // Meditation
-        { 2111005, BUFF },                   // Spell Booster
-        { 2121000, BUFF },                   // Maple Warrior
-        { 2121002, BUFF },                   // Mana Reflection
-        { 2121004, BUFF },                   // Infinity
-        { 2121008, BUFF },                   // Hero's Will
-        { 2201001, BUFF },                   // Meditation
-        { 2211005, BUFF },                   // Spell Booster
-        { 2221000, BUFF },                   // Maple Warrior
-        { 2221002, BUFF },                   // Mana Reflection
-        { 2221004, BUFF },                   // Infinity
-        { 2221008, BUFF },                   // Hero's Will
+        { 21002, BUFF },                   // Meditation
+        { 21008, BUFF },                   // Spell Booster
+        { 66601, BUFF },                   // Maple Warrior
+        { 21004, BUFF },                   // Mana Reflection
+        { 21007, BUFF },                   // Infinity
+        { 66602, BUFF },                   // Hero's Will
+        { 21002, BUFF },                   // Meditation
+        { 21008, BUFF },                   // Spell Booster
+        { 66601, BUFF },                   // Maple Warrior
+        { 21004, BUFF },                   // Mana Reflection
+        { 21007, BUFF },                   // Infinity
+        { 66602, BUFF },                   // Hero's Will
         { 2301003, BUFF },                   // Invincible
         { 2301004, BUFF },                   // Bless
         { 2311003, BUFF },                   // Holy Symbol
-        { 2321000, BUFF },                   // Maple Warrior
-        { 2321002, BUFF },                   // Mana Reflection
-        { 2321004, BUFF },                   // Infinity
+        { 66601, BUFF },                   // Maple Warrior
+        { 21004, BUFF },                   // Mana Reflection
+        { 21007, BUFF },                   // Infinity
         { 2321005, BUFF },                   // Holy Shield
-        { 2321009, BUFF },                   // Hero's Will
+        { 66602, BUFF },                   // Hero's Will
         { 3001003, BUFF },                   // Focus
         { 3101002, BUFF },                   // Bow Booster
-        { 3101004, BUFF },                   // Soul Arrow
-        { 3121000, BUFF },                   // Maple Warrior
-        { 3121002, BUFF },                   // Sharp Eyes
+        { 31005, BUFF },                   // Soul Arrow
+        { 66601, BUFF },                   // Maple Warrior
+        { 31003, BUFF },                   // Sharp Eyes
         { 3121007, BUFF },                   // Hamstring
         { 3121008, BUFF },                   // Concentrate
-        { 3121009, BUFF },                   // Hero's Will
+        { 66602, BUFF },                   // Hero's Will
         { 3201002, BUFF },                   // Crossbow Booster
-        { 3201004, BUFF },                   // Soul Arrow
-        { 3221000, BUFF },                   // Maple Warrior
-        { 3221002, BUFF },                   // Sharp Eyes
+        { 31005, BUFF },                   // Soul Arrow
+        { 66601, BUFF },                   // Maple Warrior
+        { 31003, BUFF },                   // Sharp Eyes
         { 3221006, BUFF },                   // Blind
-        { 3221008, BUFF },                   // Hero's Will
+        { 66602, BUFF },                   // Hero's Will
         { 4001003, BUFF },                   // Dark Sight
         { 4101003, BUFF },                   // Claw Booster
-        { 4101004, BUFF },                   // Haste
+        { 41005, BUFF },                   // Haste
         { 4111001, BUFF },                   // Meso Up
         { 4111002, BUFF },                   // Shadow Partner
-        { 4121000, BUFF },                   // Maple Warrior
+        { 66601, BUFF },                   // Maple Warrior
         { 4121006, BUFF },                   // Shadow Stars: explicit ammunition cost retained
-        { 4121009, BUFF },                   // Hero's Will
+        { 66602, BUFF },                   // Hero's Will
         { 4201002, BUFF },                   // Dagger Booster
-        { 4201003, BUFF },                   // Haste
+        { 41005, BUFF },                   // Haste
         { 4211003, BUFF },                   // Pickpocket
         { 4211005, BUFF },                   // Meso Guard
-        { 4221000, BUFF },                   // Maple Warrior
+        { 66601, BUFF },                   // Maple Warrior
         { 4221006, BUFF },                   // Smoke Screen
-        { 4221008, BUFF },                   // Hero's Will
+        { 66602, BUFF },                   // Hero's Will
         { 5001005, BUFF },                   // Dash
         { 5101006, BUFF },                   // Knuckler Booster
         { 5111005, BUFF },                   // Transformation
-        { 5121000, BUFF },                   // Maple Warrior
+        { 66601, BUFF },                   // Maple Warrior
         { 5121003, BUFF },                   // Super Transformation
         { 5121009, BUFF },                   // Speed Infusion
         { 5201003, BUFF },                   // Gun Booster
-        { 5221000, BUFF },                   // Maple Warrior
+        { 66601, BUFF },                   // Maple Warrior
         { 5221006, BUFF },                   // Battleship
-        { 5221010, BUFF },                   // Speed Infusion
+        { 66602, BUFF },                   // Speed Infusion
         { 9101001, BUFF },                   // Haste
         { 9101002, BUFF },                   // Holy Symbol
         { 9101003, BUFF },                   // Bless
@@ -457,9 +479,9 @@ int32_t SkillData::flags_of(int32_t id) const {
         { 2321003, SUMMON },                   // Bahamut Bishop
         { 2121005, SUMMON },                   // Elquines FP Archmage
         { 2221005, SUMMON },                   // Ifrit IL Archmage
-        { 3111002, SUMMON },                   // Puppet Ranger
+        { 31002, SUMMON },                   // Puppet Ranger
         { 3111005, SUMMON },                   // Silver Hawk Ranger
-        { 3211002, SUMMON },                   // Puppet Sniper
+        { 31002, SUMMON },                   // Puppet Sniper
         { 3211005, SUMMON },                   // Golden Eagle Sniper
         { 3121006, SUMMON },                   // Phoenix Bowmaster
         { 3221005, SUMMON },                   // Frost Prey Marksman
@@ -516,10 +538,22 @@ bool SkillData::is_weapon_allowed(Weapon::Type weapon) const {
     if (req_weapon_ == Weapon::Type::NONE) {
         return true;
     }
+
     if (weapon == req_weapon_) {
         return true;
     }
-    return req_weapon_alt_ != Weapon::Type::NONE && weapon == req_weapon_alt_;
+
+    if (req_weapon_alt_ != Weapon::Type::NONE && weapon == req_weapon_alt_) {
+        return true;
+    }
+
+    for (const auto extra : extra_weapons_) {
+        if (weapon == extra) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 const SkillData::Stats &SkillData::get_stats(int32_t level) const {

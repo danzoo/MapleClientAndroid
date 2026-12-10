@@ -18,6 +18,7 @@
 #include <imgwz/node.hpp>
 #include <imgwz/wz.hpp>
 
+#include "../Character/SharedSkillIds.h"
 #include "StringHandling.h"
 
 namespace ms {
@@ -42,6 +43,12 @@ JobData::JobData(int32_t id) {
 
         skills_.push_back(skill_id);
     }
+
+    // The shared skills were moved out of this job's .img, so add the ones that
+    // originally belonged to this job back to the skill-book tab.
+    shared_skills::for_job(static_cast<uint16_t>(id), [this](int32_t skill_id) {
+        skills_.push_back(skill_id);
+    });
 }
 
 const std::vector<std::int32_t> &JobData::get_skills() const {

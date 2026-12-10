@@ -20,7 +20,30 @@
 #include "../../Graphics/Animation.h"
 #include "../MapleMap/Mob.h"
 
+#include <vector>
+
 namespace ms {
+// Data-driven "meteor + ground flame" barrage described by a skill's WZ `special`
+// and `tile` nodes. Every animation and timing/spacing value comes from the img, so
+// another skill picks this up just by shipping the nodes - no code change needed.
+struct FallingEffectData {
+    std::vector<Animation> rocks;
+    std::vector<Animation> flames;
+    int32_t count = 0;
+    int32_t start = 0;
+    int32_t interval = 0;
+    int32_t fall = 0;
+    int32_t duration = 0;
+    int32_t spread_x = 0;
+    int32_t height_extra = 0;
+    int32_t effect_distance = 0;
+
+    bool valid() const {
+        return !rocks.empty() && !flames.empty() && count > 0 && fall > 0
+               && duration > 0;
+    }
+};
+
 // Base class for attacks and buffs
 class SpecialMove {
 public:
@@ -50,8 +73,13 @@ public:
     virtual Animation get_bullet(const Char &user, int32_t bulletid) const = 0;
 
     // Stage 1 is the big blast at the arrow's impact, stage 2 the small chain blast on
-    // other mobs inside the explosion rectangle. Only Arrow Bomb overrides this.
+    // other mobs inside the explosion rectangle. Only the impact-centred lt/rb skills
+    // (Arrow Bomb / Inferno / Blizzard) override this.
     virtual Animation get_explosion(uint8_t) const { return Animation(); }
+
+    // Impact effects that fall from the sky and leave a burning tile on the ground.
+    // Only skills with both WZ `special` and `tile` nodes return a valid payload.
+    virtual FallingEffectData get_falling_effect() const { return {}; }
 
     virtual bool is_attack() const = 0;
 

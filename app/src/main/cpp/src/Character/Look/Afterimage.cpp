@@ -17,6 +17,7 @@
 
 #include <imgwz/wz.hpp>
 
+#include "../SkillLookup.h"
 #include "StringHandling.h"
 
 namespace ms {
@@ -27,8 +28,8 @@ Afterimage::Afterimage(int32_t skill_id,
     img::node src;
 
     if (skill_id > 0) {
-        std::string strid = string_format::extend_id(skill_id, 7);
-        src = img::wz::skill[strid.substr(0, 3) + ".img"]["skill"][strid]
+        std::string strid = skill_lookup::string_id(skill_id);
+        src = img::wz::skill[skill_lookup::img_name(skill_id)]["skill"][strid]
                            ["afterimage"][name][stance_name];
     }
 

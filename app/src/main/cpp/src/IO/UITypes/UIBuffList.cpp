@@ -20,6 +20,7 @@
 
 #include <algorithm>
 
+#include "../../Character/SkillLookup.h"
 #include "../../Gameplay/Stage.h"
 #include "../../Net/Packets/PlayerPackets.h"
 #include "../Data/ItemData.h"
@@ -39,9 +40,9 @@ BuffIcon::BuffIcon(int32_t buff, int32_t dur, int32_t total) :
     opcstep_ = -Constants::BUFF_FADE_PER_SECOND;
 
     if (buffid_ >= 0) {
-        std::string strid = string_format::extend_id(buffid_, 7);
+        std::string strid = skill_lookup::string_id(buffid_);
         img::node src =
-            img::wz::skill[strid.substr(0, 3) + ".img"]["skill"][strid];
+            img::wz::skill[skill_lookup::img_name(buffid_)]["skill"][strid];
         icon_ = src["icon"];
     } else {
         const int32_t itemid = -buffid_;

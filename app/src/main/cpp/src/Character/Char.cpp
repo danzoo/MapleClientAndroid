@@ -46,7 +46,7 @@ bool uses_no_weapon_swing(int32_t skill_id) {
         case 2201005:  // 雷电术
         case 2221003:  // 冰凤球
         case 2121003:  // 火魔
-        case 2121001:  // 创世之破
+        case 21001:  // 创世之破
             return true;
         default:
             return false;

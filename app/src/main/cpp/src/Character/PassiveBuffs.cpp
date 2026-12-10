@@ -17,8 +17,9 @@
 
 #include <imgwz/wz.hpp>
 
-#include "StringHandling.h"
 #include "SkillId.h"
+#include "SkillLookup.h"
+#include "StringHandling.h"
 
 namespace ms {
 bool ConditionlessBuff::is_applicable(CharStats &, img::node) const {
@@ -131,13 +132,9 @@ void PassiveBuffs::apply_buff(CharStats &stats,
 
     std::string strid;
 
-    if (skill_id < 10000000) {
-        strid = string_format::extend_id(skill_id, 7);
-    } else {
-        strid = std::to_string(skill_id);
-    }
+    strid = skill_lookup::string_id(skill_id);
 
-    img::node src = img::wz::skill[strid.substr(0, 3) + ".img"]["skill"][strid]
+    img::node src = img::wz::skill[skill_lookup::img_name(skill_id)]["skill"][strid]
                                 ["level"][skill_level];
 
     const PassiveBuff *buff = iter->second.get();

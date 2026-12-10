@@ -21,6 +21,7 @@
 #include <imgwz/wz.hpp>
 
 #include "../../Character/SkillId.h"
+#include "../../Character/SkillLookup.h"
 #include "../../Constants.h"
 #include "../../Data/SkillData.h"
 #include "StringHandling.h"
@@ -55,13 +56,9 @@ Skill::Skill(int32_t id) : skill_id_(id) {
 
     std::string strid;
 
-    if (skill_id_ < 10000000) {
-        strid = string_format::extend_id(skill_id_, 7);
-    } else {
-        strid = std::to_string(skill_id_);
-    }
+    strid = skill_lookup::string_id(skill_id_);
 
-    img::node src = img::wz::skill[strid.substr(0, 3) + ".img"]["skill"][strid];
+    img::node src = img::wz::skill[skill_lookup::img_name(skill_id_)]["skill"][strid];
 
     // Node existence, not vector values or range emptiness, protects explicit rectangles.
     preserve_rectangular_range_ = static_cast<bool>(src["lt"])
@@ -134,13 +131,16 @@ Skill::Skill(int32_t id) : skill_id_(id) {
         hit_effect_ = std::make_unique<NoHitEffect>();
     }
 
-    if (skill_id_ == SkillId::ARROW_BOMB && has_hit0 && has_hit1) {
-        // The game treats hit/0 and hit/1 as two weapon variants for most skills, but for
-        // Arrow Bomb they are the 9-frame primary blast and the 4-frame chain blast. Combat
-        // spawns them at world positions; the generic per-mob hit animation must not also fire.
+    if (SkillId::is_ltrb_blast(skill_id_) && has_hit0) {
+        // For the impact-centred lt/rb skills the game's hit/0 is a blast drawn at the
+        // arrow's landing point, not a per-mob hit animation. Combat spawns these at world
+        // positions, so the generic per-mob hit effect must not also fire. Arrow Bomb ships a
+        // second, smaller hit/1 for the chain blasts; Inferno/Blizzard only have hit/0, so
+        // both stages reuse that animation.
         hit_effect_ = std::make_unique<NoHitEffect>();
         explosion_big_ = Animation(src["hit"]["0"]);
-        explosion_small_ = Animation(src["hit"]["1"]);
+        explosion_small_ = has_hit1 ? Animation(src["hit"]["1"])
+                                    : Animation(src["hit"]["0"]);
     }
 
     bool has_action0 = src["action"]["0"].data_type() == img::node::type::string;
@@ -175,6 +175,35 @@ Skill::Skill(int32_t id) : skill_id_(id) {
         bullet_ = std::make_unique<RegularBullet>();
         projectile_ = false;
     }
+
+    // The img's `special` / `tile` subtrees describe a sky-falling barrage: several
+    // meteor animations drop onto the impact point and leave looping ground flames.
+    // Read them generically so any skill shipping these nodes gets the effect without
+    // a code change. `valid()` filters out skills whose special node is only a plain
+    // projectile animation (no timing params) or that have no tile flames at all.
+    img::node special = src["special"];
+    img::node tile = src["tile"];
+
+    for (const auto &sub : special) {
+        if (sub.size() > 0) {
+            falling_effect_.rocks.emplace_back(sub);
+        }
+    }
+    for (const auto &sub : tile) {
+        if (sub.size() > 0) {
+            falling_effect_.flames.emplace_back(sub);
+        }
+    }
+
+    falling_effect_.count = static_cast<int32_t>(special["count"].get_integer(0));
+    falling_effect_.start = static_cast<int32_t>(special["start"].get_integer(0));
+    falling_effect_.interval = static_cast<int32_t>(special["interval"].get_integer(0));
+    falling_effect_.fall = static_cast<int32_t>(special["fall"].get_integer(0));
+    falling_effect_.duration = static_cast<int32_t>(special["duration"].get_integer(0));
+    falling_effect_.spread_x = static_cast<int32_t>(special["x"].get_integer(0));
+    falling_effect_.height_extra = static_cast<int32_t>(special["y"].get_integer(0));
+    falling_effect_.effect_distance =
+        static_cast<int32_t>(tile["effectDistance"].get_integer(0));
 }
 
 void Skill::apply_useeffects(Char &user) const {
@@ -185,6 +214,20 @@ void Skill::apply_useeffects(Char &user) const {
 
 void Skill::apply_actions(Char &user, Attack::Type type) const {
     action_->apply(user, type);
+}
+
+int16_t Skill::bow_range_bonus(const Char &user) {
+    const Weapon::Type weapon = user.get_weapontype();
+
+    if (weapon != Weapon::BOW && weapon != Weapon::CROSSBOW) {
+        return 0;
+    }
+
+    // WZ stores 远程箭's gain as 15 pixels per level; stats.hrange already divides
+    // the raw `range` node by 100, so multiply it back to pixels.
+    const float gain = SkillData::get(SkillId::EYE_OF_AMAZON)
+                           .get_stats(user.get_skilllevel(SkillId::EYE_OF_AMAZON)).hrange;
+    return static_cast<int16_t>(gain * 100.0f + 0.5f);
 }
 
 void Skill::apply_stats(const Char &user, Attack &attack) const {
@@ -230,15 +273,30 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
         attack.hrange = 1.0f;
     }
 
-    // 3101005's img lt/rb is the explosion radius, not the arrow's own hit strip. The WZ box
-    // stays untouched for the server's explosion AoE, but arrow target selection and flight
-    // distance must use the same default bow strip as a plain shot: 370px reach, 192px tall,
-    // tapered from the feet instead of the 130px explosion rectangle.
-    if (skill_id_ == SkillId::ARROW_BOMB) {
+    // For these skills the img lt/rb is the blast rectangle centred on the arrow's first
+    // victim, not the arrow's own hit strip. Combat reads the WZ box separately to grow the
+    // target list, so here target selection and flight distance must use the same default
+    // bow strip as a plain shot: 370px reach, 192px tall, tapered from the feet instead of
+    // the 130px explosion rectangle.
+    if (SkillId::is_ltrb_blast(skill_id_)) {
         attack.range = Rectangle<int16_t>(Constants::DEFAULT_RANGED_LT,
                                           Constants::DEFAULT_RANGED_RB);
         attack.preserve_rectangular_range = false;
         attack.hrange = 1.0f;
+    }
+
+    // Skills replace the plain-shot rectangle prepared by Player, which is where
+    // 远程箭 normally adds its reach. Re-apply the same pixel gain here so both the
+    // hit strip and the flight distance of these bow/crossbow skills grow with it.
+    if (SkillId::uses_bow_range_bonus(skill_id_)) {
+        const int16_t extra = bow_range_bonus(user);
+
+        if (extra != 0) {
+            attack.range = Rectangle<int16_t>(static_cast<int16_t>(attack.range.left() - extra),
+                                              attack.range.right(),
+                                              attack.range.top(),
+                                              attack.range.bottom());
+        }
     }
 
     if (projectile_ && !attack.bullet) {
@@ -293,11 +351,15 @@ Animation Skill::get_bullet(const Char &user, int32_t bulletid) const {
 }
 
 Animation Skill::get_explosion(uint8_t stage) const {
-    if (skill_id_ != SkillId::ARROW_BOMB) {
+    if (!SkillId::is_ltrb_blast(skill_id_)) {
         return Animation();
     }
 
     return stage == 2 ? explosion_small_ : explosion_big_;
+}
+
+FallingEffectData Skill::get_falling_effect() const {
+    return falling_effect_;
 }
 
 void Skill::collect_textures(std::vector<const Texture *> &textures) const {
@@ -313,9 +375,17 @@ void Skill::collect_textures(std::vector<const Texture *> &textures) const {
     if (bullet_) {
         bullet_->collect_textures(textures);
     }
-    if (skill_id_ == SkillId::ARROW_BOMB) {
+    if (SkillId::is_ltrb_blast(skill_id_)) {
         explosion_big_.collect_textures(textures);
         explosion_small_.collect_textures(textures);
+    }
+    if (falling_effect_.valid()) {
+        for (const auto &rock : falling_effect_.rocks) {
+            rock.collect_textures(textures);
+        }
+        for (const auto &flame : falling_effect_.flames) {
+            flame.collect_textures(textures);
+        }
     }
 }
 
