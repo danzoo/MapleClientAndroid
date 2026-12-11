@@ -88,5 +88,7 @@ private:
     bool over_regular_;
     bool projectile_;
     bool preserve_rectangular_range_;
+    // WZ `hitOnMob`: hit/0 stays a per-mob hit effect instead of an explosion stage.
+    bool hit_on_mob_;
 };
 }  // namespace ms

@@ -113,6 +113,10 @@ public:
     // position so the server spawns the special map object.
     bool is_summon() const;
 
+    // WZ `hitOnMob` opt-in: hit/0 plays on every damaged mob instead of being
+    // reused as an impact-centred explosion (no world-anchored blast stages).
+    bool is_hit_on_mob() const;
+
     // Return the default masterlevel.
     int32_t get_masterlevel() const;
 
@@ -169,6 +173,7 @@ private:
     int32_t flags_;
     bool passive_;
     bool invisible_;
+    bool hit_on_mob_;
 
     std::string name_;
     std::string desc_;

@@ -40,6 +40,32 @@ void EffectLayer::update() {
     }
 }
 
+bool EffectLayer::empty() const {
+    for (const auto &effectlist : effects_) {
+        if (!effectlist.second.empty()) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void EffectLayer::add_restarting(uint32_t key,
+                                 const Animation &animation,
+                                 const DrawArgument &args,
+                                 int8_t z,
+                                 float speed) {
+    if (key != 0) {
+        for (auto &effectlist : effects_) {
+            effectlist.second.remove_if([key](const Effect &effect) {
+                return effect.key() == key;
+            });
+        }
+    }
+
+    effects_[z].emplace_back(animation, args, speed, key);
+}
+
 void EffectLayer::add(const Animation &animation,
                       const DrawArgument &args,
                       int8_t z,
@@ -50,14 +76,14 @@ void EffectLayer::add(const Animation &animation,
 void EffectLayer::add(const Animation &animation,
                       const DrawArgument &args,
                       int8_t z) {
-    add(animation, args, z, 1.0f);
+    add(animation, args, z, EFFECT_RATE_DEFAULT);
 }
 
 void EffectLayer::add(const Animation &animation, const DrawArgument &args) {
-    add(animation, args, 0, 1.0f);
+    add(animation, args, 0, EFFECT_RATE_DEFAULT);
 }
 
 void EffectLayer::add(const Animation &animation) {
-    add(animation, {}, 0, 1.0f);
+    add(animation, {}, 0, EFFECT_RATE_DEFAULT);
 }
 }  // namespace ms

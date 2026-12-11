@@ -17,6 +17,7 @@
 
 #include <limits>
 #include <unordered_map>
+#include <vector>
 
 #include "Foothold.h"
 #include "PhysicsObject.h"
@@ -50,6 +51,12 @@ public:
     // within the borders of the map. Object queries exclude only its released drop floors.
     uint16_t get_fhid_below(double fx, double fy,
                            const PhysicsObject *object = nullptr) const;
+
+    // Ids of every floor (walls are already absent from the index) whose span
+    // covers this x column. Callers decide which of those stacked surfaces they
+    // want, e.g. every platform inside a skill's lt/rb box rather than just the
+    // one directly below a point.
+    std::vector<uint16_t> get_footholds_at(int16_t x) const;
 
     // Teleport landing query. Scans the columns between near_x and target_x (the horizontal
     // span of the landing box, whose near edge sits a deadzone away from the caster) for a

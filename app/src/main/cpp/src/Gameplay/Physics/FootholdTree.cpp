@@ -854,6 +854,15 @@ uint16_t FootholdTree::get_fhid_below(double fx, double fy,
     return find_fhid_below(fx, fy, object);
 }
 
+std::vector<uint16_t> FootholdTree::get_footholds_at(int16_t x) const {
+    std::vector<uint16_t> ids;
+    const auto range = footholds_by_x_.equal_range(x);
+    for (auto iter = range.first; iter != range.second; ++iter) {
+        ids.push_back(iter->second);
+    }
+    return ids;
+}
+
 uint16_t FootholdTree::find_fhid_below(double fx, double fy, const PhysicsObject *object,
                                        double hmove, double vmove) const {
     const double coordinate_min = std::numeric_limits<int16_t>::min();

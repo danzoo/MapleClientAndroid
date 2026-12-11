@@ -200,6 +200,8 @@ SkillData::SkillData(int32_t id) {
 
     master_level_ = static_cast<int32_t>(stats_.size());
     invisible_ = src["invisible"].get_bool();
+    // Generic opt-in from WZ data: no per-skill id checks in the combat code.
+    hit_on_mob_ = src["hitOnMob"].get_bool();
 
     /// Load required skills
     img::node reqsrc = src["req"];
@@ -517,6 +519,10 @@ bool SkillData::is_ranged() const {
 
 bool SkillData::is_invisible() const {
     return invisible_;
+}
+
+bool SkillData::is_hit_on_mob() const {
+    return hit_on_mob_;
 }
 
 bool SkillData::is_summon() const {

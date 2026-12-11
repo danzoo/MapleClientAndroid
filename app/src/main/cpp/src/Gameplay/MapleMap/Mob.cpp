@@ -304,9 +304,22 @@ int8_t Mob::update(const Physics &physics) {
     }
 
     if (dead_) {
-        deactivate();
+        // The body is gone, but one-shot overlays run on their own clock. A mob
+        // whose DIE animation is short (for example the blue snail's 660ms die1)
+        // would otherwise cut off a 1300ms skill hit effect halfway through, so
+        // the same hit/0 looks much faster on it than on mobs that survive or
+        // take longer to die. Keep the overlays advancing and drawn until they
+        // finish, then retire the object. Dying mobs are already excluded from
+        // targeting, damage and touch collision by is_alive()/can_receive_hit().
+        effects_.update();
 
-        return -1;
+        if (effects_.empty()) {
+            deactivate();
+
+            return -1;
+        }
+
+        return phobj_.fhlayer;
     }
 
     effects_.update();
@@ -803,7 +816,9 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
         }
     }
 
-    if (buff_active_) {
+    // A dead mob can linger only to finish its one-shot overlays; its status
+    // sprite must not come back with the body already gone.
+    if (buff_active_ && !dead_) {
         buff_sprite_.draw(headpos, alpha);
     }
 
@@ -1005,7 +1020,8 @@ void Mob::show_hp(int8_t percent, uint16_t playerlevel) {
 void Mob::show_effect(const Animation &animation,
                       int8_t pos,
                       int8_t z,
-                      bool f) {
+                      bool f,
+                      uint32_t key) {
     if (!active_) {
         return;
     }
@@ -1020,7 +1036,12 @@ void Mob::show_effect(const Animation &animation,
         case 4: break;
     }
 
-    effects_.add(animation, DrawArgument(shift, f), z);
+    if (key != 0) {
+        effects_.add_restarting(key, animation, DrawArgument(shift, f), z,
+                                EFFECT_RATE_DEFAULT);
+    } else {
+        effects_.add(animation, DrawArgument(shift, f), z);
+    }
 }
 
 float Mob::calculate_hitchance(int16_t leveldelta,

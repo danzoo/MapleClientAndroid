@@ -45,7 +45,7 @@ public:
 
 #ifdef MS_DEBUG_HITBOXES
     void draw_debug_hurtbox(double viewx, double viewy) const;
-    // The swept body frozen at the last rope knock-off decision, green when the climb
+    // The swept body frozen at the last climb knock-off decision, green when the climb
     // survived and red when it was knocked off. Only shown for the short window after a hit.
     void draw_debug_rope_hit(double viewx, double viewy) const;
 #endif
@@ -196,6 +196,12 @@ public:
 
     // Returns if a Keyaction is currently active.
     bool is_key_down(KeyAction::Id action) const;
+
+    // Whether the character is actively climbing a rope or a ladder: on one, with a vertical
+    // direction held. Read from the input state rather than the instantaneous vertical speed,
+    // which the climb state zeroes for a rope cast, a dead-end top and the frame a climb
+    // is grabbed on. Both Char::State::ROPE and LADDER use PlayerClimbState.
+    bool is_active_climb() const;
 
     // Return a pointer to the ladder the player is on.
     std::optional<std::reference_wrapper<const Ladder>> get_ladder() const;

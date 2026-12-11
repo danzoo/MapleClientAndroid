@@ -202,13 +202,27 @@ void Combat::FallingEffect::draw(double viewx, double viewy, float alpha) const 
         return;
     }
 
+    // Fade the flames in when they land and out over the tail of the burn,
+    // instead of popping in/out abruptly. This is draw-only: the animations keep
+    // looping underneath until the whole effect is removed when the burn ends.
+    float opacity = 1.0f;
+    const int32_t burn_t = t - fall_ms;
+    if (fade_in_ms > 0 && burn_t < fade_in_ms) {
+        opacity = std::max(
+            0.0f, static_cast<float>(burn_t) / static_cast<float>(fade_in_ms));
+    } else if (fade_ms > 0 && burn_t > burn_ms - fade_ms) {
+        opacity = std::max(
+            0.0f, 1.0f - static_cast<float>(burn_t - (burn_ms - fade_ms))
+                            / static_cast<float>(fade_ms));
+    }
+
     const size_t n = std::min(flames.size(), flame_positions.size());
     for (size_t i = 0; i < n; ++i) {
         const Point<int16_t> &position = flame_positions[i];
         const Point<int16_t> screen(
             static_cast<int16_t>(position.x() + viewx),
             static_cast<int16_t>(position.y() + viewy));
-        flames[i].draw(DrawArgument(screen, flip), alpha);
+        flames[i].draw(DrawArgument(screen, flip, opacity), alpha);
     }
 }
 
@@ -581,9 +595,9 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
 
         // Impact-centred lt/rb skills choose their targets here, like every other skill. The
         // arrow lands on the nearest mob in its bow strip; the WZ lt/rb rectangle around that
-        // body centre is the real blast area, so every mob standing in it joins the same packet
-        // as a normal target. The attack packet encodes numAttacked in 4 bits, so cap the total
-        // at 15 - the same ceiling the server allows for these skills.
+        // body centre is the real blast area. find_closest() may also have picked mobs further
+        // along the bow strip - those are NOT blast victims and are dropped below. The attack
+        // packet encodes numAttacked in 4 bits, so cap the total at 15, like the server.
         if (SkillId::is_ltrb_blast(result.skill) && !mob_targets.empty()) {
             const Point<int16_t> centre = mobs_.get_mob_body_position(mob_targets.front());
             result.blast_position = centre;
@@ -594,6 +608,19 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
             if (!blast.empty()) {
                 Rectangle<int16_t> blast_box = blast;
                 blast_box.shift(centre);
+
+                // Keep the impact anchor (it defines the box) and discard any bow-strip
+                // target the blast rectangle does not cover.
+                mob_targets.erase(
+                    std::remove_if(mob_targets.begin() + 1, mob_targets.end(),
+                                   [&](int32_t oid) {
+                                       auto mob = mob_objs->get<Mob>(oid);
+                                       return !mob || !mob->get().is_alive()
+                                              || !blast_box.contains(
+                                                  mob->get().get_position());
+                                   }),
+                    mob_targets.end());
+
                 for (const auto &entry : *mob_objs) {
                     if (mob_targets.size() >= 15) {
                         break;
@@ -611,6 +638,9 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
                         mob_targets.push_back(oid);
                     }
                 }
+
+                mobcount = static_cast<uint8_t>(
+                    std::min<size_t>(15, mob_targets.size()));
             }
         }
 
@@ -795,7 +825,11 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
         return;
     }
 
-    if (effect.explosion_stage != 0) {
+    // WZ `hitOnMob` skills play their hit/0 on each mob in apply_hiteffects();
+    // their explosion stages are only used to time the single arrow's hits, so
+    // no world-anchored blast animation should be spawned here.
+    if (effect.explosion_stage != 0
+        && !SkillData::get(effect.move_id).is_hit_on_mob()) {
         const SpecialMove &move = get_move(effect.move_id);
         explosions_.push_back(
             { move.get_explosion(effect.explosion_stage),
@@ -869,83 +903,178 @@ void Combat::apply_attack(const QueuedAttack &queued) {
 void Combat::queue_falling_effects(const FallingEffectData &data,
                                    Point<int16_t> impact,
                                    uint16_t base_delay,
-                                   bool toleft) {
+                                   bool toleft,
+                                   const Rectangle<int16_t> &blast) {
     if (!data.valid()) {
         return;
     }
 
-    // A real meteor shower arrives in no particular order. Shuffle the launch
-    // slots, scatter the landing points across the WZ `x` spread and pick random
-    // animation variants, instead of sweeping left-to-right on a fixed beat.
     Randomizer rng;
-    const int32_t count = data.count;
     const int32_t spread = std::max(0, data.spread_x);
     const int32_t spacing = std::max(1, data.effect_distance);
     const Physics &physics = Stage::get().get_physics();
 
-    // The barrage belongs to the ground the struck mob stands on, not to its body
-    // centre. Resolve that foothold once and keep every flame on the same ground
-    // line while their X positions scatter freely.
-    const Point<int16_t> ground = physics.get_y_below(impact);
-
-    std::vector<int32_t> slots(static_cast<size_t>(count));
-    for (int32_t i = 0; i < count; ++i) {
-        slots[static_cast<size_t>(i)] = i;
+    // Blanket the whole lt/rb box, not just a single ground line: every floor
+    // surface inside the rectangle catches fire. Barrages without a hitbox fall
+    // back to the WZ `x` spread and a best-effort band around the impact.
+    const bool has_box = !blast.empty();
+    int32_t left = static_cast<int32_t>(impact.x()) - spread;
+    int32_t right = static_cast<int32_t>(impact.x()) + spread;
+    int32_t top = static_cast<int32_t>(impact.y()) - 100;
+    int32_t bottom = static_cast<int32_t>(impact.y()) + 100;
+    if (has_box) {
+        left = static_cast<int32_t>(impact.x()) + blast.left();
+        right = static_cast<int32_t>(impact.x()) + blast.right();
+        top = static_cast<int32_t>(impact.y()) + blast.top();
+        bottom = static_cast<int32_t>(impact.y()) + blast.bottom();
+        if (left > right) {
+            std::swap(left, right);
+        }
+        if (top > bottom) {
+            std::swap(top, bottom);
+        }
     }
-    for (int32_t i = count - 1; i > 0; --i) {
+    left = std::clamp<int32_t>(left, -32768, 32767);
+    right = std::clamp<int32_t>(right, -32768, 32767);
+    top = std::clamp<int32_t>(top, -32768, 32767);
+    bottom = std::clamp<int32_t>(bottom, -32768, 32767);
+
+    // The meteors enter above the lt/rb box's top edge; the WZ `spawn_above`
+    // gap adds visible air time on top of the skill's own damage area.
+    const int32_t spawn_y =
+        std::clamp<int32_t>(top - data.spawn_above, -32768, 32767);
+
+    const FootholdTree &footholds = physics.get_fht();
+
+    // One flame per WZ `effectDistance` column, on every stacked floor whose
+    // surface lies inside the box at that column. The x-index in FootholdTree
+    // already omits walls, so only standable surfaces are considered.
+    struct FlameColumn {
+        int16_t x;
+        int16_t y;
+    };
+    std::vector<FlameColumn> columns;
+    auto add_column = [&](int32_t raw_x) {
+        const auto x = static_cast<int16_t>(raw_x);
+        if (!has_box) {
+            const uint16_t fhid = footholds.get_fhid_below(x, impact.y());
+            if (fhid != 0) {
+                columns.push_back({
+                    x, static_cast<int16_t>(
+                           footholds.get_foothold(fhid).ground_below(x) - 1.0) });
+            }
+            return;
+        }
+
+        for (uint16_t fhid : footholds.get_footholds_at(x)) {
+            const auto &fh = footholds.get_foothold(fhid);
+            if (fh.is_wall()) {
+                continue;
+            }
+            const auto y = static_cast<int16_t>(fh.ground_below(x) - 1.0);
+            if (y >= top && y <= bottom) {
+                columns.push_back({ x, y });
+            }
+        }
+    };
+    for (int32_t x = left; x < right; x += spacing) {
+        add_column(x);
+    }
+    add_column(right);
+
+    std::sort(columns.begin(), columns.end(),
+              [](const FlameColumn &a, const FlameColumn &b) {
+                  return a.x != b.x ? a.x < b.x : a.y < b.y;
+              });
+
+    if (columns.empty()) {
+        return;
+    }
+
+    // Each rock lights one contiguous band of the strip. Launch slots stay
+    // shuffled, so the bands still arrive in no particular order; only the
+    // coverage is deterministic, with no gaps between bands.
+    const auto rock_count = static_cast<size_t>(std::max<int32_t>(
+        1, std::min<int32_t>(data.count, static_cast<int32_t>(columns.size()))));
+    std::vector<int32_t> slots(rock_count);
+    for (size_t i = 0; i < rock_count; ++i) {
+        slots[i] = static_cast<int32_t>(i);
+    }
+    for (int32_t i = static_cast<int32_t>(rock_count) - 1; i > 0; --i) {
         std::swap(slots[static_cast<size_t>(i)],
                   slots[static_cast<size_t>(rng.next_int<int32_t>(i + 1))]);
     }
 
-    for (int32_t i = 0; i < count; ++i) {
+    for (size_t i = 0; i < rock_count; ++i) {
+        const size_t begin = columns.size() * i / rock_count;
+        const size_t end = columns.size() * (i + 1) / rock_count;
+
+        int32_t center_x = 0;
+        int32_t center_y = 0;
+        for (size_t j = begin; j < end; ++j) {
+            center_x += columns[j].x;
+            center_y += columns[j].y;
+        }
+        const size_t band = end - begin;
+        center_x /= static_cast<int32_t>(band);
+        center_y /= static_cast<int32_t>(band);
+
         FallingEffect fx;
-        fx.rock = data.rocks[rng.next_int<size_t>(data.rocks.size())];
+        const size_t rock_index = rng.next_int<size_t>(data.rocks.size());
+        fx.rock = data.rocks[rock_index];
+        fx.ground = Point<int16_t>(static_cast<int16_t>(center_x),
+                                   static_cast<int16_t>(center_y));
 
-        const int32_t offset_x = spread > 0
-            ? rng.next_int<int32_t>(-spread, spread + 1) : 0;
-        const int16_t landing_x = static_cast<int16_t>(impact.x() + offset_x);
-        fx.ground = Point<int16_t>(landing_x, ground.y());
-
-        // Each rock lights a slightly different number of flames, with random
-        // variants and small horizontal jitter around the WZ tile spacing.
-        const int32_t flame_count = rng.next_int<int32_t>(2, 5);
-        for (int32_t k = 0; k < flame_count; ++k) {
-            fx.flames.push_back(
-                data.flames[rng.next_int<size_t>(data.flames.size())]);
-
-            const int16_t base_dx = static_cast<int16_t>(
-                (static_cast<float>(k) - (flame_count - 1) / 2.0f) * spacing);
-            const int16_t jitter = static_cast<int16_t>(
-                rng.next_int<int32_t>(-spacing / 2, spacing / 2 + 1));
-            const int16_t flame_x =
-                static_cast<int16_t>(landing_x + base_dx + jitter);
-            fx.flame_positions.emplace_back(flame_x, ground.y());
+        // A `noTile` barrage still uses the columns to pick landing points, but
+        // has no flame animations to attach or draw.
+        if (!data.flames.empty()) {
+            for (size_t j = begin; j < end; ++j) {
+                fx.flames.push_back(
+                    data.flames[rng.next_int<size_t>(data.flames.size())]);
+                fx.flame_positions.emplace_back(columns[j].x, columns[j].y);
+            }
         }
 
-        const int32_t slot = slots[static_cast<size_t>(i)];
+        const int32_t slot = slots[i];
         const int32_t delay_jitter = data.interval > 0
             ? rng.next_int<int32_t>(0, data.interval + 1) : 0;
         fx.delay = base_delay + data.start + slot * data.interval + delay_jitter;
 
-        // Vary the descent a little so the rocks do not all travel in lockstep.
-        const int32_t fall_var = std::max(1, data.fall / 6);
-        fx.fall_ms = std::max(
-            1, data.fall + rng.next_int<int32_t>(-fall_var, fall_var + 1));
-        fx.height = fx.fall_ms + data.height_extra;
+        // Constant speed per size: the same rock variant always takes the same
+        // time per pixel, with no per-meteor jitter. Different variants carry
+        // their own WZ `speed` (0 fastest, 1 slower, 2 slowest). Skills without
+        // variant speeds fall back to the old WZ `fall` / `y` ratio.
+        int32_t speed = 250;
+        if (rock_index < data.rock_speeds.size()
+            && data.rock_speeds[rock_index] > 0) {
+            speed = data.rock_speeds[rock_index];
+        } else if (data.fall > 0 && data.height_extra > 0) {
+            speed = data.height_extra * 1000 / data.fall;
+        }
+        // Distance is this rock's own drop from the spawn line to its landing
+        // ground, so a longer fall simply takes proportionally longer.
+        fx.height = std::max<int32_t>(1, fx.ground.y() - spawn_y);
+        fx.fall_ms = std::max<int32_t>(1, fx.height * 1000 / speed);
         fx.burn_ms = data.duration;
+        // Independent fade-in / fade-out lengths; cap each at half the burn so
+        // the two ramps cannot overlap. Skills without `fade_in` keep the old
+        // symmetric fade driven by `fade` alone.
+        fx.fade_ms = std::clamp<int32_t>(data.fade_ms, 0, fx.burn_ms / 2);
+        fx.fade_in_ms = data.fade_in_ms > 0
+            ? std::clamp<int32_t>(data.fade_in_ms, 0, fx.burn_ms / 2)
+            : fx.fade_ms;
         fx.flip = !toleft;
 
         // The rock sprite is drawn as a diagonal streak: head down-left, flame
         // trail up-right (mirrored when flip). Derive the flight slope from that
         // frame's own aspect ratio so it glides along its artwork instead of
-        // dropping vertically, starting up the trail and reaching the ground at
-        // the same time on both axes. A little jitter keeps the streaks unequal.
+        // dropping vertically. No jitter here either: both axes cover their
+        // distance at one steady speed and reach the ground together.
         const Point<int16_t> dims = fx.rock.get_dimensions();
         const float slope = dims.y() > 0
             ? static_cast<float>(dims.x()) / static_cast<float>(dims.y())
             : 1.0f;
-        const int32_t drift = static_cast<int32_t>(
-            fx.height * slope * rng.next_real<float>(0.85f, 1.15f));
+        const int32_t drift = static_cast<int32_t>(fx.height * slope);
         fx.drift_x = fx.flip ? -drift : drift;
 
         falling_effects_.push_back(std::move(fx));
@@ -1068,13 +1197,13 @@ void Combat::extract_effects(const Char &user,
             // the mob's body. A cast that hit no monster has no damage_lines and
             // no impact_oid - its synthetic arrow-end point is not a blast centre -
             // so it must not spawn rocks or ground flames either.
-            if (!result.damage_lines.empty() && impact_oid != 0) {
-                queue_falling_effects(move.get_falling_effect(), target, hitdelay,
-                                      result.toleft);
-            }
-
             const Rectangle<int16_t> blast = SkillData::get(move.get_id())
                                                  .get_stats(attack_user.skill_level).range;
+
+            if (!result.damage_lines.empty() && impact_oid != 0) {
+                queue_falling_effects(move.get_falling_effect(), target, hitdelay,
+                                      result.toleft, blast);
+            }
 
 #ifdef MS_DEBUG_HITBOXES
             // Snapshot the WZ blast rectangle at the same impact point the explosion uses,

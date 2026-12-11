@@ -22,6 +22,15 @@
 #include "Sprite.h"
 
 namespace ms {
+// Effects carrying the same key are restarted instead of stacked. Skill hit
+// effects use this so every damaged mob shows exactly one instance, advancing
+// on the same clock, regardless of how many hits land on it.
+constexpr uint32_t EFFECT_KEY_HIT = 1;
+
+// The rate used by one-shot overlays that do not supply their own speed. Every
+// mob overlay shares it, so no target can play its effect faster than another.
+constexpr float EFFECT_RATE_DEFAULT = 1.0f;
+
 // A list of animations. Animations will be removed after all frames were
 // displayed.
 class EffectLayer {
@@ -31,6 +40,17 @@ public:
     void drawabove(Point<int16_t> position, float alpha) const;
 
     void update();
+
+    // True once every one-shot overlay has finished. A host object can use this
+    // to stay alive for its effects instead of cutting them off.
+    bool empty() const;
+
+    // Restart (rather than stack) any earlier effect with the same key.
+    void add_restarting(uint32_t key,
+                        const Animation &effect,
+                        const DrawArgument &args,
+                        int8_t z,
+                        float speed = EFFECT_RATE_DEFAULT);
 
     void add(const Animation &effect,
              const DrawArgument &args,
@@ -46,9 +66,15 @@ public:
 private:
     class Effect {
     public:
-        Effect(const Animation &a, const DrawArgument &args, float s) :
+        Effect(const Animation &a,
+               const DrawArgument &args,
+               float s,
+               uint32_t key = 0) :
             sprite_(a, args),
-            speed_(s) {}
+            speed_(s),
+            key_(key) {}
+
+        uint32_t key() const { return key_; }
 
         void draw(Point<int16_t> position, float alpha) const {
             sprite_.draw(position, alpha);
@@ -66,6 +92,7 @@ private:
     private:
         Sprite sprite_;
         float speed_;
+        uint32_t key_;
     };
 
     std::map<int8_t, std::list<Effect>> effects_;

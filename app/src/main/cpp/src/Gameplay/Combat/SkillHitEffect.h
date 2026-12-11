@@ -40,7 +40,10 @@ protected:
         }
 
         void apply(Mob &target, bool flip) const {
-            target.show_effect(animation_, pos_, z_, flip);
+            // One keyed instance per mob: a fresh hit restarts the crystal
+            // instead of stacking a second copy at a different phase. All
+            // targets therefore play the same frames at the same rate.
+            target.show_effect(animation_, pos_, z_, flip, EFFECT_KEY_HIT);
         }
 
         void collect_textures(std::vector<const Texture *> &textures) const {

@@ -29,18 +29,34 @@ namespace ms {
 struct FallingEffectData {
     std::vector<Animation> rocks;
     std::vector<Animation> flames;
+    // Constant descent speed (px/sec) for each rock variant, from WZ
+    // `special/<variant>/speed`. No per-meteor jitter: the same variant always
+    // falls at the same speed. Different variants may fall at different speeds.
+    std::vector<int32_t> rock_speeds;
     int32_t count = 0;
     int32_t start = 0;
     int32_t interval = 0;
     int32_t fall = 0;
     int32_t duration = 0;
+    // Fade lengths at the two ends of the burn (WZ `fade_in` / `fade`, ms):
+    // flames fade in as they land and out as they expire. 0 means no fade.
+    int32_t fade_in_ms = 0;
+    int32_t fade_ms = 0;
     int32_t spread_x = 0;
+    // How far above the skill's lt/rb top edge the meteors start their descent
+    // (WZ `special/spawn_above`), so the fall has some visible air time.
+    int32_t spawn_above = 0;
+    // Older WZ fall-height extra; used only as a speed fallback when a variant
+    // does not carry its own `speed`.
     int32_t height_extra = 0;
     int32_t effect_distance = 0;
+    // WZ `special/noTile`: a rocks-only barrage. The meteors still fall onto the
+    // ground inside the blast box, but no `tile` flames are spawned or drawn.
+    bool no_tile = false;
 
     bool valid() const {
-        return !rocks.empty() && !flames.empty() && count > 0 && fall > 0
-               && duration > 0;
+        return !rocks.empty() && (no_tile || !flames.empty()) && count > 0
+               && fall > 0 && duration > 0;
     }
 };
 

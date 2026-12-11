@@ -51,8 +51,9 @@ bool has_rectangle(const img::node &node) {
 }
 }  // namespace
 
-Skill::Skill(int32_t id) : skill_id_(id) {
+Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
     const SkillData &data = SkillData::get(skill_id_);
+    hit_on_mob_ = data.is_hit_on_mob();
 
     std::string strid;
 
@@ -131,12 +132,13 @@ Skill::Skill(int32_t id) : skill_id_(id) {
         hit_effect_ = std::make_unique<NoHitEffect>();
     }
 
-    if (SkillId::is_ltrb_blast(skill_id_) && has_hit0) {
+    if (SkillId::is_ltrb_blast(skill_id_) && has_hit0 && !hit_on_mob_) {
         // For the impact-centred lt/rb skills the game's hit/0 is a blast drawn at the
         // arrow's landing point, not a per-mob hit animation. Combat spawns these at world
         // positions, so the generic per-mob hit effect must not also fire. Arrow Bomb ships a
         // second, smaller hit/1 for the chain blasts; Inferno/Blizzard only have hit/0, so
-        // both stages reuse that animation.
+        // both stages reuse that animation. Skills with WZ `hitOnMob` keep the normal
+        // per-mob hit effect instead.
         hit_effect_ = std::make_unique<NoHitEffect>();
         explosion_big_ = Animation(src["hit"]["0"]);
         explosion_small_ = has_hit1 ? Animation(src["hit"]["1"])
@@ -186,6 +188,8 @@ Skill::Skill(int32_t id) : skill_id_(id) {
 
     for (const auto &sub : special) {
         if (sub.size() > 0) {
+            falling_effect_.rock_speeds.push_back(
+                static_cast<int32_t>(sub["speed"].get_integer(0)));
             falling_effect_.rocks.emplace_back(sub);
         }
     }
@@ -200,10 +204,16 @@ Skill::Skill(int32_t id) : skill_id_(id) {
     falling_effect_.interval = static_cast<int32_t>(special["interval"].get_integer(0));
     falling_effect_.fall = static_cast<int32_t>(special["fall"].get_integer(0));
     falling_effect_.duration = static_cast<int32_t>(special["duration"].get_integer(0));
+    falling_effect_.fade_in_ms =
+        static_cast<int32_t>(special["fade_in"].get_integer(0));
+    falling_effect_.fade_ms = static_cast<int32_t>(special["fade"].get_integer(0));
     falling_effect_.spread_x = static_cast<int32_t>(special["x"].get_integer(0));
+    falling_effect_.spawn_above =
+        static_cast<int32_t>(special["spawn_above"].get_integer(0));
     falling_effect_.height_extra = static_cast<int32_t>(special["y"].get_integer(0));
     falling_effect_.effect_distance =
         static_cast<int32_t>(tile["effectDistance"].get_integer(0));
+    falling_effect_.no_tile = special["noTile"].get_bool();
 }
 
 void Skill::apply_useeffects(Char &user) const {
@@ -351,7 +361,7 @@ Animation Skill::get_bullet(const Char &user, int32_t bulletid) const {
 }
 
 Animation Skill::get_explosion(uint8_t stage) const {
-    if (!SkillId::is_ltrb_blast(skill_id_)) {
+    if (!SkillId::is_ltrb_blast(skill_id_) || hit_on_mob_) {
         return Animation();
     }
 
@@ -375,7 +385,7 @@ void Skill::collect_textures(std::vector<const Texture *> &textures) const {
     if (bullet_) {
         bullet_->collect_textures(textures);
     }
-    if (SkillId::is_ltrb_blast(skill_id_)) {
+    if (SkillId::is_ltrb_blast(skill_id_) && !hit_on_mob_) {
         explosion_big_.collect_textures(textures);
         explosion_small_.collect_textures(textures);
     }

@@ -104,10 +104,13 @@ public:
     void show_hp(int8_t percentage, uint16_t playerlevel);
 
     // Show an effect at the mob's position.
+    // A nonzero key restarts any earlier effect carrying the same key on this
+    // mob, so repeated hits never stack animations running at different phases.
     void show_effect(const Animation &animation,
                      int8_t pos,
                      int8_t z,
-                     bool flip);
+                     bool flip,
+                     uint32_t key = 0);
 
     // Calculate the damage to this mob with the specified attack.
     std::vector<std::pair<int32_t, bool>> calculate_damage(

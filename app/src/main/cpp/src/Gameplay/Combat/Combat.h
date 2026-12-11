@@ -119,11 +119,12 @@ private:
 
     // One meteor from an img-driven barrage. The rock glides down along its own
     // sprite axis (its head points down-left, mirrored down-right) from up the
-    // flame trail onto a ground point, then leaves a scattered cluster of looping
-    // ground flames that burns for the WZ `duration`. Flame positions are world
-    // coordinates on the struck mob's foothold, never on its body centre. Every
-    // timing comes from the skill's WZ nodes; the launch order, landing X,
-    // variants and jitter are random so the barrage reads like a real shower.
+    // flame trail onto its band of ground, then leaves a contiguous run of
+    // looping ground flames that burn for the WZ `duration`, fading in over
+    // `fade_in` ms and out over `fade` ms. Flame positions are
+    // world coordinates on each column's own foothold, never on a mob's body
+    // centre. Timing comes from the skill's WZ nodes; launch order and animation
+    // variants are random, but each variant's descent speed is constant.
     struct FallingEffect {
         Animation rock;
         std::vector<Animation> flames;
@@ -133,6 +134,9 @@ private:
         int32_t elapsed = 0;
         int32_t fall_ms = 0;
         int32_t burn_ms = 0;
+        // Fade lengths at the two ends of `burn_ms`; 0 means no fade.
+        int32_t fade_in_ms = 0;
+        int32_t fade_ms = 0;
         int32_t height = 0;
         // Signed horizontal distance from the start of the descent to the impact
         // point, derived from the rock frame's aspect ratio so the flight follows
@@ -190,14 +194,18 @@ private:
                          const AttackResult &result,
                          const HitTokens *reserved_hits = nullptr);
 
-    // Spawn the WZ `special` / `tile` barrage at an impact point. Landing points are
-    // projected onto the actual foothold so the flames never hang on a mob's body,
-    // and launch order / positions / variants are randomised. base_delay lines the
-    // start up with the arrow landing, so the flames appear with the blast.
+    // Spawn the WZ `special` / `tile` barrage at an impact point. Flames are laid
+    // at WZ `effectDistance` spacing across the skill's lt/rb box, on every
+    // standable floor surface inside that rectangle (including stacked
+    // platforms), each column projected onto its own foothold. Rocks enter a
+    // WZ-defined gap above the box's top edge and fall at a constant speed that
+    // depends only on their variant. Launch order, animation variants and timing
+    // stay randomised; base_delay lines the barrage up with the arrow landing.
     void queue_falling_effects(const FallingEffectData &data,
                                Point<int16_t> impact,
                                uint16_t base_delay,
-                               bool toleft);
+                               bool toleft,
+                               const Rectangle<int16_t> &blast);
 
     std::vector<DamageNumber> place_numbers(
         int32_t oid,

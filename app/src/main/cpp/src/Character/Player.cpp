@@ -560,16 +560,20 @@ MobAttackResult Player::damage(const MobAttack &attack) {
     bool immovable = state_ == Char::State::DIED;
     bool knockback = !missed && !immovable;
 
-    if (ladder_ && ladder_->get().is_ladder()) {
-        // Ladders keep the existing stance chance against every kind of hit.
-        knockback = knockback && randomizer_.above(stats_.get_stance());
-    } else if (ladder_) {
-        // Ropes: a mob's active skill attack (or terrain) always knocks the climber off.
-        // Body contact only knocks off an idle rope - a climber actually moving along it
-        // (nonzero vertical speed) rides through the touch, however hard the hit. A held
-        // key at a dead-end top has zero speed and counts as idle.
+    if (ladder_) {
+        // Both ropes and ladders (WZ ladderRope with l = 0 or 1) share PlayerClimbState.
+        // A mob's active skill attack (or terrain) always knocks the climber off; body
+        // contact only knocks off an idle climb. A climber holding a vertical direction
+        // rides through the touch, however hard the hit. The test is the held key, not the
+        // instantaneous vertical speed: the climb state zeroes that speed while casting a
+        // buff on the rope, at a dead-end top, on the frame a climb is grabbed, and whenever
+        // the stick briefly resolves UP/DOWN to a horizontal direction.
+        //
+        // Ladders used to fall through to the stance roll here. With no STANCE buff the
+        // stat is 0 and Randomizer::above(0) is true on essentially every hit, so a
+        // ladder-only map such as 100010000 knocked the climber off 100% of the time.
         knockback = knockback
-                    && (attack.trap || attack.skill || phobj_.vspeed == 0.0);
+                    && (attack.trap || attack.skill || !is_active_climb());
     } else {
         // Keep the existing stance chance for ground movement.
         knockback = knockback && randomizer_.above(stats_.get_stance());
@@ -832,6 +836,16 @@ bool Player::is_floating() const {
 
 bool Player::is_key_down(KeyAction::Id action) const {
     return keys_down_.count(action) ? keys_down_.at(action) : false;
+}
+
+bool Player::is_active_climb() const {
+    if (!ladder_
+        || (state_ != Char::State::ROPE && state_ != Char::State::LADDER)) {
+        return false;
+    }
+
+    return is_key_down(KeyAction::Id::UP)
+           || is_key_down(KeyAction::Id::DOWN);
 }
 
 CharStats &Player::get_stats() {
