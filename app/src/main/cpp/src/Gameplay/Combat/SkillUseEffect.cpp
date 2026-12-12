@@ -30,6 +30,18 @@ void SingleUseEffect::collect_textures(
     effect_.collect_textures(textures);
 }
 
+PrepareUseEffect::PrepareUseEffect(const img::node &src) :
+    effect_(src["prepare"]) {}
+
+void PrepareUseEffect::apply(Char &target) const {
+    effect_.apply(target);
+}
+
+void PrepareUseEffect::collect_textures(
+    std::vector<const Texture *> &textures) const {
+    effect_.collect_textures(textures);
+}
+
 TwoHandedUseEffect::TwoHandedUseEffect(const img::node &src) :
     effects_(src["effect"]["0"], src["effect"]["1"]) {}
 

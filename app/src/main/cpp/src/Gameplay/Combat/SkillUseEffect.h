@@ -70,6 +70,20 @@ private:
     Effect effect_;
 };
 
+// Charge-up animation from the skill's WZ `prepare` node, played on the caster for
+// skills whose real impact is an area burst (`special` with burst timing).
+class PrepareUseEffect : public SkillUseEffect {
+public:
+    PrepareUseEffect(const img::node &src);
+
+    void apply(Char &target) const override;
+
+    void collect_textures(std::vector<const Texture *> &textures) const override;
+
+private:
+    Effect effect_;
+};
+
 // An effect which displays an animation over the character's position
 // The effect changes based on whether the character uses a two-handed weapon
 class TwoHandedUseEffect : public SkillUseEffect {

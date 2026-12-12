@@ -100,8 +100,8 @@ UIStatsInfo::UIStatsInfo(const CharStats &st) :
     static const char *DETAIL_CAPTIONS[DetailLabel::NUM_DETAIL_LABELS] = {
         "物理攻击力", "魔法攻击力", "最终伤害",   "暴击率",     "暴击伤害",
         "首领伤害",   "无视防御力", "命中率",     "回避率",     "物理防御力",
-        "魔法防御力", "击退抗性",   "状态抗性",   "移动速度",   "跳跃力",
-        "武器熟练度"
+        "魔法防御力", "伤害抗性",   "击退抗性",   "状态抗性",   "移动速度",
+        "跳跃力",     "武器熟练度"
     };
 
     for (size_t i = DetailLabel::PHYSICAL_ATTACK; i < DetailLabel::NUM_DETAIL_LABELS;
@@ -253,6 +253,16 @@ void UIStatsInfo::update_all_stats() {
     update_buffed(DetailLabel::PHYSICAL_DEFENSE, EquipStat::Id::WDEF);
     update_buffed(DetailLabel::MAGIC_DEFENSE, EquipStat::Id::MDEF);
 
+    // Achilles (10004) cuts the damage left after the defense formula by its percentage; the
+    // skill moves in half-point steps, so keep one decimal when it is not a whole number.
+    const int32_t resistance_tenths = static_cast<int32_t>(
+        stats_.get_reducedamage() * 1000.0f + 0.5f);
+    std::string resistance_text = std::to_string(resistance_tenths / 10);
+    if (resistance_tenths % 10 != 0) {
+        resistance_text += "." + std::to_string(resistance_tenths % 10);
+    }
+    detail_values_[DetailLabel::DAMAGE_RESISTANCE].change_text(
+        resistance_text + "%");
     detail_values_[DetailLabel::KNOCKBACK_RESISTANCE].change_text(
         std::to_string(static_cast<int32_t>(stats_.get_stance() * 100)) + "%");
     detail_values_[DetailLabel::STATUS_RESISTANCE].change_text(

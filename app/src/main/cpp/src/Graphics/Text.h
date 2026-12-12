@@ -30,6 +30,7 @@ public:
         A12B,
         A13M,
         A13B,
+        A15M,
         A15B,
         A18M,
         A11_PUHUI,

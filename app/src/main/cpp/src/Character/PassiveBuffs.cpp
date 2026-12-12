@@ -58,7 +58,9 @@ void WeaponMasteryBuff<W...>::apply_to(CharStats &stats, img::node level) const 
 }
 
 void AchillesBuff::apply_to(CharStats &stats, img::node level) const {
-    float reducedamage = static_cast<float>(level["x"]) / 1000;
+    // The level's x is the share of incoming damage that remains, in thousandths
+    // (995 means 0.5% is shaved off), so the reduction is its complement.
+    float reducedamage = 1.0f - static_cast<float>(level["x"]) / 1000;
     stats.set_reducedamage(reducedamage);
 }
 

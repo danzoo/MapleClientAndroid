@@ -178,6 +178,13 @@ bool Ladder::is_ladder() const {
 bool Ladder::inrange(Point<int16_t> position,
                      bool upwards,
                      bool onground) const {
+    // A rope is entered downwards from a platform and reached upwards from anywhere. In mid-air the
+    // down key means the fall the body is already in, not a grab - a generous downward window let a
+    // down-jump's own hop catch a rope hanging over the platform and cancel the drop.
+    if (!upwards && !onground) {
+        return false;
+    }
+
     // A rope reached from a platform and a rope passed in mid-air are aimed differently. Standing at
     // a ropehead with a joystick wants a forgiving window; leaping across one is not aimed at all,
     // and the forgiving window grabs it by accident. Only the airborne upward approach is held

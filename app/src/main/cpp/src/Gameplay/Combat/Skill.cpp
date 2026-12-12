@@ -16,6 +16,7 @@
 #include "Skill.h"
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 #include <imgwz/wz.hpp>
@@ -178,6 +179,28 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
         projectile_ = false;
     }
 
+    // Chain Lightning's `ball` node is not a frame list: ball/0,1,2 are three complete
+    // animations for the individual hops between victims. Read each one as a variant.
+    if (SkillId::is_chain_lightning(skill_id_)) {
+        std::vector<std::pair<int32_t, Animation>> variants;
+
+        for (const auto &sub : src["ball"]) {
+            if (sub.data_type() == img::node::type::bitmap || sub.size() == 0) {
+                continue;
+            }
+            variants.emplace_back(
+                string_conversion::or_zero<int32_t>(sub.name()), Animation(sub));
+        }
+
+        std::sort(variants.begin(), variants.end(),
+                  [](const auto &left, const auto &right) {
+                      return left.first < right.first;
+                  });
+        for (auto &variant : variants) {
+            chain_bullets_.push_back(std::move(variant.second));
+        }
+    }
+
     // The img's `special` / `tile` subtrees describe a sky-falling barrage: several
     // meteor animations drop onto the impact point and leave looping ground flames.
     // Read them generically so any skill shipping these nodes gets the effect without
@@ -216,6 +239,26 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
     falling_effect_.no_tile = special["noTile"].get_bool();
     falling_effect_.tile_barrage =
         SkillId::is_sky_fall_barrage(skill_id_) && !falling_effect_.flames.empty();
+    // Explosion-style area bursts: the special variants are complete one-shot blasts
+    // (no `fall`, `x`/`y` spread or `tile` flames), repeated `count` times across the
+    // skill's own lt/rb box. The cast itself is the `prepare` charge-up; the generic
+    // `effect` pillar is not part of this skill's visuals.
+    falling_effect_.burst =
+        !falling_effect_.rocks.empty() && falling_effect_.count > 0
+        && falling_effect_.duration > 0 && falling_effect_.fall <= 0
+        && falling_effect_.flames.empty();
+
+    if (falling_effect_.is_burst() && src["prepare"].size() > 0) {
+        use_effect_ = std::make_unique<PrepareUseEffect>(src);
+
+        // The blasts erupt on prepare frame 11 (the radial burst), not when the cast
+        // starts. Sum the frames before it; frame delays are WZ-time and the effect
+        // layer scales playback by the caster's attack speed.
+        const Animation prepare(src["prepare"]);
+        for (int16_t frame = 0; frame < 11; ++frame) {
+            falling_effect_.prepare_start += prepare.get_delay(frame);
+        }
+    }
 
     if (falling_effect_.has_tile_barrage()) {
         // hit/0 repeats the same descent on every victim, which reads as the shower
@@ -371,6 +414,10 @@ Animation Skill::get_bullet(const Char &user, int32_t bulletid) const {
     return bullet_->get(user, bulletid);
 }
 
+std::vector<Animation> Skill::get_chain_bullets(const Char &) const {
+    return chain_bullets_;
+}
+
 Animation Skill::get_explosion(uint8_t stage) const {
     if (!SkillId::is_ltrb_blast(skill_id_) || hit_on_mob_) {
         return Animation();
@@ -396,11 +443,15 @@ void Skill::collect_textures(std::vector<const Texture *> &textures) const {
     if (bullet_) {
         bullet_->collect_textures(textures);
     }
+    for (const auto &bullet : chain_bullets_) {
+        bullet.collect_textures(textures);
+    }
     if (SkillId::is_ltrb_blast(skill_id_) && !hit_on_mob_) {
         explosion_big_.collect_textures(textures);
         explosion_small_.collect_textures(textures);
     }
-    if (falling_effect_.valid() || falling_effect_.has_tile_barrage()) {
+    if (falling_effect_.valid() || falling_effect_.has_tile_barrage()
+        || falling_effect_.is_burst()) {
         for (const auto &rock : falling_effect_.rocks) {
             rock.collect_textures(textures);
         }

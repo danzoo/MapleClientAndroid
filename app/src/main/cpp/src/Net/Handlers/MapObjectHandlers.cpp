@@ -702,7 +702,8 @@ void MobMoveResponseHandler::handle(InPacket &recv) const {
 }
 
 namespace {
-// MonsterStatus.STUN is 0x80, FREEZE 0x100 and POISON 0x200, all in the second mask.
+// MonsterStatus.SPEED is 0x40, STUN 0x80, FREEZE 0x100 and POISON 0x200, all in the second mask.
+constexpr int32_t MOB_SPEED_BIT = 0x40;
 constexpr int32_t MOB_STUN_BIT = 0x80;
 constexpr int32_t MOB_FREEZE_BIT = 0x100;
 constexpr int32_t MOB_POISON_BIT = 0x200;
@@ -804,6 +805,35 @@ int32_t mob_poison_duration(int32_t skillid) {
     return seconds > 0 ? static_cast<int32_t>(seconds * 1000) : FALLBACK_MS;
 }
 
+// Slow's WZ `time` is the status duration in seconds. The server writes -1 in the packet, so
+// mirror the duration from the caster's level; another player's cast falls back to the longest
+// level and the server's cancel packet ends it at the real time.
+int32_t mob_speed_change_duration(int32_t skillid) {
+    constexpr int32_t FALLBACK_MS = 4000;
+
+    if (skillid < 10000) {
+        return FALLBACK_MS;
+    }
+
+    std::string strid = skill_lookup::string_id(skillid);
+    img::node skill = img::wz::skill[skill_lookup::img_name(skillid)]["skill"][strid];
+
+    int32_t level = Stage::get().get_player().get_skilllevel(skillid);
+    if (level <= 0) {
+        for (const auto &sub : skill["level"]) {
+            const int32_t candidate =
+                string_conversion::or_default<int32_t>(sub.name(), 0);
+            if (candidate > level) {
+                level = candidate;
+            }
+        }
+    }
+
+    int64_t seconds = skill["level"][level]["time"].get_integer();
+
+    return seconds > 0 ? static_cast<int32_t>(seconds * 1000) : FALLBACK_MS;
+}
+
 // Advance past one status entry. The server writes a short value, the int skill id (or a mob
 // skill id packed as two shorts, which is the same four bytes) and a short time for each set
 // bit in the two masks. The status map on the server is a ConcurrentHashMap, so its entry order
@@ -813,23 +843,29 @@ int32_t mob_poison_duration(int32_t skillid) {
 bool read_mob_status_entries(InPacket &recv,
                              int32_t first_mask,
                              int32_t second_mask,
+                             MobStatusEntry &speed,
                              MobStatusEntry &stun,
                              MobStatusEntry &freeze,
                              MobStatusEntry &poison) {
     const uint32_t masks[] = { static_cast<uint32_t>(first_mask),
                                static_cast<uint32_t>(second_mask) };
+    const bool has_speed = (masks[1] & MOB_SPEED_BIT) != 0;
     const bool has_stun = (masks[1] & MOB_STUN_BIT) != 0;
     const bool has_freeze = (masks[1] & MOB_FREEZE_BIT) != 0;
     const bool has_poison = (masks[1] & MOB_POISON_BIT) != 0;
 
-    // The server writes one entry per set bit in bit order. Record where the poison bit
-    // sits so its own value is not confused with a status that shares the packet.
+    // The server writes one entry per set bit in bit order. Record where the speed and poison
+    // bits sit so their own values are not confused with a status that shares the packet.
+    int speed_entry = -1;
     int poison_entry = -1;
     int set_bits = 0;
     for (int mi = 0; mi < 2; mi++) {
         for (int bit = 0; bit < 32; ++bit) {
             if (!(masks[mi] & (1U << bit))) {
                 continue;
+            }
+            if (mi == 1 && (1U << bit) == static_cast<uint32_t>(MOB_SPEED_BIT)) {
+                speed_entry = set_bits;
             }
             if (mi == 1 && (1U << bit) == static_cast<uint32_t>(MOB_POISON_BIT)) {
                 poison_entry = set_bits;
@@ -840,6 +876,7 @@ bool read_mob_status_entries(InPacket &recv,
 
     int32_t skillid = 0;
     int32_t time = -1;
+    int16_t speed_value = 0;
     int16_t poison_value = 0;
     int entry_index = 0;
 
@@ -861,11 +898,18 @@ bool read_mob_status_entries(InPacket &recv,
                 skillid = entry_skillid;
                 time = entry_time;
             }
+            if (entry_index == speed_entry) {
+                speed_value = value;
+            }
             if (entry_index == poison_entry) {
                 poison_value = value;
             }
             entry_index++;
         }
+    }
+
+    if (has_speed) {
+        speed = { true, skillid, time, speed_value };
     }
 
     if (has_stun) {
@@ -880,7 +924,7 @@ bool read_mob_status_entries(InPacket &recv,
         poison = { true, skillid, time, poison_value };
     }
 
-    return has_stun || has_freeze || has_poison;
+    return has_speed || has_stun || has_freeze || has_poison;
 }
 }  // namespace
 
@@ -892,16 +936,27 @@ void ApplyMobStatusHandler::handle(InPacket &recv) const {
     int32_t first_mask = recv.read_int();
     int32_t second_mask = recv.read_int();
 
+    MobStatusEntry speed;
     MobStatusEntry stun;
     MobStatusEntry freeze;
     MobStatusEntry poison;
-    read_mob_status_entries(recv, first_mask, second_mask, stun, freeze, poison);
+    read_mob_status_entries(recv, first_mask, second_mask, speed, stun, freeze, poison);
 
-    if (!stun.present && !freeze.present && !poison.present) {
+    if (!speed.present && !stun.present && !freeze.present && !poison.present) {
         return;
     }
 
     if (auto mob = Stage::get().get_mobs().get_mobs()->get<Mob>(oid)) {
+        if (speed.present) {
+            // 21005 缓速术 sends its negative WZ `x` here; the mob keeps moving, only slower,
+            // and the skill's WZ "mob" swirl loops above its head.
+            mob->get().apply_speed_change(
+                speed.value,
+                speed.time > 0 ? speed.time
+                               : mob_speed_change_duration(speed.skillid),
+                speed.skillid);
+        }
+
         if (stun.present) {
             // Arrow Bomb's status packet beats its blast to the client. Hold the ring and the
             // movement lock until Combat draws the explosion; other stun skills start at once.
@@ -934,12 +989,15 @@ void CancelMobStatusHandler::handle(InPacket &recv) const {
 
     recv.read_long();
 
-    recv.read_int();  // first mask - neither STUN nor FREEZE lives there
+    recv.read_int();  // first mask - SPEED, STUN, FREEZE and POISON all live in the second
     int32_t second_mask = recv.read_int();
 
     recv.read_int();
 
     if (auto mob = Stage::get().get_mobs().get_mobs()->get<Mob>(oid)) {
+        if (second_mask & MOB_SPEED_BIT) {
+            mob->get().cancel_speed_change();
+        }
         if (second_mask & MOB_STUN_BIT) {
             mob->get().cancel_stun();
         }
@@ -948,7 +1006,7 @@ void CancelMobStatusHandler::handle(InPacket &recv) const {
         }
         if (second_mask & MOB_POISON_BIT) {
             mob->get().cancel_poison();
-        } else if (!(second_mask & (MOB_STUN_BIT | MOB_FREEZE_BIT))) {
+        } else if (!(second_mask & (MOB_SPEED_BIT | MOB_STUN_BIT | MOB_FREEZE_BIT))) {
             mob->get().cancel_buff(12345);  // TODO: other statuses still unimplemented
         }
     }

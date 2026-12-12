@@ -40,12 +40,14 @@ public:
     void update();
 
     // Compute the landing point for a Teleport given the currently held direction keys and
-    // the skill's distance. Every direction sweeps a landing box that starts a deadzone
-    // (TELEPORT_MIN_GAP) away from the caster: left/right (or no key, along the facing) a
-    // horizontal box to the destination column, up a box overhead, down a box below; the
-    // farthest platform inside the box along the travel direction is the landing.
-    // Returns false while the local repeat interval is running, while airborne on land
-    // (a jump cannot teleport; refused silently), or when the box holds no platform.
+    // the skill's distance. A cast with no direction held is refused silently: the facing
+    // alone does not aim the Teleport. Every direction sweeps a landing box that starts a
+    // deadzone (TELEPORT_MIN_GAP) away from the caster: left/right a horizontal box to the
+    // destination column, up a box overhead, down a box below; the farthest platform inside
+    // the box along the travel direction is the landing.
+    // Returns false while the local repeat interval is running, with no direction held,
+    // while airborne on land (a jump cannot teleport; refused silently), or when the box
+    // holds no platform.
     bool destination(int32_t distance, Point<int16_t> &out);
 
     // Build the Teleport landing box for the currently held direction keys, reporting

@@ -557,7 +557,11 @@ MobAttackResult Player::damage(const MobAttack &attack) {
     // v0.83 physical dodge: the panel's total avoid is reduced by half the level gap when the
     // mob outlevels the player, and the dodge rate is avoid / (4.5 * mob accuracy). Thieves are
     // capped to 5%-95%, everyone else to 2%-80%. Terrain traps are not attacks and never miss.
-    if (!attack.trap) {
+    //
+    // While a knockback-resistance buff (Stance / 稳如泰山) is up the avoid roll is off: the
+    // attribute's only effect is the no-knockback roll below, so a blow inside it always lands
+    // its damage instead of turning into a MISS. Without the buff the v0.83 dodge is unchanged.
+    if (!attack.trap && stats_.get_stance() <= 0.0f) {
         int32_t avoid = stats_.get_total(EquipStat::Id::AVOID);
         const int32_t playerlevel = stats_.get_stat(MapleStat::Id::LEVEL);
 

@@ -328,6 +328,7 @@ int8_t Mob::update(const Physics &physics) {
 
     effects_.update();
     stun_effects_.update();
+    speed_effects_.update();
     show_hp_.update();
 
     if (buff_active_) {
@@ -421,6 +422,16 @@ int8_t Mob::update(const Physics &physics) {
 
         if (poison_remaining_ <= 0) {
             cancel_poison();
+        }
+    }
+
+    // The speed status runs on the same client-side clock as the other mirrored statuses. It
+    // only changes the movement drive; the server still owns the authoritative end of the status.
+    if (speed_change_remaining_ > 0) {
+        speed_change_remaining_ -= Constants::TIMESTEP;
+
+        if (speed_change_remaining_ <= 0) {
+            cancel_speed_change();
         }
     }
 
@@ -544,7 +555,7 @@ int8_t Mob::update(const Physics &physics) {
             case Stance::MOVE:
                 if (can_fly_) {
                     const double drive =
-                        PhysicsParams::fly_damping() * fly_speed_;
+                        PhysicsParams::fly_damping() * current_fly_speed();
 
                     phobj_.hforce = flip_ ? drive : -drive;
 
@@ -557,7 +568,8 @@ int8_t Mob::update(const Physics &physics) {
                             break;
                     }
                 } else {
-                    const double drive = PhysicsParams::ground_drive(speed_);
+                    const double drive =
+                        PhysicsParams::ground_drive(current_walk_speed());
 
                     phobj_.hforce = flip_ ? drive : -drive;
                 }
@@ -1050,6 +1062,48 @@ bool Mob::is_burning() const {
     return poison_remaining_ > 0 && SkillId::is_burn_skill(poison_skill_) && !burn_pending_;
 }
 
+void Mob::apply_speed_change(int16_t delta, int32_t duration, int32_t skillid) {
+    if (duration <= 0 || !is_alive()) {
+        return;
+    }
+
+    speed_change_ = delta;
+    speed_change_remaining_ = duration;
+    speed_effects_ = RecurringEffect();
+    speed_has_effect_ = false;
+
+    // The swirling icon above the head is authored per skill as the "mob" node in Skill.wz.
+    // Slow ships it; mob speed buffs without one simply move faster with no overlay.
+    std::string strid = skill_lookup::string_id(skillid);
+    img::node src = img::wz::skill[skill_lookup::img_name(skillid)]["skill"][strid]["mob"];
+    if (src.size() > 0) {
+        speed_animation_ = Animation(src);
+        speed_has_effect_ = true;
+        speed_effects_.add(speed_animation_, DrawArgument(), 0);
+    }
+}
+
+void Mob::cancel_speed_change() {
+    speed_change_ = 0;
+    speed_change_remaining_ = 0;
+    speed_has_effect_ = false;
+    speed_effects_ = RecurringEffect();
+}
+
+double Mob::current_walk_speed() const {
+    const double speed = static_cast<double>(speed_)
+                         + speed_change_ * Constants::MOB_WALK_SPEED_PER_POINT;
+
+    return speed > 0.0 ? speed : 0.0;
+}
+
+double Mob::current_fly_speed() const {
+    const double speed = static_cast<double>(fly_speed_)
+                         + speed_change_ * Constants::MOB_FLY_SPEED_PER_POINT;
+
+    return speed > 0.0 ? speed : 0.0;
+}
+
 void Mob::use_skill(const MobSkill &skill) {
     if (!is_alive() || is_frozen()) {
         return;
@@ -1158,6 +1212,12 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
     // effect. Anchor it at the head (the WZ frame has a centred origin) so it circles above
     // the mob instead of sitting at its feet or being hidden behind the sprite.
     stun_effects_.drawabove(headpos, alpha);
+
+    // The Slow swirl uses the same above-head anchor as the stun ring, but only while the
+    // status is live and the mob is still a standing sprite.
+    if (!dead_ && !dying_ && speed_change_remaining_ > 0 && speed_has_effect_) {
+        speed_effects_.drawabove(headpos, alpha);
+    }
 
     if (!dead_ && !dying_ && poison_remaining_ > 0 && !poison_pending_) {
         poison_effects_.drawabove(headpos, alpha);

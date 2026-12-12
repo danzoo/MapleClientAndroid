@@ -61,6 +61,8 @@ constexpr int32_t TILE_BARRAGE_STAGGER_MS = 400;
 #ifdef MS_DEBUG_HITBOXES
 // Long enough to cover the arrow flight plus the blast animation after a cast.
 constexpr int64_t LTRB_BLAST_DEBUG_RANGE_MS = 1500;
+// Slow's effect is applied instantly; keep its area visible briefly after the cast.
+constexpr int64_t SLOW_DEBUG_RANGE_MS = 1500;
 #endif
 }  // namespace
 
@@ -88,6 +90,7 @@ void Combat::clear() {
     explosions_.clear();
     falling_effects_.clear();
     tile_effects_.clear();
+    chain_effects_.clear();
     preload_queue_.clear();
     preloading_ = false;
     rope_skill_delay_ = false;
@@ -97,6 +100,8 @@ void Combat::clear() {
     debug_targets_.clear();
     debug_explosion_range_.reset();
     debug_explosion_range_timer_ = false;
+    debug_slow_range_.reset();
+    debug_slow_range_timer_ = false;
 #endif
 }
 
@@ -157,6 +162,10 @@ void Combat::draw(double viewx, double viewy, float alpha) const {
     for (const auto &tile : tile_effects_) {
         tile.draw(viewx, viewy, alpha);
     }
+
+    for (const auto &chain : chain_effects_) {
+        chain.draw(viewx, viewy, alpha);
+    }
 }
 
 bool Combat::TileEffect::update(uint16_t timestep) {
@@ -178,6 +187,76 @@ void Combat::TileEffect::draw(double viewx, double viewy, float alpha) const {
         static_cast<int16_t>(ground.x() + viewx),
         static_cast<int16_t>(ground.y() + viewy));
     animation.draw(DrawArgument(screen, flip), alpha);
+}
+
+bool Combat::ChainEffect::update(uint16_t timestep) {
+    elapsed += timestep;
+
+    if (elapsed < delay) {
+        return false;
+    }
+
+    for (auto &animation : animations) {
+        animation.update(timestep);
+    }
+
+    const uint32_t total = animations.empty()
+        ? 0 : animations.front().get_total_delay();
+
+    return static_cast<int32_t>(elapsed - delay) >= static_cast<int32_t>(total);
+}
+
+void Combat::ChainEffect::draw(double viewx, double viewy, float alpha) const {
+    if (elapsed < delay || animations.empty()) {
+        return;
+    }
+
+    const int32_t dx = to.x() - from.x();
+    const int32_t dy = to.y() - from.y();
+    const double length = std::hypot(static_cast<double>(dx),
+                                     static_cast<double>(dy));
+
+    if (length <= 0.0) {
+        return;
+    }
+
+    const bool flip = dx > 0;
+    const float angle = static_cast<float>(
+        std::atan2(static_cast<double>(dy),
+                   std::abs(static_cast<double>(dx)))
+        * (flip ? 1.0 : -1.0));
+    const double ux = dx / length;
+    const double uy = dy / length;
+
+    // Lay the ball variants end to end at their natural size. The tiles are spread so
+    // the first one starts exactly on `from` and the last one ends exactly on `to`,
+    // overlapping slightly instead of stretching; variants cycle 0,1,2.
+    const int16_t width = animations.front().get_dimensions().x();
+    if (width <= 0) {
+        return;
+    }
+
+    const int32_t tiles = std::max<int32_t>(
+        1, static_cast<int32_t>(std::ceil(length / static_cast<double>(width))));
+    const double spacing = tiles > 1
+        ? (length - static_cast<double>(width))
+          / static_cast<double>(tiles - 1)
+        : 0.0;
+
+    for (int32_t tile = 0; tile < tiles; ++tile) {
+        const double distance = tiles > 1
+            ? static_cast<double>(width) / 2.0 + spacing * static_cast<double>(tile)
+            : length / 2.0;
+        const Point<int16_t> world(
+            static_cast<int16_t>(from.x() + ux * distance),
+            static_cast<int16_t>(from.y() + uy * distance));
+        const Point<int16_t> screen(
+            static_cast<int16_t>(world.x() + viewx),
+            static_cast<int16_t>(world.y() + viewy));
+
+        animations[static_cast<size_t>(tile) % animations.size()].draw(
+            DrawArgument(angle, screen, flip, 1.0f), alpha);
+    }
 }
 
 bool Combat::FallingEffect::update(uint16_t timestep) {
@@ -276,6 +355,18 @@ void Combat::draw_debug_hitboxes(double viewx, double viewy) const {
             });
     }
 
+    // Slow casts no client attack, so nothing above covers it: draw the mirrored lt/rb box
+    // the server's StatEffect uses to pick mobs, already anchored at the caster's feet.
+    if (debug_slow_range_timer_ && debug_slow_range_) {
+        const Color slow_color(0.9f, 0.35f, 1.0f, 0.95f);
+        AttackHitbox(*debug_slow_range_).for_each_outline_edge(
+            [viewx, viewy, &slow_color](Point<int32_t> from, Point<int32_t> to) {
+                GraphicsGL::get().draw_debug_line(
+                    Point<double>(from.x() + viewx, from.y() + viewy),
+                    Point<double>(to.x() + viewx, to.y() + viewy), slow_color);
+            });
+    }
+
     if (!player_.is_attacking() || !debug_attack_hitbox_
         || player_.get_stats().get_stat(MapleStat::Id::HP) == 0) {
         return;
@@ -323,6 +414,7 @@ void Combat::update() {
     }
 #ifdef MS_DEBUG_HITBOXES
     debug_explosion_range_timer_.update();
+    debug_slow_range_timer_.update();
     if (!player_.is_attacking() || player_.get_stats().get_stat(MapleStat::Id::HP) == 0) {
         debug_attack_hitbox_.reset();
         debug_targets_.clear();
@@ -397,6 +489,9 @@ void Combat::update() {
     tile_effects_.remove_if([](TileEffect &fx) {
         return fx.update(static_cast<uint16_t>(Constants::TIMESTEP));
     });
+    chain_effects_.remove_if([](ChainEffect &fx) {
+        return fx.update(static_cast<uint16_t>(Constants::TIMESTEP));
+    });
 }
 
 void Combat::use_move(int32_t move_id) {
@@ -423,8 +518,8 @@ void Combat::use_move(int32_t move_id) {
     }
 
     if (SkillId::is_teleport_skill(move_id)) {
-        // Teleport needs a reachable platform to land on, in every direction. Otherwise refuse
-        // silently - no MP spent, no effect, no message.
+        // Teleport needs a held direction to aim and a reachable platform to land on.
+        // Otherwise refuse silently - no MP spent, no effect, no message.
         const int32_t level = player_.get_skilllevel(move_id);
         const int32_t distance =
             SkillData::get(move_id).get_stats(level).teleport_range;
@@ -622,8 +717,69 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
         std::vector<int32_t> mob_targets;
         std::vector<int32_t> reactor_targets;
         if (!ground_mist) {
-            mob_targets =
-                find_closest(mob_objs, hitbox, physical_origin, mobcount, true);
+            const bool chain_lightning = SkillId::is_chain_lightning(result.skill);
+            const uint8_t first_targets =
+                static_cast<uint8_t>(chain_lightning ? 1 : mobcount);
+            mob_targets = find_closest(mob_objs, hitbox, physical_origin,
+                                       first_targets, true);
+
+            if (chain_lightning && !mob_targets.empty()) {
+                // The bolt lands on the nearest mob in the cast strip and then jumps
+                // from victim to victim: each hop picks the nearest other mob around
+                // the previous victim. A hop may not leave the whole chain outside the
+                // server's magic distance check, or the cast would trip its distance
+                // alarm - far-away mobs simply stop the chain instead.
+                Point<int16_t> anchor =
+                    mobs_.get_mob_body_position(mob_targets.front());
+
+                while (mob_targets.size() < mobcount) {
+                    int32_t next = -1;
+                    double nearest = Constants::CHAIN_LIGHTNING_JUMP_DISTANCE;
+
+                    for (const auto &entry : *mob_objs) {
+                        const auto *mob =
+                            static_cast<const Mob *>(entry.second.get());
+
+                        if (!mob || !mob->is_alive()) {
+                            continue;
+                        }
+
+                        const int32_t oid = mob->get_oid();
+                        if (std::find(mob_targets.begin(), mob_targets.end(), oid)
+                            != mob_targets.end()) {
+                            continue;
+                        }
+
+                        const Point<int16_t> feet = mob->get_position();
+                        if (std::hypot(feet.x() - physical_origin.x(),
+                                       feet.y() - physical_origin.y())
+                            > Constants::CHAIN_LIGHTNING_MAX_CAST_DISTANCE) {
+                            continue;
+                        }
+
+                        const Point<int16_t> body =
+                            mobs_.get_mob_body_position(oid);
+                        const double distance =
+                            std::hypot(body.x() - anchor.x(),
+                                       body.y() - anchor.y());
+
+                        if (distance <= nearest) {
+                            nearest = distance;
+                            next = oid;
+                        }
+                    }
+
+                    if (next < 0) {
+                        break;
+                    }
+
+                    mob_targets.push_back(next);
+                    anchor = mobs_.get_mob_body_position(next);
+                }
+
+                result.chain_targets = mob_targets;
+            }
+
             reactor_targets =
                 find_closest(reactor_objs, hitbox, physical_origin, mobcount, false);
         }
@@ -749,6 +905,24 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
             InChatMessage(Messages::SKILL_NOITEM).drop();
             return;
         }
+
+#ifdef MS_DEBUG_HITBOXES
+        debug_slow_range_.reset();
+        debug_slow_range_timer_ = false;
+        if (moveid == SkillId::SLOW_FP && !skillstats.range.empty()) {
+            // Mirror exactly like StatEffect::calculateBoundingBox: the WZ box extends left
+            // as authored, a right-facing caster flips it, then it is anchored at the feet.
+            Rectangle<int16_t> box = skillstats.range;
+            if (player_.getflip()) {
+                box = Rectangle<int16_t>(static_cast<int16_t>(-box.right()),
+                                         static_cast<int16_t>(-box.left()),
+                                         box.top(), box.bottom());
+            }
+            box.shift(player_.get_position());
+            debug_slow_range_ = box;
+            debug_slow_range_timer_.set_for(SLOW_DEBUG_RANGE_MS);
+        }
+#endif
 
         move.apply_useeffects(player_);
         if (player_.is_climbing()) {
@@ -1284,6 +1458,63 @@ void Combat::queue_tile_barrage(const FallingEffectData &data,
     }
 }
 
+int32_t Combat::queue_burst_effects(const FallingEffectData &data,
+                                    Point<int16_t> origin,
+                                    const Rectangle<int16_t> &box,
+                                    bool toleft,
+                                    float speed) {
+    if (!data.is_burst() || box.empty()) {
+        return 0;
+    }
+
+    // Same mirroring as apply_move: the img rectangle is authored facing right, and its
+    // left edge is the one the hrange multiplier would stretch.
+    int32_t left = toleft ? static_cast<int32_t>(origin.x()) + box.left()
+                          : static_cast<int32_t>(origin.x()) - box.right();
+    int32_t right = toleft ? static_cast<int32_t>(origin.x()) + box.right()
+                           : static_cast<int32_t>(origin.x()) - box.left();
+    int32_t top = static_cast<int32_t>(origin.y()) + box.top();
+    int32_t bottom = static_cast<int32_t>(origin.y()) + box.bottom();
+    if (left > right) {
+        std::swap(left, right);
+    }
+    if (top > bottom) {
+        std::swap(top, bottom);
+    }
+    left = std::clamp<int32_t>(left, -32768, 32767);
+    right = std::clamp<int32_t>(right, -32768, 32767);
+    top = std::clamp<int32_t>(top, -32768, 32767);
+    bottom = std::clamp<int32_t>(bottom, -32768, 32767);
+
+    Randomizer rng;
+    const int32_t span = std::max(0, right - left);
+    const int32_t height = std::max(0, bottom - top);
+    const int32_t count = std::max(1, data.count);
+    const float rate = speed > 0.0f ? speed : 1.0f;
+    // The prepare charge-up runs at attack-speed rate, so its impact frame lands on
+    // the wall clock sooner on a faster weapon. Skills without a prepare use `start`.
+    const int32_t base = data.prepare_start > 0
+        ? static_cast<int32_t>(std::lround(data.prepare_start / rate))
+        : data.start;
+
+    for (int32_t i = 0; i < count; ++i) {
+        // Fill the whole lt/rb box, not only its standable surfaces: a random point in
+        // both axes, so the blasts cover the full area the skill damages.
+        const auto x = static_cast<int16_t>(
+            left + rng.next_int<int32_t>(span + 1));
+        const auto y = static_cast<int16_t>(
+            top + rng.next_int<int32_t>(height + 1));
+
+        TileEffect fx;
+        fx.animation = data.rocks[rng.next_int<size_t>(data.rocks.size())];
+        fx.ground = Point<int16_t>(x, y);
+        fx.delay = base + i * data.interval;
+        tile_effects_.push_back(std::move(fx));
+    }
+
+    return base;
+}
+
 void Combat::extract_effects(const Char &user,
                              const SpecialMove &move,
                              const AttackResult &result,
@@ -1303,6 +1534,16 @@ void Combat::extract_effects(const Char &user,
             SkillData::get(move.get_id()).get_stats(attack_user.skill_level);
         queue_tile_barrage(falling, user.get_position(), stats.range,
                            result.toleft, result);
+    }
+    int32_t burst_hit_delay = 0;
+    if (falling.is_burst()) {
+        // Explosion-style skills erupt across their own lt/rb box, independent of how
+        // many victims were hit (a whiffed cast still shows the field of blasts).
+        const SkillData::Stats &stats =
+            SkillData::get(move.get_id()).get_stats(attack_user.skill_level);
+        burst_hit_delay =
+            queue_burst_effects(falling, user.get_position(), stats.range,
+                                result.toleft, user.get_real_attackspeed());
     }
 
     // The nearest target is struck on the animation's own frame, the farther ones wait in proportion
@@ -1373,6 +1614,125 @@ void Combat::extract_effects(const Char &user,
                 : 0;
             order.emplace_back(oid, wait);
         }
+    }
+
+    // Chain Lightning: one connected bolt per hop, starting at the caster and continuing
+    // from victim to victim. The first link appears on the character's swing; later links
+    // propagate outward. The visit order is chosen on the cast frame; echoed packets carry
+    // none, so rebuild the same nearest-neighbour walk from the damage targets. A cast
+    // that hit nothing shows no bolt at all.
+    if (SkillId::is_chain_lightning(result.skill)) {
+        if (result.damage_lines.empty()) {
+            return;
+        }
+
+        std::vector<int32_t> chain;
+
+        if (!result.chain_targets.empty()) {
+            for (int32_t oid : result.chain_targets) {
+                const bool known =
+                    std::find(chain.begin(), chain.end(), oid) != chain.end();
+                if (!known && result.damage_lines.count(oid) != 0
+                    && mobs_.can_receive_hit(oid)) {
+                    chain.push_back(oid);
+                }
+            }
+            // Every selected victim must still get its blow, even if the stored order
+            // missed one (e.g. a mob that changed state since the cast frame).
+            for (const auto &[oid, wait] : order) {
+                if (std::find(chain.begin(), chain.end(), oid) == chain.end()) {
+                    chain.push_back(oid);
+                }
+            }
+        } else {
+            std::vector<int32_t> remaining;
+            for (const auto &[oid, wait] : order) {
+                remaining.push_back(oid);
+            }
+
+            Point<int16_t> previous = from;
+            while (!remaining.empty()) {
+                size_t nearest = 0;
+                double nearest_distance = 0.0;
+
+                for (size_t i = 0; i < remaining.size(); ++i) {
+                    const Point<int16_t> body =
+                        mobs_.get_mob_body_position(remaining[i]);
+                    const double distance =
+                        std::hypot(body.x() - previous.x(),
+                                   body.y() - previous.y());
+
+                    if (i == 0 || distance < nearest_distance) {
+                        nearest = i;
+                        nearest_distance = distance;
+                    }
+                }
+
+                const int32_t oid = remaining[nearest];
+                chain.push_back(oid);
+                previous = mobs_.get_mob_body_position(oid);
+                remaining.erase(
+                    remaining.begin()
+                    + static_cast<std::vector<int32_t>::difference_type>(nearest));
+            }
+        }
+
+        // The first link fires on the cast action's hit frame - the moment the weapon
+        // swings out - rather than at input or after the bolt's flight time. Every
+        // later hop covers its own distance, so the chain spreads mob by mob.
+        uint32_t delay = user.get_attackdelay(0);
+        Point<int16_t> previous = from;
+
+        for (size_t hop = 0; hop < chain.size(); ++hop) {
+            const int32_t oid = chain[hop];
+            const auto &lines = result.damage_lines.at(oid);
+            const Point<int16_t> body = mobs_.get_mob_body_position(oid);
+            const bool toleft =
+                hop == 0 ? result.toleft : body.x() < previous.x();
+            const double distance =
+                std::hypot(body.x() - previous.x(), body.y() - previous.y());
+            const uint32_t travel = static_cast<uint32_t>(
+                distance * 1000.0 / Constants::BULLET_SPEED);
+            const uint32_t arrival = hop == 0 ? delay : delay + travel;
+
+            AttackUser hop_user = attack_user;
+            hop_user.flip = !toleft;
+
+            std::vector<DamageNumber> numbers = place_numbers(oid, lines);
+            for (size_t line = 0; line < numbers.size(); ++line) {
+                const uint64_t token = reserve_hit(
+                    oid, line,
+                    static_cast<uint16_t>(
+                        std::min<uint32_t>(arrival, 0x7FFFu)));
+
+                DamageEffect effect {
+                    hop_user, numbers[line], lines[line].first, toleft, oid,
+                    move.get_id()
+                };
+                effect.hit_token = token;
+                // The arc ends on the victim's body centre, so the hit flash has to
+                // appear there too instead of at the mob's default hit anchor.
+                effect.hit_on_arrow_line = true;
+                effect.arrow_line_y = body.y();
+
+                damage_effects_.push(static_cast<int64_t>(arrival), effect);
+            }
+
+            // One arc per hop, tiled from the ball variants between the previous point
+            // and this victim's body; the next hop starts on the same body, so the
+            // arcs join up.
+            const Point<int16_t> start = hop == 0
+                ? Bullet::muzzle(previous, toleft)
+                : previous;
+            chain_effects_.push_back(
+                { move.get_chain_bullets(user), start, body,
+                  static_cast<int32_t>(arrival) });
+
+            previous = body;
+            delay = arrival;
+        }
+
+        return;
     }
 
     if (result.bullet) {
@@ -1623,7 +1983,12 @@ void Combat::extract_effects(const Char &user,
             size_t i = 0;
 
             for (auto &number : numbers) {
-                uint16_t hitdelay = user.get_attackdelay(i) + wait;
+                // Burst skills do not land on the swing frame: their victims take the
+                // blow when the first special blast erupts, so the damage numbers and
+                // the explosion appear on the same frame.
+                uint16_t hitdelay = static_cast<uint16_t>(
+                    wait + (falling.is_burst() ? burst_hit_delay
+                                               : user.get_attackdelay(i)));
                 uint64_t token = reserve_hit(oid, i, hitdelay);
 
                 damage_effects_.emplace(hitdelay,

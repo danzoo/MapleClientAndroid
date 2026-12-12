@@ -68,7 +68,7 @@ std::string to_utf8_string(uint32_t value) {
         uint32_t bb = value & uint32_t(0b0000111111000000);
         uint32_t cc = value & uint32_t(0b0000000000111111);
 
-        aa >>= uint32_t(11);
+        aa >>= uint32_t(12);
         bb >>= uint32_t(6);
 
         byte2 |= aa;
@@ -93,7 +93,7 @@ std::string to_utf8_string(uint32_t value) {
     uint32_t cc = value & uint32_t(0b00000000000000000000111111000000);
     uint32_t dd = value & uint32_t(0b00000000000000000000000000111111);
 
-    aa >>= uint32_t(19);
+    aa >>= uint32_t(18);
     bb >>= uint32_t(12);
     cc >>= uint32_t(6);
 

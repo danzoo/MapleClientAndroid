@@ -256,7 +256,9 @@ int32_t SkillData::flags_of(int32_t id) const {
         { SkillId::ARROW_BLOW, ATTACK | RANGED },
         { SkillId::DOUBLE_SHOT, ATTACK | RANGED },
         // F/P Mage
-        { SkillId::SLOW_FP, ATTACK },
+        // 21005 缓速术 is a monster debuff with no damage: it goes through USE_SKILL so the
+        // server's StatEffect puts SPEED on the mobs in its lt/rb box. Marking it as an attack
+        // made the client send a damage packet that the skill cannot produce.
         { SkillId::FIRE_ARROW, ATTACK | RANGED },
         { SkillId::POISON_BREATH, ATTACK | RANGED },
         // F/P ArchMage
@@ -276,7 +278,6 @@ int32_t SkillData::flags_of(int32_t id) const {
         // F/P Archmage
         { 21001, ATTACK | RANGED },         // 创世之破
         // I/L Wizard
-        { 21005, ATTACK },                  // 迟缓术
         { 2201004, ATTACK | RANGED },         // 冰冻术
         { 2201005, ATTACK | RANGED },         // 雷电术
         // I/L Mage
@@ -287,7 +288,7 @@ int32_t SkillData::flags_of(int32_t id) const {
         // I/L Archmage
         { 21001, ATTACK | RANGED },         // 创世之破
         { SkillId::ICE_DEMON, ATTACK | RANGED },         // 冰凤球
-        { 2221006, ATTACK | RANGED },         // 链环闪电
+        { SkillId::CHAIN_LIGHTNING, ATTACK | RANGED },         // 链环闪电
         { 2221007, ATTACK | RANGED },         // 落霜冰破
         // Cleric
         { 2301005, ATTACK | RANGED },         // 圣箭术

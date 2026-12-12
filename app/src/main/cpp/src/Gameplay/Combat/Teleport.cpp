@@ -47,7 +47,6 @@ bool Teleport::landing_box(int32_t distance, Rectangle<int16_t> &box, bool &vert
     const bool right = player_.is_key_down(KeyAction::Id::RIGHT);
     up = player_.is_key_down(KeyAction::Id::UP);
     const bool down = player_.is_key_down(KeyAction::Id::DOWN);
-    const bool noinput = !left && !right && !up && !down;
     // Up wins over a simultaneous down, matching the way the ground integrator
     // resolves the pair.
     vertical = up || down;
@@ -79,12 +78,11 @@ bool Teleport::landing_box(int32_t distance, Rectangle<int16_t> &box, bool &vert
         return true;
     }
 
-    // Nothing held travels the way the character faces; one held horizontal arrow travels
-    // that way; both held keeps the column.
+    // One held horizontal arrow travels that way; both held keeps the column.
     const bool toleft = (left && !right) || (!(right && !left) && !player_.getflip());
     const Range<int16_t> walls = fht.get_walls();
     double farx = crnt;
-    if (noinput || left != right) {
+    if (left != right) {
         farx += toleft ? -span : span;
     }
     farx = std::clamp(farx, static_cast<double>(walls.first()),
@@ -108,6 +106,15 @@ bool Teleport::landing_box(int32_t distance, Rectangle<int16_t> &box, bool &vert
 bool Teleport::destination(int32_t distance, Point<int16_t> &out) {
     if (interval_) {
         return false;  // Still inside the local repeat interval.
+    }
+
+    // A direction key must be held to aim the Teleport. Without one the cast is refused
+    // silently - no MP, no effect, no message - instead of drifting along the facing.
+    if (!player_.is_key_down(KeyAction::Id::LEFT)
+        && !player_.is_key_down(KeyAction::Id::RIGHT)
+        && !player_.is_key_down(KeyAction::Id::UP)
+        && !player_.is_key_down(KeyAction::Id::DOWN)) {
+        return false;
     }
 
     const PhysicsObject &phobj = player_.get_phobj();

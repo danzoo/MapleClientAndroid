@@ -209,12 +209,11 @@ int32_t CharStats::calculate_damage(int32_t mobatk) const {
     // TODO: Random stuff, need to find the actual formula somewhere.
     auto weapon_def = get_total(EquipStat::Id::WDEF);
 
-    if (weapon_def == 0) {
-        return mobatk;
-    }
+    int32_t reduceatk =
+        weapon_def == 0 ? mobatk : mobatk / 2 + mobatk / weapon_def;
 
-    int32_t reduceatk = mobatk / 2 + mobatk / weapon_def;
-
+    // Damage resistance is checked against the damage left after the defense
+    // formula, so it still applies when the character has no weapon defense.
     return reduceatk - static_cast<int32_t>(reduceatk * reduce_damage_);
 }
 

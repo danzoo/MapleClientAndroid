@@ -244,6 +244,13 @@ constexpr int16_t DEFAULT_ATTACK_TAPER_LENGTH = 300;
 constexpr int16_t MUZZLE_X = 30;
 constexpr int16_t SHOOT_LINE_Y = -26;
 
+// Chain Lightning: each jump reaches the nearest other mob within this many pixels of the
+// previous victim's body centre. A hop must also leave the target inside the server's magic
+// distance check, which measures the mob's feet against the caster's feet and allows about
+// 632px, so a distant victim simply stops the chain instead of raising a distance alarm.
+constexpr double CHAIN_LIGHTNING_JUMP_DISTANCE = 200.0;
+constexpr double CHAIN_LIGHTNING_MAX_CAST_DISTANCE = 600.0;
+
 // How long the character-info window plays its loading picture before showing what it fetched (255
 // updates), and how long the login wait holds before deciding the server is not going to answer.
 constexpr uint16_t CHAR_INFO_LOADING_MS = 2040;

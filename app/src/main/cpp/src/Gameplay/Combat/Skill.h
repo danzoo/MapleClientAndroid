@@ -52,6 +52,8 @@ public:
 
     Animation get_bullet(const Char &user, int32_t bulletid) const override;
 
+    std::vector<Animation> get_chain_bullets(const Char &user) const override;
+
     Animation get_explosion(uint8_t stage) const override;
 
     FallingEffectData get_falling_effect() const override;
@@ -83,6 +85,9 @@ private:
     // animations as explosion stages instead of per-mob weapon variants.
     Animation explosion_big_;
     Animation explosion_small_;
+
+    // Chain Lightning's WZ `ball` node holds one animation per hop shape (ball/0,1,2).
+    std::vector<Animation> chain_bullets_;
 
     // WZ `special` / `tile` barrage, empty for skills without those nodes.
     FallingEffectData falling_effect_;

@@ -28,7 +28,9 @@ TOOLS = HERE                                   # img2wz.py / wz2xml.py 及其依
 IMG2WZ = os.path.join(TOOLS, "img2wz.py")
 WZ2XML = os.path.join(TOOLS, "wz2xml.py")
 DATA = r"F:/Code/MapleAndroid/MapleClientAndroid/resources/Data"
-SERVER_WZ = r"F:/Code/MapleAndroid/MapleServerAndroid/app/src/main/assets/wz"
+# 服务端唯一的资源副本：桌面（run-windows.bat 的 -Dmaple.assets）和 Android 壳
+# （app/build.gradle 的 srcDirs = ['../assets']）都读这一份，不再是 app/src/main/assets。
+SERVER_WZ = r"F:/Code/MapleAndroid/MapleServerAndroid/assets/wz"
 PY = sys.executable
 JOBS = "6"
 

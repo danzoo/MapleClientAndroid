@@ -18,6 +18,7 @@
 #include <imgwz/wz.hpp>
 
 #include "../Data/SkillData.h"
+#include "../../Util/StringHandling.h"
 
 namespace ms {
 namespace {
@@ -28,6 +29,123 @@ constexpr int16_t DESC_OFFSET = 73;
 // The frame is anchored at its horizontal centre this far from the left edge of the preview, so the
 // content edges it leaves can be worked out before anything is placed.
 constexpr int16_t FRAME_CENTER_X = 176;
+
+// The archive hard-wraps a description to the PC tooltip's own column, so in this narrower one the
+// breaks leave lines that stop halfway across and the block reads as ragged. The leading level tag
+// is a heading and keeps its line; every other break becomes part of the prose, which the layout
+// then wraps by the column's width.
+std::string reflow_description(const std::string &text) {
+    const std::string mark = "\\n";
+    size_t first = text.find(mark);
+
+    if (first == std::string::npos) {
+        return text;
+    }
+
+    size_t head_start = text.find_first_not_of(' ');
+    size_t head_end = first > 0 ? text.find_last_not_of(' ', first - 1) : std::string::npos;
+    bool heading = head_start != std::string::npos && head_end != std::string::npos
+                   && head_start <= head_end && text[head_start] == '['
+                   && text[head_end] == ']';
+
+    std::string out;
+
+    if (heading) {
+        out = text.substr(head_start, head_end - head_start + 1) + mark;
+    }
+
+    size_t pos = heading ? first + mark.size() : 0;
+
+    while (true) {
+        size_t next = text.find(mark, pos);
+        size_t piece_end = next == std::string::npos ? text.size() : next;
+        size_t start = text.find_first_not_of(' ', pos);
+
+        if (start != std::string::npos && start < piece_end) {
+            size_t end = text.find_last_not_of(' ', piece_end - 1);
+
+            if (end != std::string::npos && end >= start) {
+                out.append(text, start, end - start + 1);
+            }
+        }
+
+        if (next == std::string::npos) {
+            break;
+        }
+
+        pos = next + mark.size();
+    }
+
+    return out;
+}
+
+bool is_digit_character(uint32_t point) {
+    return point >= '0' && point <= '9';
+}
+
+bool is_letter_character(uint32_t point) {
+    return (point >= 'A' && point <= 'Z') || (point >= 'a' && point <= 'z');
+}
+
+// Half-width marks that have a full-width Chinese form take it. Anything else is a numeric or unit
+// symbol and is left as the archive wrote it.
+uint32_t wide_mark(uint32_t point) {
+    switch (point) {
+        case ',': return 0xFF0C;
+        case '.': return 0x3002;
+        case ':': return 0xFF1A;
+        case ';': return 0xFF1B;
+        case '!': return 0xFF01;
+        case '?': return 0xFF1F;
+        case '(': return 0xFF08;
+        case ')': return 0xFF09;
+        case '[': return 0x3010;
+        case ']': return 0x3011;
+        case '/': return 0xFF0F;
+        case '~': return 0xFF5E;
+        default: return point;
+    }
+}
+
+// The archive mixes half-width marks into Chinese sentences and pads them with spaces that only made
+// sense to the client it was written for. A reader of one language sees one form: every mark takes
+// its full-width shape and the spaces either side of it are dropped. A point between two digits is a
+// decimal point and belongs to the number, so it keeps its half-width form and its spacing. A space
+// only survives between two Latin words; anywhere else it is the archive's own layout, and keeping it
+// would pin the wrap to where that client's column ended.
+std::string unify_punctuation(const std::string &text) {
+    std::vector<uint32_t> points = string_conversion::to_utf8_vector(text);
+    std::string out;
+    bool space = false;
+    uint32_t last = 0;
+
+    for (size_t i = 0; i < points.size(); i++) {
+        uint32_t point = points[i];
+
+        if (point == ' ') {
+            space = true;
+            continue;
+        }
+
+        bool decimal = point == '.' && i > 0 && i + 1 < points.size()
+                       && is_digit_character(points[i - 1])
+                       && is_digit_character(points[i + 1]);
+
+        if (!decimal) {
+            point = wide_mark(point);
+        }
+
+        if (space && is_letter_character(last) && is_letter_character(point)) {
+            out.push_back(' ');
+        }
+
+        space = false;
+        out += string_conversion::to_utf8_string(point);
+        last = point;
+    }
+
+    return out;
+}
 }  // namespace
 
 SkillTooltip::SkillTooltip() {
@@ -103,6 +221,8 @@ void SkillTooltip::set_skill(int32_t id,
         }
     }
 
+    descstr = unify_punctuation(reflow_description(descstr));
+
     std::string levelstr;
     bool current = level > 0;
     bool next = level < masterlevel;
@@ -120,6 +240,8 @@ void SkillTooltip::set_skill(int32_t id,
         levelstr += "[下一等级 : " + std::to_string(level + 1) + "]\\n"
                     + data.get_level_desc(level + 1);
     }
+
+    levelstr = unify_punctuation(levelstr);
 
     width_ = 292;
 
@@ -156,7 +278,7 @@ void SkillTooltip::set_skill(int32_t id,
     name_text += "  [ID: " + std::to_string(skill_id_) + "]";
 #endif
 
-    name_ = Text(Text::Font::A12B,
+    name_ = Text(Text::Font::A15M,
                  Text::Alignment::LEFT,
                  Color::Name::WHITE,
                  name_text,

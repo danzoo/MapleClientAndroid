@@ -160,6 +160,9 @@ struct AttackResult {
     // learns this on its own - nothing here reports mob movement - so without it the server
     // computes range, aggro and drop positions around the spot the mob spawned at.
     std::unordered_map<int32_t, Point<int16_t>> target_positions;
+    // Chain Lightning: victims in the order the bolt visits them, first target included.
+    // Echoed packets carry no chain order, so Combat rebuilds it there.
+    std::vector<int32_t> chain_targets;
     // Impact-centred lt/rb skills (Arrow Bomb / Inferno / Blizzard): body centre of the mob
     // the arrow lands on. The client anchors its WZ lt/rb blast rectangle here; target
     // selection and packet damage stay client-authoritative.

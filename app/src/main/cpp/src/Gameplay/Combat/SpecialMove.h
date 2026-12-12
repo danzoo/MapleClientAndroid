@@ -57,6 +57,14 @@ struct FallingEffectData {
     // complete "descend from the sky and hit the ground" sequence, so Combat spawns them on
     // the platforms inside the cast rectangle instead of at each victim.
     bool tile_barrage = false;
+    // Area bursts (Explosion): the `special` animations are complete one-shot blasts with
+    // no descent or ground flames. Combat scatters `count` of them across the skill's own
+    // lt/rb box, `start` ms after the cast and `interval` ms apart.
+    bool burst = false;
+    // WZ-time offset at which the `prepare` charge-up reaches its impact frame (frame 11).
+    // The caster's effect layer plays `prepare` at attack-speed rate, so Combat divides
+    // this by the caster's real attack speed to line the blasts up with that frame.
+    int32_t prepare_start = 0;
 
     bool valid() const {
         return !rocks.empty() && (no_tile || !flames.empty()) && count > 0
@@ -65,6 +73,10 @@ struct FallingEffectData {
 
     bool has_tile_barrage() const {
         return tile_barrage && !flames.empty();
+    }
+
+    bool is_burst() const {
+        return burst && !rocks.empty() && count > 0;
     }
 };
 
@@ -99,6 +111,12 @@ public:
     virtual void apply_affected_effects(Char &user) const = 0;
 
     virtual Animation get_bullet(const Char &user, int32_t bulletid) const = 0;
+
+    // Chain Lightning draws one connected bolt made of the skill's WZ `ball` variants
+    // laid end to end. Only the chain skill overrides this.
+    virtual std::vector<Animation> get_chain_bullets(const Char &) const {
+        return {};
+    }
 
     // Stage 1 is the big blast at the arrow's impact, stage 2 the small chain blast on
     // other mobs inside the explosion rectangle. Only the impact-centred lt/rb skills

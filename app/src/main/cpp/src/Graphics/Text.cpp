@@ -44,6 +44,10 @@ void Text::metrics(Font id, float &px, bool &bold) {
             px = 13.0f;
             bold = true;
             break;
+        case Text::Font::A15M:
+            px = 15.0f;
+            bold = false;
+            break;
         case Text::Font::A15B:
             px = 15.0f;
             bold = true;

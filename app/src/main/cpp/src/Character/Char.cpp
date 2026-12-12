@@ -45,6 +45,7 @@ bool uses_no_weapon_swing(int32_t skill_id) {
         case 2201004:  // 冰冻术
         case 2201005:  // 雷电术
         case 2221003:  // 冰凤球
+        case 2221006:  // 链环闪电
         case 2121003:  // 火魔
         case 21001:  // 创世之破
             return true;
@@ -82,8 +83,8 @@ void Char::draw(double viewx, double viewy, float alpha) const {
 
     Color color;
 
-    if (invincible_) {
-        float phi = invincible_.alpha() * 30;
+    if (hit_reaction_) {
+        float phi = hit_reaction_.alpha() * 30;
         float rgb = 0.9f - 0.5f * std::abs(std::sin(phi));
 
         color = Color(rgb, rgb, rgb, 1.0f);
@@ -205,12 +206,14 @@ bool Char::update(const Physics &physics, float speed) {
 
     chat_balloon_.update();
     invincible_.update();
+    hit_reaction_.update();
     iron_body_.update();
 
-    // Hold the hit expression (the F1 face) for the whole invincibility window. CharLook reverts a
+    // Hold the hit expression (the F1 face) for the whole hit window. CharLook reverts a
     // non-default expression after one animation cycle, so re-applying it every frame keeps the
-    // face visible while the character flashes. Only the player sets invincible_, via show_damage.
-    if (invincible_) {
+    // face visible while the character flashes. Only damage actually taken sets hit_reaction_,
+    // via show_damage; a miss shows no hit face.
+    if (hit_reaction_) {
         look_.set_expression(Expression::Id::HIT);
     }
 
@@ -360,7 +363,14 @@ void Char::show_damage(int32_t damage) {
                                  start_y,
                                  x);
 
-    look_.set_alerted(5000);
+    // A miss shows only the MISS glyph: the hit brace, face and flash belong to damage actually
+    // taken. The invincibility window stays either way, as it also paces touch damage while
+    // standing in a mob.
+    if (damage > 0) {
+        look_.set_alerted(5000);
+        hit_reaction_.set_for(2000);
+    }
+
     invincible_.set_for(2000);
 }
 

@@ -238,6 +238,15 @@ public:
     // Clear an active poison, e.g. when the server cancels the status.
     void cancel_poison();
 
+    // Speed change from a player debuff (Slow, negative delta) or a mob speed buff (positive
+    // delta). The value is the WZ `x` node's delta on the mob's speed stat, applied to both
+    // ground and flight movement. The skill's WZ "mob" swirl, when present, loops above the
+    // head for the status duration. The server owns the status; the client only mirrors its clock.
+    void apply_speed_change(int16_t delta, int32_t duration, int32_t skillid);
+
+    // Clear an active speed change, e.g. when the server cancels the status.
+    void cancel_speed_change();
+
     // True while a locally predicted blow is still on its way to some mob. The status packet
     // uses this to decide whether its freeze has a local damage number to wait for.
     bool has_pending_hits() const { return !pending_hits_.empty(); }
@@ -257,6 +266,12 @@ private:
 
     // True while a fire skill's burn (the poison status it applies) is ticking on this mob.
     bool is_burning() const;
+
+    // Target walk/fly speed with any active speed change folded in. The stored speeds already
+    // fold the mob's (stat + 100) into pixels, so the delta is scaled by the same per-point
+    // constant and the result is clamped at a standstill.
+    double current_walk_speed() const;
+    double current_fly_speed() const;
 
     // Release a pending poison reveal and put the first drain on the current frame.
     void finish_poison_pending();
@@ -341,6 +356,15 @@ private:
     bool poison_has_effect_ = false;
     RecurringEffect poison_effects_;
     std::list<DamageNumber> dot_numbers_;
+    // Speed status mirrored from the server, like the stun/freeze clocks. The delta is a flat
+    // number of speed-stat points (negative for Slow) held until the status ends.
+    int32_t speed_change_remaining_ = 0;
+    int16_t speed_change_ = 0;
+    // The applying skill's WZ "mob" animation (21005's swirl), looped above the head while
+    // the speed status is active.
+    Animation speed_animation_;
+    bool speed_has_effect_ = false;
+    RecurringEffect speed_effects_;
     // Remaining freeze in milliseconds, mirrored from the server's status like the stun clock.
     // While set the mob is inert: no walk drive, no hop, no wander roll and no flinch knockback.
     int32_t freeze_remaining_ = 0;

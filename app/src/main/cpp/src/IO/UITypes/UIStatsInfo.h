@@ -76,6 +76,7 @@ private:
         AVOIDANCE,
         PHYSICAL_DEFENSE,
         MAGIC_DEFENSE,
+        DAMAGE_RESISTANCE,
         KNOCKBACK_RESISTANCE,
         STATUS_RESISTANCE,
         SPEED,

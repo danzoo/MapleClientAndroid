@@ -251,6 +251,9 @@ private:
     SummonLook magnet_;
     Afterimage after_image_;
     TimedBool invincible_;
+    // Hit brace, HIT face and damage flash. A miss leaves these alone while invincible_ still
+    // paces touch damage, so a dodge shows only the MISS glyph.
+    TimedBool hit_reaction_;
     TimedBool iron_body_;
     std::list<DamageNumber> damage_numbers_;
 

@@ -147,6 +147,7 @@ enum Id : uint32_t {
     // I/L Archmage
     ICE_DEMON = 2221003,
     IFRIT = 2221005,
+    CHAIN_LIGHTNING = 2221006,
 
     // Priest
     PRIEST_TELEPORT = 21003,
@@ -355,11 +356,19 @@ constexpr bool pushes_pierced_victims(int32_t id) {
     return id == DRAGON_PULSE_BOW;
 }
 
+// Chain Lightning (2221006) fires one bolt at the nearest mob in the cast strip, then
+// continues from that victim to the nearest other mobs around it. Combat picks the
+// first target normally and extends the list mob by mob; each hop draws its own bolt.
+constexpr bool is_chain_lightning(int32_t id) {
+    return id == CHAIN_LIGHTNING;
+}
+
 // Fire skills whose hits leave the monster red-hot. The server's POISON status is only the
 // burn clock: the client shows the per-second drain and tints the mob while it ticks. Ice
 // Demon carries POISON as well, but its visual is the freeze.
 constexpr bool is_burn_skill(int32_t id) {
     switch (id) {
+        case EXPLOSION:       // 2111002 爆炸
         case FIRE_DEMON:      // 2121003 火凤球
         case FIRE_ARROW:      // 2101004 火焰箭
         case METEOR_SHOWER:   // 2121007 天降落星

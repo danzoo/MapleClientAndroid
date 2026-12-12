@@ -170,6 +170,20 @@ private:
         void draw(double viewx, double viewy, float alpha) const;
     };
 
+    // One arc of Chain Lightning, built from the skill's WZ `ball` variants laid end to
+    // end between the previous point and the next victim's body. Consecutive arcs share
+    // their endpoint on the mob, so the chain reads as one connected bolt.
+    struct ChainEffect {
+        std::vector<Animation> animations;
+        Point<int16_t> from;
+        Point<int16_t> to;
+        int32_t delay = 0;
+        int32_t elapsed = 0;
+
+        bool update(uint16_t timestep);
+        void draw(double viewx, double viewy, float alpha) const;
+    };
+
     // Pass-through victims of a piercing shot (31006 and the demon orbs), sorted in flight
     // order. body_x is the victim's body centre on the cast frame, so the straight shot strikes
     // each one as its line passes that x, independent of later mob movement.
@@ -251,6 +265,19 @@ private:
                             bool toleft,
                             const AttackResult &result);
 
+    // Explosion-style bursts: scatter `count` one-shot special animations at random
+    // points across the full skill lt/rb box (both axes, not just standable surfaces).
+    // The first blast waits for the `prepare` charge-up to reach its impact frame
+    // (scaled by `speed`, the caster's attack-speed rate); the rest follow `interval`
+    // ms apart. `toleft` mirrors the rectangle exactly like apply_move mirrors it.
+    // Returns the wall-clock delay of the first blast (0 when this is not a burst),
+    // so the victim damage numbers can be shown on the same frame.
+    int32_t queue_burst_effects(const FallingEffectData &data,
+                                Point<int16_t> origin,
+                                const Rectangle<int16_t> &box,
+                                bool toleft,
+                                float speed);
+
     std::vector<DamageNumber> place_numbers(
         int32_t oid,
         const std::vector<std::pair<int32_t, bool>> &damage_lines);
@@ -279,6 +306,7 @@ private:
     std::list<Explosion> explosions_;
     std::list<FallingEffect> falling_effects_;
     std::list<TileEffect> tile_effects_;
+    std::list<ChainEffect> chain_effects_;
 
 #ifdef MS_DEBUG_HITBOXES
     struct DebugTarget {
@@ -296,6 +324,11 @@ private:
     // impact point, kept until the short post-cast draw window expires.
     std::optional<Rectangle<int16_t>> debug_explosion_range_;
     TimedBool debug_explosion_range_timer_;
+
+    // Slow (21005) has no client-side attack; show the mirrored lt/rb area the server uses
+    // to pick mobs, anchored at the caster's feet for a short window after the cast.
+    std::optional<Rectangle<int16_t>> debug_slow_range_;
+    TimedBool debug_slow_range_timer_;
 #endif
 
     // Skill preloading state
