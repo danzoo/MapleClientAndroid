@@ -166,11 +166,14 @@ void MapMobs::apply_damage(int32_t oid,
                            bool toleft,
                            const AttackUser &user,
                            const SpecialMove &move,
-                           uint8_t knockback) {
+                           uint8_t knockback,
+                           int16_t push_target_x,
+                           bool hit_on_arrow_line,
+                           int16_t arrow_line_y) {
     flush_spawn_events();
     if (auto mob = mobs_.get<Mob>(oid); mob && mob->get().can_receive_hit()) {
-        mob->get().apply_damage(damage, toleft, knockback);
-        move.apply_hiteffects(user, *mob);
+        mob->get().apply_damage(damage, toleft, knockback, push_target_x);
+        move.apply_hiteffects(user, *mob, hit_on_arrow_line, arrow_line_y);
     }
 }
 
@@ -178,6 +181,13 @@ void MapMobs::reveal_stun(int32_t oid) {
     flush_spawn_events();
     if (auto mob = mobs_.get<Mob>(oid); mob) {
         mob->get().reveal_stun();
+    }
+}
+
+void MapMobs::reveal_freeze(int32_t oid) {
+    flush_spawn_events();
+    if (auto mob = mobs_.get<Mob>(oid); mob) {
+        mob->get().reveal_freeze();
     }
 }
 

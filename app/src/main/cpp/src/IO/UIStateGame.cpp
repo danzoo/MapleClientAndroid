@@ -48,6 +48,23 @@ namespace ms {
             EnterCashShopPacket(std::forward<T>(args)...).dispatch();
         };
 
+        // Windows that must keep their own layout on the first open of a session: the HUD is laid
+        // out at the edges from the moment the game state exists (and the minimap is draggable like
+        // a window, so a blanket centering would move it), and a notice dialog already builds its
+        // own centre with a small lift that differs by the kind of question it asks.
+        bool keep_layout_on_first_open(UIElement::Type type) {
+            switch (type) {
+                case UIElement::Type::STATUS_MESSENGER:
+                case UIElement::Type::STATUS_BAR:
+                case UIElement::Type::MINI_MAP:
+                case UIElement::Type::BUFF_LIST:
+                case UIElement::Type::NOTICE:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         // A preview is raised in the name of the window that owns it, but those owners are
         // spelled with Tooltip::Parent while hit-testing answers with UIElement::Type. The two
         // enums number their cases differently, so the owner has to be translated before
@@ -199,6 +216,13 @@ namespace ms {
             auto &element = elements_[type];
 
             if (element && element->is_active()) {
+                // Once per window per login session: the first time it comes up, put it back in the
+                // middle of the screen instead of where the previous session left it. Later opens,
+                // and every warp's interface rebuild, keep whatever position is current.
+                if (!keep_layout_on_first_open(type) && UI::get().claim_first_open(type)) {
+                    element->center_on_screen();
+                }
+
                 element->update();
 
                 if (update_screen) {

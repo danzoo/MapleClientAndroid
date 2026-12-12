@@ -35,7 +35,7 @@ void RegularAttack::apply_stats(const Char &user, Attack &attack) const {
     }
 }
 
-void RegularAttack::apply_hiteffects(const AttackUser &, Mob &) const {}
+void RegularAttack::apply_hiteffects(const AttackUser &, Mob &, bool, int16_t) const {}
 
 Animation RegularAttack::get_bullet(const Char &user, int32_t bulletid) const {
     return bullet_.get(user, bulletid);

@@ -40,6 +40,10 @@ public:
 
     Flight update(Point<int16_t> target);
 
+    // Current world position and flight direction, for pass-through hit tests.
+    Point<double> get_position() const;
+    bool is_travelling_right() const;
+
 private:
     Animation animation_;
     MovingObject move_obj_;

@@ -28,7 +28,10 @@ public:
 
     void apply_stats(const Char &user, Attack &attack) const override;
 
-    void apply_hiteffects(const AttackUser &user, Mob &target) const override;
+    void apply_hiteffects(const AttackUser &user,
+                          Mob &target,
+                          bool hit_on_arrow_line,
+                          int16_t arrow_line_y) const override;
 
     void apply_affected_effects(Char &) const override {};
 

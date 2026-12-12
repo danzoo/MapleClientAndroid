@@ -53,6 +53,10 @@ ActiveBuffs::ActiveBuffs() {
         std::make_unique<SimpleStatBuff<EquipStat::Id::MAGIC>>();
     buffs_[Buffstat::Id::MDEF] =
         std::make_unique<SimpleStatBuff<EquipStat::Id::MDEF>>();
+    buffs_[Buffstat::Id::ACC] =
+        std::make_unique<SimpleStatBuff<EquipStat::Id::ACC>>();
+    buffs_[Buffstat::Id::AVOID] =
+        std::make_unique<SimpleStatBuff<EquipStat::Id::AVOID>>();
     buffs_[Buffstat::Id::SPEED] =
         std::make_unique<SimpleStatBuff<EquipStat::Id::SPEED>>();
     buffs_[Buffstat::Id::JUMP] =

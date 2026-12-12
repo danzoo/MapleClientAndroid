@@ -153,6 +153,7 @@ add_library(OpenMapleClient SHARED
         src/Gameplay/MapleMap/MapDrops.cpp
         src/Gameplay/MapleMap/MapEffect.cpp
         src/Gameplay/MapleMap/MapInfo.cpp
+        src/Gameplay/MapleMap/MapMists.cpp
         src/Gameplay/MapleMap/MapMobs.cpp
         src/Gameplay/MapleMap/MapNpcs.cpp
         src/Gameplay/MapleMap/MapObject.cpp
@@ -162,6 +163,7 @@ add_library(OpenMapleClient SHARED
         src/Gameplay/MapleMap/MapSummons.cpp
         src/Gameplay/MapleMap/MapTilesObjs.cpp
         src/Gameplay/MapleMap/MesoDrop.cpp
+        src/Gameplay/MapleMap/Mist.cpp
         src/Gameplay/MapleMap/Mob.cpp
         src/Gameplay/MapleMap/Npc.cpp
         src/Gameplay/MapleMap/Obj.cpp

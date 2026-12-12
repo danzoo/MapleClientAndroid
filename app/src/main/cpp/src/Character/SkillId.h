@@ -154,6 +154,8 @@ enum Id : uint32_t {
     BAHAMUT = 2321003,
 
     // Bowman
+    BOW_MASTERY = 3100000,
+    CROSSBOW_MASTERY = 3200000,
     EYE_OF_AMAZON = 3000002,
     ARROW_BLOW = 3001004,
     DOUBLE_SHOT = 3001005,
@@ -174,6 +176,10 @@ enum Id : uint32_t {
     PIERCING_ARROW = 31006,
     DRAGON_PULSE_CROSSBOW = 31004,
     SNIPE = 3221007,
+    FROST_PREY = 3221005,
+
+    // Assassin
+    CLAW_MASTERY = 4100000,
 
     // Hermit
     AVENGER = 4111005,
@@ -183,7 +189,12 @@ enum Id : uint32_t {
     TRIPLE_THROW = 4121007,
 
     // Bandit
-    MESO_EXPLOSION = 4211006
+    DAGGER_MASTERY = 4200000,
+    MESO_EXPLOSION = 4211006,
+
+    // Pirate
+    KNUCKLE_MASTERY = 5100001,
+    GUN_MASTERY = 5200000
 };
 
 // Teleport skills: the mage Teleport line moves the player a WZ `range` distance
@@ -298,5 +309,18 @@ constexpr bool is_ltrb_blast(int32_t id) {
             return true;
         default: return false;
     }
+}
+
+// One straight arrow instead of one aimed arrow per victim: it keeps flying parallel to
+// the firing line and strikes every mob it passes, in path order. 31006 shares Iron Arrow
+// (Crossbowman) and Piercing Arrow (Marksman); 31004 shares Dragon Pulse for bow/crossbow.
+constexpr bool is_piercing_projectile(int32_t id) {
+    return id == IRON_ARROW || id == DRAGON_PULSE_BOW;
+}
+
+// Dragon Pulse (31004) is the same straight piercing shot, but every victim it passes
+// is dragged along the flight line to the far end of the arrow's reach.
+constexpr bool pushes_pierced_victims(int32_t id) {
+    return id == DRAGON_PULSE_BOW;
 }
 }  // namespace ms::SkillId

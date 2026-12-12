@@ -21,8 +21,11 @@ namespace ms {
 SingleHitEffect::SingleHitEffect(const img::node &src) :
     effect_(src["hit"]["0"]) {}
 
-void SingleHitEffect::apply(const AttackUser &user, Mob &target) const {
-    effect_.apply(target, user.flip);
+void SingleHitEffect::apply(const AttackUser &user,
+                            Mob &target,
+                            bool hit_on_arrow_line,
+                            int16_t arrow_line_y) const {
+    effect_.apply(target, user.flip, hit_on_arrow_line, arrow_line_y);
 }
 
 void SingleHitEffect::collect_textures(
@@ -33,8 +36,12 @@ void SingleHitEffect::collect_textures(
 TwoHandedHitEffect::TwoHandedHitEffect(const img::node &src) :
     effects_(src["hit"]["0"], src["hit"]["1"]) {}
 
-void TwoHandedHitEffect::apply(const AttackUser &user, Mob &target) const {
-    effects_[user.second_weapon].apply(target, user.flip);
+void TwoHandedHitEffect::apply(const AttackUser &user,
+                               Mob &target,
+                               bool hit_on_arrow_line,
+                               int16_t arrow_line_y) const {
+    effects_[user.second_weapon].apply(target, user.flip, hit_on_arrow_line,
+                                       arrow_line_y);
 }
 
 void TwoHandedHitEffect::collect_textures(
@@ -50,7 +57,10 @@ ByLevelHitEffect::ByLevelHitEffect(const img::node &src) {
     }
 }
 
-void ByLevelHitEffect::apply(const AttackUser &user, Mob &target) const {
+void ByLevelHitEffect::apply(const AttackUser &user,
+                             Mob &target,
+                             bool hit_on_arrow_line,
+                             int16_t arrow_line_y) const {
     if (effects_.empty()) {
         return;
     }
@@ -63,7 +73,7 @@ void ByLevelHitEffect::apply(const AttackUser &user, Mob &target) const {
         iter--;
     }
 
-    iter->second.apply(target, user.flip);
+    iter->second.apply(target, user.flip, hit_on_arrow_line, arrow_line_y);
 }
 
 void ByLevelHitEffect::collect_textures(
@@ -85,7 +95,9 @@ ByLevelTwoHandedHitEffect::ByLevelTwoHandedHitEffect(const img::node &src) {
 }
 
 void ByLevelTwoHandedHitEffect::apply(const AttackUser &user,
-                                      Mob &target) const {
+                                      Mob &target,
+                                      bool hit_on_arrow_line,
+                                      int16_t arrow_line_y) const {
     if (effects_.empty()) {
         return;
     }
@@ -98,7 +110,8 @@ void ByLevelTwoHandedHitEffect::apply(const AttackUser &user,
         iter--;
     }
 
-    iter->second[user.second_weapon].apply(target, user.flip);
+    iter->second[user.second_weapon].apply(target, user.flip, hit_on_arrow_line,
+                                           arrow_line_y);
 }
 
 void ByLevelTwoHandedHitEffect::collect_textures(
@@ -116,11 +129,14 @@ BySkillLevelHitEffect::BySkillLevelHitEffect(const img::node &src) {
     }
 }
 
-void BySkillLevelHitEffect::apply(const AttackUser &user, Mob &target) const {
+void BySkillLevelHitEffect::apply(const AttackUser &user,
+                                  Mob &target,
+                                  bool hit_on_arrow_line,
+                                  int16_t arrow_line_y) const {
     auto iter = effects_.find(user.skill_level);
 
     if (iter != effects_.end()) {
-        iter->second.apply(target, user.flip);
+        iter->second.apply(target, user.flip, hit_on_arrow_line, arrow_line_y);
     }
 }
 

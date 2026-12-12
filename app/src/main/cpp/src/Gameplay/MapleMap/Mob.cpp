@@ -221,6 +221,9 @@ int8_t Mob::update(const Physics &physics) {
         return phobj_.fhlayer;
     }
 
+    dot_numbers_.remove_if(
+        [](DamageNumber &number) { return number.update(); });
+
     bool aniend = animations_.at(stance_).update();
 
     if (aniend && stance_ == Stance::SKILL) {
@@ -350,14 +353,76 @@ int8_t Mob::update(const Physics &physics) {
             }
         } else {
             // Hold the idle pose too. Zeroing the forces stops the mob walking, but leaving it in
-            // a MOVE/JUMP stance would play a walk cycle in place beneath the stun ring.
-            if (phobj_.onground && !dying_ && !dead_ && stance_ != Stance::STAND) {
+            // a MOVE/JUMP stance would play a walk cycle in place beneath the stun ring. A frozen
+            // mob keeps its flinch pose instead.
+            if (phobj_.onground && !dying_ && !dead_ && !is_frozen()
+                && stance_ != Stance::STAND) {
                 set_stance(Stance::STAND);
             }
         }
 
         if (stun_remaining_ <= 0) {
             cancel_stun();
+        }
+    }
+
+    if (freeze_pending_) {
+        // The server's cancel owns the real end of the status; only the visible lock waits for
+        // the local damage number, so the clock starts then. If that blow never lands here
+        // (dropped effect, target retired), start anyway after the bound.
+        freeze_pending_wait_ -= Constants::TIMESTEP;
+
+        if (freeze_pending_wait_ <= 0) {
+            reveal_freeze();
+        }
+    } else if (freeze_remaining_ > 0) {
+        freeze_remaining_ -= Constants::TIMESTEP;
+
+        if (!dying_ && !dead_ && can_hit_ && stance_ != Stance::HIT) {
+            // The flinch pose is the frozen pose. Nothing else may drive the stance while the
+            // mob is held, and a mob caught walking must be put back into it if it landed.
+            set_stance(Stance::HIT);
+        }
+
+        if (freeze_remaining_ <= 0) {
+            cancel_freeze();
+        }
+    }
+
+    // Poison: keep the bubbles looping and show one damage number per second. The server
+    // settles the mob's real HP silently (poison DOT is client-displayed in this client),
+    // so this tick is the only visible blood loss.
+    if (poison_remaining_ > 0) {
+        poison_remaining_ -= Constants::TIMESTEP;
+        poison_effects_.update();
+
+        poison_tick_ -= Constants::TIMESTEP;
+        if (poison_tick_ <= 0) {
+            poison_tick_ = 1000;
+
+            if (poison_damage_ > 0) {
+                const Point<int16_t> head = get_head_position(get_position());
+                dot_numbers_.emplace_back(DamageNumber::Type::NORMAL,
+                                          poison_damage_,
+                                          head.y(),
+                                          head.x());
+            }
+        }
+
+        if (poison_remaining_ <= 0) {
+            cancel_poison();
+        }
+    }
+
+    // Hold the tint while iced, then ease it off over the fade window so the thaw reads as the
+    // ice melting instead of switching colors in one frame.
+    if (is_frozen()) {
+        freeze_tint_ = 1.0f;
+    } else if (freeze_tint_ > 0.0f) {
+        freeze_tint_ -= Constants::TIMESTEP / Constants::MOB_FREEZE_FADE_MS;
+
+        if (freeze_tint_ < 0.0f) {
+            freeze_tint_ = 0.0f;
         }
     }
 
@@ -406,7 +471,7 @@ int8_t Mob::update(const Physics &physics) {
             phobj_.normalize();
             physics.get_fht().update_fh(phobj_);
         } else {
-        if (!can_fly_
+        if (!can_fly_ && !is_frozen()
             && phobj_.is_flag_not_set(PhysicsObject::Flag::TURN_AT_EDGES)) {
             // The flag is found down either because the physics layer stopped this mob at the end of
             // its foothold, or because the wander clamp below predicted it walking past one. Either
@@ -414,7 +479,7 @@ int8_t Mob::update(const Physics &physics) {
             flip_ = !flip_;
             phobj_.set_flag(PhysicsObject::Flag::TURN_AT_EDGES);
 
-            if (stance_ == Stance::HIT) {
+            if (stance_ == Stance::HIT && !is_frozen()) {
                 set_stance(Stance::STAND);
             }
         }
@@ -422,18 +487,24 @@ int8_t Mob::update(const Physics &physics) {
         // A stunned mob keeps whatever knockback arc it had when the status landed, but once it
         // touches ground it is held there for the duration: no walk drive, no hop, no wander roll.
         // The position stays authoritative with the server, so this is purely the local motion.
-        bool held_by_stun = false;
-        if (is_stunned() && phobj_.onground) {
-            held_by_stun = true;
+        // A frozen mob is held the same way even in the air, except that gravity is left alone so
+        // a ground mob caught mid-air falls straight down instead of hanging where it was hit.
+        const bool held_by_stun = is_stunned() && phobj_.onground;
+        const bool held_by_freeze = is_frozen();
+
+        if (held_by_stun || held_by_freeze) {
             phobj_.hforce = 0.0;
             phobj_.hspeed = 0.0;
-            phobj_.vforce = 0.0;
+
+            if (phobj_.onground || held_by_freeze) {
+                phobj_.vforce = 0.0;
+            }
         }
 
         // Where an angry mob goes is decided at the roll point in next_move, not here: re-deriving
         // the facing every update is what made it glue itself to the player and walk him down, and
         // the wander's own cadence is what gives the chase back up.
-        if (!held_by_stun) switch (stance_) {
+        if (!held_by_stun && !held_by_freeze) switch (stance_) {
             case Stance::MOVE:
                 if (can_fly_) {
                     const double drive =
@@ -457,7 +528,23 @@ int8_t Mob::update(const Physics &physics) {
 
                 break;
             case Stance::HIT:
-                if (can_move_) {
+                if (pushing_) {
+                    // Slide at the arrow's own speed toward the far end of the shot. Close
+                    // the last pixels at the distance still left instead of overshooting.
+                    const double dx =
+                        static_cast<double>(push_target_x_) - phobj_.crnt_x();
+                    const double remaining = std::fabs(dx);
+
+                    if (remaining > Constants::MOB_PUSH_ARRIVE) {
+                        const double step =
+                            std::min(Constants::MOB_PUSH_SPEED,
+                                     remaining / Constants::TICK_SECONDS);
+                        phobj_.hspeed = (dx > 0.0 ? 1.0 : -1.0) * step;
+                    } else {
+                        phobj_.hspeed = 0.0;
+                    }
+                    phobj_.hforce = 0.0;
+                } else if (can_move_) {
                     // Held for as long as the flinch plays, so what carries over from the old
                     // timestep is the acceleration it amounted to. How far the mob slides is then
                     // the flinch's business.
@@ -544,8 +631,20 @@ int8_t Mob::update(const Physics &physics) {
         // to decide on at all: the hop is delivered again the moment it touches down, which is what
         // holds it in the air, and a mob that has hopped once then hops for the rest of its life.
         const bool leftground = phobj_.onground;
+        const double push_before_x = pushing_ ? phobj_.crnt_x() : 0.0;
 
         physics.move_object(phobj_);
+
+        if (pushing_) {
+            // Arrived at the far end, or the step was walled off (foothold edge, terrain).
+            const double remaining = std::fabs(
+                static_cast<double>(push_target_x_) - phobj_.crnt_x());
+            const double moved = std::fabs(phobj_.crnt_x() - push_before_x);
+
+            if (remaining <= Constants::MOB_PUSH_ARRIVE || moved < 1.0) {
+                finish_push();
+            }
+        }
 
         if (control_) {
             counter_ += Constants::TIMESTEP;
@@ -553,7 +652,7 @@ int8_t Mob::update(const Physics &physics) {
 
             bool next = false;
 
-            if (!is_stunned() || !phobj_.onground) {
+            if (!is_frozen() && (!is_stunned() || !phobj_.onground)) {
                 switch (stance_) {
                     case Stance::HIT: next = counter_ > Constants::MOB_WANDER_MS; break;
                     case Stance::JUMP: next = leftground; break;
@@ -588,7 +687,20 @@ int8_t Mob::update(const Physics &physics) {
     return phobj_.fhlayer;
 }
 
+void Mob::finish_push() {
+    pushing_ = false;
+    push_target_x_ = 0;
+    phobj_.hspeed = 0.0;
+    // Keep the flinch up for its usual short recovery after the slide ends.
+    counter_ = Constants::MOB_WANDER_MS - Constants::MOB_HIT_GRACE_MS;
+}
+
 void Mob::next_move() {
+    // A frozen mob takes no new action until the status is over, even across a control handoff.
+    if (is_frozen()) {
+        return;
+    }
+
     if (can_move_) {
         // Being angry leans this decision rather than replacing it. Most rolls spend the next
         // stance closing on the player and the rest are made as if nobody had hit it at all, so a
@@ -688,6 +800,10 @@ void Mob::apply_stun(int32_t duration, bool wait_for_explosion, int32_t skillid)
         return;
     }
 
+    // A stunned victim no longer travels with the arrow.
+    pushing_ = false;
+    push_target_x_ = 0;
+
     stun_remaining_ = duration;
     stun_visual_pending_ = wait_for_explosion;
     stun_visual_wait_ = 1000;
@@ -739,8 +855,108 @@ void Mob::cancel_stun() {
     stun_effects_ = RecurringEffect();
 }
 
+void Mob::apply_freeze(int32_t duration, bool wait_for_damage) {
+    if (duration <= 0 || !is_alive()) {
+        return;
+    }
+
+    // A frozen victim no longer travels with the arrow.
+    pushing_ = false;
+    push_target_x_ = 0;
+
+    // A second freeze on a mob that is already iced only refreshes the status. There is no
+    // visible ice to wait for: dropping back to a pending reveal here blinks the tint and the
+    // pose off until this blow's damage number lands.
+    if (is_frozen()) {
+        freeze_remaining_ = duration;
+        return;
+    }
+
+    freeze_remaining_ = duration;
+    freeze_pending_ = wait_for_damage;
+    freeze_pending_wait_ = 3000;
+
+    // A local blow is still in flight: the damage number pops later, and the freeze starts on
+    // that frame so the mob is only iced once the hit visibly connects.
+    if (!wait_for_damage) {
+        reveal_freeze();
+    }
+}
+
+void Mob::reveal_freeze() {
+    if (freeze_remaining_ <= 0 || !freeze_pending_) {
+        return;
+    }
+
+    freeze_pending_ = false;
+    freeze_pending_wait_ = 0;
+    freeze_tint_ = 1.0f;
+
+    // Freezing does not add a visual of its own in WZ; the skill's hit effect already plays on
+    // the blow, and the mob is drawn with a cold tint for as long as the status lasts. A mob
+    // with no hit frames is just held in its idle pose.
+    set_stance(can_hit_ ? Stance::HIT : Stance::STAND);
+}
+
+void Mob::cancel_freeze() {
+    freeze_remaining_ = 0;
+    freeze_pending_ = false;
+    freeze_pending_wait_ = 0;
+
+    // Ease out of the held flinch instead of snapping from the frozen hit frame straight into
+    // a walk: resume from the idle pose after the same short beat the ordinary hit recovery
+    // gives. Death, despawn and control handoffs are left alone.
+    if (control_ && is_alive() && !dying_ && !dead_ && stance_ == Stance::HIT) {
+        set_stance(Stance::STAND);
+        counter_ = Constants::MOB_WANDER_MS - Constants::MOB_HIT_GRACE_MS;
+    }
+}
+
+void Mob::apply_poison(int32_t duration, int32_t damage, int32_t skillid) {
+    if (duration <= 0 || damage <= 0 || !is_alive()) {
+        return;
+    }
+
+    // A refresh keeps the number clock running; restarting it on every mist tick would
+    // show a single number per re-application instead of the one-per-second drain.
+    if (poison_remaining_ <= 0) {
+        poison_tick_ = 1000;
+    }
+
+    poison_remaining_ = duration;
+    poison_damage_ = damage;
+
+    if (skillid != poison_skill_ || !poison_has_effect_) {
+        poison_skill_ = skillid;
+        poison_has_effect_ = false;
+
+        if (skillid >= 10000) {
+            std::string strid = skill_lookup::string_id(skillid);
+            img::node src = img::wz::skill[skill_lookup::img_name(skillid)]["skill"]
+                                          [strid]["mob"];
+            if (src.size() > 0) {
+                poison_animation_ = Animation(src);
+                poison_has_effect_ = true;
+            }
+        }
+    }
+
+    poison_effects_ = RecurringEffect();
+    if (poison_has_effect_) {
+        poison_animation_.reset();
+        poison_effects_.add(poison_animation_, DrawArgument(), 0);
+    }
+}
+
+void Mob::cancel_poison() {
+    poison_remaining_ = 0;
+    poison_damage_ = 0;
+    poison_tick_ = 0;
+    poison_effects_ = RecurringEffect();
+}
+
 void Mob::use_skill(const MobSkill &skill) {
-    if (!is_alive()) {
+    if (!is_alive() || is_frozen()) {
         return;
     }
 
@@ -753,7 +969,7 @@ void Mob::use_skill(const MobSkill &skill) {
 }
 
 void Mob::use_attack(const MobSpecialAttack &attack) {
-    if (!is_alive()) {
+    if (!is_alive() || is_frozen()) {
         return;
     }
 
@@ -762,7 +978,8 @@ void Mob::use_attack(const MobSpecialAttack &attack) {
 }
 
 void Mob::use_some_attack() {
-    if (!is_alive() || stance_ == Stance::SKILL || attack_stands_.empty()) {
+    if (!is_alive() || is_frozen() || stance_ == Stance::SKILL
+        || attack_stands_.empty()) {
         return;
     }
 
@@ -789,8 +1006,22 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
     if (!dead_) {
         float interopc = opacity_.get(alpha);
 
+        // A frozen mob is drawn with a cold tint so the held pose reads as ice rather than as a
+        // stalled flinch. The tint multiplies the sprite, so only red/green are pulled down;
+        // freeze_tint_ eases the ice off after the thaw instead of switching colors in a frame.
+        const Color tint(1.0f - freeze_tint_ * 0.45f,
+                         1.0f - freeze_tint_ * 0.25f,
+                         1.0f,
+                         interopc);
+
         animations_.at(stance_).draw(
-            DrawArgument(absp, flip_ && !no_flip_, interopc),
+            DrawArgument(absp,
+                         absp,
+                         Point<int16_t>(0, 0),
+                         flip_ && !no_flip_ ? -1.0f : 1.0f,
+                         1.0f,
+                         tint,
+                         0.0f),
             alpha);
 
         if (show_hp_) {
@@ -828,6 +1059,14 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
     // effect. Anchor it at the head (the WZ frame has a centred origin) so it circles above
     // the mob instead of sitting at its feet or being hidden behind the sprite.
     stun_effects_.drawabove(headpos, alpha);
+
+    if (!dead_ && !dying_ && poison_remaining_ > 0) {
+        poison_effects_.drawabove(headpos, alpha);
+    }
+
+    for (const auto &number : dot_numbers_) {
+        number.draw(viewx, viewy, alpha);
+    }
 }
 
 void Mob::set_control(int8_t mode) {
@@ -849,6 +1088,8 @@ void Mob::set_control(int8_t mode) {
         phobj_.vspeed = 0.0;
         phobj_.hforce = 0.0;
         phobj_.vforce = 0.0;
+        pushing_ = false;
+        push_target_x_ = 0;
     }
 }
 
@@ -957,6 +1198,7 @@ void Mob::kill(int8_t animation) {
             death_falling_ = false;
             death_fall_time_ = 0;
             cancel_stun();
+            cancel_freeze();
             deactivate();
             break;
         case 1:
@@ -988,6 +1230,7 @@ void Mob::kill(int8_t animation) {
             death_falling_ = false;
             death_fall_time_ = 0;
             cancel_stun();
+            cancel_freeze();
             fading_ = true;
             dying_ = true;
             break;
@@ -1022,10 +1265,6 @@ void Mob::show_effect(const Animation &animation,
                       int8_t z,
                       bool f,
                       uint32_t key) {
-    if (!active_) {
-        return;
-    }
-
     Point<int16_t> shift;
 
     switch (pos) {
@@ -1034,6 +1273,18 @@ void Mob::show_effect(const Animation &animation,
         case 2: break;
         case 3: break;
         case 4: break;
+    }
+
+    show_effect(animation, shift, z, f, key);
+}
+
+void Mob::show_effect(const Animation &animation,
+                      Point<int16_t> shift,
+                      int8_t z,
+                      bool f,
+                      uint32_t key) {
+    if (!active_) {
+        return;
     }
 
     if (key != 0) {
@@ -1081,6 +1332,7 @@ std::vector<std::pair<int32_t, bool>> Mob::calculate_damage(
     double maxdamage;
     float hitchance;
     float critical;
+    float critdamage;
     int16_t leveldelta = level_ - attack.playerlevel;
 
     if (leveldelta < 0) {
@@ -1102,19 +1354,21 @@ std::vector<std::pair<int32_t, bool>> Mob::calculate_damage(
                 damagetype == Attack::DamageType::DMG_MAGIC);
             hitchance = calculate_hitchance(leveldelta, attack.accuracy);
             critical = attack.critical;
+            critdamage = attack.critdamage;
             break;
         case Attack::DamageType::DMG_FIXED:
             mindamage = attack.fixdamage;
             maxdamage = attack.fixdamage;
             hitchance = 1.0f;
             critical = 0.0f;
+            critdamage = 1.0f;
             break;
     }
 
     std::vector<std::pair<int32_t, bool>> result(attack.hitcount);
 
     std::generate(result.begin(), result.end(), [&]() {
-        return next_damage(mindamage, maxdamage, hitchance, critical);
+        return next_damage(mindamage, maxdamage, hitchance, critical, critdamage);
     });
 
     update_movement();
@@ -1125,7 +1379,8 @@ std::vector<std::pair<int32_t, bool>> Mob::calculate_damage(
 std::pair<int32_t, bool> Mob::next_damage(double mindamage,
                                           double maxdamage,
                                           float hitchance,
-                                          float critical) const {
+                                          float critical,
+                                          float critdamage) const {
     bool hit = randomizer_.below(hitchance);
 
     if (!hit) {
@@ -1138,7 +1393,7 @@ std::pair<int32_t, bool> Mob::next_damage(double mindamage,
     bool iscritical = randomizer_.below(critical);
 
     if (iscritical) {
-        damage *= 1.5;
+        damage *= critdamage;
     }
 
     if (damage < 1) {
@@ -1152,7 +1407,10 @@ std::pair<int32_t, bool> Mob::next_damage(double mindamage,
     return std::pair<int32_t, bool>(intdamage, iscritical);
 }
 
-void Mob::apply_damage(int32_t damage, bool toleft, uint8_t knockback) {
+void Mob::apply_damage(int32_t damage,
+                       bool toleft,
+                       uint8_t knockback,
+                       int16_t push_target_x) {
     if (!can_receive_hit()) {
         return;
     }
@@ -1161,7 +1419,10 @@ void Mob::apply_damage(int32_t damage, bool toleft, uint8_t knockback) {
         // Each arriving damage line gets its sound. Do not clear another arrow's wait;
         // Combat retires only this line's token. Restart an old HIT for the final blow.
         if (can_hit_) {
-            flip_ = toleft;
+            if (!is_frozen()) {
+                flip_ = toleft;
+            }
+
             set_stance(Stance::HIT);
             animations_.at(Stance::HIT).reset();
         }
@@ -1178,16 +1439,29 @@ void Mob::apply_damage(int32_t damage, bool toleft, uint8_t knockback) {
     if (dying_ && stance_ != Stance::DIE) {
         apply_death();
     } else if (control_ && is_alive() && damage >= knockback_ && !is_boss_) {
-        flip_ = toleft;
+        // A frozen victim is not knocked back, so there is no slide to match with a turn:
+        // keep the facing it had when the ice landed instead of snapping to the attack side.
+        if (!is_frozen()) {
+            flip_ = toleft;
+        }
+
         counter_ = Constants::MOB_WANDER_MS - Constants::MOB_HIT_GRACE_MS;
         set_stance(Stance::HIT);
 
         // The swung weapon's own push, from its img: only bow and crossbow files carry the key,
         // and it rides on top of the flinch as a one-off shove, so their swings slide a mob
         // further while every other weapon keeps the base flinch untouched.
-        if (knockback && can_move_) {
+        if (knockback && can_move_ && !is_frozen()) {
             phobj_.hspeed += (toleft ? -1.0 : 1.0)
                              * knockback * Constants::MOB_KNOCKBACK_SHOVE;
+        }
+
+        // Dragon Pulse carries the victim down the arrow's line to the far end of the
+        // shot. Hold the flinch open so next_move() cannot end it mid-slide.
+        if (push_target_x != 0 && can_move_ && !is_frozen()) {
+            pushing_ = true;
+            push_target_x_ = push_target_x;
+            counter_ = 0;
         }
 
         update_movement();
@@ -1232,7 +1506,14 @@ MobAttack Mob::create_touch_attack() const {
     int32_t maxattack = watk_;
     int32_t attack = randomizer_.next_int(minattack, maxattack);
 
-    return MobAttack(attack, get_position(), id_, oid_);
+    return MobAttack(attack,
+                     get_position(),
+                     id_,
+                     oid_,
+                     false,
+                     false,
+                     accuracy_,
+                     static_cast<int16_t>(level_));
 }
 
 void Mob::apply_death() {
@@ -1240,7 +1521,10 @@ void Mob::apply_death() {
     pending_hits_.clear();
     pending_hit_ = 0;
     pending_hit_stale_ = 0;
+    pushing_ = false;
+    push_target_x_ = 0;
     cancel_stun();
+    cancel_freeze();
 
     // A ground mob killed in the air plays DIE while it falls. Flyers never reach a foothold, so
     // they keep the old behaviour: die in place where the blow landed.

@@ -19,6 +19,7 @@
 
 #include <android/log.h>
 
+#include <algorithm>
 #include <string>
 
 #include "../Constants.h"
@@ -38,6 +39,7 @@ namespace ms {
         bool g_ready = false;
         bool g_wanted = false;
         bool g_shown = false;
+        float g_unit = 0.0f;
 
         // The dialog is centred on the point the old input window was drawn about, in interface
         // units. Its size is in the same units so that the form holds its place wherever the login
@@ -172,6 +174,57 @@ namespace ms {
         int32_t to_pixels(float units, float px_per_unit) {
             return static_cast<int32_t>(units * px_per_unit + 0.5f);
         }
+
+        // Every login screen is laid out on LOGIN_WIDTH x LOGIN_HEIGHT interface units and the
+        // interface pass magnifies that art by whichever axis fits the surface first. Derive the
+        // same ratio here from the surface alone.
+        //
+        // Window::get_scale() describes the *view*, which is a different size in every UI state
+        // (LOGIN sets 800x600 * UI_SCALE, GAME sets the configured resolution) and is only
+        // refreshed by Window::begin() on a draw. The login state is entered inside a fade
+        // procedure while GraphicsGL is locked, so at the moment the form opens the viewport still
+        // holds the previous state's scale - on the very first start even the initial 1.0 - and
+        // the form is built once for that stale ratio, never rebuilt. Returning from a map then
+        // leaves a form magnified for the game resolution on top of the login picture.
+        float login_unit(int32_t surface_width, int32_t surface_height) {
+            return std::min(
+                    static_cast<float>(surface_width) / Constants::LOGIN_WIDTH,
+                    static_cast<float>(surface_height) / Constants::LOGIN_HEIGHT);
+        }
+
+        bool present(int32_t surface_width, int32_t surface_height, float px_per_unit) {
+            JNIEnv *env = current_env();
+
+            if (!env) {
+                return false;
+            }
+
+            GLFMDisplay *display = Window::get().get_display();
+
+            if (!display) {
+                return false;
+            }
+
+            const int32_t origin_x = Window::get().get_offset_x();
+            const int32_t origin_y = Window::get().get_offset_y();
+            const int32_t width = to_pixels(DIALOG_WIDTH, px_per_unit);
+            const int32_t height = to_pixels(DIALOG_HEIGHT, px_per_unit);
+            const int32_t x = origin_x
+                              + to_pixels(DIALOG_CENTRE_X - DIALOG_WIDTH / 2, px_per_unit);
+            const int32_t y = origin_y
+                              + to_pixels(DIALOG_CENTRE_Y - DIALOG_HEIGHT / 2, px_per_unit);
+
+            auto *activity = static_cast<ANativeActivity *>(glfmGetAndroidActivity(display));
+            env->CallStaticVoidMethod(g_class, g_show, activity->clazz, px_per_unit,
+                                      x, y, width, height, surface_width, surface_height);
+
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+                return false;
+            }
+
+            return true;
+        }
     }  // namespace
 
     bool NativeLogin::prepare() {
@@ -209,32 +262,13 @@ namespace ms {
             return false;
         }
 
-        const float px_per_unit =
-                static_cast<float>(Window::get().get_scale() * Constants::UI_SCALE);
-        const int32_t origin_x = Window::get().get_offset_x();
-        const int32_t origin_y = Window::get().get_offset_y();
-        const int32_t width = to_pixels(DIALOG_WIDTH, px_per_unit);
-        const int32_t height = to_pixels(DIALOG_HEIGHT, px_per_unit);
-        const int32_t x = origin_x
-                          + to_pixels(DIALOG_CENTRE_X - DIALOG_WIDTH / 2, px_per_unit);
-        const int32_t y = origin_y
-                          + to_pixels(DIALOG_CENTRE_Y - DIALOG_HEIGHT / 2, px_per_unit);
+        const float px_per_unit = login_unit(surface_width, surface_height);
 
-        JNIEnv *env = current_env();
-
-        if (!env) {
+        if (!present(surface_width, surface_height, px_per_unit)) {
             return false;
         }
 
-        auto *activity = static_cast<ANativeActivity *>(glfmGetAndroidActivity(display));
-        env->CallStaticVoidMethod(g_class, g_show, activity->clazz, px_per_unit,
-                                  x, y, width, height, surface_width, surface_height);
-
-        if (env->ExceptionCheck()) {
-            env->ExceptionClear();
-            return false;
-        }
-
+        g_unit = px_per_unit;
         g_shown = true;
         return true;
     }
@@ -245,6 +279,7 @@ namespace ms {
         }
 
         g_shown = false;
+        g_unit = 0.0f;
 
         JNIEnv *env = current_env();
 
@@ -270,8 +305,36 @@ namespace ms {
     }
 
     void NativeLogin::update() {
-        if (g_wanted && !g_shown) {
+        if (!g_wanted || !prepare()) {
+            return;
+        }
+
+        if (!g_shown) {
             open();
+            return;
+        }
+
+        // A surface resize (or a viewport that had not been refreshed yet) changes the login
+        // magnification. Re-present the form at the new ratio instead of leaving a window that
+        // was measured for the old one.
+        GLFMDisplay *display = Window::get().get_display();
+
+        if (!display) {
+            return;
+        }
+
+        int32_t surface_width = 0;
+        int32_t surface_height = 0;
+        glfmGetDisplaySize(display, &surface_width, &surface_height);
+
+        if (surface_width <= 0 || surface_height <= 0) {
+            return;
+        }
+
+        const float unit = login_unit(surface_width, surface_height);
+
+        if (unit != g_unit && present(surface_width, surface_height, unit)) {
+            g_unit = unit;
         }
     }
 

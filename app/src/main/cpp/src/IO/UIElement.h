@@ -80,6 +80,11 @@ public:
 
     virtual void update_screen(int16_t new_width, int16_t new_height) {}
 
+    // Put the window back in the middle of the interface screen on the first open of a login
+    // session. Only draggable windows answer this; the parts pinned to the edges of the screen
+    // keep the no-op below.
+    virtual void center_on_screen() {}
+
     void makeactive();
 
     void deactivate();

@@ -496,6 +496,7 @@ Attack Player::prepare_attack(int32_t skill_id, bool close) const {
     }
 
     attack.critical = stats_.get_critical();
+    attack.critdamage = stats_.get_critdamage();
     attack.ignoredef = stats_.get_ignoredef();
     attack.accuracy = stats_.get_total(EquipStat::Id::ACC);
     attack.playerlevel = stats_.get_stat(MapleStat::Id::LEVEL);
@@ -552,6 +553,32 @@ bool Player::is_invincible() const {
 
 MobAttackResult Player::damage(const MobAttack &attack) {
     int32_t damage = stats_.calculate_damage(attack.watk);
+
+    // v0.83 physical dodge: the panel's total avoid is reduced by half the level gap when the
+    // mob outlevels the player, and the dodge rate is avoid / (4.5 * mob accuracy). Thieves are
+    // capped to 5%-95%, everyone else to 2%-80%. Terrain traps are not attacks and never miss.
+    if (!attack.trap) {
+        int32_t avoid = stats_.get_total(EquipStat::Id::AVOID);
+        const int32_t playerlevel = stats_.get_stat(MapleStat::Id::LEVEL);
+
+        if (playerlevel < attack.level) {
+            avoid = std::max(0, avoid - (attack.level - playerlevel) / 2);
+        }
+
+        if (attack.accuracy > 0) {
+            const bool thief = stats_.get_stat(MapleStat::Id::JOB) / 100 == 4;
+            const float min_dodge = thief ? 0.05f : 0.02f;
+            const float max_dodge = thief ? 0.95f : 0.80f;
+            float dodge = static_cast<float>(avoid)
+                          / (4.5f * static_cast<float>(attack.accuracy));
+            dodge = std::min(max_dodge, std::max(min_dodge, dodge));
+
+            if (randomizer_.below(dodge)) {
+                damage = 0;
+            }
+        }
+    }
+
     show_damage(damage);
 
     bool fromleft = attack.origin.x() > phobj_.get_x();

@@ -27,6 +27,7 @@
 #include "MapleMap/MapDrops.h"
 #include "MapleMap/MapEffect.h"
 #include "MapleMap/MapInfo.h"
+#include "MapleMap/MapMists.h"
 #include "MapleMap/MapMobs.h"
 #include "MapleMap/MapNpcs.h"
 #include "MapleMap/MapPortals.h"
@@ -92,6 +93,9 @@ public:
 
     // Returns a reference to the summons on the current map.
     MapSummons &get_summons();
+
+    // Returns a reference to the ground mists on the current map.
+    MapMists &get_mists();
 
     // Returns a reference to the drops on the current map.
     MapDrops &get_drops();
@@ -173,6 +177,7 @@ private:
     MapMobs mobs_;
     MapDrops drops_;
     MapSummons summons_;
+    MapMists mists_;
     MapEffect effect_;
 
     Combat combat_;

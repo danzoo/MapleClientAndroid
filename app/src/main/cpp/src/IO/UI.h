@@ -26,6 +26,7 @@
 #include "KeyAction.h"
 #include "Point.h"
 #include "Singleton.h"
+#include "../Template/EnumMap.h"
 #include "../Template/OptionalCreator.h"
 #include "UIState.h"
 
@@ -49,6 +50,10 @@ namespace ms {
         void disable();
 
         void change_state(State state);
+
+        // True exactly once per window type in the login session that is running now: the first
+        // time a window comes up after signing in. Claiming it is what spends it.
+        bool claim_first_open(UIElement::Type type);
 
         void quit();
 
@@ -167,6 +172,11 @@ namespace ms {
         Keyboard keyboard_;
         Cursor cursor_;
         ScrollingNotice scrolling_notice_;
+
+        // Cleared every time the login screen comes back, so the next character to enter the game
+        // gets one fresh first-open centering per window again. A map warp rebuilds the interface
+        // but does not pass through the login screen, and must not hand out another centering.
+        EnumMap<UIElement::Type, bool, UIElement::Type::NUM_TYPES> first_open_claimed_;
 
         std::optional<std::reference_wrapper<Textfield>> focused_text_field_;
         std::unordered_map<int32_t, bool> is_key_down_;

@@ -56,8 +56,7 @@ void CharStats::init_totalstats() {
     projectile_range_ = 400;
     mastery_ = 0.0f;
     critical_ = 0.05f;
-    min_crit_ = 0.5f;
-    max_crit_ = 0.75f;
+    crit_damage_ = 1.5f;
     damage_percent_ = 0.0f;
     boss_dmg_ = 0.0f;
     ignore_def_ = 0.0f;
@@ -68,6 +67,7 @@ void CharStats::init_totalstats() {
 
 void CharStats::close_totalstats() {
     total_stats_[EquipStat::Id::ACC] += calculate_accuracy();
+    total_stats_[EquipStat::Id::AVOID] += calculate_avoidance();
 
     for (auto iter : percentages_) {
         EquipStat::Id stat = iter.first;
@@ -90,6 +90,23 @@ int32_t CharStats::calculate_accuracy() const {
     int32_t totalluk = get_total(EquipStat::Id::LUK);
 
     return static_cast<int32_t>(totaldex * 0.8f + totalluk * 0.5f);
+}
+
+int32_t CharStats::calculate_avoidance() const {
+    int32_t totaldex = get_total(EquipStat::Id::DEX);
+    int32_t totalluk = get_total(EquipStat::Id::LUK);
+
+    // v0.83 base avoidance: the Brawler and Gunslinger lines use their own DEX factor from
+    // second job onward; everyone else, first-job pirates included, uses 0.25.
+    const uint16_t jobid = job_.get_id();
+    float dex_factor = 0.25f;
+    if (jobid >= 510 && jobid < 520) {
+        dex_factor = 1.5f;
+    } else if (jobid >= 520 && jobid < 530) {
+        dex_factor = 0.125f;
+    }
+
+    return static_cast<int32_t>(totaldex * dex_factor + totalluk * 0.5f);
 }
 
 int32_t CharStats::get_primary_stat() const {
@@ -201,11 +218,6 @@ int32_t CharStats::calculate_damage(int32_t mobatk) const {
     return reduceatk - static_cast<int32_t>(reduceatk * reduce_damage_);
 }
 
-bool CharStats::is_damage_buffed() const {
-    return get_buffdelta(EquipStat::Id::WATK) > 0
-           || get_buffdelta(EquipStat::Id::MAGIC) > 0;
-}
-
 uint16_t CharStats::get_stat(MapleStat::Id stat) const {
     return base_stats_[stat];
 }
@@ -258,12 +270,8 @@ float CharStats::get_critical() const {
     return critical_;
 }
 
-float CharStats::get_mincrit() const {
-    return min_crit_;
-}
-
-float CharStats::get_maxcrit() const {
-    return max_crit_;
+float CharStats::get_critdamage() const {
+    return crit_damage_;
 }
 
 float CharStats::get_reducedamage() const {
@@ -276,6 +284,10 @@ float CharStats::get_bossdmg() const {
 
 float CharStats::get_ignoredef() const {
     return ignore_def_;
+}
+
+float CharStats::get_damagepercent() const {
+    return damage_percent_;
 }
 
 void CharStats::set_stance(float s) {

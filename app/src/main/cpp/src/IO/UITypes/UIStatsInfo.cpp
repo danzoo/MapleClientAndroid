@@ -28,205 +28,153 @@ namespace {
 auto fn_spend_ap = []<typename... T>(T && ...args) {
     SpendApPacket(std::forward<T>(args)...).dispatch();
 };
+
+// Detail rows are 190x16 statstrips stacked down the white body, close enough to the frame's
+// margins to read as one table.
+constexpr int16_t DETAIL_STRIP_X = 11;
+constexpr int16_t DETAIL_ROW_TOP = 14;
+constexpr int16_t DETAIL_ROW_STEP = 18;
+constexpr int16_t DETAIL_CAPTION_DX = 5;
+constexpr int16_t DETAIL_VALUE_RIGHT = 197;
+// The letter layout carries six pixels of leading above the ink, so a 16-pixel strip needs its
+// text four pixels above the strip's top to centre the 11-point ink.
+constexpr int16_t DETAIL_TEXT_DY = -4;
 }  // namespace
 
 UIStatsInfo::UIStatsInfo(const CharStats &st) :
     UIDragElement<PosSTATS>(Point<int16_t>(212, 20)),
-    stats_(st) {
+    stats_(st),
+    has_ap_(false) {
     img::node close = img::wz::ui["Basic.img"]["BtClose3"];
-    img::node Stat = img::wz::ui["UIWindow4.img"]["Stat"];
+    img::node Stat = img::wz::ui["UIWindow2.img"]["Stat"];
     img::node main = Stat["main"];
     img::node detail = Stat["detail"];
-    img::node abilityTitle = detail["abilityTitle"];
-    img::node metierLine = detail["metierLine"];
 
     sprites_.emplace_back(main["backgrnd"]);
     sprites_.emplace_back(main["backgrnd2"]);
     sprites_.emplace_back(main["backgrnd3"]);
 
-    textures_detail_.emplace_back(detail["backgrnd"]);
-    textures_detail_.emplace_back(detail["backgrnd2"]);
-    textures_detail_.emplace_back(detail["backgrnd3"]);
-    textures_detail_.emplace_back(detail["backgrnd4"]);
+    textures_detail_[0] = detail["backgrnd"];
+    textures_detail_[1] = detail["backgrnd2"];
+    statstrip_ = detail["statstrip"];
 
-    abilities_[Ability::RARE] = abilityTitle["rare"]["0"];
-    abilities_[Ability::EPIC] = abilityTitle["epic"]["0"];
-    abilities_[Ability::UNIQUE] = abilityTitle["unique"]["0"];
-    abilities_[Ability::LEGENDARY] = abilityTitle["legendary"]["0"];
-    abilities_[Ability::NONE] = abilityTitle["normal"]["0"];
-
-    inner_ability_[true] = metierLine["activated"]["0"];
-    inner_ability_[false] = metierLine["disabled"]["0"];
+    img::node disabled = main["Disabled"];
+    disabled_rows_[0] = disabled["STR"];
+    disabled_rows_[1] = disabled["DEX"];
+    disabled_rows_[2] = disabled["INT"];
+    disabled_rows_[3] = disabled["LUK"];
 
     buttons_[Buttons::BT_CLOSE] =
         std::make_unique<MapleButton>(close, Point<int16_t>(190, 6));
-    buttons_[Buttons::BT_HP] = std::make_unique<MapleButton>(main["BtHpUp"]);
-    buttons_[Buttons::BT_MP] = std::make_unique<MapleButton>(
-        main["BtHpUp"],
-        Point<int16_t>(0,
-                       18));  // TODO: "BtMpUp" not Working
-    buttons_[Buttons::BT_STR] = std::make_unique<MapleButton>(
-        main["BtHpUp"],
-        Point<int16_t>(0,
-                       87));  // TODO: "BtStrUp" not working
-    buttons_[Buttons::BT_DEX] = std::make_unique<MapleButton>(
-        main["BtHpUp"],
-        Point<int16_t>(0,
-                       105));  // TODO: "BtDexUp" not working
-    buttons_[Buttons::BT_INT] = std::make_unique<MapleButton>(
-        main["BtHpUp"],
-        Point<int16_t>(0,
-                       123));  // TODO: "BtIntUp" not working
-    buttons_[Buttons::BT_LUK] = std::make_unique<MapleButton>(
-        main["BtHpUp"],
-        Point<int16_t>(0,
-                       141));  // TODO: "BtLukUp" not working
+    buttons_[Buttons::BT_STR] = std::make_unique<MapleButton>(main["BtStrUp"]);
+    buttons_[Buttons::BT_DEX] = std::make_unique<MapleButton>(main["BtDexUp"]);
+    buttons_[Buttons::BT_INT] = std::make_unique<MapleButton>(main["BtIntUp"]);
+    buttons_[Buttons::BT_LUK] = std::make_unique<MapleButton>(main["BtLukUp"]);
     buttons_[Buttons::BT_AUTO] = std::make_unique<MapleButton>(main["BtAuto"]);
-    buttons_[Buttons::BT_HYPER_STAT_OPEN] =
-        std::make_unique<MapleButton>(main["BtHyperStatOpen"]);
-    buttons_[Buttons::BT_HYPER_STAT_CLOSE] =
-        std::make_unique<MapleButton>(main["BtHyperStatClose"]);
-    buttons_[Buttons::BT_DETAIL_OPEN] =
-        std::make_unique<MapleButton>(main["BtDetailOpen"]);
-    buttons_[Buttons::BT_DETAIL_CLOSE] =
-        std::make_unique<MapleButton>(main["BtDetailClose"]);
-    buttons_[Buttons::BT_ABILITY] =
-        std::make_unique<MapleButton>(detail["BtAbility"],
-                                      Point<int16_t>(212, 0));
-    buttons_[Buttons::BT_DETAIL_DETAIL_CLOSE] =
-        std::make_unique<MapleButton>(detail["BtHpUp"], Point<int16_t>(212, 0));
 
-    buttons_[Buttons::BT_HYPER_STAT_OPEN]->set_active(false);
-    buttons_[Buttons::BT_DETAIL_CLOSE]->set_active(false);
-    buttons_[Buttons::BT_ABILITY]->set_active(false);
-    buttons_[Buttons::BT_ABILITY]->set_state(Button::State::DISABLED);
-    buttons_[Buttons::BT_DETAIL_DETAIL_CLOSE]->set_active(false);
+    for (size_t i = MainLabel::NAME; i < MainLabel::NUM_MAIN_LABELS; i++) {
+        const bool right_aligned = i == MainLabel::AP;
 
-    update_ap();
-
-    // Normal
-    for (size_t i = StatLabel::NAME; i <= LUK; i++) {
-        stat_labels_[i] =
-            Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::EMPEROR);
+        main_values_[i] = Text(Text::Font::A11M,
+                               right_aligned ? Text::Alignment::RIGHT
+                                             : Text::Alignment::LEFT,
+                               Color::Name::EMPEROR);
     }
 
-    stat_labels_[StatLabel::AP] =
-        Text(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::EMPEROR);
+    main_offsets_[MainLabel::NAME] = Point<int16_t>(73, 26);
+    main_offsets_[MainLabel::JOB] = Point<int16_t>(73, 44);
+    main_offsets_[MainLabel::LEVEL] = Point<int16_t>(73, 62);
+    main_offsets_[MainLabel::EXP] = Point<int16_t>(73, 80);
+    main_offsets_[MainLabel::HONOR_LEVEL] = Point<int16_t>(73, 98);
+    main_offsets_[MainLabel::HONOR_EXP] = Point<int16_t>(73, 116);
+    main_offsets_[MainLabel::GUILD] = Point<int16_t>(73, 134);
+    main_offsets_[MainLabel::HP] = Point<int16_t>(73, 152);
+    main_offsets_[MainLabel::MP] = Point<int16_t>(73, 170);
+    main_offsets_[MainLabel::FAME] = Point<int16_t>(73, 188);
+    main_offsets_[MainLabel::AP] = Point<int16_t>(91, 229);
+    main_offsets_[MainLabel::STR] = Point<int16_t>(73, 257);
+    main_offsets_[MainLabel::DEX] = Point<int16_t>(73, 275);
+    main_offsets_[MainLabel::INT] = Point<int16_t>(73, 293);
+    main_offsets_[MainLabel::LUK] = Point<int16_t>(73, 311);
 
-    stat_offsets_[StatLabel::NAME] = Point<int16_t>(73, 26);
-    stat_offsets_[StatLabel::JOB] = Point<int16_t>(74, 44);
-    stat_offsets_[StatLabel::GUILD] = Point<int16_t>(74, 63);
-    stat_offsets_[StatLabel::FAME] = Point<int16_t>(74, 80);
-    stat_offsets_[StatLabel::DAMAGE] = Point<int16_t>(74, 98);
-    stat_offsets_[StatLabel::HP] = Point<int16_t>(74, 116);
-    stat_offsets_[StatLabel::MP] = Point<int16_t>(74, 134);
-    stat_offsets_[StatLabel::AP] = Point<int16_t>(91, 175);
-    stat_offsets_[StatLabel::STR] = Point<int16_t>(73, 204);
-    stat_offsets_[StatLabel::DEX] = Point<int16_t>(73, 222);
-    stat_offsets_[StatLabel::INT] = Point<int16_t>(73, 240);
-    stat_offsets_[StatLabel::LUK] = Point<int16_t>(73, 258);
+    static const char *DETAIL_CAPTIONS[DetailLabel::NUM_DETAIL_LABELS] = {
+        "物理攻击力", "魔法攻击力", "最终伤害",   "暴击率",     "暴击伤害",
+        "首领伤害",   "无视防御力", "命中率",     "回避率",     "物理防御力",
+        "魔法防御力", "击退抗性",   "状态抗性",   "移动速度",   "跳跃力",
+        "武器熟练度"
+    };
 
-    // Detailed
-    stat_labels_[StatLabel::DAMAGE_DETAILED] =
-        Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::EMPEROR);
-    stat_labels_[StatLabel::DAMAGE_BONUS] =
-        Text(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::EMPEROR);
-    stat_labels_[StatLabel::BOSS_DAMAGE] =
-        Text(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::EMPEROR);
-    stat_labels_[StatLabel::FINAL_DAMAGE] =
-        Text(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::EMPEROR);
-    stat_labels_[StatLabel::IGNORE_DEFENSE] =
-        Text(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::EMPEROR);
-    stat_labels_[StatLabel::CRITICAL_RATE] =
-        Text(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::EMPEROR);
-    stat_labels_[StatLabel::CRITICAL_DAMAGE] =
-        Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::EMPEROR);
-    stat_labels_[StatLabel::STATUS_RESISTANCE] =
-        Text(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::EMPEROR);
-    stat_labels_[StatLabel::KNOCKBACK_RESISTANCE] =
-        Text(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::EMPEROR);
-    stat_labels_[StatLabel::DEFENSE] =
-        Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::EMPEROR);
-    stat_labels_[StatLabel::SPEED] =
-        Text(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::EMPEROR);
-    stat_labels_[StatLabel::JUMP] =
-        Text(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::EMPEROR);
-    stat_labels_[StatLabel::HONOR] =
-        Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::EMPEROR);
+    for (size_t i = DetailLabel::PHYSICAL_ATTACK; i < DetailLabel::NUM_DETAIL_LABELS;
+         i++) {
+        detail_captions_[i] = ShadowText(Text::Font::A11M,
+                                         Text::Alignment::LEFT,
+                                         Color::Name::WHITE,
+                                         Color::Name::BLACK);
+        detail_captions_[i].change_text(DETAIL_CAPTIONS[i]);
 
-    stat_offsets_[StatLabel::DAMAGE_DETAILED] = Point<int16_t>(73, 38);
-    stat_offsets_[StatLabel::DAMAGE_BONUS] = Point<int16_t>(100, 56);
-    stat_offsets_[StatLabel::BOSS_DAMAGE] = Point<int16_t>(196, 56);
-    stat_offsets_[StatLabel::FINAL_DAMAGE] = Point<int16_t>(100, 74);
-    stat_offsets_[StatLabel::IGNORE_DEFENSE] = Point<int16_t>(196, 74);
-    stat_offsets_[StatLabel::CRITICAL_RATE] = Point<int16_t>(100, 92);
-    stat_offsets_[StatLabel::CRITICAL_DAMAGE] = Point<int16_t>(73, 110);
-    stat_offsets_[StatLabel::STATUS_RESISTANCE] = Point<int16_t>(100, 128);
-    stat_offsets_[StatLabel::KNOCKBACK_RESISTANCE] = Point<int16_t>(196, 128);
-    stat_offsets_[StatLabel::DEFENSE] = Point<int16_t>(73, 146);
-    stat_offsets_[StatLabel::SPEED] = Point<int16_t>(100, 164);
-    stat_offsets_[StatLabel::JUMP] = Point<int16_t>(196, 164);
-    stat_offsets_[StatLabel::HONOR] = Point<int16_t>(73, 283);
+        detail_values_[i] = Text(Text::Font::A11M,
+                                 Text::Alignment::RIGHT,
+                                 Color::Name::EMPEROR);
 
+        detail_offsets_[i] =
+            Point<int16_t>(DETAIL_STRIP_X,
+                           DETAIL_ROW_TOP + DETAIL_ROW_STEP * static_cast<int16_t>(i));
+    }
+
+    update_ap();
     update_all_stats();
     update_stat(MapleStat::Id::JOB);
-    update_stat(MapleStat::Id::FAME);
 
-    dimension_ = Point<int16_t>(212, 318);
-    show_detail_ = false;
+    dimension_ = Point<int16_t>(212, 373);
 }
 
 void UIStatsInfo::draw(float alpha) const {
     UIElement::draw_sprites(alpha);
 
-    if (show_detail_) {
-        Point<int16_t> detail_pos(position_ + Point<int16_t>(212, 0));
-
-        textures_detail_[0].draw(detail_pos + Point<int16_t>(0, -1));
-        textures_detail_[1].draw(detail_pos);
-        textures_detail_[2].draw(detail_pos);
-        textures_detail_[3].draw(detail_pos);
-
-        abilities_[Ability::NONE].draw(DrawArgument(detail_pos));
-
-        inner_ability_[false].draw(detail_pos);
-        inner_ability_[false].draw(detail_pos + Point<int16_t>(0, 19));
-        inner_ability_[false].draw(detail_pos + Point<int16_t>(0, 38));
+    if (!has_ap_) {
+        for (const Texture &row : disabled_rows_) {
+            row.draw(position_);
+        }
     }
 
-    size_t last = show_detail_ ? StatLabel::NUM_LABELS : StatLabel::NUM_NORMAL;
+    Point<int16_t> detail_pos = position_ + Point<int16_t>(212, 0);
 
-    for (size_t i = 0; i < last; i++) {
-        Point<int16_t> labelpos = position_ + stat_offsets_[i];
+    textures_detail_[0].draw(detail_pos);
+    textures_detail_[1].draw(detail_pos);
 
-        if (i >= StatLabel::NUM_NORMAL) {
-            labelpos.shift_x(213);
-        }
+    for (size_t i = DetailLabel::PHYSICAL_ATTACK; i < DetailLabel::NUM_DETAIL_LABELS;
+         i++) {
+        Point<int16_t> strip_pos = detail_pos + detail_offsets_[i];
+        statstrip_.draw(strip_pos);
 
-        stat_labels_[i].draw(labelpos);
+        Point<int16_t> text_pos(strip_pos.x() + DETAIL_CAPTION_DX,
+                                strip_pos.y() + DETAIL_TEXT_DY);
+        detail_captions_[i].draw(text_pos);
+        detail_values_[i].draw(
+            Point<int16_t>(detail_pos.x() + DETAIL_VALUE_RIGHT, text_pos.y()));
+    }
+
+    for (size_t i = MainLabel::NAME; i < MainLabel::NUM_MAIN_LABELS; i++) {
+        main_values_[i].draw(position_ + main_offsets_[i]);
     }
 
     UIElement::draw_buttons(alpha);
 }
 
-void UIStatsInfo::send_key(int32_t keycode, bool pressed, bool escape) {
+void UIStatsInfo::send_key(int32_t, bool pressed, bool escape) {
     if (pressed && escape) {
         deactivate();
     }
 }
 
 bool UIStatsInfo::is_in_range(Point<int16_t> cursorpos) const {
-    Point<int16_t> pos_adj;
+    auto main_bounds =
+        Rectangle<int16_t>(position_, position_ + dimension_);
+    auto detail_bounds =
+        Rectangle<int16_t>(position_ + Point<int16_t>(212, 0),
+                           position_ + Point<int16_t>(212, 0) + Point<int16_t>(212, 385));
 
-    if (show_detail_) {
-        pos_adj = Point<int16_t>(211, 25);
-    } else {
-        pos_adj = Point<int16_t>(0, 0);
-    }
-
-    auto bounds =
-        Rectangle<int16_t>(position_, position_ + dimension_ + pos_adj);
-    return bounds.contains(cursorpos);
+    return main_bounds.contains(cursorpos) || detail_bounds.contains(cursorpos);
 }
 
 // The title strip is twenty pixels of art on a screen that shows it at a few times that size, so it
@@ -243,71 +191,91 @@ UIElement::Type UIStatsInfo::get_type() const {
 }
 
 void UIStatsInfo::update_all_stats() {
-    update_simple(AP, MapleStat::Id::AP);
+    update_simple(MainLabel::AP, MapleStat::Id::AP);
 
     if (has_ap_ ^ (stats_.get_stat(MapleStat::Id::AP) > 0)) {
         update_ap();
     }
 
-    stat_labels_[StatLabel::NAME].change_text(stats_.get_name());
-    stat_labels_[StatLabel::GUILD].change_text("-");
-    stat_labels_[StatLabel::HP].change_text(
+    main_values_[MainLabel::NAME].change_text(stats_.get_name());
+    main_values_[MainLabel::JOB].change_text(stats_.get_jobname());
+    main_values_[MainLabel::LEVEL].change_text(
+        std::to_string(stats_.get_stat(MapleStat::Id::LEVEL)));
+    main_values_[MainLabel::EXP].change_text(std::to_string(stats_.get_exp()));
+    // The server does not carry honor level/exp yet, so both rows stay at zero rather than show
+    // stale art.
+    main_values_[MainLabel::HONOR_LEVEL].change_text("0");
+    main_values_[MainLabel::HONOR_EXP].change_text(
+        std::to_string(stats_.get_honor()));
+    main_values_[MainLabel::GUILD].change_text("-");
+    main_values_[MainLabel::HP].change_text(
         std::to_string(stats_.get_stat(MapleStat::Id::HP)) + " / "
         + std::to_string(stats_.get_total(EquipStat::Id::HP)));
-    stat_labels_[StatLabel::MP].change_text(
+    main_values_[MainLabel::MP].change_text(
         std::to_string(stats_.get_stat(MapleStat::Id::MP)) + " / "
         + std::to_string(stats_.get_total(EquipStat::Id::MP)));
+    update_simple(MainLabel::FAME, MapleStat::Id::FAME);
 
-    update_basevstotal(StatLabel::STR, MapleStat::Id::STR, EquipStat::Id::STR);
-    update_basevstotal(StatLabel::DEX, MapleStat::Id::DEX, EquipStat::Id::DEX);
-    update_basevstotal(StatLabel::INT, MapleStat::Id::INT, EquipStat::Id::INT);
-    update_basevstotal(StatLabel::LUK, MapleStat::Id::LUK, EquipStat::Id::LUK);
+    update_basevstotal(MainLabel::STR, MapleStat::Id::STR, EquipStat::Id::STR);
+    update_basevstotal(MainLabel::DEX, MapleStat::Id::DEX, EquipStat::Id::DEX);
+    update_basevstotal(MainLabel::INT, MapleStat::Id::INT, EquipStat::Id::INT);
+    update_basevstotal(MainLabel::LUK, MapleStat::Id::LUK, EquipStat::Id::LUK);
 
-    stat_labels_[StatLabel::DAMAGE].change_text(
+    // The row shows the damage range the attack packet will roll, not the raw weapon attack.
+    detail_values_[DetailLabel::PHYSICAL_ATTACK].change_text(
         std::to_string(stats_.get_mindamage()) + " ~ "
         + std::to_string(stats_.get_maxdamage()));
-
-    if (stats_.is_damage_buffed()) {
-        stat_labels_[StatLabel::DAMAGE].change_color(Color::Name::RED);
-    } else {
-        stat_labels_[StatLabel::DAMAGE].change_color(Color::Name::EMPEROR);
-    }
-
-    stat_labels_[StatLabel::DAMAGE_DETAILED].change_text(
-        std::to_string(stats_.get_mindamage()) + " ~ "
-        + std::to_string(stats_.get_maxdamage()));
-    stat_labels_[StatLabel::DAMAGE_BONUS].change_text("0%");
-    stat_labels_[StatLabel::BOSS_DAMAGE].change_text(
-        std::to_string(static_cast<int32_t>(stats_.get_bossdmg() * 100)) + "%");
-    stat_labels_[StatLabel::FINAL_DAMAGE].change_text("0%");
-    stat_labels_[StatLabel::IGNORE_DEFENSE].change_text(
-        std::to_string(static_cast<int32_t>(stats_.get_ignoredef())) + "%");
-    stat_labels_[StatLabel::CRITICAL_RATE].change_text(
+    // Only a physical attack buff raises this range, so mark the row for WATK deltas alone. A
+    // magic attack buff (Meditation) belongs on the magic row below.
+    detail_values_[DetailLabel::PHYSICAL_ATTACK].change_color(
+        stats_.get_buffdelta(EquipStat::Id::WATK) > 0 ? Color::Name::RED
+                                                     : Color::Name::EMPEROR);
+    update_buffed(DetailLabel::MAGIC_ATTACK, EquipStat::Id::MAGIC);
+    detail_values_[DetailLabel::FINAL_DAMAGE].change_text(
+        std::to_string(static_cast<int32_t>(stats_.get_damagepercent() * 100.0f
+                                            + 0.5f))
+        + "%");
+    detail_values_[DetailLabel::CRITICAL_RATE].change_text(
         std::to_string(static_cast<int32_t>(stats_.get_critical() * 100))
         + "%");
-    stat_labels_[StatLabel::CRITICAL_DAMAGE].change_text("0.00%");
-    stat_labels_[StatLabel::STATUS_RESISTANCE].change_text(
+    detail_values_[DetailLabel::CRITICAL_DAMAGE].change_text(
+        std::to_string(static_cast<int32_t>(stats_.get_critdamage() * 100))
+        + "%");
+    detail_values_[DetailLabel::BOSS_DAMAGE].change_text(
+        std::to_string(static_cast<int32_t>(stats_.get_bossdmg() * 100)) + "%");
+    detail_values_[DetailLabel::IGNORE_DEFENSE].change_text(
+        std::to_string(static_cast<int32_t>(stats_.get_ignoredef())) + "%");
+    // Focus (3001003) and other acc/eva buffs arrive as buff stats, so these rows mark them the
+    // same way the defense rows do.
+    update_buffed(DetailLabel::ACCURACY, EquipStat::Id::ACC);
+    update_buffed(DetailLabel::AVOIDANCE, EquipStat::Id::AVOID);
+
+    update_buffed(DetailLabel::PHYSICAL_DEFENSE, EquipStat::Id::WDEF);
+    update_buffed(DetailLabel::MAGIC_DEFENSE, EquipStat::Id::MDEF);
+
+    detail_values_[DetailLabel::KNOCKBACK_RESISTANCE].change_text(
+        std::to_string(static_cast<int32_t>(stats_.get_stance() * 100)) + "%");
+    detail_values_[DetailLabel::STATUS_RESISTANCE].change_text(
         std::to_string(static_cast<int32_t>(stats_.get_resistance())));
-    stat_labels_[StatLabel::KNOCKBACK_RESISTANCE].change_text("0%");
-
-    update_buffed(StatLabel::DEFENSE, EquipStat::Id::WDEF);
-
-    stat_labels_[StatLabel::SPEED].change_text(
+    detail_values_[DetailLabel::SPEED].change_text(
         std::to_string(stats_.get_total(EquipStat::Id::SPEED)) + "%");
-    stat_labels_[StatLabel::JUMP].change_text(
+    detail_values_[DetailLabel::JUMP].change_text(
         std::to_string(stats_.get_total(EquipStat::Id::JUMP)) + "%");
-    stat_labels_[StatLabel::HONOR].change_text(
-        std::to_string(stats_.get_honor()));
+    // Weapon mastery comes from the equipped weapon's mastery skill; with no weapon of a matching
+    // type nothing applies it and the counter stays at zero.
+    detail_values_[DetailLabel::WEAPON_MASTERY].change_text(
+        std::to_string(static_cast<int32_t>(stats_.get_mastery() * 100)) + "%");
 }
 
 void UIStatsInfo::update_stat(MapleStat::Id stat) {
     switch (stat) {
         case MapleStat::Id::JOB:
-            stat_labels_[StatLabel::JOB].change_text(stats_.get_jobname());
+            main_values_[MainLabel::JOB].change_text(stats_.get_jobname());
             break;
         case MapleStat::Id::FAME:
-            update_simple(StatLabel::FAME, MapleStat::Id::FAME);
+            update_simple(MainLabel::FAME, MapleStat::Id::FAME);
             break;
+        default: update_all_stats(); break;
     }
 }
 
@@ -316,8 +284,6 @@ Button::State UIStatsInfo::button_pressed(uint16_t id) {
 
     switch (id) {
         case Buttons::BT_CLOSE: deactivate(); break;
-        case Buttons::BT_HP: send_apup(MapleStat::Id::HP); break;
-        case Buttons::BT_MP: send_apup(MapleStat::Id::MP); break;
         case Buttons::BT_STR: send_apup(MapleStat::Id::STR); break;
         case Buttons::BT_DEX: send_apup(MapleStat::Id::DEX); break;
         case Buttons::BT_INT: send_apup(MapleStat::Id::INT); break;
@@ -378,18 +344,6 @@ Button::State UIStatsInfo::button_pressed(uint16_t id) {
                                        yesnohandler,
                                        Text::Alignment::LEFT);
         } break;
-        case Buttons::BT_HYPER_STAT_OPEN: break;
-        case Buttons::BT_HYPER_STAT_CLOSE: {
-            if (player.get_level() < 140) {
-                UI::get().emplace<UIOk>(
-                    "超级属性需 140 级及以上才能使用。",
-                    [](bool) {});
-            }
-        } break;
-        case Buttons::BT_DETAIL_OPEN: set_detail(true); break;
-        case Buttons::BT_DETAIL_CLOSE:
-        case Buttons::BT_DETAIL_DETAIL_CLOSE: set_detail(false); break;
-        case Buttons::BT_ABILITY: break;
         default: break;
     }
 
@@ -401,32 +355,23 @@ void UIStatsInfo::send_apup(MapleStat::Id stat) const {
     UI::get().disable();
 }
 
-void UIStatsInfo::set_detail(bool enabled) {
-    show_detail_ = enabled;
-
-    buttons_[Buttons::BT_DETAIL_OPEN]->set_active(!enabled);
-    buttons_[Buttons::BT_DETAIL_CLOSE]->set_active(enabled);
-    buttons_[Buttons::BT_ABILITY]->set_active(enabled);
-    buttons_[Buttons::BT_DETAIL_DETAIL_CLOSE]->set_active(enabled);
-}
-
 void UIStatsInfo::update_ap() {
     bool nowap = stats_.get_stat(MapleStat::Id::AP) > 0;
     Button::State newstate =
         nowap ? Button::State::NORMAL : Button::State::DISABLED;
 
-    for (int i = Buttons::BT_HP; i <= Buttons::BT_AUTO; i++) {
+    for (int i = Buttons::BT_STR; i <= Buttons::BT_AUTO; i++) {
         buttons_[i]->set_state(newstate);
     }
 
     has_ap_ = nowap;
 }
 
-void UIStatsInfo::update_simple(StatLabel label, MapleStat::Id stat) {
-    stat_labels_[label].change_text(std::to_string(stats_.get_stat(stat)));
+void UIStatsInfo::update_simple(MainLabel label, MapleStat::Id stat) {
+    main_values_[label].change_text(std::to_string(stats_.get_stat(stat)));
 }
 
-void UIStatsInfo::update_basevstotal(StatLabel label,
+void UIStatsInfo::update_basevstotal(MainLabel label,
                                      MapleStat::Id bstat,
                                      EquipStat::Id tstat) {
     int32_t base = stats_.get_stat(bstat);
@@ -447,14 +392,15 @@ void UIStatsInfo::update_basevstotal(StatLabel label,
         stattext += ")";
     }
 
-    stat_labels_[label].change_text(stattext);
+    main_values_[label].change_text(stattext);
 }
 
-void UIStatsInfo::update_buffed(StatLabel label, EquipStat::Id stat) {
+void UIStatsInfo::update_buffed(DetailLabel label, EquipStat::Id stat) {
     int32_t total = stats_.get_total(stat);
     int32_t delta = stats_.get_buffdelta(stat);
 
     std::string stattext = std::to_string(total);
+    Color::Name color = Color::Name::EMPEROR;
 
     if (delta) {
         stattext += " (" + std::to_string(total - delta);
@@ -462,16 +408,19 @@ void UIStatsInfo::update_buffed(StatLabel label, EquipStat::Id stat) {
         if (delta > 0) {
             stattext += "+" + std::to_string(delta);
 
-            stat_labels_[label].change_color(Color::Name::RED);
-        } else if (delta < 0) {
+            color = Color::Name::RED;
+        } else {
             stattext += "-" + std::to_string(-delta);
 
-            stat_labels_[label].change_color(Color::Name::BLUE);
+            color = Color::Name::BLUE;
         }
 
         stattext += ")";
     }
 
-    stat_labels_[label].change_text(stattext);
+    detail_values_[label].change_text(stattext);
+    // Recalculated rows keep their previous color otherwise, so a buff that has just expired would
+    // leave the row red.
+    detail_values_[label].change_color(color);
 }
 }  // namespace ms

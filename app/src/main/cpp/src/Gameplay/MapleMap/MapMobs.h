@@ -68,10 +68,16 @@ public:
                       bool toleft,
                       const AttackUser &user,
                       const SpecialMove &move,
-                      uint8_t knockback = 0);
+                      uint8_t knockback = 0,
+                      int16_t push_target_x = 0,
+                      bool hit_on_arrow_line = false,
+                      int16_t arrow_line_y = 0);
 
     // Reveal a stun that was waiting for its Arrow Bomb blast on this mob.
     void reveal_stun(int32_t oid);
+
+    // Reveal a freeze that was waiting for its locally predicted damage number on this mob.
+    void reveal_freeze(int32_t oid);
 
     // Record damage a character dealt to a mob, mirroring the server's drop-ownership rule.
     void note_damage(int32_t oid, int32_t cid, int32_t damage);

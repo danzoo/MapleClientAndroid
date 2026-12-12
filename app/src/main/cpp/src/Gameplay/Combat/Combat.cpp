@@ -305,6 +305,33 @@ void Combat::update() {
     teleport_.update();
 
     bullets_.remove_if([&](BulletEffect &mb) {
+        if (!mb.pierce.empty()) {
+            // 穿透箭: the arrow never re-aims, so each victim is struck when the straight
+            // line passes its body x, one after another down the path. Any victim still
+            // waiting when the arrow runs out of strip has its blow land at the end.
+            const bool flying =
+                mb.bullet.update(mb.target) == Bullet::Flight::FLYING;
+            const bool to_right = mb.bullet.is_travelling_right();
+            const Point<double> pos = mb.bullet.get_position();
+
+            for (auto it = mb.pierce.begin(); it != mb.pierce.end();) {
+                const bool passed =
+                    !flying || (to_right ? pos.x() >= it->body_x : pos.x() <= it->body_x);
+                if (passed) {
+                    apply_damage_effect(it->effect);
+                    it = mb.pierce.erase(it);
+                } else {
+                    if (mobs_.has_pending_hit(it->effect.target_oid,
+                                              it->effect.hit_token)) {
+                        mobs_.expect_hit(it->effect.target_oid, 2 * Constants::TIMESTEP);
+                    }
+                    ++it;
+                }
+            }
+
+            return !flying;
+        }
+
         int32_t target_oid = mb.damageeffect.target_oid;
 
         if (mb.damageeffect.hit_token != 0
@@ -552,10 +579,19 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
         MapObjects *mob_objs = mobs_.get_mobs();
         MapObjects *reactor_objs = reactors_.get_reactors();
 
-        std::vector<int32_t> mob_targets =
-            find_closest(mob_objs, hitbox, physical_origin, mobcount, true);
-        std::vector<int32_t> reactor_targets =
-            find_closest(reactor_objs, hitbox, physical_origin, mobcount, false);
+        // Poison Mist is cast as a magic attack packet so the server runs the skill's
+        // applyTo and spawns the ground mist, but the skill itself deals no direct
+        // damage - every monster inside the lt/rb box is only poisoned by the mist.
+        const bool ground_mist = move.get_id() == SkillId::POISON_MIST;
+
+        std::vector<int32_t> mob_targets;
+        std::vector<int32_t> reactor_targets;
+        if (!ground_mist) {
+            mob_targets =
+                find_closest(mob_objs, hitbox, physical_origin, mobcount, true);
+            reactor_targets =
+                find_closest(reactor_objs, hitbox, physical_origin, mobcount, false);
+        }
 
 #ifdef MS_DEBUG_HITBOXES
         // No update has intervened since selection; freeze only intersecting world bounds
@@ -849,13 +885,22 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
     damage_numbers_.push_back(effect.number);
     damage_numbers_.back().set_x(head_position.x());
 
+    // The freeze status packet arrives when the server processes the hit, which is before a
+    // queued arrow or spellball has flown to the target. Release the pending freeze here so the
+    // mob is iced on the same frame its damage number pops; other statuses have no pending
+    // freeze, so this is a no-op for them.
+    mobs_.reveal_freeze(effect.target_oid);
+
     const SpecialMove &move = get_move(effect.move_id);
     mobs_.apply_damage(effect.target_oid,
                        effect.damage,
                        effect.toleft,
                        effect.user,
                        move,
-                       effect.knockback);
+                       effect.knockback,
+                       effect.push_target_x,
+                       effect.hit_on_arrow_line,
+                       effect.arrow_line_y);
     mobs_.finish_hit(effect.target_oid, effect.hit_token);
 }
 
@@ -1164,7 +1209,87 @@ void Combat::extract_effects(const Char &user,
         Animation bullet_anim = move.get_bullet(user, result.bullet);
         Point<int16_t> origin = user.get_position();
 
-        if (SkillId::is_ltrb_blast(result.skill)) {
+        if (SkillId::is_piercing_projectile(result.skill)) {
+            // 穿透箭 fires a single straight arrow along the muzzle line instead of one
+            // aimed arrow per victim. Every hit line rides on the same flight and is
+            // released when the arrow passes that victim's body x, so the blows land in
+            // path order rather than all at once. The strip itself still comes from the
+            // skill's WZ lt/rb, so target selection is unchanged.
+            const uint16_t hitdelay = user.get_attackdelay(0);
+
+            int16_t flight = result.shootdistance;
+            if (flight == 0) {
+                // Other players' packets carry no strip, so rebuild it from the skill's
+                // own WZ lt/rb (plus the bow-range multiplier where the data has one).
+                const SkillData::Stats &stats =
+                    SkillData::get(move.get_id()).get_stats(attack_user.skill_level);
+                const int32_t reach = static_cast<int32_t>(
+                    std::max(-stats.range.left() * stats.hrange,
+                             static_cast<float>(stats.range.right())));
+                flight = static_cast<int16_t>(reach);
+            }
+            if (flight == 0) {
+                flight = 400;
+            }
+
+            // Keep the aim line at the muzzle height so the flight stays horizontal.
+            Point<int16_t> target = origin + Point<int16_t>(
+                result.toleft ? -flight : flight, Constants::SHOOT_LINE_Y);
+            const int16_t arrow_line_y =
+                static_cast<int16_t>(origin.y() + Constants::SHOOT_LINE_Y);
+
+            struct PathVictim {
+                int32_t oid;
+                int16_t body_x;
+            };
+            std::vector<PathVictim> path;
+            for (const auto &entry : order) {
+                path.push_back(
+                    { entry.first, mobs_.get_mob_body_position(entry.first).x() });
+            }
+            std::sort(path.begin(), path.end(),
+                      [&](const PathVictim &a, const PathVictim &b) {
+                          return result.toleft ? a.body_x > b.body_x
+                                               : a.body_x < b.body_x;
+                      });
+
+            const int16_t muzzle_x = Bullet::muzzle(origin, result.toleft).x();
+            const bool push = SkillId::pushes_pierced_victims(result.skill);
+            const int16_t far_x = static_cast<int16_t>(
+                origin.x() + (result.toleft ? -flight : flight));
+            std::vector<PierceHit> pierce;
+            for (const auto &victim : path) {
+                const auto &vec = result.damage_lines.at(victim.oid);
+                std::vector<DamageNumber> numbers = place_numbers(victim.oid, vec);
+
+                // The arrow reaches BULLET_SPEED px/s, so the reservation has to last
+                // until the flight actually crosses this victim.
+                const int32_t travel_ms = static_cast<int32_t>(
+                    std::abs(static_cast<int32_t>(victim.body_x) - muzzle_x) * 1000.0
+                    / Constants::BULLET_SPEED);
+                const uint16_t arrival = static_cast<uint16_t>(
+                    hitdelay + travel_ms + 2 * Constants::TIMESTEP);
+
+                size_t i = 0;
+                for (auto &number : numbers) {
+                    DamageEffect effect { attack_user, number, vec[i].first,
+                                          result.toleft, victim.oid, move.get_id() };
+                    effect.hit_token = reserve_hit(victim.oid, i, arrival);
+                    effect.hit_on_arrow_line = true;
+                    effect.arrow_line_y = arrow_line_y;
+                    if (push) {
+                        effect.push_target_x = far_x;
+                    }
+                    pierce.push_back({ std::move(effect), victim.body_x });
+                    i++;
+                }
+            }
+
+            Bullet hit_bullet { bullet_anim, origin, result.toleft };
+            bullet_effects_.emplace(hitdelay, DamageEffect {}, std::move(hit_bullet),
+                                    target, std::vector<DamageEffect> {},
+                                    std::move(pierce));
+        } else if (SkillId::is_ltrb_blast(result.skill)) {
             // These skills fire one arrow; the blast at its impact point damages every listed
             // victim. The ordinary path below would spawn one arrow per damage line, which
             // for a 6-target explosion looks like six separate shots. Reserve every hit at

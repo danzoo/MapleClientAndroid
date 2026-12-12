@@ -16,7 +16,7 @@
 #pragma once
 
 #include "../../Character/CharStats.h"
-#include "../../Template/BoolPair.h"
+#include "../../Graphics/SpecialText.h"
 #include "../UIDragElement.h"
 
 namespace ms {
@@ -43,87 +43,80 @@ protected:
     Button::State button_pressed(uint16_t buttonid) override;
 
 private:
-    enum StatLabel {
-        // Normal
+    // Rows the main frame already captions in its art.
+    enum MainLabel {
         NAME,
         JOB,
+        LEVEL,
+        EXP,
+        HONOR_LEVEL,
+        HONOR_EXP,
         GUILD,
-        FAME,
-        DAMAGE,
         HP,
         MP,
-        AP,
+        FAME,
         STR,
         DEX,
         INT,
         LUK,
-        NUM_NORMAL,
-        // Detailed
-        DAMAGE_DETAILED,
-        DAMAGE_BONUS,
-        BOSS_DAMAGE,
+        AP,
+        NUM_MAIN_LABELS
+    };
+
+    // Rows laid out on repeated detail.statstrip strips.
+    enum DetailLabel {
+        PHYSICAL_ATTACK,
+        MAGIC_ATTACK,
         FINAL_DAMAGE,
-        IGNORE_DEFENSE,
         CRITICAL_RATE,
         CRITICAL_DAMAGE,
-        STATUS_RESISTANCE,
+        BOSS_DAMAGE,
+        IGNORE_DEFENSE,
+        ACCURACY,
+        AVOIDANCE,
+        PHYSICAL_DEFENSE,
+        MAGIC_DEFENSE,
         KNOCKBACK_RESISTANCE,
-        DEFENSE,
+        STATUS_RESISTANCE,
         SPEED,
         JUMP,
-        HONOR,
-        // Total
-        NUM_LABELS
+        WEAPON_MASTERY,
+        NUM_DETAIL_LABELS
     };
 
     void update_ap();
 
-    void update_simple(StatLabel label, MapleStat::Id stat);
+    void update_simple(MainLabel label, MapleStat::Id stat);
 
-    void update_basevstotal(StatLabel label,
+    void update_basevstotal(MainLabel label,
                             MapleStat::Id bstat,
                             EquipStat::Id tstat);
 
-    void update_buffed(StatLabel label, EquipStat::Id stat);
+    void update_buffed(DetailLabel label, EquipStat::Id stat);
 
     void send_apup(MapleStat::Id stat) const;
-
-    void set_detail(bool enabled);
 
     // Every part of the window is a handle to move it by, except the buttons that already answer a
     // press of their own.
     bool is_in_drag_range(Point<int16_t> cursorpos) const override;
 
-    enum Buttons {
-        BT_CLOSE,
-        BT_HP,
-        BT_MP,
-        BT_STR,
-        BT_DEX,
-        BT_INT,
-        BT_LUK,
-        BT_AUTO,
-        BT_HYPER_STAT_OPEN,
-        BT_HYPER_STAT_CLOSE,
-        BT_DETAIL_OPEN,
-        BT_DETAIL_CLOSE,
-        BT_ABILITY,
-        BT_DETAIL_DETAIL_CLOSE
-    };
+    enum Buttons { BT_CLOSE, BT_STR, BT_DEX, BT_INT, BT_LUK, BT_AUTO };
 
     const CharStats &stats_;
 
-    enum Ability { RARE, EPIC, UNIQUE, LEGENDARY, NONE, NUM_ABILITIES };
+    std::array<Texture, 2> textures_detail_;
+    Texture statstrip_;
 
-    std::array<Texture, Ability::NUM_ABILITIES> abilities_;
-    BoolPair<Texture> inner_ability_;
-
-    std::vector<Texture> textures_detail_;
-    bool show_detail_;
+    // Overlaid on STR/DEX/INT/LUK while there is no AP to spend.
+    std::array<Texture, 4> disabled_rows_;
 
     bool has_ap_;
 
-    std::array<Text, StatLabel::NUM_LABELS> stat_labels_;
-    std::array<Point<int16_t>, StatLabel::NUM_LABELS> stat_offsets_;
+    std::array<Text, MainLabel::NUM_MAIN_LABELS> main_values_;
+    std::array<Point<int16_t>, MainLabel::NUM_MAIN_LABELS> main_offsets_;
+
+    std::array<ShadowText, DetailLabel::NUM_DETAIL_LABELS> detail_captions_;
+    std::array<Text, DetailLabel::NUM_DETAIL_LABELS> detail_values_;
+    std::array<Point<int16_t>, DetailLabel::NUM_DETAIL_LABELS> detail_offsets_;
 };
 }  // namespace ms

@@ -81,8 +81,12 @@ public:
 
     virtual void apply_stats(const Char &user, Attack &attack) const = 0;
 
+    // hit_on_arrow_line pins the hit effect to the projectile's flight height instead of
+    // the victim's head; arrow_line_y is that line in world space.
     virtual void apply_hiteffects(const AttackUser &user,
-                                  Mob &target) const = 0;
+                                  Mob &target,
+                                  bool hit_on_arrow_line = false,
+                                  int16_t arrow_line_y = 0) const = 0;
 
     virtual void apply_affected_effects(Char &user) const = 0;
 

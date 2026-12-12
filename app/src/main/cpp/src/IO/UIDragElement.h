@@ -29,6 +29,17 @@ public:
         return is_in_drag_range(cursorpos);
     }
 
+    void center_on_screen() override {
+        position_ = Point<int16_t>(
+            (Constants::Constants::get().get_ui_viewwidth() - dimension_.x()) / 2,
+            (Constants::Constants::get().get_ui_viewheight() - dimension_.y()) / 2);
+
+        // Write it down as the place the window was last left. A warp rebuilds the whole interface
+        // from these settings, and reopening a window later in the session must not walk it back
+        // to wherever it had been dragged in the previous session.
+        Setting<T>::get().save(Constants::to_view_space(position_));
+    }
+
     Cursor::State send_cursor(bool clicked, Point<int16_t> cursorpos) override {
         if (clicked) {
             if (dragged_) {

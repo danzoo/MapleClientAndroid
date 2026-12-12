@@ -83,6 +83,11 @@ namespace ms {
     void UI::change_state(State id) {
         switch (id) {
             case State::LOGIN:
+                // The next character to enter the game gets one first-open centering per window
+                // again. Coming back here is what marks a new login; a warp rebuilds the interface
+                // without passing through this state.
+                first_open_claimed_.clear();
+
                 // Every login screen lays itself out inside 800x600, so make that the picture the
                 // screen is scaled from instead of leaving it in the corner of the game resolution.
                 // Nothing of the login is drawn as world, only as interface, and the interface is
@@ -110,6 +115,19 @@ namespace ms {
                 state_ = std::make_unique<UIStateCashShop>();
                 break;
         }
+    }
+
+    bool UI::claim_first_open(UIElement::Type type) {
+        if (type <= UIElement::Type::NONE || type >= UIElement::Type::NUM_TYPES) {
+            return false;
+        }
+
+        if (first_open_claimed_[type]) {
+            return false;
+        }
+
+        first_open_claimed_[type] = true;
+        return true;
     }
 
     void UI::quit() {

@@ -43,7 +43,10 @@ public:
     // plain shots (Player::prepare_attack) and skills that replace their range.
     static int16_t bow_range_bonus(const Char &user);
 
-    void apply_hiteffects(const AttackUser &user, Mob &target) const override;
+    void apply_hiteffects(const AttackUser &user,
+                          Mob &target,
+                          bool hit_on_arrow_line,
+                          int16_t arrow_line_y) const override;
 
     void apply_affected_effects(Char &user) const override;
 

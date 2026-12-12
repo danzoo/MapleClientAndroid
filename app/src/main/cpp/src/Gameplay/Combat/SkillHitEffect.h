@@ -26,7 +26,10 @@ class SkillHitEffect {
 public:
     virtual ~SkillHitEffect() = default;
 
-    virtual void apply(const AttackUser &user, Mob &target) const = 0;
+    virtual void apply(const AttackUser &user,
+                       Mob &target,
+                       bool hit_on_arrow_line = false,
+                       int16_t arrow_line_y = 0) const = 0;
 
     virtual void collect_textures(std::vector<const Texture *> &textures) const {}
 
@@ -39,11 +42,30 @@ protected:
             z_ = src["z"];
         }
 
-        void apply(Mob &target, bool flip) const {
+        void apply(Mob &target,
+                   bool flip,
+                   bool hit_on_arrow_line,
+                   int16_t arrow_line_y) const {
+            Point<int16_t> shift;
+
+            if (hit_on_arrow_line) {
+                // Piercing arrows fly level, so the flash belongs on the line they cross the
+                // body at, not above the mob's head. Keep it centred on the body horizontally.
+                const Point<int16_t> body = target.get_body_position();
+                const Point<int16_t> feet = target.get_position();
+                shift = { static_cast<int16_t>(body.x() - feet.x()),
+                          static_cast<int16_t>(arrow_line_y - feet.y()) };
+            } else {
+                switch (pos_) {
+                    case 0: shift = target.get_head_position() - target.get_position(); break;
+                    default: break;
+                }
+            }
+
             // One keyed instance per mob: a fresh hit restarts the crystal
             // instead of stacking a second copy at a different phase. All
             // targets therefore play the same frames at the same rate.
-            target.show_effect(animation_, pos_, z_, flip, EFFECT_KEY_HIT);
+            target.show_effect(animation_, shift, z_, flip, EFFECT_KEY_HIT);
         }
 
         void collect_textures(std::vector<const Texture *> &textures) const {
@@ -60,7 +82,7 @@ protected:
 // No animation
 class NoHitEffect : public SkillHitEffect {
 public:
-    void apply(const AttackUser &, Mob &) const override {}
+    void apply(const AttackUser &, Mob &, bool, int16_t) const override {}
 };
 
 // A single animation
@@ -68,7 +90,10 @@ class SingleHitEffect : public SkillHitEffect {
 public:
     SingleHitEffect(const img::node &src);
 
-    void apply(const AttackUser &user, Mob &target) const override;
+    void apply(const AttackUser &user,
+               Mob &target,
+               bool hit_on_arrow_line,
+               int16_t arrow_line_y) const override;
 
     void collect_textures(std::vector<const Texture *> &textures) const override;
 
@@ -81,7 +106,10 @@ class TwoHandedHitEffect : public SkillHitEffect {
 public:
     TwoHandedHitEffect(const img::node &src);
 
-    void apply(const AttackUser &user, Mob &target) const override;
+    void apply(const AttackUser &user,
+               Mob &target,
+               bool hit_on_arrow_line,
+               int16_t arrow_line_y) const override;
 
     void collect_textures(std::vector<const Texture *> &textures) const override;
 
@@ -94,7 +122,10 @@ class ByLevelHitEffect : public SkillHitEffect {
 public:
     ByLevelHitEffect(const img::node &src);
 
-    void apply(const AttackUser &user, Mob &target) const override;
+    void apply(const AttackUser &user,
+               Mob &target,
+               bool hit_on_arrow_line,
+               int16_t arrow_line_y) const override;
 
     void collect_textures(std::vector<const Texture *> &textures) const override;
 
@@ -107,7 +138,10 @@ class ByLevelTwoHandedHitEffect : public SkillHitEffect {
 public:
     ByLevelTwoHandedHitEffect(const img::node &src);
 
-    void apply(const AttackUser &user, Mob &target) const override;
+    void apply(const AttackUser &user,
+               Mob &target,
+               bool hit_on_arrow_line,
+               int16_t arrow_line_y) const override;
 
     void collect_textures(std::vector<const Texture *> &textures) const override;
 
@@ -120,7 +154,10 @@ class BySkillLevelHitEffect : public SkillHitEffect {
 public:
     BySkillLevelHitEffect(const img::node &src);
 
-    void apply(const AttackUser &user, Mob &target) const override;
+    void apply(const AttackUser &user,
+               Mob &target,
+               bool hit_on_arrow_line,
+               int16_t arrow_line_y) const override;
 
     void collect_textures(std::vector<const Texture *> &textures) const override;
 

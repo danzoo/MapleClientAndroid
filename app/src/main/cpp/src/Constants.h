@@ -191,6 +191,9 @@ constexpr double MOB_REMOTE_TAU = 0.12;
 constexpr uint16_t MOB_SYNC_MS = 120;
 constexpr uint16_t MOB_HIT_GRACE_MS = 240;
 
+// How long the cold tint of a thawing mob takes to fade back to normal after the status ends.
+constexpr float MOB_FREEZE_FADE_MS = 250.0f;
+
 // The targets of one area attack are struck nearest first, the farther ones waiting in proportion
 // to how much farther they are. This is the whole spread, so the nearest lands on the animation's
 // own frame and the farthest at most this much later.
@@ -288,6 +291,13 @@ constexpr double MOB_KNOCKBACK_ACCEL_AIR = 1562.5;
 // img's points into the extra slide).
 constexpr double MOB_KNOCKBACK_SHOVE = 25.0;
 constexpr double MOB_HOP_SPEED = 625.0;
+
+// Dragon Pulse (31004) drags every pierced victim along the arrow instead of only
+// flinching. The slide uses the arrow's own flight speed so a mob the arrow reaches
+// reaches the far end together with the arrow itself.
+constexpr double MOB_PUSH_SPEED = 750.0;
+// Distance from the far end at which a pushed mob is considered to have arrived.
+constexpr double MOB_PUSH_ARRIVE = 2.0;
 
 // Pixels per second per stat point. Mob movement retains its own (speed + 100) conversion;
 // player walking uses walkSpeed * SPEED / 100 (125 px/s at SPEED 100), and rope/ladder

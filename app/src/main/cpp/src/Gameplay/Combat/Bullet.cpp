@@ -68,6 +68,14 @@ bool Bullet::settarget(Point<int16_t> target) {
     return false;
 }
 
+Point<double> Bullet::get_position() const {
+    return { move_obj_.crnt_x(), move_obj_.crnt_y() };
+}
+
+bool Bullet::is_travelling_right() const {
+    return move_obj_.hspeed > 0.0;
+}
+
 Bullet::Flight Bullet::update(Point<int16_t> target) {
     animation_.update();
 

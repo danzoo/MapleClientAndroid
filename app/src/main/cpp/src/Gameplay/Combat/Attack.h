@@ -33,6 +33,8 @@ struct Attack {
     double mindamage = 1.0;
     double maxdamage = 1.0;
     float critical = 0.0f;
+    // Multiplier applied to a damage line when it crits; 1.5 is the 150% base.
+    float critdamage = 1.5f;
     float ignoredef = 0.0f;
     int32_t matk = 0;
     int32_t accuracy = 0;
@@ -77,6 +79,9 @@ struct MobAttack {
     // deals damage through this struct (MobCombat::apply_move only animates); when one does,
     // it must set this flag - a skill hit knocks a rope climber off in any state.
     bool skill = false;
+    // Attacker's accuracy and level, read so Player::damage can roll the v0.83 physical dodge.
+    int32_t accuracy = 0;
+    int16_t level = 0;
 
     // Create a mob attack for touch damage.
     MobAttack(int32_t watk,
@@ -84,7 +89,9 @@ struct MobAttack {
               int32_t mobid,
               int32_t oid,
               bool trap = false,
-              bool skill = false) :
+              bool skill = false,
+              int32_t accuracy = 0,
+              int16_t level = 0) :
         type(Attack::Type::CLOSE),
         watk(watk),
         mobid(mobid),
@@ -92,7 +99,9 @@ struct MobAttack {
         origin(origin),
         valid(true),
         trap(trap),
-        skill(skill) {}
+        skill(skill),
+        accuracy(accuracy),
+        level(level) {}
 
     MobAttack() : valid(false) {}
 

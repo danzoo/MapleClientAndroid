@@ -16,6 +16,7 @@
 #pragma once
 
 #include <array>
+#include <list>
 #include <unordered_set>
 #include <vector>
 
@@ -27,6 +28,7 @@
 #include "../../Util/TimedBool.h"
 #include "../Combat/Attack.h"
 #include "../Combat/Bullet.h"
+#include "../Combat/DamageNumber.h"
 #include "../Combat/MobSkill.h"
 #include "../Combat/MobSpecialAttack.h"
 #include "../Movement.h"
@@ -112,12 +114,25 @@ public:
                      bool flip,
                      uint32_t key = 0);
 
+    // Show an effect at an explicit offset from the mob's feet, for callers that already
+    // know the anchor (e.g. a piercing arrow's flight line). The offset is in the mob's
+    // local frame, so the effect stays on it if the sprite is mirrored.
+    void show_effect(const Animation &animation,
+                     Point<int16_t> shift,
+                     int8_t z,
+                     bool flip,
+                     uint32_t key = 0);
+
     // Calculate the damage to this mob with the specified attack.
     std::vector<std::pair<int32_t, bool>> calculate_damage(
         const Attack &attack);
 
     // Apply damage to the mob. knockback is the swung weapon's img value (0 when it has none).
-    void apply_damage(int32_t damage, bool toleft, uint8_t knockback = 0);
+    // push_target_x is set by Dragon Pulse: the victim slides along the arrow to that world x.
+    void apply_damage(int32_t damage,
+                      bool toleft,
+                      uint8_t knockback = 0,
+                      int16_t push_target_x = 0);
 
     // Register each queued damage line once, then retire it on arrival or obstruction.
     // Tokens belong to this mob instance, so old effects cannot hit a replacement with the same oid.
@@ -190,6 +205,34 @@ public:
 
     bool is_stunned() const { return stun_remaining_ > 0 && !stun_visual_pending_; }
 
+    // Freeze applied by an ice skill: the mob is held in the flinch pose where it was caught
+    // and tinted cold for the duration. Unlike stun there is no WZ ring, and a ground mob
+    // frozen in mid-air keeps falling until it reaches the ground. When wait_for_damage is set
+    // the status packet beat a locally predicted blow to the client; the freeze stays pending
+    // until reveal_freeze() fires as that blow's damage number pops.
+    void apply_freeze(int32_t duration, bool wait_for_damage);
+
+    // Start a freeze that was waiting for its damage number. Also the fallback for statuses
+    // whose matching blow never lands locally (e.g. another player's cast).
+    void reveal_freeze();
+
+    // Clear an active freeze, e.g. when the server cancels the status early.
+    void cancel_freeze();
+
+    bool is_frozen() const { return freeze_remaining_ > 0 && !freeze_pending_; }
+
+    // Poison applied by a mist: the skill's WZ "mob" bubbles play over the monster and
+    // the status value (damage per second) is shown as a damage number every second.
+    // The server settles the real HP; this only mirrors the visible effect.
+    void apply_poison(int32_t duration, int32_t damage, int32_t skillid);
+
+    // Clear an active poison, e.g. when the server cancels the status.
+    void cancel_poison();
+
+    // True while a locally predicted blow is still on its way to some mob. The status packet
+    // uses this to decide whether its freeze has a local damage number to wait for.
+    bool has_pending_hits() const { return !pending_hits_.empty(); }
+
     void use_skill(const MobSkill &skill);
 
     void use_attack(const MobSpecialAttack &attack);
@@ -224,6 +267,9 @@ private:
     // Decide on the next state.
     void next_move();
 
+    // End a Dragon Pulse slide, at the far end, a platform edge or a wall.
+    void finish_push();
+
     // Send the current position and state to the server.
     void update_movement();
 
@@ -244,7 +290,8 @@ private:
     std::pair<int32_t, bool> next_damage(double mindamage,
                                          double maxdamage,
                                          float hitchance,
-                                         float critical) const;
+                                         float critical,
+                                         float critdamage) const;
 
     // Return the current 'head' position
     Point<int16_t> get_head_position(Point<int16_t> position) const;
@@ -269,6 +316,27 @@ private:
     Animation stun_animation_;
     bool stun_has_effect_ = false;
     RecurringEffect stun_effects_;
+    // Poison mirrored from the server: remaining time, damage per tick and the one-second
+    // number clock. The bubbles come from the applying skill's WZ "mob" node.
+    int32_t poison_remaining_ = 0;
+    int32_t poison_damage_ = 0;
+    int32_t poison_tick_ = 0;
+    int32_t poison_skill_ = 0;
+    Animation poison_animation_;
+    bool poison_has_effect_ = false;
+    RecurringEffect poison_effects_;
+    std::list<DamageNumber> dot_numbers_;
+    // Remaining freeze in milliseconds, mirrored from the server's status like the stun clock.
+    // While set the mob is inert: no walk drive, no hop, no wander roll and no flinch knockback.
+    int32_t freeze_remaining_ = 0;
+    // True between the status packet and the local damage number that should reveal the freeze.
+    // While set is_frozen() is false, so the mob keeps moving until its hit number pops.
+    bool freeze_pending_ = false;
+    // Upper bound on the wait, in case the matching damage number never lands on this client.
+    int32_t freeze_pending_wait_ = 0;
+    // Strength of the cold tint, 1 while frozen and eased to 0 after the thaw so the ice does
+    // not pop off in one frame.
+    float freeze_tint_ = 0.0f;
     std::string name_;
     Sound hit_sound_;
     Sound die_sound_;
@@ -350,6 +418,10 @@ private:
     // otherwise hold death_pending_ open forever and leave the sprite on the map.
     int16_t pending_hit_stale_ = 0;
     std::unordered_set<uint64_t> pending_hits_;
+    // Dragon Pulse's carried victim: the mob stays in HIT and slides at the arrow's speed
+    // toward push_target_x_ (the far end of the shot) until it arrives or is blocked.
+    bool pushing_ = false;
+    int16_t push_target_x_ = 0;
     Linear<float> opacity_;
 };
 }  // namespace ms

@@ -109,6 +109,13 @@ private:
         // impact target (lands with the primary blast but draws no second explosion). 0 = none.
         uint8_t explosion_stage = 0;
         Point<int16_t> explosion_position;
+        // Dragon Pulse only: world x of the far end of the shot. Every pierced victim
+        // slides along the arrow to this x instead of just flinching. 0 = no push.
+        int16_t push_target_x = 0;
+        // Piercing shots (31004/31006) draw the hit effect on the arrow's own flight line
+        // instead of at the victim's head, so the flash reads as the arrow passing through.
+        bool hit_on_arrow_line = false;
+        int16_t arrow_line_y = 0;
     };
 
     struct Explosion {
@@ -148,12 +155,23 @@ private:
         void draw(double viewx, double viewy, float alpha) const;
     };
 
+    // Pass-through victims of a piercing arrow (31006), sorted in flight order. body_x is
+    // the victim's body centre on the cast frame, so the straight arrow strikes each one
+    // as its line passes that x, independent of later mob movement.
+    struct PierceHit {
+        DamageEffect effect;
+        int16_t body_x;
+    };
+
     struct BulletEffect {
         DamageEffect damageeffect;
         Bullet bullet;
         Point<int16_t> target;
         // Explosion-arrow victims: one projectile lands, then every listed blow is applied.
         std::vector<DamageEffect> splash;
+        // Non-empty only for piercing arrows; these are applied one by one as the arrow
+        // passes them instead of on arrival.
+        std::vector<PierceHit> pierce;
     };
 
     using HitTokens = std::unordered_map<int32_t, std::vector<uint64_t>>;

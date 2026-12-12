@@ -60,6 +60,7 @@ public final class NativeLogin {
     private static TextView registerMessage;
     private static TextView passwordToggle;
     private static float unit = 1.0f;
+    private static float builtUnit = -1.0f;
     private static int centerX;
     private static int centerY;
     private static int screenWidth;
@@ -198,6 +199,7 @@ public final class NativeLogin {
             registerMessage = null;
             passwordToggle = null;
             switching = false;
+            builtUnit = -1.0f;
 
             synchronized (QUEUE) {
                 OUTGOING.clear();
@@ -217,7 +219,10 @@ public final class NativeLogin {
         // the old height covered the logo once the fields were made taller.
         centerY = Math.round(screenHeight * 0.56f);
 
-        if (root != null && params != null && params.width == w) {
+        // Only the width used to be checked: every size inside the form is px(units), so a new
+        // magnification with the same width would have left the whole form measured for the old
+        // ratio. A re-present at a different unit has to build the view again.
+        if (root != null && params != null && params.width == w && builtUnit == unit) {
             recenter();
             setActive(true);
             return;
@@ -226,6 +231,8 @@ public final class NativeLogin {
         if (windows != null && root != null) {
             windows.removeView(root);
         }
+
+        builtUnit = unit;
 
         root = new FrameLayout(target);
         loginPanel = loginPanel(target);

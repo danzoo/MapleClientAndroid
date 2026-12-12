@@ -240,6 +240,7 @@ void Stage::clear() {
     drops_.clear();
     reactors_.clear();
     summons_.clear();
+    mists_.clear();
     for (auto &pet : player_.get_pets()) {
         pet.reset_movement();
     }
@@ -305,6 +306,10 @@ void Stage::draw(float alpha) const {
         drops_.draw(id, viewx, viewy, alpha);
     }
 
+    // Ground mists paint over every map tile/object layer - a fog cloud lying on the
+    // terrain must not be cut apart by the scenery layers above the gear layer.
+    mists_.draw(Layer::ZERO, viewx, viewy, alpha);
+
     combat_.draw(viewx, viewy, alpha);
     mob_combat_.draw(viewx, viewy, alpha);
     portals_.draw(viewpos, alpha);
@@ -349,6 +354,7 @@ void Stage::update() {
     reactors_.update(physics_);
     npcs_.update(physics_);
     mobs_.update(physics_);
+    mists_.update(physics_);
     // Summons need the mob collection to pick their attack targets, so they update
     // after mobs_ has flushed its own spawns and moved.
     summons_.update(physics_, mobs_);
@@ -655,6 +661,10 @@ MapSummons &Stage::get_summons() {
     return summons_;
 }
 
+MapMists &Stage::get_mists() {
+    return mists_;
+}
+
 MapDrops &Stage::get_drops() {
     return drops_;
 }
@@ -719,6 +729,7 @@ void Stage::clear_channel_objects() {
     drops_.clear();
     reactors_.clear();
     summons_.clear();
+    mists_.clear();
 }
 
 void Stage::change_channel(uint8_t ch) {

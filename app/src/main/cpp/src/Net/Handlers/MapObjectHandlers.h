@@ -184,6 +184,18 @@ class RemoveLootHandler : public PacketHandler {
     void handle(InPacket &recv) const override;
 };
 
+// Spawn a ground mist (Poison Mist / Smoke Screen)
+// Opcode: SPAWN_MIST(273)
+class SpawnMistHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+// Remove a ground mist
+// Opcode: REMOVE_MIST(274)
+class RemoveMistHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
 // Change state of reactor
 // Opcode: HIT_REACTOR(277)
 class HitReactorHandler : public PacketHandler {

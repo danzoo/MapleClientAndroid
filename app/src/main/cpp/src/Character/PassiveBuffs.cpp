@@ -113,6 +113,28 @@ PassiveBuffs::PassiveBuffs() {
     // Dark Knight
     buffs_[SkillId::Id::ACHILLES_DK] = std::make_unique<AchillesBuff>();
     buffs_[SkillId::Id::BERSERK] = std::make_unique<BerserkBuff>();
+
+    // Hunter
+    buffs_[SkillId::Id::BOW_MASTERY] =
+        std::make_unique<WeaponMasteryBuff<Weapon::Type::BOW>>();
+
+    // Crossbowman
+    buffs_[SkillId::Id::CROSSBOW_MASTERY] =
+        std::make_unique<WeaponMasteryBuff<Weapon::Type::CROSSBOW>>();
+
+    // Assassin
+    buffs_[SkillId::Id::CLAW_MASTERY] =
+        std::make_unique<WeaponMasteryBuff<Weapon::Type::CLAW>>();
+
+    // Bandit
+    buffs_[SkillId::Id::DAGGER_MASTERY] =
+        std::make_unique<WeaponMasteryBuff<Weapon::Type::DAGGER>>();
+
+    // Pirate
+    buffs_[SkillId::Id::KNUCKLE_MASTERY] =
+        std::make_unique<WeaponMasteryBuff<Weapon::Type::KNUCKLE>>();
+    buffs_[SkillId::Id::GUN_MASTERY] =
+        std::make_unique<WeaponMasteryBuff<Weapon::Type::GUN>>();
 }
 
 void PassiveBuffs::apply_buff(CharStats &stats,

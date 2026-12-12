@@ -155,6 +155,8 @@ bool ChangeStatsHandler::handle_stat(MapleStat::Id stat, InPacket &recv) const {
 
 bool ChangeStatsHandler::need_statsinfo_update(MapleStat::Id stat) const {
     switch (stat) {
+        case MapleStat::Id::LEVEL:
+        case MapleStat::Id::EXP:
         case MapleStat::Id::JOB:
         case MapleStat::Id::STR:
         case MapleStat::Id::DEX:

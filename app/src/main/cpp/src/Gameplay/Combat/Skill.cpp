@@ -346,8 +346,11 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
     }
 }
 
-void Skill::apply_hiteffects(const AttackUser &user, Mob &target) const {
-    hit_effect_->apply(user, target);
+void Skill::apply_hiteffects(const AttackUser &user,
+                             Mob &target,
+                             bool hit_on_arrow_line,
+                             int16_t arrow_line_y) const {
+    hit_effect_->apply(user, target, hit_on_arrow_line, arrow_line_y);
 
     sound_->play_hit();
 }

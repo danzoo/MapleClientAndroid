@@ -56,8 +56,6 @@ public:
 
     int32_t calculate_damage(int32_t mobatk) const;
 
-    bool is_damage_buffed() const;
-
     uint16_t get_stat(MapleStat::Id stat) const;
 
     int32_t get_total(EquipStat::Id stat) const;
@@ -84,15 +82,15 @@ public:
 
     float get_critical() const;
 
-    float get_mincrit() const;
-
-    float get_maxcrit() const;
+    float get_critdamage() const;
 
     float get_reducedamage() const;
 
     float get_bossdmg() const;
 
     float get_ignoredef() const;
+
+    float get_damagepercent() const;
 
     void set_stance(float stance);
 
@@ -116,6 +114,8 @@ public:
 
 private:
     int32_t calculate_accuracy() const;
+
+    int32_t calculate_avoidance() const;
 
     int32_t get_primary_stat() const;
 
@@ -143,8 +143,7 @@ private:
     Weapon::Type weapon_type_;
     float mastery_;
     float critical_;
-    float min_crit_;
-    float max_crit_;
+    float crit_damage_;
     float damage_percent_;
     float boss_dmg_;
     float ignore_def_;
