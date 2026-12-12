@@ -191,6 +191,20 @@ void MapMobs::reveal_freeze(int32_t oid) {
     }
 }
 
+void MapMobs::reveal_burn(int32_t oid) {
+    flush_spawn_events();
+    if (auto mob = mobs_.get<Mob>(oid); mob) {
+        mob->get().reveal_burn();
+    }
+}
+
+void MapMobs::reveal_poison(int32_t oid, int32_t move_id) {
+    flush_spawn_events();
+    if (auto mob = mobs_.get<Mob>(oid); mob) {
+        mob->get().reveal_poison(move_id);
+    }
+}
+
 void MapMobs::queue_hit(int32_t oid, uint64_t token, uint16_t delay) {
     flush_spawn_events();
     if (auto mob = mobs_.get<Mob>(oid)) {

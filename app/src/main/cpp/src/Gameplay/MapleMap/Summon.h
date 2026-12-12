@@ -29,6 +29,7 @@
 
 namespace ms {
 class MapMobs;
+class Mob;
 class Physics;
 
 // A skill summon (special map object). The server owns lifetime — it sends
@@ -132,6 +133,9 @@ private:
     void flush_pending_damage(MapMobs &mobs);
     int32_t compute_damage_cap() const;
     Rectangle<int16_t> attack_range() const;
+    // Whether the current attack frame is the invisible hold of a flash attack (the
+    // bowman birds vanish mid-swing while the blow lands on the mob off-screen).
+    bool attack_frame_hidden() const;
 
     int32_t skill_id_;
     int32_t owner_cid_;
@@ -194,6 +198,20 @@ private:
     Animation hit_effect_;
     int8_t hit_effect_pos_ = 0;
     int8_t hit_effect_z_ = 0;
+
+    // Secondary overlay (WZ `hit/1`): the first mob a swing lands on flashes the primary
+    // hit/0, every additional victim the smaller hit/1. Summons that ship no hit/1 (Silver
+    // Hawk, Golden Eagle, Elquines/Ifrit/Bahamut) keep drawing hit/0 on every victim.
+    bool has_hit_effect_alt_ = false;
+    Animation hit_effect_alt_;
+    int8_t hit_effect_alt_pos_ = 0;
+    int8_t hit_effect_alt_z_ = 0;
+
+    // WZ `summon/attack1/info/mobCount`: how many mobs one swing may damage, nearest first.
+    // Missing key means the archive's single-target default (Silver Hawk / Golden Eagle).
+    int8_t attack_mob_count_ = 1;
+
+    void show_hit_overlay(Mob &mob, bool primary) const;
 
     // Remote easing state.
     bool remote_position_ = false;

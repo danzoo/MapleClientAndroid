@@ -79,6 +79,12 @@ public:
     // Reveal a freeze that was waiting for its locally predicted damage number on this mob.
     void reveal_freeze(int32_t oid);
 
+    // Reveal a fire skill's burn tint on the frame its local hit animation lands.
+    void reveal_burn(int32_t oid);
+
+    // Reveal a pending poison (bubbles + drain) when the applying blow's hit animation lands.
+    void reveal_poison(int32_t oid, int32_t move_id);
+
     // Record damage a character dealt to a mob, mirroring the server's drop-ownership rule.
     void note_damage(int32_t oid, int32_t cid, int32_t damage);
 

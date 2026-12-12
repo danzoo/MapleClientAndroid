@@ -68,16 +68,11 @@ constexpr int32_t BAHAMUT_SKILL_ID = static_cast<int32_t>(SkillId::BAHAMUT);
 // rest of the client keeps the stock v83 frames.
 const std::set<int16_t> &royals_frames(int32_t skill_id, Summon::Stance stance) {
     static const std::set<int16_t> puppet_stand = { 0, 1, 2, 5, 6, 7, 8 };
-    static const std::set<int16_t> hawk_attack = { 5 };
     static const std::set<int16_t> all_frames;
 
     if ((skill_id == 31002 || skill_id == 31002)
         && stance == Summon::Stance::STAND) {
         return puppet_stand;
-    }
-    if ((skill_id == 3121006 || skill_id == 3221005)
-        && stance == Summon::Stance::ATTACK) {
-        return hawk_attack;
     }
     return all_frames;
 }
@@ -171,6 +166,13 @@ void Summon::load_animations() {
     can_fly_ = art["fly"].size() > 0;
     has_attack_anim_ = art["attack1"].size() > 0;
 
+    // WZ `summon/attack1/info/mobCount` caps a swing's victims, nearest first. The key is
+    // absent on single-target birds (Silver Hawk 3111005, Golden Eagle 3211005), so their
+    // default of 1 is exactly the archive's own statement of the limit.
+    attack_mob_count_ = static_cast<int8_t>(
+        std::min<int32_t>(127, std::max<int32_t>(
+            1, art["attack1"]["info"]["mobCount"].get_integer(1))));
+
     // The skill's own hit overlay lives at the skill root (not under `summon`), mirroring how
     // SingleHitEffect reads it. Drawn on each struck mob so a summon's blow flashes the same
     // impact sprite a player attack does.
@@ -180,6 +182,13 @@ void Summon::load_animations() {
         hit_effect_ = hit;
         hit_effect_pos_ = hit["pos"];
         hit_effect_z_ = hit["z"];
+    }
+    img::node hit_alt = src["hit"]["1"];
+    if (hit_alt.size() > 0) {
+        has_hit_effect_alt_ = true;
+        hit_effect_alt_ = hit_alt;
+        hit_effect_alt_pos_ = hit_alt["pos"];
+        hit_effect_alt_z_ = hit_alt["z"];
     }
 
     animations_[Stance::STAND] = Animation(art["stand"], royals_frames(skill_id_, Stance::STAND));
@@ -343,9 +352,13 @@ int8_t Summon::update(const Physics &physics) {
     // otherwise override the DIE stance back to idle, so the summon would never finish
     // despawning and would linger as a ghost that still swings at mobs.
     // While attacking, hold position too: the swing animates in place and the summon only
-    // resumes following the owner once the attack animation has finished.
+    // resumes following the owner once the attack animation has finished. Exception: the
+    // flash attack hides the summon behind a 1x1 frame for part of the swing, so track the
+    // anchor underneath it and it reappears beside the owner as they are NOW rather than at
+    // the spot the attack launched from.
     // While teleporting, hold position so the fade plays out at each endpoint.
-    if (!dying_ && stance_ != Stance::ATTACK && teleport_phase_ == 0) {
+    const bool flash_hidden = stance_ == Stance::ATTACK && attack_frame_hidden();
+    if (!dying_ && (stance_ != Stance::ATTACK || flash_hidden) && teleport_phase_ == 0) {
         // The server's movement_type byte cannot be recovered from the client (REPORT.md 5.13
         // evidence boundary), but the measured original Beholder always follows its owner.
         // Use that measured path even if the server happens to label this summon STATIONARY.
@@ -438,10 +451,17 @@ void Summon::update_owner_motion(const Physics &physics) {
 
     // Ease both axes exponentially toward the anchor. Unlike a bang-bang force this never
     // overshoots, so a fast return home glides to a stop instead of oscillating around the owner.
+    // A flash-hidden summon has no visible frame to glide across: land exactly on the anchor so
+    // it surfaces at the spot it should be following, with no residual ease-in offset.
+    const bool snap = stance_ == Stance::ATTACK;
     const double x_ease =
-        1.0 - std::exp(-Constants::TIMESTEP / (1000.0 * Constants::SUMMON_FOLLOW_X_TAU));
+        snap ? 1.0
+             : 1.0 - std::exp(-Constants::TIMESTEP / (1000.0 * Constants::SUMMON_FOLLOW_X_TAU));
     const double y_ease =
-        1.0 - std::exp(-Constants::TIMESTEP / (1000.0 * Constants::SUMMON_FOLLOW_HEIGHT_TAU));
+        snap ? 1.0
+             : 1.0
+                   - std::exp(-Constants::TIMESTEP
+                              / (1000.0 * Constants::SUMMON_FOLLOW_HEIGHT_TAU));
     const double eased_x = prev_x + (target_x - prev_x) * x_ease;
     const double eased_y = phobj_.crnt_y() + (target_y - phobj_.crnt_y()) * y_ease;
 
@@ -457,7 +477,13 @@ void Summon::update_owner_motion(const Physics &physics) {
     phobj_.set_y(eased_y);
 
     if (orbit) {
-        flip_ = (target_x - prev_x) < 0.0;  // a bird faces the way it travels around the owner
+        // Bird summon art faces left when drawn unflipped, so mirror it on rightward travel;
+        // the opposite sign here flew the hawks and eagles tail-first around the owner.
+        // Keep the swing's facing while a flash attack is hidden, so the bird surfaces still
+        // turned toward the mob it struck instead of toward its orbit travel.
+        if (stance_ != Stance::ATTACK) {
+            flip_ = (target_x - prev_x) > 0.0;
+        }
     } else {
         // Face the direction the summon is actually traveling, not the owner's instantaneous
         // facing. When the owner turns and walks the other way the anchor jumps to the new
@@ -640,8 +666,12 @@ void Summon::begin_teleport(Point<int16_t> dest) {
 }
 
 void Summon::update_remote_motion(const Physics &physics) {
+    // A flash-hidden summon surfaces exactly on the relayed follow anchor; there is no visible
+    // frame to ease across while it is off-screen.
+    const bool snap = stance_ == Stance::ATTACK;
     const double alpha =
-        1.0 - std::exp(-Constants::TIMESTEP / (1000.0 * Constants::MOB_REMOTE_TAU));
+        snap ? 1.0
+             : 1.0 - std::exp(-Constants::TIMESTEP / (1000.0 * Constants::MOB_REMOTE_TAU));
     double x = phobj_.crnt_x() + (remote_x_ - phobj_.crnt_x()) * alpha;
     double y = phobj_.crnt_y() + (remote_y_ - phobj_.crnt_y()) * alpha;
 
@@ -709,6 +739,18 @@ Rectangle<int16_t> Summon::attack_range() const {
     // whichever target was picked.
     return Rectangle<int16_t>(Point<int16_t>(origin.x() - reach, origin.y() - half),
                               Point<int16_t>(origin.x() + reach, origin.y() + half));
+}
+
+bool Summon::attack_frame_hidden() const {
+    auto attack = animations_.find(Stance::ATTACK);
+    if (attack == animations_.end()) {
+        return false;
+    }
+    // The flash hold is authored as a 1x1 canvas at the animation's midpoint (Silver Hawk,
+    // Golden Eagle, Phoenix, Frost Prey): the bird is off-screen striking the mob, then the
+    // remaining frames fly it back into view.
+    const Point<int16_t> dimensions = attack->second.get_dimensions();
+    return dimensions.x() <= 1 && dimensions.y() <= 1;
 }
 
 #ifdef MS_DEBUG_HITBOXES
@@ -830,7 +872,11 @@ std::vector<std::pair<int32_t, int32_t>> Summon::compute_attack_damage(
         }
     }
 
+    // Nearest first, and no more victims than the summon's own WZ mobCount allows.
     for (const auto &[distance, oid] : by_distance) {
+        if (static_cast<int32_t>(result.size()) >= attack_mob_count_) {
+            break;
+        }
         const int32_t damage = low < high ? randomizer_.next_int(low, high + 1) : high;
         result.emplace_back(oid, damage);
     }
@@ -905,6 +951,17 @@ bool Summon::tick_attack(MapMobs &mobs) {
     return true;
 }
 
+void Summon::show_hit_overlay(Mob &mob, bool primary) const {
+    if (!has_hit_effect_) {
+        return;
+    }
+    if (!primary && has_hit_effect_alt_) {
+        mob.show_effect(hit_effect_alt_, hit_effect_alt_pos_, hit_effect_alt_z_, flip_);
+    } else {
+        mob.show_effect(hit_effect_, hit_effect_pos_, hit_effect_z_, flip_);
+    }
+}
+
 void Summon::flush_pending_damage(MapMobs &mobs) {
     if (pending_hits_.empty()) {
         return;
@@ -912,6 +969,7 @@ void Summon::flush_pending_damage(MapMobs &mobs) {
 
     std::vector<SummonAttackPacket::Target> targets;
     targets.reserve(pending_hits_.size());
+    bool primary = true;
     for (const auto &[oid, damage] : pending_hits_) {
         auto mob = mobs.get_mobs()->get<Mob>(oid);
         if (!mob || !mob->get().is_alive()) {
@@ -925,9 +983,8 @@ void Summon::flush_pending_damage(MapMobs &mobs) {
         const int16_t head = mobs.get_mob_head_position(oid).y();
         damage_numbers_.emplace_back(DamageNumber::Type::NORMAL, damage, head, mobpos.x());
         mob->get().apply_damage(damage, !flip_);
-        if (has_hit_effect_) {
-            mob->get().show_effect(hit_effect_, hit_effect_pos_, hit_effect_z_, flip_);
-        }
+        show_hit_overlay(mob->get(), primary);
+        primary = false;
     }
     pending_hits_.clear();
 
@@ -949,6 +1006,7 @@ void Summon::show_attack(
         attack_hold_ = Constants::SUMMON_ATTACK_INTERVAL_MS / 2;
     }
 
+    bool primary = true;
     for (const auto &[oid, damage, mob_pos] : targets) {
         const int16_t head_y = mob_pos.y() - 60;
         damage_numbers_.emplace_back(DamageNumber::Type::NORMAL, damage, head_y, mob_pos.x());
@@ -957,7 +1015,8 @@ void Summon::show_attack(
         // mobs show numbers with no hit effect. Purely a draw overlay; it never touches stance.
         if (has_hit_effect_) {
             if (auto mob = Stage::get().get_mobs().get_mobs()->get<Mob>(oid)) {
-                mob->get().show_effect(hit_effect_, hit_effect_pos_, hit_effect_z_, flip_);
+                show_hit_overlay(mob->get(), primary);
+                primary = false;
             }
         }
     }

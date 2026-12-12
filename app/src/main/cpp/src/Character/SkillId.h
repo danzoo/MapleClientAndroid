@@ -145,6 +145,7 @@ enum Id : uint32_t {
     IL_TELEPORT = 21003,
 
     // I/L Archmage
+    ICE_DEMON = 2221003,
     IFRIT = 2221005,
 
     // Priest
@@ -167,6 +168,7 @@ enum Id : uint32_t {
     STRAFE_BOW = 31007,
     DRAGON_PULSE_BOW = 31004,
     HURRICANE = 3121004,
+    PHOENIX = 3121006,
     POWER_KNOCKBACK_CROSSBOW = 3201003,
     IRON_ARROW = 31006,
     MORTAL_BLOW_CROSSBOW = 30001,
@@ -311,10 +313,39 @@ constexpr bool is_ltrb_blast(int32_t id) {
     }
 }
 
-// One straight arrow instead of one aimed arrow per victim: it keeps flying parallel to
-// the firing line and strikes every mob it passes, in path order. 31006 shares Iron Arrow
-// (Crossbowman) and Piercing Arrow (Marksman); 31004 shares Dragon Pulse for bow/crossbow.
+// Sky-fall ultimates whose WZ `tile` animations are complete impact sequences (the shard or
+// beam is already high above the anchor on the first frames). They are spawned on the
+// platforms inside the skill's lt/rb box at cast time instead of being replayed on every
+// victim, so the shower covers the whole damage area rather than following each mob.
+constexpr bool is_sky_fall_barrage(int32_t id) {
+    switch (id) {
+        case METEOR_SHOWER:  // 2121007 天降落星
+        case 2221007:        // 落霜冰破
+        case 2321008:        // 圣光普照
+            return true;
+        default: return false;
+    }
+}
+
+// One straight projectile instead of one aimed projectile per victim: it keeps flying parallel
+// to the firing line and strikes every mob it passes, in path order. 31006 shares Iron Arrow
+// (Crossbowman) and Piercing Arrow (Marksman); 31004 shares Dragon Pulse for bow/crossbow. The
+// archmage demon orbs (2121003/2221003) fly the same way through every selected mob.
 constexpr bool is_piercing_projectile(int32_t id) {
+    switch (id) {
+        case IRON_ARROW:
+        case DRAGON_PULSE_BOW:
+        case FIRE_DEMON:
+        case ICE_DEMON:
+            return true;
+        default:
+            return false;
+    }
+}
+
+// Only the arrow-like piercing shots move their hit flash onto the flight line. The demon orbs
+// keep the WZ per-mob hit effect anchored on the victim, where it reads as a pillar around it.
+constexpr bool pierces_on_arrow_line(int32_t id) {
     return id == IRON_ARROW || id == DRAGON_PULSE_BOW;
 }
 
@@ -322,5 +353,21 @@ constexpr bool is_piercing_projectile(int32_t id) {
 // is dragged along the flight line to the far end of the arrow's reach.
 constexpr bool pushes_pierced_victims(int32_t id) {
     return id == DRAGON_PULSE_BOW;
+}
+
+// Fire skills whose hits leave the monster red-hot. The server's POISON status is only the
+// burn clock: the client shows the per-second drain and tints the mob while it ticks. Ice
+// Demon carries POISON as well, but its visual is the freeze.
+constexpr bool is_burn_skill(int32_t id) {
+    switch (id) {
+        case FIRE_DEMON:      // 2121003 火凤球
+        case FIRE_ARROW:      // 2101004 火焰箭
+        case METEOR_SHOWER:   // 2121007 天降落星
+        case IFRIT:           // 2221005 火魔兽
+        case FIRE_SHOT:       // 3111003 烈火箭
+        case PHOENIX:         // 3121006 火凤凰
+            return true;
+        default: return false;
+    }
 }
 }  // namespace ms::SkillId

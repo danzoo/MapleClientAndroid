@@ -19,6 +19,7 @@
 
 #include <imgwz/wz.hpp>
 
+#include "../../Character/SkillId.h"
 #include "../../Character/SkillLookup.h"
 #include "../../Constants.h"
 #include "../../Net/Packets/GameplayPackets.h"
@@ -389,10 +390,19 @@ int8_t Mob::update(const Physics &physics) {
         }
     }
 
-    // Poison: keep the bubbles looping and show one damage number per second. The server
-    // settles the mob's real HP silently (poison DOT is client-displayed in this client),
-    // so this tick is the only visible blood loss.
-    if (poison_remaining_ > 0) {
+    // A status packet can beat the local blow to the client. Hold the bubbles and the drain
+    // until that blow's hit animation lands, then start both on the same frame. The clock is
+    // held too, so the visible duration does not lose the wait.
+    if (poison_pending_) {
+        poison_pending_wait_ -= Constants::TIMESTEP;
+
+        if (poison_pending_wait_ <= 0) {
+            finish_poison_pending();
+        }
+    } else if (poison_remaining_ > 0) {
+        // Poison: keep the bubbles looping and show one damage number per second. The server
+        // settles the mob's real HP silently (poison DOT is client-displayed in this client),
+        // so this tick is the only visible blood loss.
         poison_remaining_ -= Constants::TIMESTEP;
         poison_effects_.update();
 
@@ -411,6 +421,32 @@ int8_t Mob::update(const Physics &physics) {
 
         if (poison_remaining_ <= 0) {
             cancel_poison();
+        }
+    }
+
+    // The fire skills' burn uses the poison status only as its clock. The tint waits like the
+    // freeze for the local blow that shows the hit animation, then ramps in and eases out.
+    if (burn_pending_) {
+        burn_pending_wait_ -= Constants::TIMESTEP;
+
+        if (burn_pending_wait_ <= 0) {
+            reveal_burn();
+        }
+    }
+
+    if (is_burning()) {
+        if (burn_tint_ < 1.0f) {
+            burn_tint_ += Constants::TIMESTEP / Constants::MOB_BURN_FADE_MS;
+
+            if (burn_tint_ > 1.0f) {
+                burn_tint_ = 1.0f;
+            }
+        }
+    } else if (burn_tint_ > 0.0f) {
+        burn_tint_ -= Constants::TIMESTEP / Constants::MOB_BURN_FADE_MS;
+
+        if (burn_tint_ < 0.0f) {
+            burn_tint_ = 0.0f;
         }
     }
 
@@ -898,6 +934,38 @@ void Mob::reveal_freeze() {
     set_stance(can_hit_ ? Stance::HIT : Stance::STAND);
 }
 
+void Mob::reveal_burn() {
+    burn_pending_ = false;
+    burn_pending_wait_ = 0;
+    // The drain number belongs to the same status: start it together with the tint.
+    finish_poison_pending();
+}
+
+void Mob::reveal_poison(int32_t move_id) {
+    if (!poison_pending_ || poison_remaining_ <= 0) {
+        return;
+    }
+
+    // A burn's drain may not start before its red tint, so only the fire skill's own blow
+    // may reveal it, mirroring the tint's reveal rule in Combat.
+    if (SkillId::is_burn_skill(poison_skill_) && move_id != poison_skill_) {
+        return;
+    }
+
+    finish_poison_pending();
+}
+
+void Mob::finish_poison_pending() {
+    if (!poison_pending_) {
+        return;
+    }
+
+    poison_pending_ = false;
+    poison_pending_wait_ = 0;
+    // Show the first drain on the reveal frame instead of a full second later.
+    poison_tick_ = 0;
+}
+
 void Mob::cancel_freeze() {
     freeze_remaining_ = 0;
     freeze_pending_ = false;
@@ -919,12 +987,29 @@ void Mob::apply_poison(int32_t duration, int32_t damage, int32_t skillid) {
 
     // A refresh keeps the number clock running; restarting it on every mist tick would
     // show a single number per re-application instead of the one-per-second drain.
-    if (poison_remaining_ <= 0) {
+    const bool first = poison_remaining_ <= 0;
+    if (first) {
         poison_tick_ = 1000;
     }
 
     poison_remaining_ = duration;
     poison_damage_ = damage;
+
+    // The status packet usually arrives before the local blow. Mists and mob-skill poisons have
+    // no local blow to wait for; every other poison starts its bubbles and drain with the hit.
+    if (first && skillid >= 10000 && skillid != SkillId::POISON_MIST
+        && has_pending_hits()) {
+        poison_pending_ = true;
+        poison_pending_wait_ = 3000;
+    }
+
+    // The red heat tint waits for the local blow that shows the hit animation, exactly like
+    // the freeze. Only the first application arms the wait; refreshes keep the burn visible.
+    if (SkillId::is_burn_skill(skillid) && burn_tint_ <= 0.0f && !burn_pending_
+        && has_pending_hits()) {
+        burn_pending_ = true;
+        burn_pending_wait_ = 3000;
+    }
 
     if (skillid != poison_skill_ || !poison_has_effect_) {
         poison_skill_ = skillid;
@@ -953,6 +1038,16 @@ void Mob::cancel_poison() {
     poison_damage_ = 0;
     poison_tick_ = 0;
     poison_effects_ = RecurringEffect();
+    poison_pending_ = false;
+    poison_pending_wait_ = 0;
+    burn_pending_ = false;
+    burn_pending_wait_ = 0;
+}
+
+bool Mob::is_burning() const {
+    // Poison mist and Ice Demon also carry POISON, but only the fire skills burn red; the
+    // tint stays hidden until the local hit reveals it.
+    return poison_remaining_ > 0 && SkillId::is_burn_skill(poison_skill_) && !burn_pending_;
 }
 
 void Mob::use_skill(const MobSkill &skill) {
@@ -1009,9 +1104,13 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
         // A frozen mob is drawn with a cold tint so the held pose reads as ice rather than as a
         // stalled flinch. The tint multiplies the sprite, so only red/green are pulled down;
         // freeze_tint_ eases the ice off after the thaw instead of switching colors in a frame.
-        const Color tint(1.0f - freeze_tint_ * 0.45f,
-                         1.0f - freeze_tint_ * 0.25f,
-                         1.0f,
+        // A burning mob gets the opposite treatment: red kept, green/blue pulled down to
+        // read as red-hot. Both tints compose when a mob is iced while on fire.
+        const float cold = freeze_tint_;
+        const float heat = burn_tint_;
+        const Color tint(1.0f - cold * 0.45f,
+                         (1.0f - cold * 0.25f) * (1.0f - heat * 0.50f),
+                         1.0f - heat * 0.55f,
                          interopc);
 
         animations_.at(stance_).draw(
@@ -1060,7 +1159,7 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
     // the mob instead of sitting at its feet or being hidden behind the sprite.
     stun_effects_.drawabove(headpos, alpha);
 
-    if (!dead_ && !dying_ && poison_remaining_ > 0) {
+    if (!dead_ && !dying_ && poison_remaining_ > 0 && !poison_pending_) {
         poison_effects_.drawabove(headpos, alpha);
     }
 
@@ -1257,7 +1356,7 @@ void Mob::show_hp(int8_t percent, uint16_t playerlevel) {
     }
 
     hp_percent_ = percent;
-    show_hp_.set_for(2000);
+    show_hp_.set_for(Constants::MOB_HP_SHOW_MS);
 }
 
 void Mob::show_effect(const Animation &animation,

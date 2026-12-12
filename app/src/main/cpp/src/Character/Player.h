@@ -121,8 +121,9 @@ public:
     // Apply a buff to the player
     void give_buff(Buff buff);
 
-    // Cancel a buff.
-    void cancel_buff(Buffstat::Id stat);
+    // Cancel a buff, returning the cancelled source id (0 when none was active). The caller
+    // needs it to drop the matching buff-list icon, which is keyed by source rather than stat.
+    int32_t cancel_buff(Buffstat::Id stat);
 
     // A new channel session restores authoritative buffs only after its first bright frame.
     void clear_buffs();

@@ -78,6 +78,9 @@ public:
 
     void add_buff(int32_t buffid, int32_t duration, int32_t total);
 
+    // Drop the icon of a buff the server has cancelled.
+    void remove_buff(int32_t buffid);
+
 private:
     // The whole row of icons, which grows leftwards from the right-hand anchor as buffs arrive.
     Rectangle<int16_t> row_bounds() const;

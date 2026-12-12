@@ -16,6 +16,7 @@
 #include "PlayerHandlers.h"
 
 #include "../../Constants.h"
+#include "../../Data/SkillData.h"
 #include "../../Gameplay/Stage.h"
 #include "../../IO/UI.h"
 #include "../../IO/UITypes/UIBuffList.h"
@@ -249,8 +250,19 @@ void ApplyBuffHandler::handle_buff(InPacket &recv, Buffstat::Id bs) const {
 }
 
 void CancelBuffHandler::handle_buff(InPacket &, Buffstat::Id bs) const {
-    if (bs != Buffstat::NONE) {
-        Stage::get().get_player().cancel_buff(bs);
+    if (bs == Buffstat::NONE) {
+        return;
+    }
+
+    const int32_t skillid = Stage::get().get_player().cancel_buff(bs);
+
+    // The buff list is keyed by source id, not stat, so a summon cancelled when a new one
+    // replaces it would keep its icon until the old timer ran out. The wire mask also aliases
+    // SUMMON to COMBO (PUPPET to PICKPOCKET), so identify the summon by its skill instead.
+    if (skillid > 0 && SkillData::get(skillid).is_summon()) {
+        if (auto bufflist = UI::get().get_element<UIBuffList>()) {
+            bufflist->get().remove_buff(skillid);
+        }
     }
 }
 

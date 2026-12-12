@@ -55,6 +55,9 @@ uint64_t next_hit_token() {
 // The small chain blasts start while the primary blast is still expanding.
 constexpr int64_t LTRB_BLAST_CHAIN_DELAY_MS = 120;
 
+// Maximum random start offset between the sky-fall ultimates' platform impacts.
+constexpr int32_t TILE_BARRAGE_STAGGER_MS = 400;
+
 #ifdef MS_DEBUG_HITBOXES
 // Long enough to cover the arrow flight plus the blast animation after a cast.
 constexpr int64_t LTRB_BLAST_DEBUG_RANGE_MS = 1500;
@@ -84,6 +87,7 @@ void Combat::clear() {
     damage_numbers_.clear();
     explosions_.clear();
     falling_effects_.clear();
+    tile_effects_.clear();
     preload_queue_.clear();
     preloading_ = false;
     rope_skill_delay_ = false;
@@ -149,6 +153,31 @@ void Combat::draw(double viewx, double viewy, float alpha) const {
     for (const auto &falling : falling_effects_) {
         falling.draw(viewx, viewy, alpha);
     }
+
+    for (const auto &tile : tile_effects_) {
+        tile.draw(viewx, viewy, alpha);
+    }
+}
+
+bool Combat::TileEffect::update(uint16_t timestep) {
+    elapsed += timestep;
+
+    if (elapsed < delay) {
+        return false;
+    }
+
+    return animation.update(timestep);
+}
+
+void Combat::TileEffect::draw(double viewx, double viewy, float alpha) const {
+    if (elapsed < delay) {
+        return;
+    }
+
+    const Point<int16_t> screen(
+        static_cast<int16_t>(ground.x() + viewx),
+        static_cast<int16_t>(ground.y() + viewy));
+    animation.draw(DrawArgument(screen, flip), alpha);
 }
 
 bool Combat::FallingEffect::update(uint16_t timestep) {
@@ -306,9 +335,9 @@ void Combat::update() {
 
     bullets_.remove_if([&](BulletEffect &mb) {
         if (!mb.pierce.empty()) {
-            // 穿透箭: the arrow never re-aims, so each victim is struck when the straight
+            // Piercing shot: it never re-aims, so each victim is struck when the straight
             // line passes its body x, one after another down the path. Any victim still
-            // waiting when the arrow runs out of strip has its blow land at the end.
+            // waiting when the shot runs out of strip has its blow land at the end.
             const bool flying =
                 mb.bullet.update(mb.target) == Bullet::Flight::FLYING;
             const bool to_right = mb.bullet.is_travelling_right();
@@ -363,6 +392,9 @@ void Combat::update() {
         return explosion.animation.update();
     });
     falling_effects_.remove_if([](FallingEffect &fx) {
+        return fx.update(static_cast<uint16_t>(Constants::TIMESTEP));
+    });
+    tile_effects_.remove_if([](TileEffect &fx) {
         return fx.update(static_cast<uint16_t>(Constants::TIMESTEP));
     });
 }
@@ -520,9 +552,12 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
 
         player_.set_afterimage(move.get_id());
 
-        if (move.get_id() == SkillId::DRAGONS_ROAR) {
-            uint16_t roar_delay = player_.get_attackdelay(0);
-            Stage::get().shake_camera(7, 500, roar_delay);
+        if (move.get_id() == SkillId::DRAGONS_ROAR
+            || SkillId::is_sky_fall_barrage(move.get_id())) {
+            // The roar and the sky-fall ultimates shake the ground on their impact frame,
+            // not on the input frame.
+            const uint16_t impact_delay = player_.get_attackdelay(0);
+            Stage::get().shake_camera(7, 500, impact_delay);
         }
 
         move.apply_stats(player_, attack);
@@ -891,6 +926,15 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
     // freeze, so this is a no-op for them.
     mobs_.reveal_freeze(effect.target_oid);
 
+    // The red burn tint waits for the same frame, but only a fire skill's own blows reveal it.
+    if (SkillId::is_burn_skill(effect.move_id)) {
+        mobs_.reveal_burn(effect.target_oid);
+    }
+
+    // The poison bubbles and the per-second drain wait for the same blow too; a burn refuses
+    // any other skill here so its number can never appear before the red tint.
+    mobs_.reveal_poison(effect.target_oid, effect.move_id);
+
     const SpecialMove &move = get_move(effect.move_id);
     mobs_.apply_damage(effect.target_oid,
                        effect.damage,
@@ -1126,6 +1170,120 @@ void Combat::queue_falling_effects(const FallingEffectData &data,
     }
 }
 
+void Combat::queue_tile_barrage(const FallingEffectData &data,
+                                Point<int16_t> origin,
+                                const Rectangle<int16_t> &box,
+                                bool toleft,
+                                const AttackResult &result) {
+    if (!data.has_tile_barrage() || box.empty()) {
+        return;
+    }
+
+    // Same mirroring as apply_move: the img rectangle is authored facing right, and its
+    // left edge is the one the hrange multiplier would stretch (1.0 for these skills).
+    int32_t left = toleft ? static_cast<int32_t>(origin.x()) + box.left()
+                          : static_cast<int32_t>(origin.x()) - box.right();
+    int32_t right = toleft ? static_cast<int32_t>(origin.x()) + box.right()
+                           : static_cast<int32_t>(origin.x()) - box.left();
+    int32_t top = static_cast<int32_t>(origin.y()) + box.top();
+    int32_t bottom = static_cast<int32_t>(origin.y()) + box.bottom();
+    if (left > right) {
+        std::swap(left, right);
+    }
+    if (top > bottom) {
+        std::swap(top, bottom);
+    }
+    left = std::clamp<int32_t>(left, -32768, 32767);
+    right = std::clamp<int32_t>(right, -32768, 32767);
+    top = std::clamp<int32_t>(top, -32768, 32767);
+    bottom = std::clamp<int32_t>(bottom, -32768, 32767);
+
+    const FootholdTree &footholds = Stage::get().get_physics().get_fht();
+    const int32_t spacing = std::max(1, data.effect_distance);
+    Randomizer rng;
+    bool first = true;
+    std::vector<Point<int16_t>> placed;
+
+    auto spawn_tile = [&](int16_t x, int16_t y) {
+        for (const auto &point : placed) {
+            if (point.x() == x && point.y() == y) {
+                return;
+            }
+        }
+        placed.emplace_back(x, y);
+
+        TileEffect fx;
+        fx.animation = data.flames[rng.next_int<size_t>(data.flames.size())];
+        fx.ground = Point<int16_t>(x, y);
+        // The first impact starts with the cast so the descent is visible
+        // immediately; the rest are staggered so they do not land in one wave.
+        fx.delay = first
+            ? 0
+            : rng.next_int<int32_t>(0, TILE_BARRAGE_STAGGER_MS);
+        first = false;
+        // The WZ art is authored falling from the upper right to the lower left.
+        // Keep every shard that way instead of mirroring it per spawn.
+        fx.flip = false;
+        tile_effects_.push_back(std::move(fx));
+    };
+
+    auto spawn_column = [&](int32_t raw_x) {
+        const auto x = static_cast<int16_t>(raw_x);
+        for (uint16_t fhid : footholds.get_footholds_at(x)) {
+            const auto &fh = footholds.get_foothold(fhid);
+            if (fh.is_wall()) {
+                continue;
+            }
+            const auto y = static_cast<int16_t>(fh.ground_below(x) - 1.0);
+            if (y < top || y > bottom) {
+                continue;
+            }
+            spawn_tile(x, y);
+        }
+    };
+
+    for (int32_t x = left; x < right; x += spacing) {
+        spawn_column(x);
+    }
+    spawn_column(right);
+
+    // A tall victim whose body reaches into the box can stand on a platform whose surface
+    // lies below the box, and a column may also simply miss the platform under a mob. The
+    // damage already landed on those victims, so give each of them an impact on its own
+    // platform instead of only on surfaces the box spacing happened to cover.
+    for (const auto &entry : result.damage_lines) {
+        const int32_t oid = entry.first;
+        auto mob = mobs_.get_mobs()->get<Mob>(oid);
+        if (!mob || !mob->get().is_alive()) {
+            continue;
+        }
+
+        const Point<int16_t> feet = mob->get().get_position();
+        if (feet.x() < left || feet.x() > right) {
+            continue;
+        }
+
+        const uint16_t fhid = footholds.get_fhid_below(feet.x(), feet.y());
+        if (fhid == 0) {
+            continue;
+        }
+        const auto &fh = footholds.get_foothold(fhid);
+        if (fh.is_wall()) {
+            continue;
+        }
+        const auto y = static_cast<int16_t>(fh.ground_below(feet.x()) - 1.0);
+
+        // A flying mob can have any floor far below its feet; only take that floor when it
+        // is the surface the mob is standing on (or just under its collision box).
+        const Rectangle<int16_t> bounds = mob->get().get_debug_hit_bounds();
+        if (y > bounds.bottom() + 1) {
+            continue;
+        }
+
+        spawn_tile(feet.x(), y);
+    }
+}
+
 void Combat::extract_effects(const Char &user,
                              const SpecialMove &move,
                              const AttackResult &result,
@@ -1134,6 +1292,18 @@ void Combat::extract_effects(const Char &user,
                                user.get_level(),
                                user.is_twohanded(),
                                !result.toleft };
+
+    // Sky-fall ultimates resolve their damage against the whole lt/rb box, but their
+    // `tile` impacts belong on the platforms inside that box. Spawning them here (the
+    // cast path and the echo path both pass through) starts the shower immediately,
+    // instead of waiting for each victim's delayed hit/0 to replay the descent.
+    const FallingEffectData falling = move.get_falling_effect();
+    if (falling.has_tile_barrage()) {
+        const SkillData::Stats &stats =
+            SkillData::get(move.get_id()).get_stats(attack_user.skill_level);
+        queue_tile_barrage(falling, user.get_position(), stats.range,
+                           result.toleft, result);
+    }
 
     // The nearest target is struck on the animation's own frame, the farther ones wait in proportion
     // to how much farther they are, so the blows of one area attack land in turn instead of all at
@@ -1210,9 +1380,9 @@ void Combat::extract_effects(const Char &user,
         Point<int16_t> origin = user.get_position();
 
         if (SkillId::is_piercing_projectile(result.skill)) {
-            // 穿透箭 fires a single straight arrow along the muzzle line instead of one
-            // aimed arrow per victim. Every hit line rides on the same flight and is
-            // released when the arrow passes that victim's body x, so the blows land in
+            // 穿透箭 / the demon orbs fire a single straight projectile along the muzzle line
+            // instead of one aimed projectile per victim. Every hit line rides on the same
+            // flight and is released when it passes that victim's body x, so the blows land in
             // path order rather than all at once. The strip itself still comes from the
             // skill's WZ lt/rb, so target selection is unchanged.
             const uint16_t hitdelay = user.get_attackdelay(0);
@@ -1275,7 +1445,7 @@ void Combat::extract_effects(const Char &user,
                     DamageEffect effect { attack_user, number, vec[i].first,
                                           result.toleft, victim.oid, move.get_id() };
                     effect.hit_token = reserve_hit(victim.oid, i, arrival);
-                    effect.hit_on_arrow_line = true;
+                    effect.hit_on_arrow_line = SkillId::pierces_on_arrow_line(result.skill);
                     effect.arrow_line_y = arrow_line_y;
                     if (push) {
                         effect.push_target_x = far_x;

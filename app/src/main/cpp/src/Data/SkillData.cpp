@@ -286,7 +286,7 @@ int32_t SkillData::flags_of(int32_t id) const {
         { 2211006, ATTACK | RANGED },         // 冰雷合击
         // I/L Archmage
         { 21001, ATTACK | RANGED },         // 创世之破
-        { 2221003, ATTACK | RANGED },         // 冰凤球
+        { SkillId::ICE_DEMON, ATTACK | RANGED },         // 冰凤球
         { 2221006, ATTACK | RANGED },         // 链环闪电
         { 2221007, ATTACK | RANGED },         // 落霜冰破
         // Cleric

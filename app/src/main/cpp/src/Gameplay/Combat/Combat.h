@@ -112,8 +112,9 @@ private:
         // Dragon Pulse only: world x of the far end of the shot. Every pierced victim
         // slides along the arrow to this x instead of just flinching. 0 = no push.
         int16_t push_target_x = 0;
-        // Piercing shots (31004/31006) draw the hit effect on the arrow's own flight line
-        // instead of at the victim's head, so the flash reads as the arrow passing through.
+        // Piercing shots (31004/31006 and the archmage demon orbs) draw the hit effect on the
+        // shot's own flight line instead of at the victim's head when the flash represents the
+        // projectile passing through (see SkillId::pierces_on_arrow_line).
         bool hit_on_arrow_line = false;
         int16_t arrow_line_y = 0;
     };
@@ -155,9 +156,23 @@ private:
         void draw(double viewx, double viewy, float alpha) const;
     };
 
-    // Pass-through victims of a piercing arrow (31006), sorted in flight order. body_x is
-    // the victim's body centre on the cast frame, so the straight arrow strikes each one
-    // as its line passes that x, independent of later mob movement.
+    // One `tile` impact of a sky-fall ultimate. The animation itself already starts high
+    // above the anchor, so it is placed directly on a foothold surface inside the cast
+    // rectangle and simply played through once.
+    struct TileEffect {
+        Animation animation;
+        Point<int16_t> ground;
+        int32_t delay = 0;
+        int32_t elapsed = 0;
+        bool flip = false;
+
+        bool update(uint16_t timestep);
+        void draw(double viewx, double viewy, float alpha) const;
+    };
+
+    // Pass-through victims of a piercing shot (31006 and the demon orbs), sorted in flight
+    // order. body_x is the victim's body centre on the cast frame, so the straight shot strikes
+    // each one as its line passes that x, independent of later mob movement.
     struct PierceHit {
         DamageEffect effect;
         int16_t body_x;
@@ -225,6 +240,17 @@ private:
                                bool toleft,
                                const Rectangle<int16_t> &blast);
 
+    // Sky-fall ultimates: lay one `tile` animation on every standable surface inside the
+    // skill's lt/rb box at WZ `effectDistance` spacing, starting at cast time. Every victim
+    // in `result.damage_lines` also gets an impact on its own platform, even when that
+    // platform lies below the box. `toleft` mirrors the rectangle the same way apply_move
+    // mirrors the skill's attack box.
+    void queue_tile_barrage(const FallingEffectData &data,
+                            Point<int16_t> origin,
+                            const Rectangle<int16_t> &box,
+                            bool toleft,
+                            const AttackResult &result);
+
     std::vector<DamageNumber> place_numbers(
         int32_t oid,
         const std::vector<std::pair<int32_t, bool>> &damage_lines);
@@ -252,6 +278,7 @@ private:
     std::list<DamageNumber> damage_numbers_;
     std::list<Explosion> explosions_;
     std::list<FallingEffect> falling_effects_;
+    std::list<TileEffect> tile_effects_;
 
 #ifdef MS_DEBUG_HITBOXES
     struct DebugTarget {

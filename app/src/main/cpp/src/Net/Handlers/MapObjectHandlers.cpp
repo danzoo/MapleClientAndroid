@@ -769,6 +769,13 @@ int32_t mob_freeze_duration(int32_t skillid) {
 // the status.
 int32_t mob_poison_duration(int32_t skillid) {
     constexpr int32_t FALLBACK_MS = 4000;
+    constexpr int32_t SUMMON_BURN_MS = 4000;
+
+    // The fire summons burn on every attack for a fixed four seconds (SummonDamageHandler),
+    // while their WZ `time` is the summon's lifetime. Mirrors the ice summons' freeze rule.
+    if (skillid == SkillId::IFRIT || skillid == SkillId::PHOENIX) {
+        return SUMMON_BURN_MS;
+    }
 
     // Mob-skill poisons carry a MobSkillType id packed as two shorts, not a Skill.wz id.
     if (skillid < 10000) {

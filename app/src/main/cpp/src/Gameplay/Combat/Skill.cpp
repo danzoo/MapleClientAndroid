@@ -214,6 +214,14 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
     falling_effect_.effect_distance =
         static_cast<int32_t>(tile["effectDistance"].get_integer(0));
     falling_effect_.no_tile = special["noTile"].get_bool();
+    falling_effect_.tile_barrage =
+        SkillId::is_sky_fall_barrage(skill_id_) && !falling_effect_.flames.empty();
+
+    if (falling_effect_.has_tile_barrage()) {
+        // hit/0 repeats the same descent on every victim, which reads as the shower
+        // chasing the mobs. The platform barrage replaces it as the impact visual.
+        hit_effect_ = std::make_unique<NoHitEffect>();
+    }
 }
 
 void Skill::apply_useeffects(Char &user) const {
@@ -392,7 +400,7 @@ void Skill::collect_textures(std::vector<const Texture *> &textures) const {
         explosion_big_.collect_textures(textures);
         explosion_small_.collect_textures(textures);
     }
-    if (falling_effect_.valid()) {
+    if (falling_effect_.valid() || falling_effect_.has_tile_barrage()) {
         for (const auto &rock : falling_effect_.rocks) {
             rock.collect_textures(textures);
         }

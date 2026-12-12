@@ -221,6 +221,15 @@ public:
 
     bool is_frozen() const { return freeze_remaining_ > 0 && !freeze_pending_; }
 
+    // Start the fire skills' red heat tint on the frame their hit animation lands, like the
+    // freeze reveal. Also the fallback for burns whose matching local blow never arrives.
+    void reveal_burn();
+
+    // Start a poisoned mob's bubbles and per-second drain on the frame the applying blow's
+    // hit animation lands. `move_id` is the skill that dealt the blow; a burn only accepts its
+    // own fire skill, so its numbers never appear before the red tint.
+    void reveal_poison(int32_t move_id);
+
     // Poison applied by a mist: the skill's WZ "mob" bubbles play over the monster and
     // the status value (damage per second) is shown as a damage number every second.
     // The server settles the real HP; this only mirrors the visible effect.
@@ -245,6 +254,12 @@ public:
 
 private:
     Rectangle<int16_t> get_hit_bounds() const;
+
+    // True while a fire skill's burn (the poison status it applies) is ticking on this mob.
+    bool is_burning() const;
+
+    // Release a pending poison reveal and put the first drain on the current frame.
+    void finish_poison_pending();
 
     enum FlyDirection { STRAIGHT, UPWARDS, DOWNWARDS, NUM_DIRECTIONS };
 
@@ -337,6 +352,18 @@ private:
     // Strength of the cold tint, 1 while frozen and eased to 0 after the thaw so the ice does
     // not pop off in one frame.
     float freeze_tint_ = 0.0f;
+    // Strength of the red heat tint while a fire skill's burn ticks. Ramps in when the hit
+    // animation lands and eases out after the status ends.
+    float burn_tint_ = 0.0f;
+    // True between Fire Demon's status packet and the local blow whose hit animation should
+    // reveal the tint; while set the mob stays uncolored. The wait is bounded in case that
+    // blow never lands on this client.
+    bool burn_pending_ = false;
+    int32_t burn_pending_wait_ = 0;
+    // True between a poison status packet and the local blow that applies it; while set the
+    // bubbles and the drain number are held back so they start with the hit animation.
+    bool poison_pending_ = false;
+    int32_t poison_pending_wait_ = 0;
     std::string name_;
     Sound hit_sound_;
     Sound die_sound_;

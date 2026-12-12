@@ -660,9 +660,11 @@ void Player::give_buff(Buff buff) {
     buffs_[buff.stat] = buff;
 }
 
-void Player::cancel_buff(Buffstat::Id stat) {
+int32_t Player::cancel_buff(Buffstat::Id stat) {
+    const int32_t skillid = buffs_[stat].skillid;
     buffs_[stat] = {};
     remove_recurring_effect();
+    return skillid;
 }
 
 void Player::clear_buffs() {

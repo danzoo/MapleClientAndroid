@@ -254,4 +254,13 @@ void UIBuffList::add_buff(int32_t buffid, int32_t duration, int32_t total) {
     // the same source in one packet take the synchronization path without reconstructing textures.
     icons_.insert_or_assign(buffid, BuffIcon(buffid, duration, total));
 }
+
+void UIBuffList::remove_buff(int32_t buffid) {
+    icons_.erase(buffid);
+
+    if (tooltip_buffid_ == buffid) {
+        UI::get().clear_tooltip(Tooltip::Parent::BUFF_LIST);
+        tooltip_buffid_ = 0;
+    }
+}
 }  // namespace ms

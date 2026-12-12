@@ -89,6 +89,9 @@ constexpr int16_t DROP_DELAY = 320;
 // flinch never reports that it has finished playing.
 constexpr int16_t HIT_DEATH_WAIT = 320;
 
+// How long a mob keeps its name tag and HP bar up after the last damage packet, in milliseconds.
+constexpr int16_t MOB_HP_SHOW_MS = 5000;
+
 // How far short of the end of a platform a knocked-back mob is held. Mobs hang off the point they
 // are stored at, so keeping this much clearance stops them from ending up over the gap they would
 // fall into.
@@ -193,6 +196,10 @@ constexpr uint16_t MOB_HIT_GRACE_MS = 240;
 
 // How long the cold tint of a thawing mob takes to fade back to normal after the status ends.
 constexpr float MOB_FREEZE_FADE_MS = 250.0f;
+
+// How long Fire Demon's red heat tint takes to ramp in on the landing hit and to fade out once
+// the burn status ends.
+constexpr float MOB_BURN_FADE_MS = 250.0f;
 
 // The targets of one area attack are struck nearest first, the farther ones waiting in proportion
 // to how much farther they are. This is the whole spread, so the nearest lands on the animation's

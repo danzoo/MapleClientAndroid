@@ -53,10 +53,18 @@ struct FallingEffectData {
     // WZ `special/noTile`: a rocks-only barrage. The meteors still fall onto the
     // ground inside the blast box, but no `tile` flames are spawned or drawn.
     bool no_tile = false;
+    // Sky-fall ultimates carry no `special` timer data: every `tile` animation is already a
+    // complete "descend from the sky and hit the ground" sequence, so Combat spawns them on
+    // the platforms inside the cast rectangle instead of at each victim.
+    bool tile_barrage = false;
 
     bool valid() const {
         return !rocks.empty() && (no_tile || !flames.empty()) && count > 0
                && fall > 0 && duration > 0;
+    }
+
+    bool has_tile_barrage() const {
+        return tile_barrage && !flames.empty();
     }
 };
 
