@@ -95,6 +95,8 @@ private:
 
     void update_buffed(DetailLabel label, EquipStat::Id stat);
 
+    void update_buffed_percent(DetailLabel label, int32_t value, int32_t delta);
+
     void send_apup(MapleStat::Id stat) const;
 
     // Every part of the window is a handle to move it by, except the buttons that already answer a

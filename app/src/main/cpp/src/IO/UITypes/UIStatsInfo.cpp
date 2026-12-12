@@ -263,14 +263,22 @@ void UIStatsInfo::update_all_stats() {
     }
     detail_values_[DetailLabel::DAMAGE_RESISTANCE].change_text(
         resistance_text + "%");
-    detail_values_[DetailLabel::KNOCKBACK_RESISTANCE].change_text(
-        std::to_string(static_cast<int32_t>(stats_.get_stance() * 100)) + "%");
+    // Stance (11002 稳如泰山) is the only source of knockback resistance and it always
+    // arrives as a timed buff, so the whole value is also the buff's contribution.
+    const int32_t stance_percent =
+        static_cast<int32_t>(stats_.get_stance() * 100);
+    update_buffed_percent(DetailLabel::KNOCKBACK_RESISTANCE,
+                          stance_percent,
+                          stance_percent);
     detail_values_[DetailLabel::STATUS_RESISTANCE].change_text(
         std::to_string(static_cast<int32_t>(stats_.get_resistance())));
-    detail_values_[DetailLabel::SPEED].change_text(
-        std::to_string(stats_.get_total(EquipStat::Id::SPEED)) + "%");
-    detail_values_[DetailLabel::JUMP].change_text(
-        std::to_string(stats_.get_total(EquipStat::Id::JUMP)) + "%");
+    // Speed and jump potions arrive as timed buffs on top of the base 100.
+    update_buffed_percent(DetailLabel::SPEED,
+                          stats_.get_total(EquipStat::Id::SPEED),
+                          stats_.get_buffdelta(EquipStat::Id::SPEED));
+    update_buffed_percent(DetailLabel::JUMP,
+                          stats_.get_total(EquipStat::Id::JUMP),
+                          stats_.get_buffdelta(EquipStat::Id::JUMP));
     // Weapon mastery comes from the equipped weapon's mastery skill; with no weapon of a matching
     // type nothing applies it and the counter stays at zero.
     detail_values_[DetailLabel::WEAPON_MASTERY].change_text(
@@ -431,6 +439,32 @@ void UIStatsInfo::update_buffed(DetailLabel label, EquipStat::Id stat) {
     detail_values_[label].change_text(stattext);
     // Recalculated rows keep their previous color otherwise, so a buff that has just expired would
     // leave the row red.
+    detail_values_[label].change_color(color);
+}
+
+void UIStatsInfo::update_buffed_percent(DetailLabel label,
+                                        int32_t value,
+                                        int32_t delta) {
+    std::string stattext = std::to_string(value) + "%";
+    Color::Name color = Color::Name::EMPEROR;
+
+    if (delta) {
+        stattext += " (";
+
+        if (delta > 0) {
+            stattext += "+" + std::to_string(delta);
+
+            color = Color::Name::RED;
+        } else {
+            stattext += "-" + std::to_string(-delta);
+
+            color = Color::Name::BLUE;
+        }
+
+        stattext += "%)";
+    }
+
+    detail_values_[label].change_text(stattext);
     detail_values_[label].change_color(color);
 }
 }  // namespace ms
