@@ -104,6 +104,9 @@ public:
     // Set the afterimage for an attack.
     void set_afterimage(int32_t skill_id);
 
+    // Play this attack's weapon sound again, for a later projectile of the same swing.
+    void replay_attack_sound() const;
+
     // Return the current afterimage.
     const Afterimage &get_afterimage() const;
 
@@ -123,6 +126,13 @@ public:
 
     // Remove a recurring animation.
     void remove_recurring_effect();
+
+    // Draw (or stop drawing) the 影分身 silhouette that mirrors this character. Set from the
+    // Shadow Partner buff on the local player and from GIVE/CANCEL_FOREIGN_BUFF for others.
+    void set_shadow_partner(bool on);
+
+    // Whether the 影分身 silhouette is currently active for this character.
+    bool has_shadow_partner() const;
 
     // Display the spinning coin while the meso magnet buff is active.
     void show_magnet_effect();
@@ -226,6 +236,10 @@ protected:
     // get_stancespeed reports.
     bool update(const Physics &physics, float speed);
 
+    // Where the 影分身 silhouette belongs for the current pose: behind on the ground,
+    // below while climbing a rope or ladder.
+    Point<int16_t> shadow_partner_target() const;
+
     // The milliseconds of the artwork's own timeline that one update is worth: pixels of ground
     // covered for a walk or a climb, a rate on real time for everything else.
     float get_stancespeed() const;
@@ -239,6 +253,11 @@ protected:
     State state_;
     bool attacking_;
     bool facing_right_;
+    bool shadow_partner_ = false;
+    // Screen-space offset of the silhouette from the feet anchor, eased toward its target so
+    // a turn (or grabbing a rope) makes the clone slide across instead of jumping there.
+    float shadow_x_ = 0.0f;
+    float shadow_y_ = 0.0f;
     int32_t chair_itemid_ = 0;
     Animation chair_anim_;
 

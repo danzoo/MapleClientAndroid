@@ -82,7 +82,9 @@ public:
     // - the mob's wander roll - has to treat a static pose as already finished.
     bool is_animated() const;
 
-    void reset();
+    // Restart the run from the given frame index. A frame the archive copied from another run,
+    // such as a death pose that repeats the flinch, can be skipped when it is already on screen.
+    void reset(int16_t start_frame = 0);
 
     void stop();
 
@@ -91,6 +93,9 @@ public:
     void set_zigzag(bool on);
 
     void draw(const DrawArgument &arguments, float alpha) const;
+
+    // Draw one frame at a fixed pose, for callers running the run off their own clock.
+    void draw_frame(int16_t frame, const DrawArgument &arguments) const;
 
     void collect_textures(std::vector<const Texture *> &textures) const;
 

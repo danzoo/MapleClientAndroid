@@ -73,6 +73,10 @@ public:
     // play_sound = false silently drops it, e.g. for spells that only use their own skill sound.
     void set_attack_sound_frame(uint8_t frame, bool play_sound = true);
 
+    // Play the weapon sound armed by the current attack again, for a later projectile of the
+    // same swing (e.g. Double Throw's second star).
+    void replay_attack_sound() const;
+
     void set_stance(Stance::Id stance);
 
     void set_expression(Expression::Id expression);

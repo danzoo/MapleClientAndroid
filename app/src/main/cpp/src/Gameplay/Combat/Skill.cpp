@@ -277,17 +277,20 @@ void Skill::apply_actions(Char &user, Attack::Type type) const {
     action_->apply(user, type);
 }
 
-int16_t Skill::bow_range_bonus(const Char &user) {
-    const Weapon::Type weapon = user.get_weapontype();
+int16_t Skill::ranged_range_bonus(const Char &user) {
+    int32_t passive;
 
-    if (weapon != Weapon::BOW && weapon != Weapon::CROSSBOW) {
-        return 0;
+    switch (user.get_weapontype()) {
+        case Weapon::BOW:
+        case Weapon::CROSSBOW: passive = SkillId::EYE_OF_AMAZON; break;
+        case Weapon::CLAW: passive = SkillId::KEEN_EYES; break;
+        default: return 0;
     }
 
-    // WZ stores 远程箭's gain as 15 pixels per level; stats.hrange already divides
-    // the raw `range` node by 100, so multiply it back to pixels.
-    const float gain = SkillData::get(SkillId::EYE_OF_AMAZON)
-                           .get_stats(user.get_skilllevel(SkillId::EYE_OF_AMAZON)).hrange;
+    // WZ stores 远程箭/鹰眼's gain as raw pixels per level; stats.hrange already
+    // divides the `range` node by 100, so multiply it back to pixels.
+    const float gain =
+        SkillData::get(passive).get_stats(user.get_skilllevel(passive)).hrange;
     return static_cast<int16_t>(gain * 100.0f + 0.5f);
 }
 
@@ -347,10 +350,11 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
     }
 
     // Skills replace the plain-shot rectangle prepared by Player, which is where
-    // 远程箭 normally adds its reach. Re-apply the same pixel gain here so both the
-    // hit strip and the flight distance of these bow/crossbow skills grow with it.
-    if (SkillId::uses_bow_range_bonus(skill_id_)) {
-        const int16_t extra = bow_range_bonus(user);
+    // 远程箭/鹰眼 normally adds its reach. Re-apply the same pixel gain here so both
+    // the hit strip and the flight distance of these bow/claw skills grow with it.
+    if (SkillId::uses_bow_range_bonus(skill_id_)
+        || SkillId::uses_claw_range_bonus(skill_id_)) {
+        const int16_t extra = ranged_range_bonus(user);
 
         if (extra != 0) {
             attack.range = Rectangle<int16_t>(static_cast<int16_t>(attack.range.left() - extra),
@@ -399,9 +403,8 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
 
 void Skill::apply_hiteffects(const AttackUser &user,
                              Mob &target,
-                             bool hit_on_arrow_line,
-                             int16_t arrow_line_y) const {
-    hit_effect_->apply(user, target, hit_on_arrow_line, arrow_line_y);
+                             const HitFlash &flash) const {
+    hit_effect_->apply(user, target, flash);
 
     sound_->play_hit();
 }
@@ -412,6 +415,10 @@ void Skill::apply_affected_effects(Char &user) const {
 
 Animation Skill::get_bullet(const Char &user, int32_t bulletid) const {
     return bullet_->get(user, bulletid);
+}
+
+int32_t Skill::get_bullet_rotate_period(const Char &user, int32_t bulletid) const {
+    return bullet_->get_rotate_period(user, bulletid);
 }
 
 std::vector<Animation> Skill::get_chain_bullets(const Char &) const {
@@ -499,6 +506,12 @@ SpecialMove::ForbidReason Skill::can_use(int32_t level,
 
     if (mp < stats.mpcost) {
         return FBR_MPCOST;
+    }
+
+    // 挑衅 (41003) throws the skill's own show-card rather than a throwing star; the server
+    // bypasses its projectile handling for this skill, so it never needs ammunition.
+    if (SkillId::needs_no_ammo(skill_id_)) {
+        return FBR_NONE;
     }
 
     // Ordinary buffs default to zero ammunition cost, but explicit costs (Shadow Stars)

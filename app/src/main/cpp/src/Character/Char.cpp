@@ -15,9 +15,11 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "Char.h"
 
+#include <algorithm>
 #include <android/log.h>
 #include <cmath>
 #include <imgwz/wz.hpp>
+#include <unordered_map>
 #include <utility>
 
 #include "../Data/WeaponData.h"
@@ -34,9 +36,32 @@ constexpr CompanionFollow::Config MAGNET_FOLLOW_CONFIG {
     0.22                       // vertical smoothing time constant, in seconds
 };
 
-// These spells are cast with their own effects: the weapon's swing sprite and swing sound must
-// not be layered on top. Only presentation is suppressed - the weapon afterimage still supplies
-// its range and first-frame timing exactly as before.
+// 影分身's silhouettes are authored in the skill archive, one numbered run per stance. The
+// clone does not wear the caster's equipment; it replays these frames off the look's clock.
+const Animation &shadow_partner_animation(Stance::Id stance) {
+    static std::unordered_map<int32_t, Animation> cache;
+
+    const int32_t key = static_cast<int32_t>(stance);
+    auto iter = cache.find(key);
+
+    if (iter != cache.end()) {
+        return iter->second;
+    }
+
+    img::node special =
+        img::wz::skill["411.img"]["skill"]["4111002"]["special"];
+    img::node src = special[Stance::names[stance]];
+
+    if (src.size() == 0) {
+        src = special["stand1"];
+    }
+
+    return cache.emplace(key, Animation(src)).first->second;
+}
+
+// These spells are cast with their own sounds: the weapon's swing sound must not be layered on
+// top. Skill sprites are hidden for every skill (see set_afterimage); the afterimage still
+// supplies its range and first-frame timing exactly as before.
 bool uses_no_weapon_swing(int32_t skill_id) {
     switch (skill_id) {
         case 2001004:  // 能量弹
@@ -79,6 +104,19 @@ void Char::draw(double viewx, double viewy, float alpha) const {
         chair_anim_.draw(
             DrawArgument(Point<int16_t>(absp.x(), absp.y() - 51), facing_right_),
             alpha);
+    }
+
+    if (shadow_partner_) {
+        // 影分身 is its own art set (Skill.wz/411.img/4111002/special), a dark silhouette
+        // with one run per stance. It shares the caster's stance frame, so the clone copies
+        // every walk and attack swing on the same frame.
+        const Point<int16_t> offset {
+            static_cast<int16_t>(std::lround(shadow_x_)),
+            static_cast<int16_t>(std::lround(shadow_y_))
+        };
+        shadow_partner_animation(look_.get_stance())
+            .draw_frame(look_.get_frame(),
+                        DrawArgument(absp + offset, facing_right_));
     }
 
     Color color;
@@ -203,6 +241,17 @@ bool Char::update(const Physics &physics, float speed) {
     }
 
     magnet_.update(physics, get_position(), is_climbing(), companion_layout_);
+
+    if (shadow_partner_) {
+        // Ease toward the pose's spot at a fixed time constant, so a turn slides the clone
+        // across the character and stepping onto a rope slides it down instead of snapping.
+        const Point<int16_t> target = shadow_partner_target();
+        const float factor = std::min(
+            1.0f, static_cast<float>(Constants::TIMESTEP)
+                      / Constants::SHADOW_PARTNER_SLIDE_MS);
+        shadow_x_ += (static_cast<float>(target.x()) - shadow_x_) * factor;
+        shadow_y_ += (static_cast<float>(target.y()) - shadow_y_) * factor;
+    }
 
     chat_balloon_.update();
     invincible_.update();
@@ -332,6 +381,32 @@ void Char::add_recurring_effect(int16_t effect_id,
 
 void Char::remove_recurring_effect() {
     recurring_effects_ = RecurringEffect();
+}
+
+void Char::set_shadow_partner(bool on) {
+    // Appear where the clone belongs: there is nothing to slide from on the summon frame.
+    if (on && !shadow_partner_) {
+        const Point<int16_t> target = shadow_partner_target();
+        shadow_x_ = target.x();
+        shadow_y_ = target.y();
+    }
+
+    shadow_partner_ = on;
+}
+
+bool Char::has_shadow_partner() const {
+    return shadow_partner_;
+}
+
+Point<int16_t> Char::shadow_partner_target() const {
+    if (is_climbing()) {
+        // A rope/ladder has no "behind" axis; the clone hangs down the same rope.
+        return Point<int16_t>(0, Constants::SHADOW_PARTNER_CLIMB_OFFSET);
+    }
+
+    return Point<int16_t>(facing_right_ ? -Constants::SHADOW_PARTNER_OFFSET
+                                        : Constants::SHADOW_PARTNER_OFFSET,
+                          0);
 }
 
 void Char::show_magnet_effect() {
@@ -473,13 +548,20 @@ void Char::set_afterimage(int32_t skill_id) {
     const bool no_weapon_swing = uses_no_weapon_swing(skill_id);
 
     after_image_ = Afterimage(skill_id, ai_name, stance_name, weapon_level);
-    after_image_.set_visible(!no_weapon_swing);
+    // The weapon-swing blur belongs to plain attacks only. Skill casts carry their own
+    // visuals, and the blur's late stance frame reads as a delayed slash after the pose;
+    // only its range and first-frame timing are kept.
+    after_image_.set_visible(skill_id == 0);
 
     look_.set_attack_sound_frame(after_image_.get_first_frame(), !no_weapon_swing);
 }
 
 const Afterimage &Char::get_afterimage() const {
     return after_image_;
+}
+
+void Char::replay_attack_sound() const {
+    look_.replay_attack_sound();
 }
 
 Point<int16_t> Char::get_attack_origin() const {

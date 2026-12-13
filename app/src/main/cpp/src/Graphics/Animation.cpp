@@ -15,6 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "Animation.h"
 
+#include <algorithm>
 #include <set>
 
 #include "../Constants.h"
@@ -150,11 +151,15 @@ Animation::Animation() : animated_(false), zigzag_(false) {
     reset();
 }
 
-void Animation::reset() {
-    frame_.set(0);
-    opacity_.set(frames_[0].start_opacity());
-    xyscale_.set(frames_[0].start_scale());
-    delay_ = frames_[0].get_delay();
+void Animation::reset(int16_t start_frame) {
+    if (start_frame < 0 || start_frame >= static_cast<int16_t>(frames_.size())) {
+        start_frame = 0;
+    }
+
+    frame_.set(start_frame);
+    opacity_.set(frames_[start_frame].start_opacity());
+    xyscale_.set(frames_[start_frame].start_scale());
+    delay_ = frames_[start_frame].get_delay();
     frame_step_ = 1;
 }
 
@@ -182,6 +187,16 @@ void Animation::draw(const DrawArgument &args, float alpha) const {
     } else {
         frames_[interframe].draw(args);
     }
+}
+
+void Animation::draw_frame(int16_t frame, const DrawArgument &args) const {
+    if (frames_.empty()) {
+        return;
+    }
+
+    const int16_t clamped = std::clamp<int16_t>(
+        frame, 0, static_cast<int16_t>(frames_.size() - 1));
+    frames_[clamped].draw(args);
 }
 
 bool Animation::update() {

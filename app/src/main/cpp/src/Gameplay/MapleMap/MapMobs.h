@@ -56,13 +56,17 @@ public:
                        Point<int16_t> start,
                        std::vector<Movement> &&movements);
 
-    // Calculate the results of an attack.
+    // Calculate the results of an attack. shadow_pct is the 影分身 share of each hit (0 when the
+    // buff is not up): the shadow appends one extra line per hit at that percentage.
     void send_attack(AttackResult &result,
                      const Attack &attack,
                      const std::vector<int32_t> &targets,
-                     uint8_t mobcount);
+                     uint8_t mobcount,
+                     int16_t shadow_pct);
 
-    // Applies damage to a mob.
+    // Applies damage to a mob. flash places the hit sprite (projectile blows pin it to the
+    // point the shot stopped at). attack_id is shared by all lines of one attack, so its
+    // victim is knocked back once per cast rather than once per line.
     void apply_damage(int32_t oid,
                       int32_t damage,
                       bool toleft,
@@ -70,8 +74,15 @@ public:
                       const SpecialMove &move,
                       uint8_t knockback = 0,
                       int16_t push_target_x = 0,
-                      bool hit_on_arrow_line = false,
-                      int16_t arrow_line_y = 0);
+                      const HitFlash &flash = {},
+                      uint64_t attack_id = 0);
+
+    // Plays the skill's hit sprite/sound on a mob without damaging or staggering it
+    // (挑衅 marks the target instead of hurting it).
+    void apply_hit_effects(int32_t oid,
+                           const AttackUser &user,
+                           const SpecialMove &move,
+                           const HitFlash &flash = {});
 
     // Reveal a stun that was waiting for its Arrow Bomb blast on this mob.
     void reveal_stun(int32_t oid);
@@ -84,6 +95,9 @@ public:
 
     // Reveal a pending poison (bubbles + drain) when the applying blow's hit animation lands.
     void reveal_poison(int32_t oid, int32_t move_id);
+
+    // Reveal a pending showdown marker when 挑衅's locally predicted blow lands.
+    void reveal_showdown(int32_t oid);
 
     // Record damage a character dealt to a mob, mirroring the server's drop-ownership rule.
     void note_damage(int32_t oid, int32_t cid, int32_t damage);
@@ -124,6 +138,9 @@ public:
 
     // Return the middle of a mob's body, which is what a projectile is aimed at.
     Point<int16_t> get_mob_body_position(int32_t oid) const;
+
+    // Clamp a world y into the mob's sprite so hit flashes and aimed shots stay on it.
+    int16_t clamp_mob_hit_y(int32_t oid, int16_t y) const;
 
     // Return all mob map objects
     MapObjects *get_mobs();

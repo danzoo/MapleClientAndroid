@@ -58,6 +58,12 @@ public:
     void apply_to(CharStats &stats, img::node level) const override;
 };
 
+// Buff for Critical Throw
+class CriticalThrowBuff : public ConditionlessBuff {
+public:
+    void apply_to(CharStats &stats, img::node level) const override;
+};
+
 // Buff for Berserk
 class BerserkBuff : public PassiveBuff {
 public:

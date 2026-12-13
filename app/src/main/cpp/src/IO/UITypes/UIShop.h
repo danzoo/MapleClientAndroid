@@ -24,13 +24,17 @@
 #include "../UIDragElement.h"
 
 namespace ms {
+class SkillBook;
+
 class UIShop : public UIDragElement<PosSHOP> {
 public:
     static constexpr Type TYPE = UIElement::Type::SHOP;
     static constexpr bool FOCUSED = true;
     static constexpr bool TOGGLED = true;
 
-    UIShop(const CharLook &charlook, const Inventory &inventory);
+    UIShop(const CharLook &charlook,
+           const Inventory &inventory,
+           const SkillBook &skills);
 
     void draw(float alpha) const override;
 
@@ -69,7 +73,18 @@ protected:
 private:
     void clear_tooltip();
 
+    class SellItem;
+
     void show_item(int16_t slot, bool sale);
+
+    // How many the server would add to this bag stack; 0 when it is full or not a star/bullet.
+    int32_t recharge_shortage(const SellItem &item) const;
+
+    // Whether the server would refill this bag stack: a star or bullet below its limit.
+    bool can_recharge(const SellItem &item) const;
+
+    // The mesos the server would charge for that refill, or -1 when there is nothing to refill.
+    int32_t recharge_cost(const SellItem &item) const;
 
     void changeselltab(InventoryType::Id tab);
 
@@ -123,6 +138,15 @@ private:
         CHECK6,
         CHECK7,
         CHECK8,
+        RECH0,
+        RECH1,
+        RECH2,
+        RECH3,
+        RECH4,
+        RECH5,
+        RECH6,
+        RECH7,
+        RECH8,
         SELL0,
         SELL1,
         SELL2,
@@ -137,6 +161,9 @@ private:
 
     const CharLook &charlook_;
     const Inventory &inventory_;
+    // Claw/Gun Mastery raise the stack limit of stars/bullets on the server, so the refill check
+    // has to read the same levels or a mastered stack would look full at its base size.
+    const SkillBook &skills_;
 
     // The player's portrait, a standing copy of the live look with its own animation clock.
     CharLook portrait_;
@@ -204,14 +231,19 @@ private:
 
         int16_t get_sellable() const;
 
+        // Refill cost shown after the price; -1 removes it (a full stack, or not rechargeable).
+        void set_recharge_price(int32_t price);
+
     private:
         Texture icon_;
         int32_t id_;
         int16_t slot_;
         int16_t sellable_;
         bool show_count_;
+        int32_t recharge_price_;
         Text name_label_;
         Text price_label_;
+        Text recharge_label_;
     };
 
     struct BuyState {
@@ -259,6 +291,9 @@ private:
                   const Texture &check_off) const;
 
         void show_item(int16_t slot, Point<int16_t> anchor);
+
+        // The piece drawn on screen row `row` (the list may be scrolled), or nullptr past the end.
+        const SellItem *item_at_row(int16_t row) const;
 
         void sell(bool skip_confirmation) const;
 

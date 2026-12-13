@@ -30,12 +30,13 @@ public:
 
     void apply_hiteffects(const AttackUser &user,
                           Mob &target,
-                          bool hit_on_arrow_line,
-                          int16_t arrow_line_y) const override;
+                          const HitFlash &flash) const override;
 
     void apply_affected_effects(Char &) const override {};
 
     Animation get_bullet(const Char &user, int32_t bulletid) const override;
+
+    int32_t get_bullet_rotate_period(const Char &user, int32_t bulletid) const override;
 
     bool is_attack() const override;
 

@@ -129,10 +129,12 @@ public:
 
     // Apply damage to the mob. knockback is the swung weapon's img value (0 when it has none).
     // push_target_x is set by Dragon Pulse: the victim slides along the arrow to that world x.
+    // attack_id is shared by all lines of one attack so only its first blow knocks back.
     void apply_damage(int32_t damage,
                       bool toleft,
                       uint8_t knockback = 0,
-                      int16_t push_target_x = 0);
+                      int16_t push_target_x = 0,
+                      uint64_t attack_id = 0);
 
     // Register each queued damage line once, then retire it on arrival or obstruction.
     // Tokens belong to this mob instance, so old effects cannot hit a replacement with the same oid.
@@ -176,6 +178,11 @@ public:
     // drawn above the sprite and is where the name, the buffs and the damage go; aiming a projectile
     // at it sends the arrow or the star over the mob instead of into it.
     Point<int16_t> get_body_position() const;
+
+    // Clamp a world y into the current sprite: from its bottom edge up to the WZ head anchor,
+    // which is where the hit flash sat before. A shooter jumping above the mob cannot push the
+    // flash or the aim line off the drawn body.
+    int16_t clamp_hit_y(int16_t y) const;
 
     const MobSkill &get_move(int32_t move_id, uint8_t level);
 
@@ -246,6 +253,19 @@ public:
 
     // Clear an active speed change, e.g. when the server cancels the status.
     void cancel_speed_change();
+
+    // Showdown (挑衅) applied by a player attack: the applying skill's WZ "mob" card loops
+    // above the monster for the status duration. The server owns the EXP/drop bonus and the
+    // defence penalty; the client only mirrors the visible marker and its clock. A locally
+    // predicted blow still in flight holds the marker until reveal_showdown() fires on the
+    // frame its damage number lands (挑衅's cast has a long wind-up).
+    void apply_showdown(int32_t duration, int32_t skillid);
+
+    // Start a showdown marker that was waiting for its local blow.
+    void reveal_showdown();
+
+    // Clear an active showdown, e.g. when the server cancels the status.
+    void cancel_showdown();
 
     // True while a locally predicted blow is still on its way to some mob. The status packet
     // uses this to decide whether its freeze has a local damage number to wait for.
@@ -365,6 +385,16 @@ private:
     Animation speed_animation_;
     bool speed_has_effect_ = false;
     RecurringEffect speed_effects_;
+    // Showdown status mirrored from the server, like the slow clock. The applying skill's
+    // WZ "mob" card (挑衅's show card) loops above the head while the status is live.
+    int32_t showdown_remaining_ = 0;
+    Animation showdown_animation_;
+    bool showdown_has_effect_ = false;
+    RecurringEffect showdown_effects_;
+    // True between the status packet and the local blow whose damage number should reveal
+    // the marker; while set nothing is drawn and the status clock is held.
+    bool showdown_pending_ = false;
+    int32_t showdown_pending_wait_ = 0;
     // Remaining freeze in milliseconds, mirrored from the server's status like the stun clock.
     // While set the mob is inert: no walk drive, no hop, no wander roll and no flinch knockback.
     int32_t freeze_remaining_ = 0;
@@ -412,6 +442,10 @@ private:
     bool can_fly_;
     bool can_hit_;
     bool is_boss_;
+    // Set when the archive's first death frame is a pixel copy of the first flinch frame. That
+    // copy exists for a hand-off straight from hit1 to die1; this client holds the flinch out
+    // first, so playing the copy again would show the same pose twice.
+    bool die_starts_with_hit_ = false;
 
     EffectLayer effects_;
     Text name_label_;
@@ -473,6 +507,13 @@ private:
     // toward push_target_x_ (the far end of the shot) until it arrives or is blocked.
     bool pushing_ = false;
     int16_t push_target_x_ = 0;
+    // The attack whose flinch already knocked this mob back; its later damage lines must
+    // not slide it again. Attack ids are globally unique, so no reset is needed.
+    uint64_t last_knockback_attack_ = 0;
+    // Milliseconds the current blow may keep driving the knockback slide. Later lines of a
+    // multi-hit attack refresh the flinch but not this window, so the mob stays flinching in
+    // place instead of sliding farther with every line.
+    int16_t knockback_remaining_ = 0;
     Linear<float> opacity_;
 };
 }  // namespace ms

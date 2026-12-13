@@ -23,12 +23,21 @@ Animation RegularBullet::get(const Char &, int32_t bulletid) const {
     return BulletData::get(bulletid).get_animation();
 }
 
+int32_t RegularBullet::get_rotate_period(const Char &, int32_t bulletid) const {
+    return BulletData::get(bulletid).get_rotate_period();
+}
+
 SingleBullet::SingleBullet(const img::node &src) {
     ball_ = src["ball"];
+    rotate_period_ = src["ball"]["rotatePeriod"].get_integer(0);
 }
 
 Animation SingleBullet::get(const Char &, int32_t) const {
     return ball_.animation;
+}
+
+int32_t SingleBullet::get_rotate_period(const Char &, int32_t) const {
+    return rotate_period_;
 }
 
 void SingleBullet::collect_textures(std::vector<const Texture *> &textures) const {
@@ -41,6 +50,7 @@ BySkillLevelBullet::BySkillLevelBullet(const img::node &src, int32_t id) {
     for (const auto &sub : src["level"]) {
         auto level = string_conversion::or_zero<int32_t>(sub.name());
         bullets_[level] = sub["ball"];
+        rotate_periods_[level] = sub["ball"]["rotatePeriod"].get_integer(0);
     }
 }
 
@@ -52,6 +62,16 @@ Animation BySkillLevelBullet::get(const Char &user, int32_t) const {
         return iter->second.animation;
     }
     return {};
+}
+
+int32_t BySkillLevelBullet::get_rotate_period(const Char &user, int32_t) const {
+    int32_t level = user.get_skilllevel(skill_id_);
+    auto iter = rotate_periods_.find(level);
+
+    if (iter != rotate_periods_.end()) {
+        return iter->second;
+    }
+    return 0;
 }
 
 void BySkillLevelBullet::collect_textures(

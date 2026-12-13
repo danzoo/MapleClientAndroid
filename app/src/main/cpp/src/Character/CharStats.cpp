@@ -200,6 +200,14 @@ void CharStats::set_reducedamage(float r) {
     reduce_damage_ = r;
 }
 
+void CharStats::add_critical(float critical) {
+    critical_ += critical;
+}
+
+void CharStats::add_critdamage(float critdamage) {
+    crit_damage_ += critdamage;
+}
+
 void CharStats::change_job(uint16_t id) {
     base_stats_[MapleStat::Id::JOB] = id;
     job_.change_job(id);

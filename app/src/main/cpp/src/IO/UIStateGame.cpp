@@ -121,7 +121,7 @@ namespace ms {
         emplace<UIStatusBar>(stats_, channel_count_);
         emplace<UIMiniMap>(stats_);
         emplace<UIBuffList>();
-        emplace<UIShop>(look, inventory);
+        emplace<UIShop>(look, inventory, Stage::get().get_player().get_skills());
 
         // The elements below place themselves against the interface's own screen, so that is the
         // size to remember and to hand out when it changes.
@@ -174,6 +174,17 @@ namespace ms {
             const auto &element = elements_[type];
 
             if (element && element->is_active()) {
+                // Once per window per login session: the first time it comes up, put it back in the
+                // middle of the screen instead of where the previous session left it. This has to
+                // happen here rather than in update(): a window can be created while packets are
+                // processed after update() has already run (the name card arrives from the server),
+                // and centring on the next tick would paint the stored position for one frame and
+                // then jump - the flash. Doing it before the first draw keeps every later open, and
+                // every warp's interface rebuild, at whatever position is current.
+                if (!keep_layout_on_first_open(type) && UI::get().claim_first_open(type)) {
+                    element->center_on_screen();
+                }
+
                 element->draw(inter);
 
                 // Keep the frame in its owner's layer so later windows still occlude it.
@@ -216,13 +227,6 @@ namespace ms {
             auto &element = elements_[type];
 
             if (element && element->is_active()) {
-                // Once per window per login session: the first time it comes up, put it back in the
-                // middle of the screen instead of where the previous session left it. Later opens,
-                // and every warp's interface rebuild, keep whatever position is current.
-                if (!keep_layout_on_first_open(type) && UI::get().claim_first_open(type)) {
-                    element->center_on_screen();
-                }
-
                 element->update();
 
                 if (update_screen) {

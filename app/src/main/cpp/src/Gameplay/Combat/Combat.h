@@ -104,6 +104,9 @@ private:
         uint8_t knockback = 0;
         // Nonzero for an aimed damage line registered on the original mob instance.
         uint64_t hit_token = 0;
+        // Shared by every damage line of one attack: the victim flinches and slides once
+        // per cast instead of once per line. 0 = no grouping (every line knocks back).
+        uint64_t attack_id = 0;
         // Impact-centred lt/rb skills only: 1 = primary blast at the impact point, 2 = chain
         // blast on another mob inside the WZ lt/rb rectangle, 3 = extra damage line on the
         // impact target (lands with the primary blast but draws no second explosion). 0 = none.
@@ -112,11 +115,9 @@ private:
         // Dragon Pulse only: world x of the far end of the shot. Every pierced victim
         // slides along the arrow to this x instead of just flinching. 0 = no push.
         int16_t push_target_x = 0;
-        // Piercing shots (31004/31006 and the archmage demon orbs) draw the hit effect on the
-        // shot's own flight line instead of at the victim's head when the flash represents the
-        // projectile passing through (see SkillId::pierces_on_arrow_line).
-        bool hit_on_arrow_line = false;
-        int16_t arrow_line_y = 0;
+        // Where the hit sprite goes. Projectile blows pin it to the point the shot stopped or
+        // crossed the body at, so the flash replaces the shot's last frame in the same spot.
+        HitFlash flash;
     };
 
     struct Explosion {
@@ -196,6 +197,11 @@ private:
         DamageEffect damageeffect;
         Bullet bullet;
         Point<int16_t> target;
+        // World y of an aimed shot's desired flight line (shooter's hand height plus the
+        // multi-shot spread). The per-frame re-target re-clamps it into the victim's sprite,
+        // and the flash is then pinned to the point the shot stops at. Unused by fixed-target
+        // shots (explosion arrows), which keep `target` as launched.
+        int16_t aim_y = 0;
         // Explosion-arrow victims: one projectile lands, then every listed blow is applied.
         std::vector<DamageEffect> splash;
         // Non-empty only for piercing arrows; these are applied one by one as the arrow
@@ -209,12 +215,20 @@ private:
         HitTokens hit_tokens;
     };
 
+    // A weapon attack sound replayed when a later projectile of the same swing is released.
+    struct DelayedAttackSound {};
+
     void apply_attack(const QueuedAttack &attack);
+
+    // Replay the weapon's attack sound for every projectile after the first one. Double
+    // Throw arms that sound once per cast but releases its two stars one beat apart.
+    void schedule_extra_attack_sounds(const SpecialMove &move, const Char &user);
 
     void apply_move(const SpecialMove &move, bool close = false);
 
-    // Minimum shooting range is checked before choosing an action, against live mobs in range.
-    bool has_close_bow_target() const;
+    // Minimum shooting range is checked before choosing an action, against live mobs in the
+    // weapon's own melee band; shared by the bow/crossbow, claw and gun close-range fallbacks.
+    bool has_close_ranged_target() const;
 
     // Choose the nearest eligible targets inside the actual attack hitbox.
     std::vector<int32_t> find_closest(MapObjects *objs,
@@ -300,6 +314,7 @@ private:
     TimedQueue<QueuedAttack> attack_results_;
     TimedQueue<BulletEffect> bullet_effects_;
     TimedQueue<DamageEffect> damage_effects_;
+    TimedQueue<DelayedAttackSound> delayed_attack_sounds_;
 
     std::list<BulletEffect> bullets_;
     std::list<DamageNumber> damage_numbers_;

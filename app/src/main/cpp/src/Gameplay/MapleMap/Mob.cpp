@@ -15,8 +15,13 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "Mob.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <vector>
 
+#include <imgwz/bitmap.hpp>
+#include <imgwz/node.hpp>
 #include <imgwz/wz.hpp>
 
 #include "../../Character/SkillId.h"
@@ -50,6 +55,35 @@ constexpr int16_t PENDING_HIT_STALE_MS = 600;
 // Upper bound on the post-kill fall. Almost every drop ends on a foothold well before this; the
 // timer only exists so a mob knocked off the bottom of the map still finishes its death animation.
 constexpr int16_t DEATH_FALL_TIMEOUT_MS = 3000;
+
+// Whether two canvas nodes share the same pixels, frame size and transparency. Used to recognise
+// archives that copied a pose from one action into another instead of drawing it twice.
+bool same_canvas(const img::node &left_node, const img::node &right_node) {
+    if (left_node.data_type() != img::node::type::bitmap
+        || right_node.data_type() != img::node::type::bitmap) {
+        return false;
+    }
+
+    img::bitmap left = left_node.get_bitmap();
+    img::bitmap right = right_node.get_bitmap();
+
+    if (!left || !right || left.width() != right.width()
+        || left.height() != right.height()) {
+        return false;
+    }
+
+    std::vector<uint8_t> left_pixels(left.length());
+    std::vector<uint8_t> right_pixels(right.length());
+
+    if (left.decode_into(left_pixels.data(), left_pixels.size())
+            != left_pixels.size()
+        || right.decode_into(right_pixels.data(), right_pixels.size())
+               != right_pixels.size()) {
+        return false;
+    }
+
+    return left_pixels == right_pixels;
+}
 }  // namespace
 
 Mob::Mob(int32_t oi,
@@ -107,6 +141,12 @@ Mob::Mob(int32_t oi,
     animations_[Stance::JUMP] = art["jump"];
     animations_[Stance::HIT] = art["hit1"];
     animations_[Stance::DIE] = art["die1"];
+
+    // Many mobs (369 of the 1,258 in the archive) carry a pixel copy of their first flinch
+    // frame as the first death frame, so a client that cuts straight from hit1 to die1 never
+    // sees the sprite change. This client plays the flinch out first, so remember the copy and
+    // skip it there.
+    die_starts_with_hit_ = same_canvas(art["hit1"]["0"], art["die1"]["0"]);
 
     name_ = std::string(img::wz::string["Mob.img"][std::to_string(mid)]["name"]);
 
@@ -242,6 +282,14 @@ int8_t Mob::update(const Physics &physics) {
 
         if (pending_hit_ < 0) {
             pending_hit_ = 0;
+        }
+    }
+
+    if (knockback_remaining_ > 0) {
+        knockback_remaining_ -= Constants::TIMESTEP;
+
+        if (knockback_remaining_ < 0) {
+            knockback_remaining_ = 0;
         }
     }
 
@@ -435,6 +483,24 @@ int8_t Mob::update(const Physics &physics) {
         }
     }
 
+    // Showdown runs on the same client-side clock as the other mirrored statuses; only the
+    // over-head marker and its loop are driven here. A marker waiting for its local blow
+    // holds the clock, exactly like a pending freeze.
+    if (showdown_pending_) {
+        showdown_pending_wait_ -= Constants::TIMESTEP;
+
+        if (showdown_pending_wait_ <= 0) {
+            reveal_showdown();
+        }
+    } else if (showdown_remaining_ > 0) {
+        showdown_remaining_ -= Constants::TIMESTEP;
+        showdown_effects_.update();
+
+        if (showdown_remaining_ <= 0) {
+            cancel_showdown();
+        }
+    }
+
     // The fire skills' burn uses the poison status only as its clock. The tint waits like the
     // freeze for the local blow that shows the hit animation, then ramps in and eases out.
     if (burn_pending_) {
@@ -595,11 +661,17 @@ int8_t Mob::update(const Physics &physics) {
                 } else if (can_move_) {
                     // Held for as long as the flinch plays, so what carries over from the old
                     // timestep is the acceleration it amounted to. How far the mob slides is then
-                    // the flinch's business.
-                    const double kbaccel = phobj_.onground
-                                               ? Constants::MOB_KNOCKBACK_ACCEL
-                                               : Constants::MOB_KNOCKBACK_ACCEL_AIR;
-                    phobj_.hforce = flip_ ? -kbaccel : kbaccel;
+                    // the flinch's business. Later lines of the same multi-hit attack keep the
+                    // flinch but let this drive run out, so the mob does not slide farther with
+                    // every line.
+                    if (knockback_remaining_ > 0) {
+                        const double kbaccel = phobj_.onground
+                                                   ? Constants::MOB_KNOCKBACK_ACCEL
+                                                   : Constants::MOB_KNOCKBACK_ACCEL_AIR;
+                        phobj_.hforce = flip_ ? -kbaccel : kbaccel;
+                    } else {
+                        phobj_.hforce = 0.0;
+                    }
 
                     // The platform lookup follows the chain of footholds off the end of a
                     // platform, so a mob shoved as far as the edge of the one it stands on has to
@@ -702,7 +774,13 @@ int8_t Mob::update(const Physics &physics) {
 
             if (!is_frozen() && (!is_stunned() || !phobj_.onground)) {
                 switch (stance_) {
-                    case Stance::HIT: next = counter_ > Constants::MOB_WANDER_MS; break;
+                    // A queued line still in flight is part of the same volley: no matter how
+                    // far apart two blows are timed, the mob keeps flinching until the last
+                    // one has landed, then runs the usual recovery beat.
+                    case Stance::HIT:
+                        next = counter_ > Constants::MOB_WANDER_MS
+                               && !has_pending_hits();
+                        break;
                     case Stance::JUMP: next = leftground; break;
                     default:
                         // A static (single-frame) idle pose - the red snail's stand, for one - never
@@ -1090,6 +1168,65 @@ void Mob::cancel_speed_change() {
     speed_effects_ = RecurringEffect();
 }
 
+void Mob::apply_showdown(int32_t duration, int32_t skillid) {
+    if (duration <= 0 || !is_alive()) {
+        return;
+    }
+
+    // Re-casting 挑衅 on a mob that is already marked only renews its clock. Clearing and
+    // restarting here would visibly blink the card away and back.
+    if (showdown_has_effect_ || showdown_pending_) {
+        showdown_remaining_ = duration;
+        return;
+    }
+
+    showdown_remaining_ = duration;
+    showdown_pending_ = false;
+    showdown_pending_wait_ = 0;
+    showdown_effects_ = RecurringEffect();
+    showdown_has_effect_ = false;
+
+    // 挑衅's show card is authored as the "mob" node in Skill.wz; loop it above the head
+    // for as long as the server keeps the status on this monster.
+    std::string strid = skill_lookup::string_id(skillid);
+    img::node src = img::wz::skill[skill_lookup::img_name(skillid)]["skill"][strid]["mob"];
+    if (src.size() > 0) {
+        showdown_animation_ = Animation(src);
+        showdown_has_effect_ = true;
+
+        if (has_pending_hits()) {
+            // The status packet beats the locally predicted blow (挑衅's wind-up is over a
+            // second long). Hold the marker and its clock until that blow's number lands.
+            showdown_pending_ = true;
+            showdown_pending_wait_ = 3000;
+        } else {
+            showdown_effects_.add(showdown_animation_, DrawArgument(), 0);
+        }
+    }
+}
+
+void Mob::reveal_showdown() {
+    if (!showdown_pending_ || showdown_remaining_ <= 0) {
+        return;
+    }
+
+    showdown_pending_ = false;
+    showdown_pending_wait_ = 0;
+
+    if (showdown_has_effect_) {
+        showdown_animation_.reset();
+        showdown_effects_.add(showdown_animation_, DrawArgument(), 0);
+    }
+}
+
+void Mob::cancel_showdown() {
+    showdown_remaining_ = 0;
+    showdown_pending_ = false;
+    showdown_pending_wait_ = 0;
+    showdown_has_effect_ = false;
+    showdown_effects_ = RecurringEffect();
+}
+
 double Mob::current_walk_speed() const {
     const double speed = static_cast<double>(speed_)
                          + speed_change_ * Constants::MOB_WALK_SPEED_PER_POINT;
@@ -1221,6 +1358,11 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
 
     if (!dead_ && !dying_ && poison_remaining_ > 0 && !poison_pending_) {
         poison_effects_.drawabove(headpos, alpha);
+    }
+
+    if (!dead_ && !dying_ && showdown_remaining_ > 0 && showdown_has_effect_
+        && !showdown_pending_) {
+        showdown_effects_.drawabove(headpos, alpha);
     }
 
     for (const auto &number : dot_numbers_) {
@@ -1569,7 +1711,8 @@ std::pair<int32_t, bool> Mob::next_damage(double mindamage,
 void Mob::apply_damage(int32_t damage,
                        bool toleft,
                        uint8_t knockback,
-                       int16_t push_target_x) {
+                       int16_t push_target_x,
+                       uint64_t attack_id) {
     if (!can_receive_hit()) {
         return;
     }
@@ -1597,27 +1740,53 @@ void Mob::apply_damage(int32_t damage,
 
     if (dying_ && stance_ != Stance::DIE) {
         apply_death();
-    } else if (control_ && is_alive() && damage >= knockback_ && !is_boss_) {
-        // A frozen victim is not knocked back, so there is no slide to match with a turn:
-        // keep the facing it had when the ice landed instead of snapping to the attack side.
-        if (!is_frozen()) {
-            flip_ = toleft;
+    } else if (control_ && is_alive() && !is_boss_
+               && (damage >= knockback_
+                   || (attack_id != 0 && attack_id == last_knockback_attack_))) {
+        const bool same_attack = attack_id != 0
+                                 && attack_id == last_knockback_attack_;
+
+        // A multi-hit skill delivers its lines as separate blows in quick succession. Every
+        // line keeps the flinch up so the mob only starts recovering after the whole attack
+        // has landed; only the first qualifying line knocks it back and slides it, or the
+        // reset flinch would carry it farther with every line.
+        if (same_attack && pushing_) {
+            // The carried victim is already sliding at the arrow's speed; leave it alone.
+            return;
         }
 
         counter_ = Constants::MOB_WANDER_MS - Constants::MOB_HIT_GRACE_MS;
+
+        // A frozen victim is not knocked back, so there is no slide to match with a turn:
+        // keep the facing it had when the ice landed instead of snapping to the attack side.
+        if (!is_frozen() && stance_ != Stance::HIT) {
+            flip_ = toleft;
+        }
+
+        if (!same_attack) {
+            last_knockback_attack_ = attack_id;
+            knockback_remaining_ = Constants::MOB_HIT_GRACE_MS;
+
+            // The swung weapon's own push, from its img: only bow and crossbow files carry the
+            // key, and it rides on top of the flinch as a one-off shove, so their swings slide a
+            // mob further while every other weapon keeps the base flinch untouched.
+            if (knockback && can_move_ && !is_frozen()) {
+                phobj_.hspeed += (toleft ? -1.0 : 1.0)
+                                 * knockback * Constants::MOB_KNOCKBACK_SHOVE;
+            }
+        }
+
+        // Replay the flinch reaction for every landed line, so each blow reads as a hit instead
+        // of a number over a mob that has already recovered its pose.
         set_stance(Stance::HIT);
 
-        // The swung weapon's own push, from its img: only bow and crossbow files carry the key,
-        // and it rides on top of the flinch as a one-off shove, so their swings slide a mob
-        // further while every other weapon keeps the base flinch untouched.
-        if (knockback && can_move_ && !is_frozen()) {
-            phobj_.hspeed += (toleft ? -1.0 : 1.0)
-                             * knockback * Constants::MOB_KNOCKBACK_SHOVE;
+        if (!is_frozen()) {
+            animations_.at(Stance::HIT).reset();
         }
 
         // Dragon Pulse carries the victim down the arrow's line to the far end of the
         // shot. Hold the flinch open so next_move() cannot end it mid-slide.
-        if (push_target_x != 0 && can_move_ && !is_frozen()) {
+        if (!same_attack && push_target_x != 0 && can_move_ && !is_frozen()) {
             pushing_ = true;
             push_target_x_ = push_target_x;
             counter_ = 0;
@@ -1702,7 +1871,19 @@ void Mob::apply_death() {
 void Mob::start_death_pose() {
     death_falling_ = false;
     death_fall_time_ = 0;
+
+    // The flinch pose is the frame on screen when the death starts after the wait, and for these
+    // mobs it is also the first death frame. Playing that frame again reads as one extra frame
+    // before the body collapses; begin on the collapse instead.
+    const bool skip_repeated_flinch =
+        die_starts_with_hit_ && stance_ == Stance::HIT;
+
     set_stance(Stance::DIE);
+
+    if (skip_repeated_flinch && animations_.at(Stance::DIE).is_animated()) {
+        animations_.at(Stance::DIE).reset(1);
+    }
+
     die_sound_.play();
     dying_ = true;
 }
@@ -1767,6 +1948,19 @@ Point<int16_t> Mob::get_body_position() const {
                                  + (bounds.left() + bounds.right()) / 2),
             static_cast<int16_t>(position.y()
                                  + (bounds.top() + bounds.bottom()) / 2)};
+}
+
+int16_t Mob::clamp_hit_y(int16_t y) const {
+    const Rectangle<int16_t> bounds = animations_.at(stance_).get_bounds();
+    const Point<int16_t> feet = get_position();
+    const int32_t top = feet.y() + std::min(bounds.top(), bounds.bottom());
+    const int32_t bottom = feet.y() + std::max(bounds.top(), bounds.bottom());
+    // Screen y grows downward: the head anchor is the higher bound, the sprite bottom the
+    // lower one. Only a flash above the head (a jumping shooter) is pulled down onto it.
+    const int32_t head =
+        std::clamp(feet.y() + animations_.at(stance_).get_head().y(), top, bottom);
+
+    return static_cast<int16_t>(std::clamp<int32_t>(y, head, bottom));
 }
 
 const MobSkill &Mob::get_move(int32_t move_id, uint8_t level) {

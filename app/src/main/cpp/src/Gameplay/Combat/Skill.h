@@ -39,18 +39,19 @@ public:
 
     void apply_stats(const Char &user, Attack &attack) const override;
 
-    // 远程箭 (3000002) grants extra bow/crossbow reach in raw pixels. Shared by
-    // plain shots (Player::prepare_attack) and skills that replace their range.
-    static int16_t bow_range_bonus(const Char &user);
+    // 远程箭 (3000002) / 鹰眼 (4000001) grant extra bow / claw reach in raw pixels.
+    // Shared by plain shots (Player::prepare_attack) and skills that replace their range.
+    static int16_t ranged_range_bonus(const Char &user);
 
     void apply_hiteffects(const AttackUser &user,
                           Mob &target,
-                          bool hit_on_arrow_line,
-                          int16_t arrow_line_y) const override;
+                          const HitFlash &flash) const override;
 
     void apply_affected_effects(Char &user) const override;
 
     Animation get_bullet(const Char &user, int32_t bulletid) const override;
+
+    int32_t get_bullet_rotate_period(const Char &user, int32_t bulletid) const override;
 
     std::vector<Animation> get_chain_bullets(const Char &user) const override;
 

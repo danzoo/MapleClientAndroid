@@ -405,12 +405,33 @@ bool Player::can_shoot_bow_in_air() const {
     return bow_attack_capabilities_.airborne;
 }
 
-bool Player::can_shoot_bow_at_close_range() const {
-    return bow_attack_capabilities_.close_range;
+bool Player::can_shoot_at_close_range() const {
+    // UIStatsInfo prints this same percentage (50% base plus mastery skills). Rounding to
+    // whole percent keeps the float sum (0.5 + mastery) from landing just under the bar.
+    const int32_t mastery =
+        static_cast<int32_t>(std::lround(stats_.get_mastery() * 100.0f));
+
+    switch (get_weapontype()) {
+        case Weapon::BOW:
+        case Weapon::CROSSBOW:
+            return bow_attack_capabilities_.close_range
+                   || mastery >= Constants::BOW_CLOSE_RANGE_MASTERY;
+        case Weapon::CLAW:
+        case Weapon::GUN:
+            return mastery >= Constants::CLAW_GUN_CLOSE_RANGE_MASTERY;
+        default:
+            return false;
+    }
 }
 
 SpecialMove::ForbidReason Player::can_use(const SpecialMove &move, bool ignore_prone) const {
     const Weapon::Type weapon = get_weapontype();
+    if (move.is_skill() && SkillId::mage_requires_ground(move.get_id())
+        && (!phobj_.onground || phobj_.vforce < 0.0)) {
+        // Same jump-impulse caveat as the bow rule below; reject before MP fallback.
+        return SpecialMove::ForbidReason::FBR_OTHER;
+    }
+
     if (move.is_attack()
         && (weapon == Weapon::BOW || weapon == Weapon::CROSSBOW)
         && SkillId::bow_requires_ground(move.get_id())
@@ -459,6 +480,12 @@ Attack Player::prepare_attack(int32_t skill_id, bool close) const {
         // into CLOSE and let the weapon afterimage replace the default magic reach.
         attacktype = Attack::Type::MAGIC;
         degenerate = false;
+    } else if (skill && SkillId::needs_no_ammo(skill_id)) {
+        // 挑衅 is a ranged strike whose projectile is the skill's own show-card. With no
+        // throwing stars in the inventory it must stay RANGED instead of degenerating into
+        // a weak weapon swing; Skill::apply_stats supplies the skill ball for the visual.
+        attacktype = Attack::Type::RANGED;
+        degenerate = false;
     } else {
         Weapon::Type weapontype;
         weapontype = get_weapontype();
@@ -506,9 +533,9 @@ Attack Player::prepare_attack(int32_t skill_id, bool close) const {
         // Skills with their own lt/rb still replace this rectangle in apply_stats.
         const Rectangle<int16_t> ranged(Constants::DEFAULT_RANGED_LT,
                                          Constants::DEFAULT_RANGED_RB);
-        // 远程箭 buys extra bow/crossbow flight distance per level; the shared helper
+        // 远程箭/鹰眼 buy extra bow/claw flight distance per level; the shared helper
         // reads the pixel gain straight out of Skill.wz for both plain shots and skills.
-        const int16_t extra = Skill::bow_range_bonus(*this);
+        const int16_t extra = Skill::ranged_range_bonus(*this);
         attack.range = Rectangle<int16_t>(static_cast<int16_t>(ranged.left() - extra),
                                           ranged.right(),
                                           ranged.top(),
@@ -662,12 +689,21 @@ MobAttackResult Player::damage(const MobAttack &attack) {
 
 void Player::give_buff(Buff buff) {
     buffs_[buff.stat] = buff;
+
+    if (buff.stat == Buffstat::Id::SHADOWPARTNER) {
+        set_shadow_partner(buff.value > 0);
+    }
 }
 
 int32_t Player::cancel_buff(Buffstat::Id stat) {
     const int32_t skillid = buffs_[stat].skillid;
     buffs_[stat] = {};
     remove_recurring_effect();
+
+    if (stat == Buffstat::Id::SHADOWPARTNER) {
+        set_shadow_partner(false);
+    }
+
     return skillid;
 }
 
@@ -675,10 +711,15 @@ void Player::clear_buffs() {
     buffs_ = {};
     remove_recurring_effect();
     remove_magnet_effect();
+    set_shadow_partner(false);
 }
 
 bool Player::has_buff(Buffstat::Id stat) const {
     return buffs_[stat].value > 0;
+}
+
+int16_t Player::get_buff_value(Buffstat::Id stat) const {
+    return buffs_[stat].value;
 }
 
 void Player::change_skill(int32_t skill_id,

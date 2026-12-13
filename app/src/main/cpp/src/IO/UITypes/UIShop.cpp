@@ -19,6 +19,8 @@
 #include <string>
 
 #include "../Audio/Audio.h"
+#include "../Character/SkillBook.h"
+#include "../Character/SkillId.h"
 #include "../Components/AreaButton.h"
 #include "../Components/Charset.h"
 #include "../Components/BigButton.h"
@@ -38,6 +40,40 @@ auto fn_npc_shop_action = []<typename... T>(T && ...args) {
 // window's button pass fires every control whose bounds hold the press.
 constexpr int16_t CHECK_ZONE = 24;
 constexpr int16_t CHECK_BOX = 12;
+
+// Left of the tick strip, the per-row recharge button of a star/bullet stack. The row button stops
+// short of it for the same reason: one press must reach either the row or the button, never both.
+// The art is the 30x16 "Rech." frame the old shop drew beside each rechargable stack.
+constexpr int16_t RECHARGE_WIDTH = 30;
+constexpr int16_t RECHARGE_ZONE = 40;
+constexpr int16_t RECHARGE_HEIGHT = 16;
+constexpr int16_t RECHARGE_SLACK = (RECHARGE_ZONE - RECHARGE_WIDTH) / 2;
+
+bool is_rechargeable_item(int32_t itemid) {
+    // The same split the server uses to decide what it will refill: every star is 207xxxx, every
+    // bullet 233xxxx.
+    const int32_t group = itemid / 10000;
+
+    return group == 207 || group == 233;
+}
+
+
+// The per-row recharge art is only 30x16, which a finger cannot reliably land on. The drawn frame
+// stays that size; only the hit box grows, stopping short of the neighbour rows and the tick strip.
+class RowRechargeButton : public BigButton {
+public:
+    RowRechargeButton(const img::node &src, int16_t x, int16_t y) :
+        BigButton(src, x, y) {}
+
+    Rectangle<int16_t> bounds(Point<int16_t> parentpos) const override {
+        const Rectangle<int16_t> frame = BigButton::bounds(parentpos);
+
+        return Rectangle<int16_t>(frame.left() - 2,
+                                  frame.right() + 2,
+                                  frame.top() - 7,
+                                  frame.bottom() + 7);
+    }
+};
 
 // Taking a piece out of the character's bag and into the shop. A stack is asked for with a box that
 // starts filled at the most that can be sold, so the usual case is a press through the box rather
@@ -60,10 +96,13 @@ void sell_goods(int32_t itemid, int16_t slot, int16_t sellable) {
 }
 }  // namespace
 
-UIShop::UIShop(const CharLook &in_charlook, const Inventory &in_inventory) :
+UIShop::UIShop(const CharLook &in_charlook,
+               const Inventory &in_inventory,
+               const SkillBook &in_skills) :
     UIDragElement<PosSHOP>(),
     charlook_(in_charlook),
-    inventory_(in_inventory) {
+    inventory_(in_inventory),
+    skills_(in_skills) {
     img::node src = img::wz::ui["UIWindow2.img"]["Shop2"];
 
     img::node background = src["backgrnd"];
@@ -125,7 +164,7 @@ UIShop::UIShop(const CharLook &in_charlook, const Inventory &in_inventory) :
 
     for (int i = Buttons::SELL0; i <= Buttons::SELL8; i++) {
         Point<int16_t> pos(sell_x_, item_y + 42 * (i - Buttons::SELL0));
-        Point<int16_t> dim(sell_width_ - CHECK_ZONE, item_height);
+        Point<int16_t> dim(sell_width_ - CHECK_ZONE - RECHARGE_ZONE, item_height);
         buttons_[i] = std::make_unique<AreaButton>(pos, dim);
     }
 
@@ -134,6 +173,22 @@ UIShop::UIShop(const CharLook &in_charlook, const Inventory &in_inventory) :
                            item_y + 42 * (i - Buttons::CHECK0));
         Point<int16_t> dim(CHECK_ZONE, item_height);
         buttons_[i] = std::make_unique<AreaButton>(pos, dim);
+    }
+
+    // One refill button per visible sell row, standing just left of that row's tick strip. It is
+    // only shown on star/bullet stacks; update() decides per frame whether the row has one and
+    // whether it is still short of its limit.
+    img::node row_recharge = src["RowRecharge"];
+    const int16_t recharge_x = sell_x_ + sell_width_ - CHECK_ZONE - RECHARGE_ZONE
+                               + RECHARGE_SLACK;
+
+    for (int i = Buttons::RECH0; i <= Buttons::RECH8; i++) {
+        const int16_t row = i - Buttons::RECH0;
+        const int16_t y = item_y + 42 * row + (item_height - RECHARGE_HEIGHT) / 2;
+
+        buttons_[i] = std::make_unique<RowRechargeButton>(row_recharge, recharge_x, y);
+        buttons_[i]->set_active(false);
+        buttons_[i]->set_state(Button::State::DISABLED);
     }
 
     buy_selection_ = src["select"];
@@ -217,6 +272,100 @@ void UIShop::update() {
     std::string mesostr = std::to_string(num_mesos);
     string_format::split_number(mesostr);
     meso_label_.change_text(mesostr);
+
+    // The refill buttons follow whatever the visible rows hold: a scroll or a refill that rebuilt
+    // the list moves both the piece under each row and its count. Settling them here covers those
+    // without threading a refresh through every path, and a button BigButton is still wearing down
+    // is left alone until its pressed frame has had its time.
+    for (int i = 0; i < 9; i++) {
+        auto &button = buttons_[Buttons::RECH0 + i];
+
+        if (button->get_state() == Button::State::PRESSED) {
+            continue;
+        }
+
+        const SellItem *item = sell_state_.item_at_row(static_cast<int16_t>(i));
+
+        // A stack that is already full has nothing to charge, so the button is simply absent.
+        if (!item || !can_recharge(*item)) {
+            button->set_active(false);
+            continue;
+        }
+
+        button->set_active(true);
+        button->set_state(Button::State::NORMAL);
+    }
+
+    // BUY and SELL act on the row that is marked, so with nothing marked they have nothing to act
+    // on and wear their disabled art, which the button pass skips. A ticked row counts as marked
+    // for SELL, because the button is what sends the ticked set. A mark left pointing past the end
+    // of a rebuilt list (a sale shrank the bag) is no mark any more.
+    const bool buy_ready = buy_state_.selection >= 0
+                           && buy_state_.selection < buy_state_.last_slot;
+    const bool sell_ready =
+        sell_state_.has_checked()
+        || (sell_state_.selection >= 0
+            && sell_state_.selection < sell_state_.last_slot);
+
+    auto settle_action_button = [this](uint16_t id, bool ready) {
+        auto &button = buttons_[id];
+
+        if (button->get_state() == Button::State::PRESSED) {
+            return;
+        }
+
+        button->set_state(ready ? Button::State::NORMAL
+                                : Button::State::DISABLED);
+    };
+
+    settle_action_button(Buttons::BUY_ITEM, buy_ready);
+    settle_action_button(Buttons::SELL_ITEM, sell_ready);
+}
+
+int32_t UIShop::recharge_shortage(const SellItem &item) const {
+    // Only the USE tab can hold stars and bullets.
+    if (sell_state_.tab != InventoryType::Id::USE) {
+        return 0;
+    }
+
+    const int32_t itemid = item.get_id();
+
+    if (!is_rechargeable_item(itemid)) {
+        return 0;
+    }
+
+    const int32_t mastery = itemid / 10000 == 207
+                                ? skills_.get_level(SkillId::Id::CLAW_MASTERY)
+                                : skills_.get_level(SkillId::Id::GUN_MASTERY);
+
+    // Same limit the server will refill to: the record's own stack size, 100 when it carries none,
+    // plus ten per mastery level (Shop.recharge asks ItemInformationProvider for exactly this).
+    int32_t slotmax = ItemData::get(itemid).get_slotmax();
+
+    if (slotmax <= 0) {
+        slotmax = 100;
+    }
+
+    slotmax += mastery * 10;
+
+    const int32_t missing = slotmax - item.get_sellable();
+
+    return missing > 0 ? missing : 0;
+}
+
+bool UIShop::can_recharge(const SellItem &item) const {
+    return recharge_shortage(item) > 0;
+}
+
+int32_t UIShop::recharge_cost(const SellItem &item) const {
+    const int32_t missing = recharge_shortage(item);
+
+    if (missing <= 0) {
+        return -1;
+    }
+
+    // Same rule the server charges by: one meso per point of the projectile's attack.
+    return ItemData::get(item.get_id()).get_watk() * missing;
 }
 
 Button::State UIShop::button_pressed(uint16_t buttonid) {
@@ -245,6 +394,18 @@ Button::State UIShop::button_pressed(uint16_t buttonid) {
         sell_state_.toggle(buttonid - Buttons::CHECK0);
 
         return Button::State::NORMAL;
+    }
+    constexpr Range<uint16_t> recharge(Buttons::RECH0, Buttons::RECH8);
+
+    if (recharge.contains(buttonid)) {
+        const int16_t row = buttonid - Buttons::RECH0;
+        const SellItem *item = sell_state_.item_at_row(row);
+
+        if (item && can_recharge(*item)) {
+            fn_npc_shop_action(item->get_slot());
+        }
+
+        return Button::State::PRESSED;
     }
     switch (buttonid) {
         case Buttons::BUY_ITEM: buy_state_.buy(); return Button::State::PRESSED;
@@ -375,7 +536,8 @@ Cursor::State UIShop::send_cursor(bool clicked, Point<int16_t> cursorpos) {
     int16_t slot = slot_by_position(yoff);
     bool on_row = slot >= 0 && slot <= 8;
     bool on_buy = on_row && xoff >= buy_x_ && xoff <= buy_width_;
-    bool on_sell = on_row && xoff >= sell_x_ && xoff <= sell_x_ + sell_width_ - CHECK_ZONE;
+    bool on_sell = on_row && xoff >= sell_x_
+                   && xoff <= sell_x_ + sell_width_ - CHECK_ZONE - RECHARGE_ZONE;
 
     if (clicked && (on_buy || on_sell)) {
         // The second click on a row sells the piece it stands on. That one leaves the preview down:
@@ -479,7 +641,24 @@ void UIShop::changeselltab(InventoryType::Id type) {
 
     sell_state_.change_tab(inventory_, type, meso_);
 
-    sell_slider_.setrows(5, sell_state_.last_slot);
+    // A rebuild of the same tab (a refill or a sale sends the inventory) must keep the list where
+    // the player left it. The slider's own row is what the thumb is placed by, so it goes back to
+    // the same row; a row that no longer exists (the list shrank) falls back to the last one the
+    // slider would allow.
+    const int16_t row_max = sell_state_.last_slot - 5;
+
+    if (sell_state_.offset > row_max) {
+        sell_state_.offset = row_max > 0 ? row_max : 0;
+    }
+
+    sell_slider_.setrows(sell_state_.offset, 5, sell_state_.last_slot);
+
+    // The refill price lives on the row's own subtitle line and is read off the count, which this
+    // rebuild has just refreshed: a stack the refill has topped up loses both the price and (with
+    // it, in update) the button.
+    for (SellItem &item : sell_state_.items) {
+        item.set_recharge_price(recharge_cost(item));
+    }
 
     for (size_t i = Buttons::SELL0; i <= Buttons::SELL8; i++) {
         if (i - Buttons::SELL0 < sell_state_.last_slot) {
@@ -535,8 +714,7 @@ void UIShop::modify(InventoryType::Id type) {
 }
 
 void UIShop::confirm_transaction(uint8_t result) {
-    // The server sends 0x00 for a purchase and 0x08 for a sale. This shop UI
-    // does not send recharge requests, which would also be confirmed with 0x08.
+    // The server sends 0x00 for a purchase and 0x08 for a sale or a recharge.
     if (!is_active() || (result != 0x00 && result != 0x08)) {
         return;
     }
@@ -647,7 +825,7 @@ UIShop::BuyItem::BuyItem(Texture cur,
 
     std::string mesostr = std::to_string(price_);
     string_format::split_number(mesostr);
-    price_label_.change_text(mesostr + "meso");
+    price_label_.change_text(mesostr + " meso");
 }
 
 void UIShop::BuyItem::draw(Point<int16_t> pos) const {
@@ -677,10 +855,13 @@ UIShop::SellItem::SellItem(int32_t item_id,
     sellable_ = count;
     slot_ = s;
     show_count_ = sc;
+    recharge_price_ = -1;
 
     name_label_ =
         Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT);
     price_label_ =
+        Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT);
+    recharge_label_ =
         Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT);
 
     std::string name = idata.get_name();
@@ -694,7 +875,7 @@ UIShop::SellItem::SellItem(int32_t item_id,
     int32_t price = idata.get_price();
     std::string mesostr = std::to_string(price);
     string_format::split_number(mesostr);
-    price_label_.change_text(mesostr + "meso");
+    price_label_.change_text(mesostr + " meso");
 }
 
 void UIShop::SellItem::draw(Point<int16_t> pos) const {
@@ -709,6 +890,28 @@ void UIShop::SellItem::draw(Point<int16_t> pos) const {
 
     name_label_.draw(pos + Point<int16_t>(84, 6));
     price_label_.draw(pos + Point<int16_t>(84, 24));
+
+    if (recharge_price_ >= 0) {
+        recharge_label_.draw(pos
+                             + Point<int16_t>(84 + price_label_.width() + 6, 24));
+    }
+}
+
+void UIShop::SellItem::set_recharge_price(int32_t price) {
+    if (price == recharge_price_) {
+        return;
+    }
+
+    recharge_price_ = price;
+
+    if (price < 0) {
+        recharge_label_.change_text("");
+        return;
+    }
+
+    std::string text = std::to_string(price);
+    string_format::split_number(text);
+    recharge_label_.change_text("补充：" + text + " meso");
 }
 
 int32_t UIShop::SellItem::get_id() const {
@@ -835,13 +1038,14 @@ void UIShop::SellState::change_tab(const Inventory &inventory,
                                    Texture meso) {
     // Ticks belong to the tab they were made on; carrying them into another tab would tick pieces
     // the player never looked at. A rebuild of the same tab keeps them, minus whatever left the bag.
+    // The scroll follows the same rule: a refill or a sale inside the tab leaves the list where it
+    // was, only a real tab switch starts at the top.
     if (newtab != tab) {
         checked_slots.clear();
+        offset = 0;
     }
 
     tab = newtab;
-
-    offset = 0;
 
     items.clear();
 
@@ -921,6 +1125,16 @@ void UIShop::SellState::show_item(int16_t slot, Point<int16_t> anchor) {
         int32_t itemid = item.get_id();
         UI::get().show_item(Tooltip::Parent::SHOP, itemid, anchor);
     }
+}
+
+const UIShop::SellItem *UIShop::SellState::item_at_row(int16_t row) const {
+    const int16_t slot = row + offset;
+
+    if (row < 0 || slot < 0 || slot >= last_slot) {
+        return nullptr;
+    }
+
+    return &items[slot];
 }
 
 void UIShop::SellState::sell(bool skip_confirmation) const {

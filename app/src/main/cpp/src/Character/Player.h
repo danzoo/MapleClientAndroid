@@ -100,7 +100,10 @@ public:
     };
     void set_bow_attack_capabilities(BowAttackCapabilities capabilities);
     bool can_shoot_bow_in_air() const;
-    bool can_shoot_bow_at_close_range() const;
+
+    // Whether the equipped ranged weapon may fire at a mob it is standing on. Weapon mastery
+    // supplies this: 70% for bow/crossbow, 80% for claw/gun (plus the bow capability override).
+    bool can_shoot_at_close_range() const;
 
     // Validate the requested skill before choosing a prone/basic fallback when ignore_prone is set.
     SpecialMove::ForbidReason can_use(const SpecialMove &move, bool ignore_prone = false) const;
@@ -130,6 +133,9 @@ public:
 
     // Return whether the buff is active.
     bool has_buff(Buffstat::Id stat) const;
+
+    // The stat value carried by the buff packet (0 when the stat is not active).
+    int16_t get_buff_value(Buffstat::Id stat) const;
 
     // Change a skill
     void change_skill(int32_t skill_id,

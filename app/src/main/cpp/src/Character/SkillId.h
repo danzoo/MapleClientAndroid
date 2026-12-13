@@ -181,15 +181,22 @@ enum Id : uint32_t {
     SNIPE = 3221007,
     FROST_PREY = 3221005,
 
+    // Rogue
+    KEEN_EYES = 4000001,
+    DOUBLE_THROW = 4001344,
+
     // Assassin
     CLAW_MASTERY = 4100000,
+    CRITICAL_THROW = 4100001,
 
     // Hermit
+    SHADOW_PARTNER = 4111002,
     AVENGER = 4111005,
     FLASH_JUMP = 4111006,
 
     // Night Lord
     TRIPLE_THROW = 4121007,
+    TAUNT = 41003,  // 挑衅, shared by 412/422 (4.img)
 
     // Bandit
     DAGGER_MASTERY = 4200000,
@@ -235,6 +242,13 @@ constexpr bool is_booster_skill(int32_t id) {
     }
 }
 
+// Double Throw fires two stars from one action, but the weapon's attack ("fu") sound is
+// armed once per cast from the afterimage's first frame, so the client replays it for the
+// second star's release.
+constexpr bool repeats_attack_sound_per_projectile(int32_t id) {
+    return id == DOUBLE_THROW;
+}
+
 // Legacy bow/crossbow action rules are not encoded in Skill.wz's jump stat (a buff bonus).
 constexpr bool bow_melee(int32_t id) {
     return id == POWER_KNOCKBACK_BOW || id == POWER_KNOCKBACK_CROSSBOW;
@@ -262,6 +276,35 @@ constexpr bool bow_requires_ground(int32_t id) {
     }
 }
 
+// Mage skills cannot start an airborne cast in v83: with the character off the ground
+// the key does nothing. The plain staff swing is not listed here.
+constexpr bool mage_requires_ground(int32_t id) {
+    switch (id) {
+        case ENERGY_BOLT:            // 2001004 魔法弹
+        case MAGIC_CLAW:             // 2001005 魔法双击
+        case FIRE_ARROW:             // 2101004 火焰箭
+        case POISON_BREATH:          // 2101005 毒雾术
+        case 2201004:                // 冰冻术
+        case 2201005:                // 雷电术
+        case 2301005:                // 圣箭术
+        case EXPLOSION:              // 2111002 末日烈焰
+        case POISON_MIST:            // 2111003 致命毒雾
+        case ELEMENT_COMPOSITION_FP: // 2111006 火毒合击
+        case 2211003:                // 落雷枪
+        case 2211006:                // 冰雷合击
+        case 2311004:                // 圣光
+        case 2311005:                // 巫毒术
+        case FIRE_DEMON:             // 2121003 火凤球
+        case ICE_DEMON:              // 2221003 冰凤球
+        case PARALYZE:               // 2121006 连环爆破
+        case CHAIN_LIGHTNING:        // 2221006 链环闪电
+        case 2221007:                // 落霜冰破
+        case 2321008:                // 圣光普照
+        case METEOR_SHOWER: return true; // 2121007 天降落星
+        default: return false;
+    }
+}
+
 constexpr bool bow_has_minimum_range(int32_t id) {
     switch (id) {
         case 0:
@@ -275,6 +318,36 @@ constexpr bool bow_has_minimum_range(int32_t id) {
         case ICE_SHOT:
         case SNIPE: return true;
         // Knockback/area attacks and Dragon Pulse remain usable against nearby mobs.
+        default: return false;
+    }
+}
+
+// A star cannot be thrown at a mob the character is standing on; like the bow's minimum
+// range, the attack key degrades to a claw swing instead.
+constexpr bool claw_has_minimum_range(int32_t id) {
+    switch (id) {
+        case 0:
+        case DOUBLE_THROW:  // 4001344
+        case 4101005:       // 生命吸收 (Drain)
+        case AVENGER:       // 4111005
+        case TRIPLE_THROW:  // 4121007
+            return true;
+        default: return false;
+    }
+}
+
+// A bullet cannot leave at a mob the character is standing on either; a gun swings instead
+// of firing. Grenade, Blank Shot, Recoil Shot, Homing Beacon and Air Strike are exempt.
+constexpr bool gun_has_minimum_range(int32_t id) {
+    switch (id) {
+        case 0:
+        case 5201001:  // 快枪手 (Double Shot)
+        case 5211004:  // 烈焰喷射 (Flamethrower)
+        case 5211005:  // 寒冰喷射 (Ice Splitter)
+        case 5221004:  // 金属风暴 (Rapid Fire)
+        case 5221007:  // 急速射 (Battleship Cannon)
+        case 5221008:  // 重量炮击 (Battleship Torpedo)
+            return true;
         default: return false;
     }
 }
@@ -297,6 +370,28 @@ constexpr bool uses_bow_range_bonus(int32_t id) {
             return true;
         default: return false;
     }
+}
+
+// Skills whose hit strip / flight distance must also grow with 鹰眼 (4000001).
+// Plain throwing-star shots get the bonus in Player::prepare_attack; these skills
+// override the range there, so Skill::apply_stats re-applies it after their range
+// is set. Kept in sync with the claw half of Skill::ranged_range_bonus.
+constexpr bool uses_claw_range_bonus(int32_t id) {
+    switch (id) {
+        case DOUBLE_THROW:  // 4001344
+        case 4101005:       // 生命吸收 (Drain)
+        case AVENGER:       // 4111005
+        case TRIPLE_THROW:  // 4121007
+        case TAUNT:         // 41003 挑衅
+            return true;
+        default: return false;
+    }
+}
+
+// 挑衅 (41003) throws the skill's own show-card at the mobs instead of a throwing star.
+// It is a ranged claw strike with no ammunition requirement, and the server consumes none.
+constexpr bool needs_no_ammo(int32_t id) {
+    return id == TAUNT;
 }
 
 // Skills whose WZ lt/rb is a blast rectangle centred on the arrow's first victim rather
@@ -331,11 +426,13 @@ constexpr bool is_sky_fall_barrage(int32_t id) {
 // One straight projectile instead of one aimed projectile per victim: it keeps flying parallel
 // to the firing line and strikes every mob it passes, in path order. 31006 shares Iron Arrow
 // (Crossbowman) and Piercing Arrow (Marksman); 31004 shares Dragon Pulse for bow/crossbow. The
-// archmage demon orbs (2121003/2221003) fly the same way through every selected mob.
+// archmage demon orbs (2121003/2221003) fly the same way through every selected mob, as does
+// Avenger's single star through its mobCount targets.
 constexpr bool is_piercing_projectile(int32_t id) {
     switch (id) {
         case IRON_ARROW:
         case DRAGON_PULSE_BOW:
+        case AVENGER:
         case FIRE_DEMON:
         case ICE_DEMON:
             return true;

@@ -83,6 +83,8 @@ SkillData::SkillData(int32_t id) {
             : 0;
         int32_t item_con = sub["itemCon"].get_integer(0);
         int32_t item_con_no = sub["itemConNo"].get_integer(0);
+        int32_t x = sub["x"].get_integer(0);
+        int32_t y = sub["y"].get_integer(0);
         int32_t level = string_conversion::or_default<int32_t>(sub.name(), -1);
 
         stats_.emplace(std::piecewise_construct,
@@ -104,7 +106,9 @@ SkillData::SkillData(int32_t id) {
                                              range,
                                              teleport_range,
                                              item_con,
-                                             item_con_no));
+                                             item_con_no,
+                                             x,
+                                             y));
     }
 
     element_ = std::string(src["elemAttr"]);
@@ -171,7 +175,14 @@ SkillData::SkillData(int32_t id) {
                 break;
         }
     } else {
-        req_weapon_ = Weapon::by_value(100 + (int32_t)src["weapon"]);
+        // 5001003 (Double Shot) names its node "weapon " with a trailing space, unlike
+        // every other skill, so accept both spellings.
+        img::node weapon_node = src["weapon"];
+        if (weapon_node.data_type() != img::node::type::integer) {
+            weapon_node = src["weapon "];
+        }
+
+        req_weapon_ = Weapon::by_value(100 + (int32_t)weapon_node);
         req_weapon_alt_ = Weapon::Type::NONE;
 
         // `weapon` can only name one type. `weapon2` is an optional WZ node that
@@ -324,9 +335,13 @@ int32_t SkillData::flags_of(int32_t id) const {
         { 4001344, ATTACK | RANGED },         // 双飞斩
         // Assassin
         { 4101005, ATTACK | RANGED },         // 生命吸收
+        // Hermit
+        { SkillId::AVENGER, ATTACK | RANGED }, // 吸血镖
         // Night Lord
         { 41004, ATTACK | RANGED },         // 忍者伏击
+        { SkillId::TAUNT, ATTACK | RANGED }, // 挑衅
         { 4121008, ATTACK | RANGED },         // 忍者冲击
+        { SkillId::TRIPLE_THROW, ATTACK | RANGED }, // 三飞杀
         // Bandit
         { 4201004, ATTACK },                  // 神通术
         { 4201005, ATTACK },                  // 回旋斩
@@ -582,6 +597,8 @@ const SkillData::Stats &SkillData::get_stats(int32_t level) const {
                                                   0.0f,
                                                   0.0f,
                                                   Rectangle<int16_t>(),
+                                                  0,
+                                                  0,
                                                   0,
                                                   0,
                                                   0);

@@ -130,6 +130,16 @@ constexpr uint16_t DROP_SOUND_COOLDOWN_MS = 120;
 constexpr uint16_t PORTAL_COOLDOWN_MS = 384;
 constexpr uint16_t OTHERCHAR_BUFFER_MS = 400;
 
+// Pixels the 影分身 (Shadow Partner, 4111002) silhouette stands behind its caster, measured along
+// the ground opposite the facing direction. The clone reuses the caster's live look state, so it
+// copies every stance, attack swing and expression while the buff lasts.
+constexpr int16_t SHADOW_PARTNER_OFFSET = 30;
+
+// On a rope or ladder there is no "behind": the clone hangs below the climber instead, and
+// turning or mounting a rope slides it to the new spot rather than snapping there.
+constexpr int16_t SHADOW_PARTNER_CLIMB_OFFSET = 40;
+constexpr float SHADOW_PARTNER_SLIDE_MS = 80.0f;
+
 // How long a body that has just leapt off a rope or ladder is kept from grabbing that same one back.
 // A leap leaves along the rope rather than past an end of it, and the key is still held, so without
 // this the next frame undoes the jump. Other ropes stay grabbable during the cooldown so a mid-air
@@ -216,6 +226,16 @@ constexpr uint16_t MULTI_HIT_SPREAD_MS = 100;
 // a few pixels tall. The front-back stagger comes from MULTI_HIT_SPREAD_MS.
 constexpr int16_t ARROW_SPREAD_Y = 2;
 
+// Double Throw leaves its second star on the plain MULTI_HIT_SPREAD_MS beat, which keeps the two
+// stars close enough in flight to read as one streak. This extra gap widens the front/back pair:
+// the second star - with its damage and its release sound - moves back by this much, while the
+// first star keeps the afterimage's release frame.
+constexpr uint16_t DOUBLE_THROW_STAR_GAP_MS = 100;
+
+// 影分身's Avenger star leaves after the caster's own star. At BULLET_SPEED this beat also sets
+// how much later the clone's doubled blow lands on each victim it passes.
+constexpr uint16_t AVENGER_SHADOW_STAR_GAP_MS = 120;
+
 // An angry mob is not handed a different movement loop; it only gets a say in the one the wander
 // already runs. This is how often its next stance is chosen to close on the player rather than
 // rolled as usual, and the horizontal distance under which it stops bothering to close - a mob's
@@ -234,13 +254,22 @@ constexpr double BULLET_SPEED = 750.0;
 constexpr Point<int16_t> DEFAULT_RANGED_LT(-370, -96);
 constexpr Point<int16_t> DEFAULT_RANGED_RB(0, 96);
 
+// The stat window's weapon mastery percentage (50% base plus mastery skills) that waives a
+// ranged weapon's minimum shooting range: at or above it, point-blank shots fire normally
+// instead of degrading to a melee swing. Read live from CharStats, so any future mastery
+// source applies without touching the combat code.
+constexpr int32_t BOW_CLOSE_RANGE_MASTERY = 70;
+constexpr int32_t CLAW_GUN_CLOSE_RANGE_MASTERY = 80;
+
 // Fallback skill and projectile hitboxes expand from a point at the physical feet.
 // Reach the resolved top/bottom over the first 300px, then retain a rectangular tail.
 // Shorter ranges compress the cone; explicit img and afterimage ranges stay rectangular.
 constexpr int16_t DEFAULT_ATTACK_TAPER_LENGTH = 300;
 
 // Projectile launch offsets relative to the physical feet position, also used for line of sight.
-// These do not shift the separate attack hitbox.
+// These do not shift the separate attack hitbox. SHOOT_LINE_Y is also the hand-height line that
+// per-mob hit flashes are drawn and aimed shots fly on, so the flash and the projectile meet;
+// both are clamped into the victim's sprite (Mob::clamp_hit_y) when the shooter is above it.
 constexpr int16_t MUZZLE_X = 30;
 constexpr int16_t SHOOT_LINE_Y = -26;
 

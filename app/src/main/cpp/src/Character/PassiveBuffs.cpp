@@ -78,6 +78,11 @@ void BerserkBuff::apply_to(CharStats &stats, img::node level) const {
     stats.set_damagepercent(damagepercent);
 }
 
+void CriticalThrowBuff::apply_to(CharStats &stats, img::node level) const {
+    stats.add_critical(static_cast<float>(level["prop"]) / 100);
+    stats.add_critdamage(static_cast<float>(level["damage"]) / 100);
+}
+
 PassiveBuffs::PassiveBuffs() {
     // Beginner
     buffs_[SkillId::Id::ANGEL_BLESSING] = std::make_unique<AngelBlessingBuff>();
@@ -127,6 +132,8 @@ PassiveBuffs::PassiveBuffs() {
     // Assassin
     buffs_[SkillId::Id::CLAW_MASTERY] =
         std::make_unique<WeaponMasteryBuff<Weapon::Type::CLAW>>();
+    buffs_[SkillId::Id::CRITICAL_THROW] =
+        std::make_unique<CriticalThrowBuff>();
 
     // Bandit
     buffs_[SkillId::Id::DAGGER_MASTERY] =

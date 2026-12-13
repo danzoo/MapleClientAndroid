@@ -17,6 +17,7 @@
 
 #include <vector>
 
+#include "../../Constants.h"
 #include "../../Template/BoolPair.h"
 #include "../MapleMap/Mob.h"
 
@@ -28,8 +29,7 @@ public:
 
     virtual void apply(const AttackUser &user,
                        Mob &target,
-                       bool hit_on_arrow_line = false,
-                       int16_t arrow_line_y = 0) const = 0;
+                       const HitFlash &flash = {}) const = 0;
 
     virtual void collect_textures(std::vector<const Texture *> &textures) const {}
 
@@ -42,30 +42,55 @@ protected:
             z_ = src["z"];
         }
 
-        void apply(Mob &target,
-                   bool flip,
-                   bool hit_on_arrow_line,
-                   int16_t arrow_line_y) const {
+        void apply(const AttackUser &user,
+                   Mob &target,
+                   const HitFlash &flash) const {
             Point<int16_t> shift;
 
-            if (hit_on_arrow_line) {
-                // Piercing arrows fly level, so the flash belongs on the line they cross the
-                // body at, not above the mob's head. Keep it centred on the body horizontally.
-                const Point<int16_t> body = target.get_body_position();
-                const Point<int16_t> feet = target.get_position();
-                shift = { static_cast<int16_t>(body.x() - feet.x()),
-                          static_cast<int16_t>(arrow_line_y - feet.y()) };
-            } else {
-                switch (pos_) {
-                    case 0: shift = target.get_head_position() - target.get_position(); break;
-                    default: break;
+            switch (flash.mode) {
+                case HitFlash::Mode::Impact: {
+                    // The shot stopped on this point. Draw the flash there instead of on the
+                    // victim's pose anchor, so it replaces the projectile's last frame exactly.
+                    const Point<int16_t> feet = target.get_position();
+                    shift = { static_cast<int16_t>(flash.point.x() - feet.x()),
+                              static_cast<int16_t>(flash.point.y() - feet.y()) };
+                    break;
+                }
+                case HitFlash::Mode::ArrowLine: {
+                    // Piercing arrows fly level, so the flash belongs on the line they cross the
+                    // body at, not above the mob's head. Keep it centred on the body horizontally.
+                    const Point<int16_t> body = target.get_body_position();
+                    const Point<int16_t> feet = target.get_position();
+                    shift = { static_cast<int16_t>(body.x() - feet.x()),
+                              static_cast<int16_t>(flash.point.y() - feet.y()) };
+                    break;
+                }
+                case HitFlash::Mode::Pose:
+                default: {
+                    switch (pos_) {
+                        case 0: {
+                            // The WZ `pos` 0 anchor sits on the mob's head. Draw the flash on
+                            // the shooter's hand-height line instead, where the projectile
+                            // arrives, keeping the WZ head offset for the horizontal position.
+                            const Point<int16_t> head = target.get_head_position();
+                            const Point<int16_t> feet = target.get_position();
+                            const int16_t hand_y = static_cast<int16_t>(
+                                user.origin.y() + Constants::SHOOT_LINE_Y);
+                            const int16_t hit_y = target.clamp_hit_y(hand_y);
+                            shift = { static_cast<int16_t>(head.x() - feet.x()),
+                                      static_cast<int16_t>(hit_y - feet.y()) };
+                            break;
+                        }
+                        default: break;
+                    }
+                    break;
                 }
             }
 
             // One keyed instance per mob: a fresh hit restarts the crystal
             // instead of stacking a second copy at a different phase. All
             // targets therefore play the same frames at the same rate.
-            target.show_effect(animation_, shift, z_, flip, EFFECT_KEY_HIT);
+            target.show_effect(animation_, shift, z_, user.flip, EFFECT_KEY_HIT);
         }
 
         void collect_textures(std::vector<const Texture *> &textures) const {
@@ -82,7 +107,7 @@ protected:
 // No animation
 class NoHitEffect : public SkillHitEffect {
 public:
-    void apply(const AttackUser &, Mob &, bool, int16_t) const override {}
+    void apply(const AttackUser &, Mob &, const HitFlash &) const override {}
 };
 
 // A single animation
@@ -92,8 +117,7 @@ public:
 
     void apply(const AttackUser &user,
                Mob &target,
-               bool hit_on_arrow_line,
-               int16_t arrow_line_y) const override;
+               const HitFlash &flash) const override;
 
     void collect_textures(std::vector<const Texture *> &textures) const override;
 
@@ -108,8 +132,7 @@ public:
 
     void apply(const AttackUser &user,
                Mob &target,
-               bool hit_on_arrow_line,
-               int16_t arrow_line_y) const override;
+               const HitFlash &flash) const override;
 
     void collect_textures(std::vector<const Texture *> &textures) const override;
 
@@ -124,8 +147,7 @@ public:
 
     void apply(const AttackUser &user,
                Mob &target,
-               bool hit_on_arrow_line,
-               int16_t arrow_line_y) const override;
+               const HitFlash &flash) const override;
 
     void collect_textures(std::vector<const Texture *> &textures) const override;
 
@@ -140,8 +162,7 @@ public:
 
     void apply(const AttackUser &user,
                Mob &target,
-               bool hit_on_arrow_line,
-               int16_t arrow_line_y) const override;
+               const HitFlash &flash) const override;
 
     void collect_textures(std::vector<const Texture *> &textures) const override;
 
@@ -156,8 +177,7 @@ public:
 
     void apply(const AttackUser &user,
                Mob &target,
-               bool hit_on_arrow_line,
-               int16_t arrow_line_y) const override;
+               const HitFlash &flash) const override;
 
     void collect_textures(std::vector<const Texture *> &textures) const override;
 

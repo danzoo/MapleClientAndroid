@@ -24,6 +24,7 @@ BulletData::BulletData(int32_t itemid) : item_data_(ItemData::get(itemid)) {
     img::node src = img::wz::item["Consume"][prefix + ".img"][strid];
 
     bullet_ = src["bullet"];
+    rotate_period_ = src["bullet"]["rotatePeriod"].get_integer(0);
     watk_ = src["info"]["incPAD"];
 }
 
@@ -41,6 +42,10 @@ int16_t BulletData::get_watk() const {
 
 const Animation &BulletData::get_animation() const {
     return bullet_;
+}
+
+int32_t BulletData::get_rotate_period() const {
+    return rotate_period_;
 }
 
 const ItemData &BulletData::get_itemdata() const {

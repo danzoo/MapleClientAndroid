@@ -19,6 +19,7 @@
 #include <iostream>
 #include <map>
 
+#include "../../Character/SkillId.h"
 #include "Mob.h"
 #include "OptionalCreator.h"
 
@@ -142,11 +143,38 @@ void MapMobs::send_movement(int32_t oid,
 void MapMobs::send_attack(AttackResult &result,
                           const Attack &attack,
                           const std::vector<int32_t> &targets,
-                          uint8_t mobcount) {
+                          uint8_t mobcount,
+                          int16_t shadow_pct) {
     flush_spawn_events();
+    if (attack.skill == SkillId::TAUNT) {
+        // 挑衅 never hurts the mob: the hit only carries the targets so the server
+        // can put SHOWDOWN on them. Shadow Partner must not add a second line either.
+        shadow_pct = 0;
+    }
     for (const auto &target : targets) {
         if (auto mob = mobs_.get<Mob>(target)) {
-            result.damage_lines[target] = mob->get().calculate_damage(attack);
+            std::vector<std::pair<int32_t, bool>> lines =
+                attack.skill == SkillId::TAUNT
+                    ? std::vector<std::pair<int32_t, bool>>(
+                          attack.hitcount, std::pair<int32_t, bool>(0, false))
+                    : mob->get().calculate_damage(attack);
+            if (shadow_pct > 0) {
+                // 影分身 adds one line per hit. It copies the already-rolled hit at the
+                // skill's percentage, so a miss stays a miss; the crit multiplier is undone
+                // first because the shadow's own blow is not a crit.
+                const double scale = shadow_pct / 100.0;
+                const double crit =
+                    attack.critdamage > 1.0f ? attack.critdamage : 1.0;
+                const size_t base_count = lines.size();
+                lines.reserve(base_count * 2);
+
+                for (size_t i = 0; i < base_count; i++) {
+                    const int32_t amount = lines[i].first;
+                    const double raw = lines[i].second ? amount / crit : amount;
+                    lines.emplace_back(static_cast<int32_t>(raw * scale), false);
+                }
+            }
+            result.damage_lines[target] = std::move(lines);
             result.target_positions[target] = mob->get().get_position();
             result.mobcount++;
 
@@ -168,12 +196,22 @@ void MapMobs::apply_damage(int32_t oid,
                            const SpecialMove &move,
                            uint8_t knockback,
                            int16_t push_target_x,
-                           bool hit_on_arrow_line,
-                           int16_t arrow_line_y) {
+                           const HitFlash &flash,
+                           uint64_t attack_id) {
     flush_spawn_events();
     if (auto mob = mobs_.get<Mob>(oid); mob && mob->get().can_receive_hit()) {
-        mob->get().apply_damage(damage, toleft, knockback, push_target_x);
-        move.apply_hiteffects(user, *mob, hit_on_arrow_line, arrow_line_y);
+        mob->get().apply_damage(damage, toleft, knockback, push_target_x, attack_id);
+        move.apply_hiteffects(user, *mob, flash);
+    }
+}
+
+void MapMobs::apply_hit_effects(int32_t oid,
+                                const AttackUser &user,
+                                const SpecialMove &move,
+                                const HitFlash &flash) {
+    flush_spawn_events();
+    if (auto mob = mobs_.get<Mob>(oid); mob && mob->get().can_receive_hit()) {
+        move.apply_hiteffects(user, *mob, flash);
     }
 }
 
@@ -202,6 +240,13 @@ void MapMobs::reveal_poison(int32_t oid, int32_t move_id) {
     flush_spawn_events();
     if (auto mob = mobs_.get<Mob>(oid); mob) {
         mob->get().reveal_poison(move_id);
+    }
+}
+
+void MapMobs::reveal_showdown(int32_t oid) {
+    flush_spawn_events();
+    if (auto mob = mobs_.get<Mob>(oid); mob) {
+        mob->get().reveal_showdown();
     }
 }
 
@@ -291,6 +336,13 @@ Point<int16_t> MapMobs::get_mob_body_position(int32_t oid) const {
         return mob->get().get_body_position();
     }
     return Point<int16_t>(0, 0);
+}
+
+int16_t MapMobs::clamp_mob_hit_y(int32_t oid, int16_t y) const {
+    if (auto mob = mobs_.get<const Mob>(oid)) {
+        return mob->get().clamp_hit_y(y);
+    }
+    return y;
 }
 
 MapObjects *MapMobs::get_mobs() {

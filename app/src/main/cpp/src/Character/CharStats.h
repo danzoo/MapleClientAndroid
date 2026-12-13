@@ -52,6 +52,10 @@ public:
 
     void set_reducedamage(float reducedamage);
 
+    void add_critical(float critical);
+
+    void add_critdamage(float critdamage);
+
     void change_job(uint16_t id);
 
     int32_t calculate_damage(int32_t mobatk) const;

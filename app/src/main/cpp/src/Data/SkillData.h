@@ -48,6 +48,11 @@ public:
         // Consumable item required to cast (WZ `itemCon`/`itemConNo`); 0 when none.
         int32_t item_con;
         int32_t item_con_no;
+        // The level node's generic `x`/`y` values. Buff skills that do not use damage/matk
+        // carry their effect magnitudes here (e.g. Shadow Partner's basic-attack and
+        // skill-attack damage percentages).
+        int32_t x;
+        int32_t y;
 
         constexpr Stats(float damage,
                         int32_t matk,
@@ -66,7 +71,9 @@ public:
                         Rectangle<int16_t> range,
                         int32_t teleport_range,
                         int32_t item_con,
-                        int32_t item_con_no) :
+                        int32_t item_con_no,
+                        int32_t x,
+                        int32_t y) :
             damage(damage),
             matk(matk),
             fixdamage(fixdamage),
@@ -84,7 +91,9 @@ public:
             range(range),
             teleport_range(teleport_range),
             item_con(item_con),
-            item_con_no(item_con_no) {}
+            item_con_no(item_con_no),
+            x(x),
+            y(y) {}
     };
 
     // Skill flags, unfortunately these just have to be hard-coded

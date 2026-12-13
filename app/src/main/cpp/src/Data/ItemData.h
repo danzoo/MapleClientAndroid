@@ -54,6 +54,12 @@ public:
     // Returns the level required to use this item, or 0 when it has no level requirement.
     int16_t get_reqlevel() const;
 
+    // Returns the item's own stack limit (WZ info/slotMax), or 0 when the record has none.
+    int16_t get_slotmax() const;
+
+    // Returns the attack a projectile adds (WZ info/incPAD), or 0 when the record has none.
+    int16_t get_watk() const;
+
     // Returns the item's name loaded from the String resources.
     const std::string &get_name() const;
 
@@ -87,6 +93,8 @@ private:
     int32_t price_;
     int8_t gender_;
     int16_t req_level_;
+    int16_t slot_max_;
+    int16_t watk_;
     std::string name_;
     std::string desc_;
     std::string category_;

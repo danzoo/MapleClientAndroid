@@ -34,6 +34,9 @@ public:
     // Returns the bullet animation.
     const Animation &get_animation() const;
 
+    // Returns the WZ `bullet/rotatePeriod` in ms, or 0 when the bullet does not spin.
+    int32_t get_rotate_period() const;
+
     // Returns the general item data.
     const ItemData &get_itemdata() const;
 
@@ -47,6 +50,7 @@ private:
     const ItemData &item_data_;
 
     Animation bullet_;
+    int32_t rotate_period_;
     int16_t watk_;
 };
 }  // namespace ms

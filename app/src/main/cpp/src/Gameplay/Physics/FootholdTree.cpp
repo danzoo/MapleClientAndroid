@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <iostream>
 #include <limits>
 #include <vector>
@@ -505,6 +506,44 @@ void FootholdTree::prepare_drop(PhysicsObject &object) const {
             }
             object.drop_footholds.push_back(next.id());
             cur = &next;
+        }
+    }
+    std::sort(object.drop_footholds.begin(), object.drop_footholds.end());
+
+    // A map may store one platform as several coincident floors. Perion's smith ledge is written
+    // twice (groups 2 and 45, 1-2 px apart), and the walk above only follows prev/next inside one
+    // chain, so the duplicate would still catch the down-jump hop and the character would land
+    // back where he started. Release every floor that shares the dropped surface.
+    const size_t chain_size = object.drop_footholds.size();
+    constexpr double surface_tolerance = 2.0;
+    constexpr int min_overlap = 3;
+    for (const auto &entry : footholds_) {
+        const Foothold &candidate = entry.second;
+        if (!candidate.id() || candidate.is_wall()
+            || std::binary_search(object.drop_footholds.begin(),
+                                  object.drop_footholds.begin()
+                                      + static_cast<std::ptrdiff_t>(chain_size),
+                                  candidate.id())) {
+            continue;
+        }
+        bool coincident = false;
+        for (size_t i = 0; i < chain_size && !coincident; ++i) {
+            const Foothold &base = get_fh(object.drop_footholds[i]);
+            const int lo = std::max(base.l(), candidate.l());
+            const int hi = std::min(base.r(), candidate.r());
+            if (hi - lo < min_overlap) {
+                continue;
+            }
+            bool same = true;
+            for (int s = 0; s <= 2 && same; ++s) {
+                const double x = lo + static_cast<double>(hi - lo) * s / 2.0;
+                same = std::abs(base.ground_below(x) - candidate.ground_below(x))
+                       <= surface_tolerance;
+            }
+            coincident = same;
+        }
+        if (coincident) {
+            object.drop_footholds.push_back(candidate.id());
         }
     }
     std::sort(object.drop_footholds.begin(), object.drop_footholds.end());

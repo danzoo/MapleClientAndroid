@@ -22,6 +22,23 @@
 #include "../Template/Rectangle.h"
 
 namespace ms {
+// Where a skill's hit sprite is placed on the mob it struck.
+struct HitFlash {
+    enum class Mode {
+        // WZ `hit/0/pos`: the victim's own anchor (head or feet, per the skill image).
+        Pose,
+        // A piercing shot's flight line: the flash sits at that world y, centred on the body.
+        ArrowLine,
+        // Exactly on the world point a projectile stopped at, so the shot's last drawn frame
+        // and the flash share one position.
+        Impact,
+    };
+
+    Mode mode = Mode::Pose;
+    // ArrowLine: world y of the flight line. Impact: the projectile's stop point.
+    Point<int16_t> point;
+};
+
 struct Attack {
     enum Type { CLOSE, RANGED, MAGIC };
 
@@ -180,5 +197,8 @@ struct AttackUser {
     uint16_t level;
     bool second_weapon;
     bool flip;
+    // The attacker's feet when the attack was extracted. The hit flash rides on the
+    // hand-height line above this point, the same line aimed projectiles fly on.
+    Point<int16_t> origin;
 };
 }  // namespace ms

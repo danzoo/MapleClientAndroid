@@ -21,6 +21,16 @@
 #include "../Constants.h"
 
 namespace ms {
+namespace {
+// The critical set carries the burst that sits behind the leading digit as a canvas of its
+// own next to the glyphs, so the charset above never draws it. One static copy serves every
+// number; its origin already places it left of and above the shared pen position.
+Texture &critical_effect() {
+    static Texture effect(img::wz::effect["BasicEff.img"]["NoCri1"]["effect"]);
+    return effect;
+}
+}  // namespace
+
 DamageNumber::DamageNumber(Type t, int32_t damage, int16_t starty, int16_t x) {
     type_ = t;
 
@@ -78,6 +88,10 @@ void DamageNumber::draw(double viewx, double viewy, float alpha) const {
     if (miss_) {
         charsets_[type_][true].draw('M', { position, interopc });
     } else {
+        if (type_ == DamageNumber::Type::CRITICAL) {
+            critical_effect().draw({ position, interopc });
+        }
+
         charsets_[type_][false].draw(first_num_, { position, interopc });
 
         if (multiple_) {
@@ -174,6 +188,7 @@ void DamageNumber::init() {
         true,
         img::wz::effect["BasicEff.img"]["NoCri0"],
         Charset::Alignment::LEFT);
+    critical_effect();
     charsets_[DamageNumber::Type::TOPLAYER].set(
         false,
         img::wz::effect["BasicEff.img"]["NoViolet1"],

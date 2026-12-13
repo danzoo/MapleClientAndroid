@@ -30,15 +30,25 @@ void RegularAttack::apply_stats(const Char &user, Attack &attack) const {
     attack.stance = user.get_look().get_stance();
 
     if (attack.type == Attack::CLOSE) {
-        attack.range = user.get_afterimage().get_range();
+        // A claw or gun swing is one of several random jabs/slashes; use the band covering
+        // all of them, the same one the close-range test uses, instead of the drawn move's box.
+        const Weapon::Type weapon = user.get_weapontype();
+        attack.range = (weapon == Weapon::CLAW || weapon == Weapon::GUN)
+                           ? user.get_look().get_degenerate_range()
+                           : user.get_afterimage().get_range();
         attack.preserve_rectangular_range = true;
     }
 }
 
-void RegularAttack::apply_hiteffects(const AttackUser &, Mob &, bool, int16_t) const {}
+void RegularAttack::apply_hiteffects(const AttackUser &, Mob &, const HitFlash &) const {}
 
 Animation RegularAttack::get_bullet(const Char &user, int32_t bulletid) const {
     return bullet_.get(user, bulletid);
+}
+
+int32_t RegularAttack::get_bullet_rotate_period(const Char &user,
+                                                int32_t bulletid) const {
+    return bullet_.get_rotate_period(user, bulletid);
 }
 
 bool RegularAttack::is_attack() const {

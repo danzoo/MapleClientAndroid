@@ -52,6 +52,13 @@ uint64_t next_hit_token() {
     return token.fetch_add(1, std::memory_order_relaxed) + 1;
 }
 
+// Extra real-time delay inserted between the successive projectiles of one cast. The first
+// projectile keeps the afterimage's release frame; every later one moves back by this much,
+// which is what sets the front/back spacing of Double Throw's two stars in flight.
+uint16_t projectile_gap_extra_ms(int32_t skill) {
+    return skill == SkillId::DOUBLE_THROW ? Constants::DOUBLE_THROW_STAR_GAP_MS : 0;
+}
+
 // The small chain blasts start while the primary blast is still expanding.
 constexpr int64_t LTRB_BLAST_CHAIN_DELAY_MS = 120;
 
@@ -79,12 +86,16 @@ Combat::Combat(Player &player,
     bullet_effects_(
         [&](const BulletEffect &effect) { apply_bullet_effect(effect); }),
     damage_effects_(
-        [&](const DamageEffect &effect) { apply_damage_effect(effect); }) {}
+        [&](const DamageEffect &effect) { apply_damage_effect(effect); }),
+    delayed_attack_sounds_([&](const DelayedAttackSound &) {
+        player_.replay_attack_sound();
+    }) {}
 
 void Combat::clear() {
     attack_results_.clear();
     bullet_effects_.clear();
     damage_effects_.clear();
+    delayed_attack_sounds_.clear();
     bullets_.clear();
     damage_numbers_.clear();
     explosions_.clear();
@@ -423,6 +434,7 @@ void Combat::update() {
     attack_results_.update();
     bullet_effects_.update();
     damage_effects_.update();
+    delayed_attack_sounds_.update();
     teleport_.update();
 
     bullets_.remove_if([&](BulletEffect &mb) {
@@ -457,13 +469,31 @@ void Combat::update() {
 
         if (mb.damageeffect.hit_token != 0
             && mobs_.has_pending_hit(target_oid, mb.damageeffect.hit_token)) {
-            mb.target = mobs_.get_mob_body_position(target_oid);
+            if (mb.damageeffect.explosion_stage == 0) {
+                // Aimed shot: track the victim live, its body centre horizontally and the
+                // hand-height line clamped into its current sprite. Explosion arrows keep the
+                // blast point they were launched at, so the arrow lands where the blast appears.
+                const Point<int16_t> body =
+                    mobs_.get_mob_body_position(target_oid);
+                mb.target = Point<int16_t>(
+                    body.x(), mobs_.clamp_mob_hit_y(target_oid, mb.aim_y));
+            }
             Bullet::Flight flight = mb.bullet.update(mb.target);
 
             switch (flight) {
-                case Bullet::Flight::ARRIVED:
+                case Bullet::Flight::ARRIVED: {
+                    // The shot stopped here on its last drawn frame. Pin the hit flash to that
+                    // point so it appears exactly where the projectile disappeared.
+                    const Point<double> stop = mb.bullet.get_position();
+                    mb.damageeffect.flash = {
+                        HitFlash::Mode::Impact,
+                        Point<int16_t>(
+                            static_cast<int16_t>(std::lround(stop.x())),
+                            static_cast<int16_t>(std::lround(stop.y())))
+                    };
                     apply_bullet_damage(mb);
                     break;
+                }
                 case Bullet::Flight::FLYING:
                     mobs_.expect_hit(target_oid, 2 * Constants::TIMESTEP);
                     break;
@@ -562,8 +592,11 @@ void Combat::use_move(int32_t move_id) {
     SpecialMove::ForbidReason reason = player_.can_use(*move, is_teleport);
     const Weapon::Type weapontype = player_.get_weapontype();
     const bool bow = weapontype == Weapon::BOW || weapontype == Weapon::CROSSBOW;
+    const bool claw = weapontype == Weapon::CLAW;
+    const bool gun = weapontype == Weapon::GUN;
     const bool ammo_weapon = weapontype == Weapon::BOW || weapontype == Weapon::CROSSBOW
                             || weapontype == Weapon::CLAW;
+    const bool close_range_unlocked = player_.can_shoot_at_close_range();
     bool close = move->is_attack() && SkillId::bow_melee(move->get_id());
 
     // Out of arrows/bolts/stars, a skill that needs them still warns why it did not fire even
@@ -574,9 +607,9 @@ void Combat::use_move(int32_t move_id) {
     }
 
     if (bow && move->is_attack() && SkillId::bow_has_minimum_range(move->get_id())
-        && !player_.can_shoot_bow_at_close_range()
+        && !close_range_unlocked
         && (reason == SpecialMove::FBR_NONE || reason == SpecialMove::FBR_BULLETCOST)
-        && has_close_bow_target()) {
+        && has_close_ranged_target()) {
         // Without the close-range unlock, use the basic move in its entirety: no skill MP,
         // multiplier, effect or projectile. With it, retain the shot and its resource checks.
         // Invalid/unlearned/cooling skills and locked airborne shots cannot enter this fallback.
@@ -585,6 +618,36 @@ void Combat::use_move(int32_t move_id) {
         reason = player_.can_use(*move);
         if (reason == SpecialMove::FBR_BULLETCOST) {
             reason = SpecialMove::FBR_NONE; // A weapon swing does not consume arrows.
+        }
+    }
+
+    // A claw has the bow's minimum range: the star cannot leave at a mob the character is
+    // standing on, so the key swings the claw instead of throwing. The whole skill is
+    // dropped - no MP, multiplier, effect or star is spent.
+    if (claw && move->is_attack() && SkillId::claw_has_minimum_range(move->get_id())
+        && !close_range_unlocked
+        && (reason == SpecialMove::FBR_NONE || reason == SpecialMove::FBR_BULLETCOST)
+        && has_close_ranged_target()) {
+        move = &get_move(0);
+        close = true;
+        reason = player_.can_use(*move);
+        if (reason == SpecialMove::FBR_BULLETCOST) {
+            reason = SpecialMove::FBR_NONE; // A claw swing does not consume stars.
+        }
+    }
+
+    // A gun shares that minimum range: the bullet cannot leave at a mob the character is
+    // standing on, so the key swings the gun instead. The skill is dropped whole - no MP,
+    // multiplier, effect or bullet is spent.
+    if (gun && move->is_attack() && SkillId::gun_has_minimum_range(move->get_id())
+        && !close_range_unlocked
+        && (reason == SpecialMove::FBR_NONE || reason == SpecialMove::FBR_BULLETCOST)
+        && has_close_ranged_target()) {
+        move = &get_move(0);
+        close = true;
+        reason = player_.can_use(*move);
+        if (reason == SpecialMove::FBR_BULLETCOST) {
+            reason = SpecialMove::FBR_NONE; // A gun swing does not consume bullets.
         }
     }
 
@@ -605,7 +668,7 @@ void Combat::use_move(int32_t move_id) {
     }
 }
 
-bool Combat::has_close_bow_target() const {
+bool Combat::has_close_ranged_target() const {
     const Point<int16_t> origin = player_.get_attack_origin();
     const bool toleft = !player_.getflip();
     // Candidate afterimage lt/rb share the physical feet anchor with the melee hitbox.
@@ -646,6 +709,7 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
         move.apply_actions(player_, attack.type);
 
         player_.set_afterimage(move.get_id());
+        schedule_extra_attack_sounds(move, player_);
 
         if (move.get_id() == SkillId::DRAGONS_ROAR
             || SkillId::is_sky_fall_barrage(move.get_id())) {
@@ -871,7 +935,32 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
             }
         }
 
-        mobs_.send_attack(result, attack, mob_targets, mobcount);
+        // 影分身 (4111002) makes the clone land one extra hit per line. The WZ level node
+        // gives two shares: `x` for basic attacks and `y` for skill attacks. The buff packet's
+        // value is the `x` the server actually applied, which covers GM-buffed levels too.
+        int16_t shadow_pct = 0;
+        if (player_.has_buff(Buffstat::Id::SHADOWPARTNER)) {
+            const int16_t buff_pct =
+                player_.get_buff_value(Buffstat::Id::SHADOWPARTNER);
+            const SkillData::Stats &shadow_stats =
+                SkillData::get(SkillId::SHADOW_PARTNER)
+                    .get_stats(player_.get_skilllevel(SkillId::SHADOW_PARTNER));
+
+            shadow_pct = attack.skill != 0 ? static_cast<int16_t>(shadow_stats.y)
+                                           : buff_pct;
+            if (shadow_pct <= 0) {
+                shadow_pct = buff_pct;
+            }
+        }
+
+        if (shadow_pct > 0 && move.get_id() != SkillId::TAUNT) {
+            // The packet's numDamage nibble must match the doubled line list, and the
+            // targetless projectile path draws one star per declared hit.
+            result.hitcount =
+                static_cast<uint8_t>(std::min<int32_t>(15, attack.hitcount * 2));
+        }
+
+        mobs_.send_attack(result, attack, mob_targets, mobcount, shadow_pct);
         result.attacker = player_.get_oid();
         extract_effects(player_, move, result);
 
@@ -944,6 +1033,24 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
         } else {
             fn_use_skill(moveid, level);
         }
+    }
+}
+
+void Combat::schedule_extra_attack_sounds(const SpecialMove &move,
+                                          const Char &user) {
+    if (!SkillId::repeats_attack_sound_per_projectile(move.get_id())) {
+        return;
+    }
+
+    // The weapon sound is armed once, at the afterimage's first frame, so the caster's
+    // watch already plays it on the first star. Replay it at the second star's release,
+    // which is get_attackdelay(1) after the cast (MULTI_HIT_SPREAD_MS, speed-scaled) plus
+    // whatever extra gap that star was actually given.
+    const uint16_t second = static_cast<uint16_t>(
+        user.get_attackdelay(1) + projectile_gap_extra_ms(move.get_id()));
+
+    if (second > 0) {
+        delayed_attack_sounds_.push(second, DelayedAttackSound {});
     }
 }
 
@@ -1042,6 +1149,8 @@ void Combat::apply_bullet_effect(const BulletEffect &effect) {
     }
 
     if (bullet_effect.bullet.settarget(effect.target)) {
+        // Already touching the muzzle: resolve on the spot, with the spark on the victim.
+        bullet_effect.damageeffect.flash = { HitFlash::Mode::Impact, effect.target };
         apply_bullet_damage(bullet_effect);
         bullets_.pop_back();
     }
@@ -1089,10 +1198,15 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
         }
     }
 
-    Point<int16_t> head_position =
-        mobs_.get_mob_head_position(effect.target_oid);
-    damage_numbers_.push_back(effect.number);
-    damage_numbers_.back().set_x(head_position.x());
+    // 挑衅 lands its show card without hurting the mob: no number, no flinch, no hit
+    // reaction. The blow only exists to make the server apply SHOWDOWN on every target.
+    const bool marker_only = effect.move_id == SkillId::TAUNT;
+    if (!marker_only) {
+        Point<int16_t> head_position =
+            mobs_.get_mob_head_position(effect.target_oid);
+        damage_numbers_.push_back(effect.number);
+        damage_numbers_.back().set_x(head_position.x());
+    }
 
     // The freeze status packet arrives when the server processes the hit, which is before a
     // queued arrow or spellball has flown to the target. Release the pending freeze here so the
@@ -1109,16 +1223,24 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
     // any other skill here so its number can never appear before the red tint.
     mobs_.reveal_poison(effect.target_oid, effect.move_id);
 
+    // 挑衅's show card waits for the same frame, so it never appears before the throw.
+    mobs_.reveal_showdown(effect.target_oid);
+
     const SpecialMove &move = get_move(effect.move_id);
-    mobs_.apply_damage(effect.target_oid,
-                       effect.damage,
-                       effect.toleft,
-                       effect.user,
-                       move,
-                       effect.knockback,
-                       effect.push_target_x,
-                       effect.hit_on_arrow_line,
-                       effect.arrow_line_y);
+    if (marker_only) {
+        // 挑衅 keeps the skill's hit sprite and sound, but never damages or staggers.
+        mobs_.apply_hit_effects(effect.target_oid, effect.user, move, effect.flash);
+    } else {
+        mobs_.apply_damage(effect.target_oid,
+                           effect.damage,
+                           effect.toleft,
+                           effect.user,
+                           move,
+                           effect.knockback,
+                           effect.push_target_x,
+                           effect.flash,
+                           effect.attack_id);
+    }
     mobs_.finish_hit(effect.target_oid, effect.hit_token);
 }
 
@@ -1522,7 +1644,11 @@ void Combat::extract_effects(const Char &user,
     AttackUser attack_user = { user.get_skilllevel(move.get_id()),
                                user.get_level(),
                                user.is_twohanded(),
-                               !result.toleft };
+                               !result.toleft,
+                               user.get_position() };
+    // Every damage line of this cast shares one id, so a multi-hit skill flinches and
+    // knocks its victim back on the first blow only.
+    const uint64_t attack_id = next_hit_token();
 
     // Sky-fall ultimates resolve their damage against the whole lt/rb box, but their
     // `tile` impacts belong on the platforms inside that box. Spawning them here (the
@@ -1710,10 +1836,10 @@ void Combat::extract_effects(const Char &user,
                     move.get_id()
                 };
                 effect.hit_token = token;
-                // The arc ends on the victim's body centre, so the hit flash has to
-                // appear there too instead of at the mob's default hit anchor.
-                effect.hit_on_arrow_line = true;
-                effect.arrow_line_y = body.y();
+                effect.attack_id = attack_id;
+                // The arc ends on the victim's body centre, so the hit flash is pinned to that
+                // same point instead of the mob's default hit anchor.
+                effect.flash = { HitFlash::Mode::Impact, body };
 
                 damage_effects_.push(static_cast<int64_t>(arrival), effect);
             }
@@ -1737,6 +1863,8 @@ void Combat::extract_effects(const Char &user,
 
     if (result.bullet) {
         Animation bullet_anim = move.get_bullet(user, result.bullet);
+        const int32_t bullet_rotate_period =
+            move.get_bullet_rotate_period(user, result.bullet);
         Point<int16_t> origin = user.get_position();
 
         if (SkillId::is_piercing_projectile(result.skill)) {
@@ -1787,38 +1915,83 @@ void Combat::extract_effects(const Char &user,
             const bool push = SkillId::pushes_pierced_victims(result.skill);
             const int16_t far_x = static_cast<int16_t>(
                 origin.x() + (result.toleft ? -flight : flight));
+
+            // 影分身 throws a second Avenger star from behind the caster. The doubled damage
+            // lines are split evenly between the two stars - the second half is the clone's
+            // low-percentage copy - and the trailing star releases its share when it passes
+            // each victim, so the two blows land in front/back stages.
+            const bool staged_shadow =
+                result.skill == SkillId::AVENGER && user.has_shadow_partner();
+            const int16_t behind = static_cast<int16_t>(
+                result.toleft ? Constants::SHADOW_PARTNER_OFFSET
+                              : -Constants::SHADOW_PARTNER_OFFSET);
+            const uint16_t shadow_hitdelay = static_cast<uint16_t>(
+                hitdelay + Constants::AVENGER_SHADOW_STAR_GAP_MS);
+            const Point<int16_t> shadow_origin =
+                staged_shadow ? origin + Point<int16_t>(behind, 0) : origin;
+            const int16_t shadow_muzzle_x =
+                Bullet::muzzle(shadow_origin, result.toleft).x();
+
             std::vector<PierceHit> pierce;
+            std::vector<PierceHit> shadow_pierce;
             for (const auto &victim : path) {
                 const auto &vec = result.damage_lines.at(victim.oid);
                 std::vector<DamageNumber> numbers = place_numbers(victim.oid, vec);
+                const size_t split =
+                    staged_shadow ? vec.size() / 2 : vec.size();
 
-                // The arrow reaches BULLET_SPEED px/s, so the reservation has to last
-                // until the flight actually crosses this victim.
-                const int32_t travel_ms = static_cast<int32_t>(
-                    std::abs(static_cast<int32_t>(victim.body_x) - muzzle_x) * 1000.0
-                    / Constants::BULLET_SPEED);
-                const uint16_t arrival = static_cast<uint16_t>(
-                    hitdelay + travel_ms + 2 * Constants::TIMESTEP);
+                for (size_t i = 0; i < vec.size(); i++) {
+                    const bool shadow_line = i >= split;
+                    const uint16_t launch = shadow_line ? shadow_hitdelay : hitdelay;
+                    const int16_t from_muzzle =
+                        shadow_line ? shadow_muzzle_x : muzzle_x;
 
-                size_t i = 0;
-                for (auto &number : numbers) {
-                    DamageEffect effect { attack_user, number, vec[i].first,
-                                          result.toleft, victim.oid, move.get_id() };
+                    // The star reaches BULLET_SPEED px/s, so the reservation has to last
+                    // until the flight actually crosses this victim.
+                    const int32_t travel_ms = static_cast<int32_t>(
+                        std::abs(static_cast<int32_t>(victim.body_x) - from_muzzle)
+                        * 1000.0 / Constants::BULLET_SPEED);
+                    const uint16_t arrival = static_cast<uint16_t>(
+                        launch + travel_ms + 2 * Constants::TIMESTEP);
+
+                    DamageEffect effect { attack_user, std::move(numbers[i]),
+                                          vec[i].first, result.toleft,
+                                          victim.oid, move.get_id() };
                     effect.hit_token = reserve_hit(victim.oid, i, arrival);
-                    effect.hit_on_arrow_line = SkillId::pierces_on_arrow_line(result.skill);
-                    effect.arrow_line_y = arrow_line_y;
+                    effect.attack_id = attack_id;
+                    if (SkillId::pierces_on_arrow_line(result.skill)) {
+                        // Arrow-like shots flash on the line they cross the body at.
+                        effect.flash = {
+                            HitFlash::Mode::ArrowLine,
+                            Point<int16_t>(0, arrow_line_y)
+                        };
+                    }
                     if (push) {
                         effect.push_target_x = far_x;
                     }
-                    pierce.push_back({ std::move(effect), victim.body_x });
-                    i++;
+                    auto &list = shadow_line ? shadow_pierce : pierce;
+                    list.push_back({ std::move(effect), victim.body_x });
                 }
             }
 
-            Bullet hit_bullet { bullet_anim, origin, result.toleft };
+            Bullet hit_bullet { bullet_anim, origin, result.toleft,
+                                bullet_rotate_period };
             bullet_effects_.emplace(hitdelay, DamageEffect {}, std::move(hit_bullet),
-                                    target, std::vector<DamageEffect> {},
+                                    target, static_cast<int16_t>(0),
+                                    std::vector<DamageEffect> {},
                                     std::move(pierce));
+
+            if (staged_shadow) {
+                Bullet shadow_bullet { bullet_anim, shadow_origin,
+                                       result.toleft, bullet_rotate_period };
+                bullet_effects_.emplace(shadow_hitdelay,
+                                        DamageEffect {},
+                                        std::move(shadow_bullet),
+                                        target + Point<int16_t>(behind, 0),
+                                        static_cast<int16_t>(0),
+                                        std::vector<DamageEffect> {},
+                                        std::move(shadow_pierce));
+            }
         } else if (SkillId::is_ltrb_blast(result.skill)) {
             // These skills fire one arrow; the blast at its impact point damages every listed
             // victim. The ordinary path below would spawn one arrow per damage line, which
@@ -1887,6 +2060,7 @@ void Combat::extract_effects(const Char &user,
                         result.toleft, oid,    move.get_id()
                     };
                     effect.hit_token = reserve_hit(oid, i, hitdelay);
+                    effect.attack_id = attack_id;
                     victims.push_back(std::move(effect));
                     i++;
                 }
@@ -1917,17 +2091,24 @@ void Combat::extract_effects(const Char &user,
                 splash.push_back(std::move(victim));
             }
 
-            Bullet hit_bullet { bullet_anim, origin, result.toleft };
+            Bullet hit_bullet { bullet_anim, origin, result.toleft,
+                                bullet_rotate_period };
             bullet_effects_.emplace(hitdelay,
                                     std::move(impact),
                                     std::move(hit_bullet),
                                     target,
+                                    static_cast<int16_t>(0),
                                     std::move(splash));
         } else {
+            // Aimed shots fly level with the shooter's hand instead of climbing to each
+            // victim's body centre, so they meet the hit flash drawn on that same line.
+            const int16_t aim_y = static_cast<int16_t>(
+                origin.y() + Constants::SHOOT_LINE_Y);
+
             for (const auto &[oid, wait] : order) {
                 const auto &vec = result.damage_lines.at(oid);
                 std::vector<DamageNumber> numbers = place_numbers(oid, vec);
-                Point<int16_t> body = mobs_.get_mob_body_position(oid);
+                const Point<int16_t> body = mobs_.get_mob_body_position(oid);
 
                 size_t n = numbers.size();
                 size_t i = 0;
@@ -1938,19 +2119,29 @@ void Combat::extract_effects(const Char &user,
                         result.toleft, oid,    move.get_id()
                     };
 
-                    uint16_t hitdelay = user.get_attackdelay(i) + wait;
+                    uint16_t hitdelay = static_cast<uint16_t>(
+                        user.get_attackdelay(i) + wait
+                        + static_cast<uint16_t>(i)
+                            * projectile_gap_extra_ms(result.skill));
                     effect.hit_token = reserve_hit(oid, i, hitdelay);
+                    effect.attack_id = attack_id;
 
                     int16_t yoff = static_cast<int16_t>(
                         (static_cast<int32_t>(i) * 2 - static_cast<int32_t>(n) + 1)
                         * Constants::ARROW_SPREAD_Y / 2);
                     Bullet hit_bullet { bullet_anim, origin + Point<int16_t>(0, yoff),
-                                        result.toleft };
+                                        result.toleft, bullet_rotate_period };
+                    // Desired flight line; the per-frame re-target re-clamps it into the
+                    // victim's sprite as it animates. On arrival the hit flash is pinned to
+                    // wherever the shot actually stopped, so both share one position.
+                    const int16_t flight_y = static_cast<int16_t>(aim_y + yoff);
+                    const int16_t target_y = mobs_.clamp_mob_hit_y(oid, flight_y);
 
                     bullet_effects_.emplace(hitdelay,
                                             std::move(effect),
                                             hit_bullet,
-                                            body + Point<int16_t>(0, yoff));
+                                            Point<int16_t>(body.x(), target_y),
+                                            flight_y);
                     i++;
                 }
             }
@@ -1967,11 +2158,14 @@ void Combat::extract_effects(const Char &user,
                     int16_t yoff = static_cast<int16_t>(
                         (i * 2 - result.hitcount + 1) * Constants::ARROW_SPREAD_Y / 2);
                     Bullet hit_bullet { bullet_anim, origin + Point<int16_t>(0, yoff),
-                                        result.toleft };
-                    bullet_effects_.emplace(user.get_attackdelay(i),
-                                            std::move(effect),
-                                            hit_bullet,
-                                            target + Point<int16_t>(0, yoff));
+                                        result.toleft, bullet_rotate_period };
+                    bullet_effects_.emplace(
+                        user.get_attackdelay(i)
+                            + static_cast<uint16_t>(i)
+                                * projectile_gap_extra_ms(result.skill),
+                        std::move(effect),
+                        hit_bullet,
+                        target + Point<int16_t>(0, yoff));
                 }
             }
         }
@@ -1991,15 +2185,11 @@ void Combat::extract_effects(const Char &user,
                                                : user.get_attackdelay(i)));
                 uint64_t token = reserve_hit(oid, i, hitdelay);
 
-                damage_effects_.emplace(hitdelay,
-                                        attack_user,
-                                        number,
-                                        vec[i].first,
-                                        result.toleft,
-                                        oid,
-                                        move.get_id(),
-                                        result.knockback,
-                                        token);
+                DamageEffect effect { attack_user,   number, vec[i].first,
+                                      result.toleft, oid,    move.get_id(),
+                                      result.knockback, token };
+                effect.attack_id = attack_id;
+                damage_effects_.emplace(hitdelay, std::move(effect));
 
                 i++;
             }

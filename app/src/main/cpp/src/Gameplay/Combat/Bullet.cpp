@@ -29,9 +29,11 @@ Point<int16_t> Bullet::muzzle(Point<int16_t> origin, bool toleft) {
 
 Bullet::Bullet(Animation a,
                Point<int16_t> origin,
-               bool toleft) :
+               bool toleft,
+               int32_t rotate_period_ms) :
     animation_(std::move(a)),
-    flip_(toleft) {
+    flip_(toleft),
+    rotate_period_ms_(rotate_period_ms) {
     const Point<int16_t> start = muzzle(origin, toleft);
 
     move_obj_.set_x(start.x());
@@ -40,17 +42,26 @@ Bullet::Bullet(Animation a,
 
 void Bullet::draw(double viewx, double viewy, float alpha) const {
     Point<int16_t> bulletpos = move_obj_.get_absolute(viewx, viewy, alpha);
-    DrawArgument args(angle_, bulletpos, flip_, 1.0f);
+    DrawArgument args(angle_ + spin_, bulletpos, flip_, 1.0f);
     animation_.draw(args, alpha);
 }
 
 bool Bullet::settarget(Point<int16_t> target) {
-    double xdelta = target.x() - move_obj_.crnt_x();
-    double ydelta = target.y() - move_obj_.crnt_y();
+    const double xdelta = target.x() - move_obj_.crnt_x();
+    const double ydelta = target.y() - move_obj_.crnt_y();
 
-    if (std::abs(xdelta) < 10.0) {
+    // A victim already at the muzzle is struck immediately instead of spawning a flight.
+    if (std::abs(xdelta) < 10.0 && std::abs(ydelta) < 10.0) {
         return true;
     }
+
+    aim_at(target);
+    return false;
+}
+
+void Bullet::aim_at(Point<int16_t> target) {
+    double xdelta = target.x() - move_obj_.crnt_x();
+    double ydelta = target.y() - move_obj_.crnt_y();
 
     flip_ = xdelta > 0.0;
 
@@ -64,8 +75,6 @@ bool Bullet::settarget(Point<int16_t> target) {
     // velocity; screen Y points down, so leftward shots need the opposite angle.
     angle_ = static_cast<float>(
         std::atan2(move_obj_.vspeed, std::abs(move_obj_.hspeed)) * (flip_ ? 1.0 : -1.0));
-
-    return false;
 }
 
 Point<double> Bullet::get_position() const {
@@ -79,20 +88,40 @@ bool Bullet::is_travelling_right() const {
 Bullet::Flight Bullet::update(Point<int16_t> target) {
     animation_.update();
 
-    const Point<double> before(move_obj_.crnt_x(), move_obj_.crnt_y());
-    const bool to_right = move_obj_.hspeed > 0.0;
-    const auto has_arrived = [to_right](double xdelta) {
-        // Mirror the same ten-pixel arrival tolerance for both flight directions.
-        return to_right ? xdelta < 10 : xdelta > -10;
-    };
-    if (has_arrived(target.x() - before.x())) {
-        // A moving target may have reached/passed the arrow since the previous update.
+    // Spin the sprite at the WZ period while the flight keeps advancing. The phase is kept
+    // apart from the flight tilt so the per-frame re-aim cannot reset the spin.
+    if (rotate_period_ms_ > 0) {
+        constexpr float TAU = 6.283185307179586f;
+        spin_ += TAU * Constants::TIMESTEP / rotate_period_ms_;
+        if (spin_ >= TAU) {
+            spin_ -= TAU;
+        }
+    }
+
+    if (landed_) {
         return Flight::ARRIVED;
     }
 
+    // Home in on the live target: the direction is re-derived every frame instead of being
+    // frozen at launch, so a walking or flying victim stays in the shot's path.
+    const double xdelta = target.x() - move_obj_.crnt_x();
+    const double ydelta = target.y() - move_obj_.crnt_y();
+    const double distance = std::hypot(xdelta, ydelta);
+    const double step = Constants::BULLET_SPEED * Constants::TICK_SECONDS;
+
+    // Do not stop short of the target: the frame that covers the remaining distance lands
+    // exactly on it and is still drawn there. The next update reports ARRIVED, and the hit
+    // flash is pinned to this same point, so the shot disappears where the flash appears.
+    if (distance <= step) {
+        move_obj_.set_x(target.x());
+        move_obj_.set_y(target.y());
+        landed_ = true;
+        return Flight::FLYING;
+    }
+
+    aim_at(target);
     move_obj_.move();
 
-    return has_arrived(target.x() - move_obj_.crnt_x())
-        ? Flight::ARRIVED : Flight::FLYING;
+    return Flight::FLYING;
 }
 }  // namespace ms

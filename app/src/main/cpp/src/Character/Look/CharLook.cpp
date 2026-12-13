@@ -815,6 +815,10 @@ namespace ms {
         attack_sound_pending_ = true;
     }
 
+    void CharLook::replay_attack_sound() const {
+        attack_sound_.play();
+    }
+
     void CharLook::attack(Stance::Id newstance) {
         if (action_ || newstance == Stance::Id::NONE) {
             return;
@@ -854,9 +858,14 @@ namespace ms {
          {Stance::Id::SWINGT1, Stance::Id::STABT1},
          {Stance::Id::NONE},
          {Stance::Id::NONE},
-         {Stance::Id::SWINGT1, Stance::Id::STABT1},
+         // A claw's afterimage (swordOL) has no T-stance hitboxes; its melee swing picks
+         // at random among the throw's slashes and the jab stabs.
+         {Stance::Id::STABO1, Stance::Id::STABO2,
+          Stance::Id::SWINGO1, Stance::Id::SWINGO2},
          {Stance::Id::NONE},
-         {Stance::Id::SWINGP1, Stance::Id::STABT2}}};
+         // A gun's afterimage has no polearm/sword stances, only the two-handed swing
+         // frames authored for its melee butt-strike.
+         {Stance::Id::SWINGT1, Stance::Id::SWINGT2, Stance::Id::SWINGT3}}};
 
     Rectangle<int16_t> CharLook::get_degenerate_range() const {
         int32_t weapon_id = equips_.get_weapon();
@@ -878,6 +887,13 @@ namespace ms {
         int16_t weapon_level =
                 weapon.get_equipdata().get_reqstat(MapleStat::Id::LEVEL);
 
+        // Bow/crossbow swings share one usable band, so their variants intersect. Claw and
+        // gun swings pick randomly among variants whose reaches differ - some start at the
+        // feet, others can end at them - so the close-range test and the melee hit must
+        // cover whichever one is drawn.
+        const bool cover_all = weapon.get_type() == Weapon::CLAW
+                               || weapon.get_type() == Weapon::GUN;
+
         Rectangle<int16_t> range;
         bool have = false;
 
@@ -893,6 +909,11 @@ namespace ms {
             if (!have) {
                 range = part;
                 have = true;
+            } else if (cover_all) {
+                range = Rectangle<int16_t>(std::min(range.left(), part.left()),
+                                           std::max(range.right(), part.right()),
+                                           std::min(range.top(), part.top()),
+                                           std::max(range.bottom(), part.bottom()));
             } else {
                 range = Rectangle<int16_t>(std::max(range.left(), part.left()),
                                            std::min(range.right(), part.right()),

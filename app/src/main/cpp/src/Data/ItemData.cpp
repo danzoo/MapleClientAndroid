@@ -27,6 +27,9 @@ ItemData::ItemData(int32_t id) : item_id_(id) {
     cash_item_ = false;
     gender_ = 0;
     req_level_ = 0;
+    slot_max_ = 0;
+    watk_ = 0;
+    valid_ = false;
 
     img::node src;
     img::node strsrc;
@@ -69,6 +72,8 @@ ItemData::ItemData(int32_t id) : item_id_(id) {
         icons_[true] = src["iconRaw"];
         price_ = src["price"];
         req_level_ = src["reqLevel"];
+        slot_max_ = src["slotMax"];
+        watk_ = src["incPAD"];
         untradable = src["tradeBlock"].get_bool();
         unique_ = src["only"].get_bool();
         unsellable_ = src["notSale"].get_bool();
@@ -163,6 +168,14 @@ int8_t ItemData::get_gender() const {
 
 int16_t ItemData::get_reqlevel() const {
     return req_level_;
+}
+
+int16_t ItemData::get_slotmax() const {
+    return slot_max_;
+}
+
+int16_t ItemData::get_watk() const {
+    return watk_;
 }
 
 const std::string &ItemData::get_name() const {

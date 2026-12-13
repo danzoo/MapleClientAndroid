@@ -101,16 +101,18 @@ public:
 
     virtual void apply_stats(const Char &user, Attack &attack) const = 0;
 
-    // hit_on_arrow_line pins the hit effect to the projectile's flight height instead of
-    // the victim's head; arrow_line_y is that line in world space.
+    // flash says where the hit sprite is drawn. Projectile blows pin it to the point the
+    // shot stopped at, so the spark appears where the projectile vanished.
     virtual void apply_hiteffects(const AttackUser &user,
                                   Mob &target,
-                                  bool hit_on_arrow_line = false,
-                                  int16_t arrow_line_y = 0) const = 0;
+                                  const HitFlash &flash = {}) const = 0;
 
     virtual void apply_affected_effects(Char &user) const = 0;
 
     virtual Animation get_bullet(const Char &user, int32_t bulletid) const = 0;
+
+    // WZ `ball/rotatePeriod` in ms, or 0 when the projectile does not spin in flight.
+    virtual int32_t get_bullet_rotate_period(const Char &, int32_t) const { return 0; }
 
     // Chain Lightning draws one connected bolt made of the skill's WZ `ball` variants
     // laid end to end. Only the chain skill overrides this.
