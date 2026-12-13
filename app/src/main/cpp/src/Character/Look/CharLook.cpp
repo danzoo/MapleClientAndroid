@@ -553,6 +553,12 @@ namespace ms {
 
         if (action_) {
             acmove = action_->get_move();
+
+            // Body-action `move` is authored in the unflipped (left-facing) art frame;
+            // mirror it with the pose so recoil/lunge keeps its authored direction.
+            if (flip_) {
+                acmove.set_x(static_cast<int16_t>(-acmove.x()));
+            }
         }
 
         DrawArgument relargs = {acmove, flip_};

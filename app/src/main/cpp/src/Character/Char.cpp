@@ -173,34 +173,24 @@ void Char::draw_preview(Point<int16_t> position, float alpha) const {
     // animation state; alpha is the simulation interpolation fraction, same as the map draw.
     // Artwork convention (verified in-game): the unmirrored canvas faces LEFT; a net
     // xscale of -1 (mirrored) faces RIGHT. The card always shows the right-facing figure.
+    //
+    // Centring uses one fixed reference pose, not the live stance/frame. The mirrored
+    // (right-facing) artwork's centre sits at -center_x from the foot anchor, so the anchor
+    // is pushed right by that offset. Measuring it per live frame rocked the whole avatar
+    // by up to ~24 px while the map character attacked (swingO1 frames resolve to
+    // 0 / -7 / -24), which made the card visibly jitter during darts and other attacks.
+    // The pose itself still animates freely around this planted anchor, as it does on the map.
+    Stance::Id anchor = look_.get_equips().adjust_stance(Stance::Id::STAND1);
+    if (const Body *body = look_.get_body()) {
+        position += Point<int16_t>(
+            static_cast<int16_t>(body->get_center_x(anchor, 0)), 0);
+    }
     if (Stance::is_climbing(look_.get_stance())) {
         // A rope/ladder pose is back-facing artwork; on the card it reads as a turned-away
         // figure. Show the weapon-adjusted idle stand facing right instead, breathing on
         // the card's own clock (update_preview), so the map look's state is untouched.
-        Stance::Id stand =
-            look_.get_equips().adjust_stance(Stance::Id::STAND1);
-        if (const Body *body = look_.get_body()) {
-            // The mirrored (right-facing) artwork's centre sits at -center_x from the
-            // anchor; push the anchor right by that offset to centre it in the card.
-            position += Point<int16_t>(
-                static_cast<int16_t>(body->get_center_x(stand, preview_frame_)), 0);
-        }
-        look_.draw(position, true, stand, Expression::Id::DEFAULT, preview_frame_);
+        look_.draw(position, true, anchor, Expression::Id::DEFAULT, preview_frame_);
         return;
-    }
-    Stance::Id stance = look_.get_stance();
-    uint8_t frame = look_.get_frame();
-    if ((stance == Stance::Id::STAND1 || stance == Stance::Id::STAND2)
-        && look_.get_alerted()) {
-        // The look draws an alerted stand as ALERT; measure the same pose it will draw.
-        stance = Stance::Id::ALERT;
-    }
-    if (const Body *body = look_.get_body()) {
-        // The card always draws the mirrored (right-facing) artwork below, whose body
-        // centre sits at -center_x from the foot anchor. Push the anchor right by that
-        // offset so the avatar sits centred in the card.
-        position += Point<int16_t>(
-            static_cast<int16_t>(body->get_center_x(stance, frame)), 0);
     }
     // Force the right-facing (mirrored, net xscale -1) artwork regardless of which way the
     // map character faces; stance, frame and expression still come live from the look, so
