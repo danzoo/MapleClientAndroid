@@ -61,6 +61,12 @@ ActiveBuffs::ActiveBuffs() {
         std::make_unique<SimpleStatBuff<EquipStat::Id::SPEED>>();
     buffs_[Buffstat::Id::JUMP] =
         std::make_unique<SimpleStatBuff<EquipStat::Id::JUMP>>();
+    // Dash carries its speed in DASH2 (x) and its jump in DASH (y). Without these
+    // mappings the buff packets arrive and draw their icons, but movement is unchanged.
+    buffs_[Buffstat::Id::DASH2] =
+        std::make_unique<SimpleStatBuff<EquipStat::Id::SPEED>>();
+    buffs_[Buffstat::Id::DASH] =
+        std::make_unique<SimpleStatBuff<EquipStat::Id::JUMP>>();
     buffs_[Buffstat::Id::HYPERBODYHP] =
         std::make_unique<PercentageStatBuff<EquipStat::Id::HP>>();
     buffs_[Buffstat::Id::HYPERBODYMP] =

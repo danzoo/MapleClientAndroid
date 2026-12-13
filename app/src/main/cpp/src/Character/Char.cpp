@@ -60,8 +60,8 @@ const Animation &shadow_partner_animation(Stance::Id stance) {
 }
 
 // These spells are cast with their own sounds: the weapon's swing sound must not be layered on
-// top. Skill sprites are hidden for every skill (see set_afterimage); the afterimage still
-// supplies its range and first-frame timing exactly as before.
+// top. The generic weapon swing is hidden for every skill (see set_afterimage), while a swing
+// authored in the skill's own afterimage subtree is still drawn.
 bool uses_no_weapon_swing(int32_t skill_id) {
     switch (skill_id) {
         case 2001004:  // 能量弹
@@ -538,10 +538,10 @@ void Char::set_afterimage(int32_t skill_id) {
     const bool no_weapon_swing = uses_no_weapon_swing(skill_id);
 
     after_image_ = Afterimage(skill_id, ai_name, stance_name, weapon_level);
-    // The weapon-swing blur belongs to plain attacks only. Skill casts carry their own
-    // visuals, and the blur's late stance frame reads as a delayed slash after the pose;
-    // only its range and first-frame timing are kept.
-    after_image_.set_visible(skill_id == 0);
+    // A swing authored in the skill's afterimage subtree is the skill's own visual and must
+    // be drawn. The generic weapon blur belongs to plain attacks only: on a skill cast its
+    // late stance frame reads as a delayed slash, so only its range and timing are kept.
+    after_image_.set_visible(skill_id == 0 || after_image_.is_skill_specific());
 
     look_.set_attack_sound_frame(after_image_.get_first_frame(), !no_weapon_swing);
 }

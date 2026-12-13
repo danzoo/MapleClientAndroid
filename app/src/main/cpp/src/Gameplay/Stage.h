@@ -153,6 +153,10 @@ private:
 
     void check_ladders(bool up);
 
+    // Dash is a direction-key command: a fresh press of the same left/right key
+    // within the double-tap window casts the skill.
+    void check_dash(int32_t action);
+
     void update_pet_pickup();
 
     void update_auto_pickup();
@@ -184,6 +188,8 @@ private:
     MobCombat mob_combat_;
 
     std::chrono::time_point<std::chrono::steady_clock> start_;
+    int32_t dash_tap_action_ = 0;  // KeyAction::Id::NONE
+    std::chrono::steady_clock::time_point dash_tap_time_;
     uint16_t level_before_;
     int64_t exp_before_;
     bool magnet_active_ = false;

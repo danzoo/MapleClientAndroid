@@ -350,6 +350,10 @@ constexpr float MOB_FLY_SPEED_PER_POINT = 1.25f;
 constexpr double CLIMB_SPEED_PER_POINT = 1.0;
 constexpr double CHAR_SLOT_SCROLL_SPEED = 125.0;
 
+// Dash (5001005) is cast by tapping the same direction key twice in a row.
+// The second press has to land inside this window from the first one's press edge.
+constexpr int32_t DASH_DOUBLE_TAP_MS = 250;
+
 // A pet's own walk and flight drives, and how fast a damage number leaves for the top of the screen
 // (a quarter of a pixel a tick). The background scroll is per point of the map's own rx/ry speed.
 constexpr double PET_WALK_SPEED = 328.125;

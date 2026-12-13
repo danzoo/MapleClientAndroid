@@ -204,7 +204,8 @@ enum Id : uint32_t {
 
     // Pirate
     KNUCKLE_MASTERY = 5100001,
-    GUN_MASTERY = 5200000
+    GUN_MASTERY = 5200000,
+    DASH = 5001005
 };
 
 // Teleport skills: the mage Teleport line moves the player a WZ `range` distance

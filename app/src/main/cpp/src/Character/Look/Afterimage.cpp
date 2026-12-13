@@ -26,11 +26,31 @@ Afterimage::Afterimage(int32_t skill_id,
                        const std::string &stance_name,
                        int16_t level) {
     img::node src;
+    bool skill_specific = false;
 
     if (skill_id > 0) {
         std::string strid = skill_lookup::string_id(skill_id);
-        src = img::wz::skill[skill_lookup::img_name(skill_id)]["skill"][strid]
-                           ["afterimage"][name][stance_name];
+        img::node afterimages =
+            img::wz::skill[skill_lookup::img_name(skill_id)]["skill"][strid]
+                          ["afterimage"];
+        src = afterimages[name][stance_name];
+
+        // A skill can key its own swings by weapon family ("spear", "poleArm") while the
+        // equipped weapon's info still reports "swordOL". Look for the authored variant
+        // that actually carries this stance before falling back to the generic weapon
+        // blur, which has no polearm P-stances at all.
+        if (!src) {
+            for (const img::node &variant : afterimages) {
+                img::node stance = variant[stance_name];
+
+                if (stance) {
+                    src = stance;
+                    break;
+                }
+            }
+        }
+
+        skill_specific = static_cast<bool>(src);
     }
 
     if (!src) {
@@ -42,6 +62,7 @@ Afterimage::Afterimage(int32_t skill_id,
     first_frame_ = 0;
     displayed_ = false;
     visible_ = true;
+    skill_specific_ = skill_specific;
 
     for (const img::node &sub : src) {
         auto frame = string_conversion::or_default<uint8_t>(sub.name(), 255);
@@ -54,7 +75,7 @@ Afterimage::Afterimage(int32_t skill_id,
 }
 
 Afterimage::Afterimage() :
-    first_frame_(0), displayed_(true), visible_(true) {}
+    first_frame_(0), displayed_(true), visible_(true), skill_specific_(false) {}
 
 void Afterimage::draw(uint8_t stframe,
                       const DrawArgument &args,
@@ -76,6 +97,10 @@ uint8_t Afterimage::get_first_frame() const {
 
 Rectangle<int16_t> Afterimage::get_range() const {
     return range_;
+}
+
+bool Afterimage::is_skill_specific() const {
+    return skill_specific_;
 }
 
 void Afterimage::set_visible(bool visible) {

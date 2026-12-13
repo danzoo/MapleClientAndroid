@@ -437,8 +437,10 @@ private:
     bool not_attack_;
     bool can_move_;
     bool can_jump_;
-    // The edge clamp uses a short cooldown so a slope's downhill push cannot make it flip every tick.
-    int16_t edge_cooldown_ = 0;
+    // Which platform end this mob is held at (+1 right, -1 left, 0 free). A hold is released
+    // only once the body has retreated a full margin back inside the platform, so a downhill
+    // push that keeps it against the same edge cannot re-arm the turn and make it jitter.
+    int8_t edge_side_ = 0;
     bool can_fly_;
     bool can_hit_;
     bool is_boss_;

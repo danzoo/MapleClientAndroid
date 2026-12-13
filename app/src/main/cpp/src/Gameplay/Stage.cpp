@@ -20,7 +20,10 @@
 #include <unordered_set>
 #include <utility>
 
+#include "../Character/Buff.h"
+#include "../Character/SkillId.h"
 #include "../Configuration.h"
+#include "../Constants.h"
 #include "../IO/UI.h"
 #include "../IO/UITypes/UIStatusBar.h"
 #include "../Net/Packets/AttackAndSkillPackets.h"
@@ -553,6 +556,33 @@ void Stage::note_pickup_failure(int32_t mapid, int32_t oid, int32_t retry_after_
     }
 }
 
+void Stage::check_dash(int32_t action) {
+    if (action != KeyAction::Id::LEFT && action != KeyAction::Id::RIGHT) {
+        return;
+    }
+
+    if (player_.get_skilllevel(SkillId::DASH) <= 0
+        || player_.has_buff(Buffstat::Id::DASH)) {
+        dash_tap_action_ = KeyAction::Id::NONE;
+        return;
+    }
+
+    const auto now = std::chrono::steady_clock::now();
+    const int64_t elapsed =
+        std::chrono::duration_cast<std::chrono::milliseconds>(now - dash_tap_time_)
+            .count();
+
+    if (dash_tap_action_ == action && elapsed >= 0
+        && elapsed <= Constants::DASH_DOUBLE_TAP_MS) {
+        dash_tap_action_ = KeyAction::Id::NONE;
+        combat_.use_move(SkillId::DASH);
+        return;
+    }
+
+    dash_tap_action_ = action;
+    dash_tap_time_ = now;
+}
+
 void Stage::send_key(KeyType::Id type, int32_t action, bool down) {
     if (state_ != State::ACTIVE || !playable_) {
         return;
@@ -561,6 +591,12 @@ void Stage::send_key(KeyType::Id type, int32_t action, bool down) {
     switch (type) {
         case KeyType::Id::ACTION:
             if (down) {
+                // Gamepads repeat held directions as fresh presses; only a real
+                // press edge can be the first half of a dash command.
+                if (!player_.is_key_down(KeyAction::get_action_by_id(action))) {
+                    check_dash(action);
+                }
+
                 switch (action) {
                     case KeyAction::Id::UP:
                         check_ladders(true);

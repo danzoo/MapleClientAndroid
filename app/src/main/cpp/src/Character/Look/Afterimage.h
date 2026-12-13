@@ -36,6 +36,10 @@ public:
 
     Rectangle<int16_t> get_range() const;
 
+    // True when this swing was authored in Skill.wz's afterimage subtree, rather than
+    // falling back to the weapon's generic Character/Afterimage blur.
+    bool is_skill_specific() const;
+
     // Keep the range/first frame for range and timing calculations, but skip drawing the sprite.
     void set_visible(bool visible);
 
@@ -45,5 +49,6 @@ private:
     uint8_t first_frame_;
     bool displayed_;
     bool visible_;
+    bool skill_specific_;
 };
 }  // namespace ms

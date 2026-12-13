@@ -584,11 +584,15 @@ int8_t Mob::update(const Physics &physics) {
             phobj_.normalize();
             physics.get_fht().update_fh(phobj_);
         } else {
-        if (!can_fly_ && !is_frozen()
-            && phobj_.is_flag_not_set(PhysicsObject::Flag::TURN_AT_EDGES)) {
-            // The flag is found down either because the physics layer stopped this mob at the end of
-            // its foothold, or because the wander clamp below predicted it walking past one. Either
-            // way this is where it turns round and is armed again.
+        if (edge_side_ != 0) {
+            // Held at an edge. Keep the wall check armed without turning a second time; the hold
+            // is released below only after the body has genuinely retreated inside the margin.
+            phobj_.set_flag(PhysicsObject::Flag::TURN_AT_EDGES);
+        } else if (!can_fly_ && !is_frozen()
+                   && phobj_.is_flag_not_set(
+                       PhysicsObject::Flag::TURN_AT_EDGES)) {
+            // The physics layer stopped this mob at the real end of its foothold. Turn once here
+            // and re-arm the wall check. The margin clamp below owns its own one-shot turn.
             flip_ = !flip_;
             phobj_.set_flag(PhysicsObject::Flag::TURN_AT_EDGES);
 
@@ -709,10 +713,6 @@ int8_t Mob::update(const Physics &physics) {
         // can leave its platform with a hop and hop back, a flyer is never on a foothold to begin
         // with. Which of the two it is comes from the mob's own animations, not from the player's
         // position; walls stop either kind regardless.
-        if (edge_cooldown_ > 0) {
-            edge_cooldown_ -= Constants::TIMESTEP;
-        }
-
         if (!can_fly_ && !can_jump_ && phobj_.onground && phobj_.fhid) {
             const Physics::Platform platform = physics.get_platform(phobj_.fhid);
             const double edgeleft =
@@ -723,25 +723,61 @@ int8_t Mob::update(const Physics &physics) {
 
             // Held to the stretch only while standing on it, so a mob that has come off somewhere
             // else keeps walking instead of freezing where the two margins cross over.
-            if (edgeleft < edgeright && x >= platform.left && x <= platform.right) {
+            if (edgeleft >= edgeright || x < platform.left || x > platform.right) {
+                edge_side_ = 0;
+            } else {
+                // A hold ends only once the body has retreated a full margin back inside the
+                // platform. Testing the projected position here would release the hold on the
+                // very tick the turn sends the mob inward, re-arming the same edge every beat -
+                // which is exactly what jitters a mob on a short steep end foothold.
+                const double release_right =
+                    std::max(edgeleft, edgeright - Constants::PLATFORM_EDGE_MARGIN);
+                const double release_left =
+                    std::min(edgeright, edgeleft + Constants::PLATFORM_EDGE_MARGIN);
+
+                if (edge_side_ > 0 && x <= release_right) {
+                    edge_side_ = 0;
+                } else if (edge_side_ < 0 && x >= release_left) {
+                    edge_side_ = 0;
+                }
+
                 const double projected =
                     x + phobj_.hstep() + phobj_.hpush();
+                const bool past_right = projected > edgeright;
+                const bool past_left = projected < edgeleft;
 
-                if (projected > edgeright || projected < edgeleft) {
-                    // On a slope the downhill push keeps aiming at the end even at a standstill;
-                    // without a cooldown the clamp and the turn would cancel each other every tick
-                    // and the mob would jitter in place.
-                    if (edge_cooldown_ <= 0) {
+                if (past_right || past_left) {
+                    // Stop only motion that is still aiming past the edge. Clearing the drive
+                    // after the turn as well would pin a slow mob to a sloped end foothold it
+                    // has no chance to walk back up. The wall flag still stops a real wall.
+                    const double outward = past_right ? 1.0 : -1.0;
+                    const bool driving_out = phobj_.hforce != 0.0
+                        ? phobj_.hforce * outward > 0.0
+                        : phobj_.hspeed * outward > 0.0;
+
+                    if (driving_out) {
                         phobj_.hforce = 0.0;
                         phobj_.hspeed = 0.0;
+                    }
 
-                        // Turning is left to the edge logic above, which flips the mob on the tick
-                        // it finds this flag gone. Flipping here as well would cancel that one out.
-                        phobj_.clear_flag(PhysicsObject::Flag::TURN_AT_EDGES);
-                        edge_cooldown_ = 200;
+                    // A frozen mob is held where the ice caught it; defer the turn until the
+                    // status ends, as the physics-driven edge flip already does.
+                    if (edge_side_ == 0 && !is_frozen()) {
+                        edge_side_ = past_right ? 1 : -1;
+                        // Turn once when the edge is first reached. The wall flag stays set so
+                        // the physics layer still blocks a real foothold wall; the top of update()
+                        // will not flip again while this hold is active.
+                        flip_ = !flip_;
+
+                        if (stance_ == Stance::HIT) {
+                            set_stance(Stance::STAND);
+                        }
                     }
                 }
             }
+        } else if (edge_side_ != 0) {
+            // Airborne, flying or off the platform: an old hold has no meaning any more.
+            edge_side_ = 0;
         }
 
         // Which side of the ground the tick began on. A mob that is jumping only ever decides what to
@@ -824,6 +860,17 @@ void Mob::finish_push() {
 void Mob::next_move() {
     // A frozen mob takes no new action until the status is over, even across a control handoff.
     if (is_frozen()) {
+        return;
+    }
+
+    if (edge_side_ != 0) {
+        // Keep the inward heading picked when the edge clamped this mob. A wander roll back
+        // toward the edge before it has retreated into the platform would pin it there again.
+        if (can_move_) {
+            flip_ = edge_side_ < 0;
+            set_stance(Stance::MOVE);
+        }
+
         return;
     }
 
@@ -1373,6 +1420,8 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
 void Mob::set_control(int8_t mode) {
     control_ = mode > 0;
     set_aggro(mode == 2);
+    // A handoff can place the body anywhere; an edge hold belongs to the old controller's path.
+    edge_side_ = 0;
 
     if (control_) {
         remote_position_ = false;
@@ -1409,6 +1458,7 @@ void Mob::adopt_spawn_state(Point<int16_t> position,
     phobj_.hforce = 0.0;
     phobj_.vforce = 0.0;
     phobj_.set_flag(PhysicsObject::Flag::TURN_AT_EDGES);
+    edge_side_ = 0;
     remote_x_ = phobj_.crnt_x();
     remote_y_ = phobj_.crnt_y();
     remote_position_ = false;
