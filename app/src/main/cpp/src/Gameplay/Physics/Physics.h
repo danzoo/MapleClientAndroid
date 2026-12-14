@@ -32,6 +32,10 @@ public:
     // Determine the point on the ground below the specified position.
     Point<int16_t> get_y_below(Point<int16_t> position) const;
 
+    // Whether any foothold lies below the position at all. get_y_below() reports the map's
+    // bottom border when there is none, which is not a surface anything can land on.
+    bool has_ground_below(Point<int16_t> position) const;
+
     // The x-range of the stretch of platform the specified foothold is part of: the footholds
     // joined end to end along it, up to the gap or the wall at either end. Empty when the id is
     // not a foothold.

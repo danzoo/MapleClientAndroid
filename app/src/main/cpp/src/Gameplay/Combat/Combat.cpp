@@ -934,48 +934,71 @@ void Combat::apply_move(const SpecialMove &move, bool close, int32_t charge_ms) 
                               * attack.charge_fraction));
                 }
 
-                // Land on the first surface the arc reaches instead of a point picked by
-                // dropping from the caster's feet level: an uphill slope ahead sits above
-                // that level and would otherwise resolve to the map floor, letting the
-                // bomb pass through it. Every column is probed downward from a line above
-                // the whole arc (the apex band), so rising ground is found too.
+                // Land on the first surface the drawn arc actually meets, not a point
+                // picked by dropping from the caster's feet level: an uphill slope ahead
+                // sits above that level and would otherwise resolve to the map floor,
+                // letting the bomb pass through it.
+                //
+                // The arc the bomb draws is the muzzle->landing chord lifted by
+                // `throw/height`, so the landing must be found on that same chord. A throw
+                // aimed downhill ends far below the caster's feet; the flat-ground chord
+                // never reaches the platforms under it, so it skims over them and the bomb
+                // visually passes through them before the fallback point. Re-fit the landing
+                // until the chord no longer crosses anything before the landing itself.
                 const Physics &physics = Stage::get().get_physics();
                 const Point<int16_t> muzzle =
                     Bullet::muzzle(physical_origin, attack.toleft);
                 const int16_t reach_x = static_cast<int16_t>(
                     physical_origin.x()
                     + (attack.toleft ? -throw_distance : throw_distance));
-                const int16_t apex_y = static_cast<int16_t>(
-                    muzzle.y() + (physical_origin.y() - muzzle.y()) / 2
-                    - toss.height);
-                const int16_t probe_y = static_cast<int16_t>(apex_y - 24);
 
-                Point<int16_t> landing(reach_x, physical_origin.y());
-                bool landed = false;
-                const int32_t span =
-                    std::max<int32_t>(8, std::abs(reach_x - muzzle.x()));
+                // Candidate: whatever surface sits under the reach column, probed from above
+                // the nominal arc so rising ground is found too. Over a gap there is nothing
+                // to land on, so keep the flat-ground height there instead of aiming the
+                // chord at the map's bottom border, which would dive through the ledge the
+                // caster is standing on.
+                const Point<int16_t> reach_probe(reach_x, static_cast<int16_t>(
+                    std::min(muzzle.y(), physical_origin.y()) - toss.height - 24));
+                Point<int16_t> landing = physics.has_ground_below(reach_probe)
+                    ? physics.get_y_below(reach_probe)
+                    : Point<int16_t>(reach_x, physical_origin.y());
 
-                for (int32_t dx = 8; dx <= span; dx += 8) {
-                    const float s =
-                        static_cast<float>(dx) / static_cast<float>(span);
-                    const int16_t x = static_cast<int16_t>(
-                        muzzle.x() + (reach_x > muzzle.x() ? dx : -dx));
-                    const int16_t arc_y = static_cast<int16_t>(std::lround(
-                        muzzle.y() + (physical_origin.y() - muzzle.y()) * s
-                        - toss.height * 4.0f * s * (1.0f - s)));
-                    const int16_t surface =
-                        physics.get_y_below(Point<int16_t>(x, probe_y)).y();
+                for (int pass = 0; pass < 4; ++pass) {
+                    const int32_t span = std::max<int32_t>(
+                        1, std::abs(landing.x() - muzzle.x()));
+                    const bool to_right = landing.x() > muzzle.x();
+                    // Above the whole chord, so a slope the bomb is already under counts,
+                    // while anything higher (a ceiling it flies beneath) does not.
+                    const int16_t probe_y = static_cast<int16_t>(
+                        std::min(muzzle.y(), landing.y()) - toss.height - 24);
+                    Point<int16_t> hit = landing;
+                    bool found = false;
 
-                    if (surface <= arc_y) {
-                        landing = Point<int16_t>(x, surface);
-                        landed = true;
+                    // One-pixel columns: a ledge the arc only grazes for a few pixels must
+                    // still stop it, so an 8-pixel stride is not enough.
+                    for (int32_t dx = 1; dx <= span; ++dx) {
+                        const float s =
+                            static_cast<float>(dx) / static_cast<float>(span);
+                        const int16_t x = static_cast<int16_t>(
+                            muzzle.x() + (to_right ? dx : -dx));
+                        const int16_t arc_y = static_cast<int16_t>(std::lround(
+                            muzzle.y() + (landing.y() - muzzle.y()) * s
+                            - toss.height * 4.0f * s * (1.0f - s)));
+                        const int16_t surface =
+                            physics.get_y_below(Point<int16_t>(x, probe_y)).y();
+
+                        if (surface <= arc_y) {
+                            hit = Point<int16_t>(x, surface);
+                            found = true;
+                            break;
+                        }
+                    }
+
+                    if (!found || hit.x() == landing.x()) {
                         break;
                     }
-                }
 
-                if (!landed) {
-                    landing = physics.get_y_below(
-                        Point<int16_t>(reach_x, physical_origin.y()));
+                    landing = hit;
                 }
                 result.blast_position = landing;
 

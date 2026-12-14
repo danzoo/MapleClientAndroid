@@ -414,6 +414,10 @@ Point<int16_t> Physics::get_y_below(Point<int16_t> position) const {
     return Point<int16_t>(position.x(), ground - 1);
 }
 
+bool Physics::has_ground_below(Point<int16_t> position) const {
+    return fh_tree_.get_fhid_below(position.x(), position.y()) != 0;
+}
+
 Physics::Platform Physics::get_platform(uint16_t fhid) const {
     if (!fhid) {
         return {};
