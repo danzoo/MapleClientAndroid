@@ -59,11 +59,17 @@ public:
 
     FallingEffectData get_falling_effect() const override;
 
+    ThrowEffectData get_throw_effect() const override;
+
     void collect_textures(std::vector<const Texture *> &textures) const;
 
     bool is_attack() const override;
 
     bool is_skill() const override;
+
+    bool is_charge_skill() const override;
+
+    int32_t get_charge_time() const override;
 
     int32_t get_id() const override;
 
@@ -93,11 +99,20 @@ private:
     // WZ `special` / `tile` barrage, empty for skills without those nodes.
     FallingEffectData falling_effect_;
 
+    // Lobbed flight from the WZ `throw` node; invalid when the skill fires normally.
+    ThrowEffectData throw_effect_;
+
     int32_t skill_id_;
     bool over_regular_;
     bool projectile_;
     bool preserve_rectangular_range_;
     // WZ `hitOnMob`: hit/0 stays a per-mob hit effect instead of an explosion stage.
     bool hit_on_mob_;
+
+    // Hold-to-charge (WZ `keydown` with prepare/time 0). `charge` adds a real hold: `time`
+    // is the milliseconds to a full charge and `lt`/`rb` the fully charged blast rectangle.
+    bool charge_skill_ = false;
+    int32_t charge_time_ = 0;
+    Rectangle<int16_t> charge_range_;
 };
 }  // namespace ms

@@ -23,6 +23,8 @@
 #include "../../Character/SkillId.h"
 #include "../../Data/SkillData.h"
 #include "../../IO/Messages.h"
+#include "../../IO/UI.h"
+#include "../../IO/UIStateGame.h"
 #include "../../Net/Packets/AttackAndSkillPackets.h"
 #include "../../Net/Packets/GameplayPackets.h"
 #include "../../Util/Randomizer.h"
@@ -92,6 +94,7 @@ Combat::Combat(Player &player,
     }) {}
 
 void Combat::clear() {
+    cancel_charge();
     attack_results_.clear();
     bullet_effects_.clear();
     damage_effects_.clear();
@@ -163,7 +166,10 @@ void Combat::draw(double viewx, double viewy, float alpha) const {
         Point<int16_t> screen(
             static_cast<int16_t>(explosion.position.x() + viewx),
             static_cast<int16_t>(explosion.position.y() + viewy));
-        explosion.animation.draw(DrawArgument(screen, explosion.flip), alpha);
+        const float s = explosion.scale;
+        explosion.animation.draw(
+            DrawArgument(screen, screen, explosion.flip ? -s : s, s, 1.0f),
+            alpha);
     }
 
     for (const auto &falling : falling_effects_) {
@@ -176,6 +182,25 @@ void Combat::draw(double viewx, double viewy, float alpha) const {
 
     for (const auto &chain : chain_effects_) {
         chain.draw(viewx, viewy, alpha);
+    }
+
+    // A held charge shows the skill's own projectile hovering in the caster's hand and
+    // growing with the hold, so the charge reads without any dedicated body animation.
+    if (charge_skill_ != 0) {
+        const auto held = std::chrono::duration_cast<std::chrono::milliseconds>(
+                              std::chrono::steady_clock::now() - charge_start_)
+                              .count();
+        const float share = charge_time_ > 0
+            ? std::min(1.0f, static_cast<float>(held)
+                                 / static_cast<float>(charge_time_))
+            : 1.0f;
+        const Point<int16_t> feet = player_.get_position();
+        const Point<int16_t> muzzle = Bullet::muzzle(feet, !player_.getflip());
+        const Point<int16_t> screen(
+            static_cast<int16_t>(muzzle.x() + viewx),
+            static_cast<int16_t>(muzzle.y() + viewy - 6));
+        const float scale = 0.9f + 0.3f * share;
+        charge_ball_.draw(DrawArgument(screen, screen, scale, scale, 1.0f), alpha);
     }
 }
 
@@ -418,6 +443,23 @@ void Combat::draw_debug_teleport_box(double viewx, double viewy) const {
 #endif
 
 void Combat::update() {
+    if (charge_skill_ != 0) {
+        // Spinning bomb in hand: loop, and drop the hold if it can no longer be cast.
+        if (charge_ball_.update()) {
+            charge_ball_.reset();
+        }
+
+        // Keep the two halves of the hold in sync: Player drops its flag on death/respawn,
+        // which must end the charge here too instead of leaving every later press blocked.
+        if (!player_.is_charging()
+            || player_.get_stats().get_stat(MapleStat::Id::HP) == 0
+            || player_.is_sitting()
+            || (UI::get().get_state_type() == typeid(UIStateGame)
+                && UI::get().is_modal_active())) {
+            cancel_charge();
+        }
+    }
+
     if (player_.is_climbing()) {
         rope_skill_delay_.update();
     } else {
@@ -506,7 +548,22 @@ void Combat::update() {
         // last valid position, without reading DIE bounds or producing a corpse hit.
         mobs_.finish_hit(target_oid, mb.damageeffect.hit_token);
         mb.damageeffect.hit_token = 0;
-        return mb.bullet.update(mb.target) != Bullet::Flight::FLYING;
+        const bool arrived = mb.bullet.update(mb.target) != Bullet::Flight::FLYING;
+
+        // A charged explosion that hit nothing still blows up where the bomb lands; the
+        // per-victim blasts above never ran because there was no victim to anchor them on.
+        const int32_t blast_skill = mb.damageeffect.move_id;
+        if (arrived && blast_skill != 0 && SkillId::is_ltrb_blast(blast_skill)
+            && get_move(blast_skill).is_charge_skill()) {
+            const Point<double> stop = mb.bullet.get_position();
+            explosions_.push_back(
+                { get_move(blast_skill).get_explosion(1),
+                  Point<int16_t>(static_cast<int16_t>(std::lround(stop.x())),
+                                 static_cast<int16_t>(std::lround(stop.y()))),
+                  !mb.damageeffect.toleft, mb.damageeffect.explosion_scale });
+        }
+
+        return arrived;
     });
 
     damage_numbers_.remove_if([](DamageNumber &dn) { return dn.update(); });
@@ -525,6 +582,81 @@ void Combat::update() {
 }
 
 void Combat::use_move(int32_t move_id) {
+    if (charge_skill_ != 0) {
+        // A held skill key keeps re-asking (gamepad repeat): one charge at a time.
+        return;
+    }
+
+    if (player_.is_rope_casting() || player_.is_attacking() || player_.is_sitting()) {
+        return;
+    }
+
+    const auto ladder = player_.get_ladder();
+    const bool on_rope = ladder && !ladder->get().is_ladder() && player_.is_climbing();
+    if (!on_rope) {
+        // Leaving the rope must not carry its minimum repeat delay into ground combat.
+        rope_skill_delay_ = false;
+    }
+    if (rope_skill_delay_ || (!player_.can_attack() && !on_rope)) {
+        return;
+    }
+
+    const SpecialMove &move = get_move(move_id);
+
+    // Hold-to-charge skills (Grenade): the press starts the charge, the key-up fires it.
+    // Only the skill itself is charged - a missing resource or posture shows its red line
+    // now instead of silently rooting the character for nothing.
+    if (!on_rope && move.is_attack() && move.is_charge_skill()) {
+        const auto reason = player_.can_use(move, true);
+        if (reason != SpecialMove::ForbidReason::FBR_NONE) {
+            ForbidSkillMessage(reason, player_.get_weapontype()).drop();
+            return;
+        }
+        begin_charge(move);
+        return;
+    }
+
+    cast_move(move_id, 0);
+}
+
+void Combat::release_move(int32_t move_id) {
+    if (charge_skill_ == 0 || move_id != charge_skill_) {
+        return;
+    }
+
+    const auto held = std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::steady_clock::now() - charge_start_)
+                          .count();
+    cancel_charge();
+    cast_move(move_id,
+              static_cast<int32_t>(std::min<int64_t>(held, 0x7FFFFFFF)));
+}
+
+void Combat::begin_charge(const SpecialMove &move) {
+    charge_skill_ = move.get_id();
+    charge_time_ = move.get_charge_time();
+    charge_start_ = std::chrono::steady_clock::now();
+    charge_ball_ = move.get_bullet(player_, 0);
+    charge_ball_.reset();
+
+    // Root the character in a clean stand; Player::set_charging then blocks walking,
+    // turning and posture changes until the key is released.
+    player_.set_state(Char::State::STAND);
+    player_.set_charging(true);
+}
+
+void Combat::cancel_charge() {
+    if (charge_skill_ == 0) {
+        return;
+    }
+
+    charge_skill_ = 0;
+    charge_time_ = 0;
+    charge_ball_ = Animation();
+    player_.set_charging(false);
+}
+
+void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
     if (player_.is_rope_casting() || player_.is_attacking() || player_.is_sitting()) {
         return;
     }
@@ -662,7 +794,7 @@ void Combat::use_move(int32_t move_id) {
     }
 
     if (reason == SpecialMove::ForbidReason::FBR_NONE) {
-        apply_move(*move, close);
+        apply_move(*move, close, charge_ms);
     } else {
         ForbidSkillMessage(reason, weapontype).drop();
     }
@@ -701,9 +833,11 @@ bool Combat::has_close_ranged_target() const {
     return false;
 }
 
-void Combat::apply_move(const SpecialMove &move, bool close) {
+void Combat::apply_move(const SpecialMove &move, bool close, int32_t charge_ms) {
     if (move.is_attack()) {
         Attack attack = player_.prepare_attack(move.get_id(), close);
+        // Skill::apply_stats caps this and derives the charge share the blast grows by.
+        attack.charge = charge_ms;
 
         move.apply_useeffects(player_);
         move.apply_actions(player_, attack.type);
@@ -761,7 +895,7 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
         // Explicit img/afterimage rectangles retain their bounds, multipliers and facing.
         const bool tapered = !attack.preserve_rectangular_range
                              && (move.is_skill() || projectile);
-        const AttackHitbox hitbox = tapered
+        AttackHitbox hitbox = tapered
             ? AttackHitbox::cone_with_rectangular_tail(
                   range, origin, attack.toleft, Constants::DEFAULT_ATTACK_TAPER_LENGTH)
             : AttackHitbox(range);
@@ -780,7 +914,116 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
 
         std::vector<int32_t> mob_targets;
         std::vector<int32_t> reactor_targets;
+        const ThrowEffectData toss = move.get_throw_effect();
+        const bool lobbed = toss.valid() && SkillId::is_ltrb_blast(move.get_id());
+
         if (!ground_mist) {
+            if (lobbed) {
+                // Ground-targeted lob: nothing is aimed at. The bomb lands `distance` px
+                // ahead on the floor - from the uncharged throw up to the full-charge one,
+                // so the box always covers the ground from just in front of the player -
+                // and the charge-scaled box around that landing point decides the victims
+                // (none, when nothing stands there).
+                int32_t throw_distance = toss.distance;
+
+                if (toss.charged_distance > toss.distance
+                    && attack.charge_fraction > 0.0f) {
+                    throw_distance = static_cast<int32_t>(std::lround(
+                        toss.distance
+                        + (toss.charged_distance - toss.distance)
+                              * attack.charge_fraction));
+                }
+
+                // Land on the first surface the arc reaches instead of a point picked by
+                // dropping from the caster's feet level: an uphill slope ahead sits above
+                // that level and would otherwise resolve to the map floor, letting the
+                // bomb pass through it. Every column is probed downward from a line above
+                // the whole arc (the apex band), so rising ground is found too.
+                const Physics &physics = Stage::get().get_physics();
+                const Point<int16_t> muzzle =
+                    Bullet::muzzle(physical_origin, attack.toleft);
+                const int16_t reach_x = static_cast<int16_t>(
+                    physical_origin.x()
+                    + (attack.toleft ? -throw_distance : throw_distance));
+                const int16_t apex_y = static_cast<int16_t>(
+                    muzzle.y() + (physical_origin.y() - muzzle.y()) / 2
+                    - toss.height);
+                const int16_t probe_y = static_cast<int16_t>(apex_y - 24);
+
+                Point<int16_t> landing(reach_x, physical_origin.y());
+                bool landed = false;
+                const int32_t span =
+                    std::max<int32_t>(8, std::abs(reach_x - muzzle.x()));
+
+                for (int32_t dx = 8; dx <= span; dx += 8) {
+                    const float s =
+                        static_cast<float>(dx) / static_cast<float>(span);
+                    const int16_t x = static_cast<int16_t>(
+                        muzzle.x() + (reach_x > muzzle.x() ? dx : -dx));
+                    const int16_t arc_y = static_cast<int16_t>(std::lround(
+                        muzzle.y() + (physical_origin.y() - muzzle.y()) * s
+                        - toss.height * 4.0f * s * (1.0f - s)));
+                    const int16_t surface =
+                        physics.get_y_below(Point<int16_t>(x, probe_y)).y();
+
+                    if (surface <= arc_y) {
+                        landing = Point<int16_t>(x, surface);
+                        landed = true;
+                        break;
+                    }
+                }
+
+                if (!landed) {
+                    landing = physics.get_y_below(
+                        Point<int16_t>(reach_x, physical_origin.y()));
+                }
+                result.blast_position = landing;
+
+                Rectangle<int16_t> box = attack.blast_range.empty()
+                    ? SkillData::get(move.get_id())
+                          .get_stats(player_.get_skilllevel(move.get_id()))
+                          .range
+                    : attack.blast_range;
+                box.shift(landing);
+
+                const size_t cap = static_cast<size_t>(
+                    std::max<int32_t>(1, std::min<int32_t>(15, attack.mobcount)));
+
+                for (const auto &entry : *mob_objs) {
+                    if (mob_targets.size() >= cap) {
+                        break;
+                    }
+                    const auto *mob = static_cast<const Mob *>(entry.second.get());
+                    if (mob && mob->is_alive() && box.contains(mob->get_position())) {
+                        mob_targets.push_back(mob->get_oid());
+                    }
+                }
+
+                for (const auto &entry : *reactor_objs) {
+                    const auto *reactor =
+                        static_cast<const Reactor *>(entry.second.get());
+                    if (reactor && reactor->is_hittable()
+                        && box.contains(reactor->get_position())) {
+                        reactor_targets.push_back(reactor->get_oid());
+                    }
+                }
+
+                mobcount = static_cast<uint8_t>(mob_targets.size());
+
+                // The judgment area is this box, not the forward strip: point the shared
+                // debug hitbox at it so the target snapshots below test the real area.
+                hitbox = AttackHitbox(box);
+
+#ifdef MS_DEBUG_HITBOXES
+                // Red box while the swing plays, then orange until the bomb has landed:
+                // the timer covers windup + flight + a short after-landing margin.
+                debug_attack_hitbox_ = hitbox;
+                debug_explosion_range_ = box;
+                debug_explosion_range_timer_.set_for(
+                    static_cast<int64_t>(player_.get_attackdelay(0))
+                    + toss.time_ms + 300);
+#endif
+            } else {
             const bool chain_lightning = SkillId::is_chain_lightning(result.skill);
             const uint8_t first_targets =
                 static_cast<uint8_t>(chain_lightning ? 1 : mobcount);
@@ -846,6 +1089,7 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
 
             reactor_targets =
                 find_closest(reactor_objs, hitbox, physical_origin, mobcount, false);
+            }
         }
 
 #ifdef MS_DEBUG_HITBOXES
@@ -889,13 +1133,22 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
         // body centre is the real blast area. find_closest() may also have picked mobs further
         // along the bow strip - those are NOT blast victims and are dropped below. The attack
         // packet encodes numAttacked in 4 bits, so cap the total at 15, like the server.
-        if (SkillId::is_ltrb_blast(result.skill) && !mob_targets.empty()) {
+        // Grenade is not on the server's 15-mob whitelist, so its blast stays within the
+        // skill's own mobCount. The rectangle is attack.blast_range, already grown by the charge.
+        // Lobbed skills already selected their box victims above and have no anchor mob.
+        if (!lobbed && SkillId::is_ltrb_blast(result.skill) && !mob_targets.empty()) {
             const Point<int16_t> centre = mobs_.get_mob_body_position(mob_targets.front());
             result.blast_position = centre;
 
-            const Rectangle<int16_t> blast = SkillData::get(move.get_id())
-                                                 .get_stats(player_.get_skilllevel(move.get_id()))
-                                                 .range;
+            const Rectangle<int16_t> blast = attack.blast_range.empty()
+                ? SkillData::get(move.get_id())
+                      .get_stats(player_.get_skilllevel(move.get_id()))
+                      .range
+                : attack.blast_range;
+            const size_t blast_limit = SkillId::blast_hits_mobcount(move.get_id())
+                ? static_cast<size_t>(std::max<int32_t>(1, attack.mobcount))
+                : 15;
+
             if (!blast.empty()) {
                 Rectangle<int16_t> blast_box = blast;
                 blast_box.shift(centre);
@@ -913,7 +1166,7 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
                     mob_targets.end());
 
                 for (const auto &entry : *mob_objs) {
-                    if (mob_targets.size() >= 15) {
+                    if (mob_targets.size() >= blast_limit) {
                         break;
                     }
                     const auto *mob = static_cast<const Mob *>(entry.second.get());
@@ -931,7 +1184,7 @@ void Combat::apply_move(const SpecialMove &move, bool close) {
                 }
 
                 mobcount = static_cast<uint8_t>(
-                    std::min<size_t>(15, mob_targets.size()));
+                    std::min<size_t>(blast_limit, mob_targets.size()));
             }
         }
 
@@ -1187,7 +1440,7 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
         const SpecialMove &move = get_move(effect.move_id);
         explosions_.push_back(
             { move.get_explosion(effect.explosion_stage),
-              effect.explosion_position, !effect.toleft });
+              effect.explosion_position, !effect.toleft, effect.explosion_scale });
 
         // Arrow Bomb's stun status packet arrives when the server processes the hit, but the
         // blast is queued behind the arrow's flight. Release the pending stun here so the WZ
@@ -2002,8 +2255,12 @@ void Combat::extract_effects(const Char &user,
             const uint16_t hitdelay = user.get_attackdelay(0);
 
             Point<int16_t> target;
-            if (SkillId::is_ltrb_blast(result.skill) && impact_oid != 0
-                && reserved_hits == nullptr) {
+            if (reserved_hits == nullptr && move.get_throw_effect().valid()) {
+                // Lobbed local casts always fly to the fixed landing point picked at cast
+                // time - with or without victims, so a whiff still explodes where it lands.
+                target = result.blast_position;
+            } else if (SkillId::is_ltrb_blast(result.skill) && impact_oid != 0
+                       && reserved_hits == nullptr) {
                 // Local casts: keep the visual explosion pinned to the same centre
                 // apply_move() used to select the blast victims, even if another victim
                 // ends up closer to the player.
@@ -2036,14 +2293,17 @@ void Combat::extract_effects(const Char &user,
 #ifdef MS_DEBUG_HITBOXES
             // Snapshot the WZ blast rectangle at the same impact point the explosion uses,
             // so the debug overlay shows the real area instead of the bow's attack strip.
-            if (impact_oid != 0 && !blast.empty()) {
-                Rectangle<int16_t> debug_blast = blast;
-                debug_blast.shift(target);
-                debug_explosion_range_ = debug_blast;
-                debug_explosion_range_timer_.set_for(LTRB_BLAST_DEBUG_RANGE_MS);
-            } else {
-                debug_explosion_range_.reset();
-                debug_explosion_range_timer_ = false;
+            // Lobbed skills already drew their charge-scaled landing box in apply_move.
+            if (!move.get_throw_effect().valid()) {
+                if (impact_oid != 0 && !blast.empty()) {
+                    Rectangle<int16_t> debug_blast = blast;
+                    debug_blast.shift(target);
+                    debug_explosion_range_ = debug_blast;
+                    debug_explosion_range_timer_.set_for(LTRB_BLAST_DEBUG_RANGE_MS);
+                } else {
+                    debug_explosion_range_.reset();
+                    debug_explosion_range_timer_ = false;
+                }
             }
 #endif
 
@@ -2066,13 +2326,18 @@ void Combat::extract_effects(const Char &user,
                 }
             }
 
-            DamageEffect impact { attack_user, {}, 0, false, 0, 0 };
+            // The impact effect doubles as the projectile's payload: keep the skill id and the
+            // facing so a whiffed charged blast can still be blown up where it lands.
+            DamageEffect impact { attack_user, {}, 0, result.toleft, 0, move.get_id() };
+            impact.explosion_scale = 1.0f + 0.4f * result.charge_fraction;
             bool impact_assigned = false;
             std::vector<DamageEffect> splash;
             for (auto &victim : victims) {
                 if (victim.target_oid == impact_oid && !impact_assigned) {
                     victim.explosion_stage = 1;
                     victim.explosion_position = target;
+                    // The charged blast sprite grows with the hold.
+                    victim.explosion_scale = 1.0f + 0.4f * result.charge_fraction;
                     impact = std::move(victim);
                     impact_assigned = true;
                     continue;
@@ -2091,8 +2356,11 @@ void Combat::extract_effects(const Char &user,
                 splash.push_back(std::move(victim));
             }
 
-            Bullet hit_bullet { bullet_anim, origin, result.toleft,
-                                bullet_rotate_period };
+            Bullet hit_bullet = move.get_throw_effect().valid()
+                ? Bullet(bullet_anim, origin, result.toleft, bullet_rotate_period,
+                         move.get_throw_effect().time_ms,
+                         move.get_throw_effect().height)
+                : Bullet(bullet_anim, origin, result.toleft, bullet_rotate_period);
             bullet_effects_.emplace(hitdelay,
                                     std::move(impact),
                                     std::move(hit_bullet),

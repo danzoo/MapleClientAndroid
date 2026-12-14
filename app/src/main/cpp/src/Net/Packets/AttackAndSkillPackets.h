@@ -18,6 +18,8 @@
 #include "../Gameplay/Combat/Attack.h"
 #include "../OutPacket.h"
 
+#include "../../Character/SkillId.h"
+
 namespace ms {
 // Notifies the server of an attack. The opcode is determined by the attack
 // type. Attack::CLOSE = CLOSE_ATTACK(44) Attack::RANGED = RANGED_ATTACK(45)
@@ -31,7 +33,9 @@ public:
         write_byte((attack.mobcount << 4) | attack.hitcount);
         write_int(attack.skill);
 
-        if (attack.charge > 0) {
+        // The server's damage parser reads a charge-time integer right after the skill id
+        // for these skills unconditionally, so it has to be present even for a 0 ms hold.
+        if (SkillId::expects_charge_int(attack.skill)) {
             write_int(attack.charge);
         }
 

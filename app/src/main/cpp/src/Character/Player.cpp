@@ -105,6 +105,7 @@ void Player::respawn(Point<int16_t> pos,
 
     keys_down_.clear();
     attacking_ = false;
+    charging_ = false;
     clear_rope_cast();
     ladder_ = {};
     leap_exclusion_ = nullptr;
@@ -313,7 +314,7 @@ int8_t Player::get_integer_attackspeed() const {
 }
 
 void Player::set_direction(bool flipped) {
-    if (!attacking_) {
+    if (!attacking_ && !charging_) {
         Char::set_direction(flipped);
     }
 }
@@ -323,7 +324,12 @@ void Player::set_channel_id(uint8_t ch) {
 }
 
 void Player::set_state(State st) {
-    if (!attacking_) {
+    // Dying drops a held charge immediately; every other posture waits for the release.
+    if (charging_ && st == State::DIED) {
+        charging_ = false;
+    }
+
+    if (!attacking_ && !charging_) {
         // The server only stops item-chair recovery when it receives CANCEL_CHAIR; movement alone
         // does not clear its chair state. Map benches have no chair item and need no cancellation.
         if (state_ == State::SIT && st != State::SIT && chair_itemid_ != 0) {
@@ -349,7 +355,15 @@ void Player::set_state(State st) {
 }
 
 bool Player::is_attacking() const {
-    return attacking_;
+    return attacking_ || charging_;
+}
+
+void Player::set_charging(bool charging) {
+    charging_ = charging;
+}
+
+bool Player::is_charging() const {
+    return charging_;
 }
 
 void Player::begin_rope_cast(const SpecialMove &move) {

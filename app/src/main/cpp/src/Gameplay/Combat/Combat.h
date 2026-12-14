@@ -72,6 +72,9 @@ public:
     // Make the player use a special move
     void use_move(int32_t move_id);
 
+    // Key-up for a skill: a held charge fires its skill; every other skill ignores it.
+    void release_move(int32_t move_id);
+
     // Add an attack to the attack queue.
     void push_attack(const AttackResult &attack);
 
@@ -112,6 +115,8 @@ private:
         // impact target (lands with the primary blast but draws no second explosion). 0 = none.
         uint8_t explosion_stage = 0;
         Point<int16_t> explosion_position;
+        // Impact blast of a held charge: the explosion sprite grows with the charge.
+        float explosion_scale = 1.0f;
         // Dragon Pulse only: world x of the far end of the shot. Every pierced victim
         // slides along the arrow to this x instead of just flinching. 0 = no push.
         int16_t push_target_x = 0;
@@ -124,6 +129,8 @@ private:
         Animation animation;
         Point<int16_t> position;
         bool flip;
+        // 1.0 unless a held charge grew the blast.
+        float scale = 1.0f;
     };
 
     // One meteor from an img-driven barrage. The rock glides down along its own
@@ -220,11 +227,18 @@ private:
 
     void apply_attack(const QueuedAttack &attack);
 
+    // Enter the hold of a charge skill (press edge) and drop it without casting.
+    void begin_charge(const SpecialMove &move);
+    void cancel_charge();
+
+    // Run the move proper; charge_ms is the held time of a charge skill (0 otherwise).
+    void cast_move(int32_t move_id, int32_t charge_ms);
+
     // Replay the weapon's attack sound for every projectile after the first one. Double
     // Throw arms that sound once per cast but releases its two stars one beat apart.
     void schedule_extra_attack_sounds(const SpecialMove &move, const Char &user);
 
-    void apply_move(const SpecialMove &move, bool close = false);
+    void apply_move(const SpecialMove &move, bool close = false, int32_t charge_ms = 0);
 
     // Minimum shooting range is checked before choosing an action, against live mobs in the
     // weapon's own melee band; shared by the bow/crossbow, claw and gun close-range fallbacks.
@@ -306,6 +320,13 @@ private:
     std::unordered_map<int32_t, Skill> skills_;
     RegularAttack regular_attack_;
     Teleport teleport_;
+
+    // A held charge skill: its id (0 when idle), when the hold started, how long it takes
+    // to fill, and the grenade hovered in hand as the indicator.
+    int32_t charge_skill_ = 0;
+    int32_t charge_time_ = 0;
+    std::chrono::steady_clock::time_point charge_start_;
+    Animation charge_ball_;
 
     // Minimum repeat-cast throttle; Player separately tracks the actual rope cast action.
     TimedBool rope_skill_delay_;

@@ -65,6 +65,13 @@ struct Attack {
     int32_t skill = 0;
     int32_t bullet = 0;
 
+    // Hold-to-charge skills: the held time (already capped to the skill's charge time), the
+    // resulting 0..1 fraction, and the impact-centred blast box after the charge scaling.
+    // blast_range stays empty for attacks that are not explosions.
+    int32_t charge = 0;
+    float charge_fraction = 0.0f;
+    Rectangle<int16_t> blast_range;
+
     // All attacks originate at the character's physical foot position.
     Point<int16_t> origin;
     Rectangle<int16_t> range;
@@ -153,6 +160,8 @@ struct AttackResult {
         toleft = attack.toleft;
         shootdistance = attack.shootdistance;
         knockback = attack.knockback;
+        charge = attack.charge;
+        charge_fraction = attack.charge_fraction;
     }
 
     AttackResult() = default;
@@ -163,6 +172,8 @@ struct AttackResult {
     uint8_t hitcount = 1;
     int32_t skill = 0;
     int32_t charge = 0;
+    // 0..1 share of a hold-to-charge attack; 0 for every aimed or echoed attack.
+    float charge_fraction = 0.0f;
     int32_t bullet = 0;
     uint8_t level = 0;
     uint8_t display = 0;

@@ -80,6 +80,20 @@ struct FallingEffectData {
     }
 };
 
+// A lobbed projectile (WZ `throw` node): instead of homing at BULLET_SPEED the shot flies
+// a fixed-time parabola from the hand to the impact point, peaking `height` px above the
+// straight chord at mid-flight. The throw is never aimed at an enemy: it lands `distance`
+// px ahead of the caster on the floor (the uncharged throw), growing to `charged_distance`
+// at a full charge so the judged area always starts just in front of the player.
+struct ThrowEffectData {
+    int32_t time_ms = 0;
+    int32_t height = 0;
+    int32_t distance = 0;
+    int32_t charged_distance = 0;
+
+    bool valid() const { return time_ms > 0; }
+};
+
 // Base class for attacks and buffs
 class SpecialMove {
 public:
@@ -129,11 +143,21 @@ public:
     // Only skills with both WZ `special` and `tile` nodes return a valid payload.
     virtual FallingEffectData get_falling_effect() const { return {}; }
 
+    // Lobbed-projectile flight (WZ `throw` node); invalid for every other skill.
+    virtual ThrowEffectData get_throw_effect() const { return {}; }
+
     virtual bool is_attack() const = 0;
 
     virtual bool is_skill() const = 0;
 
     virtual int32_t get_id() const = 0;
+
+    // Hold-to-charge attacks (WZ `keydown` with prepare/time 0 plus a `charge` node):
+    // Combat charges them while the key is held and casts them on the release.
+    virtual bool is_charge_skill() const { return false; }
+
+    // Milliseconds of holding that make a full charge (0 when the move does not charge).
+    virtual int32_t get_charge_time() const { return 0; }
 
     virtual ForbidReason can_use(int32_t level,
                                  Weapon::Type weapon,

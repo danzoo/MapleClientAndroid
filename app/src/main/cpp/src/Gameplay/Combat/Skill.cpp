@@ -16,6 +16,7 @@
 #include "Skill.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -61,6 +62,28 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
     strid = skill_lookup::string_id(skill_id_);
 
     img::node src = img::wz::skill[skill_lookup::img_name(skill_id_)]["skill"][strid];
+
+    // A `keydown` node with no prepare timer marks a hold-to-charge skill (Big Bang,
+    // Corkscrew Blow, Grenade); Hurricane / Rapid Fire carry one too, but their prepare
+    // timer turns them into hold-to-repeat instead. Only a `charge` node adds the actual
+    // hold here: `time` in milliseconds and the fully charged lt/rb rectangle.
+    if (src["keydown"].size() > 0 && src["prepare"]["time"].get_integer(0) <= 0) {
+        charge_time_ = static_cast<int32_t>(src["charge"]["time"].get_integer(0));
+
+        if (charge_time_ > 0) {
+            charge_skill_ = true;
+            charge_range_ = Rectangle<int16_t>(src["charge"]["lt"], src["charge"]["rb"]);
+        }
+    }
+
+    // Lobbed projectile (Grenade): the WZ `throw` node turns the shot into a fixed-time
+    // parabola from the hand to a landing point ahead, instead of a homing shot. The base
+    // distance is the uncharged throw; `charge/distance` is the full-charge one.
+    throw_effect_.time_ms = static_cast<int32_t>(src["throw"]["time"].get_integer(0));
+    throw_effect_.height = static_cast<int32_t>(src["throw"]["height"].get_integer(0));
+    throw_effect_.distance = static_cast<int32_t>(src["throw"]["distance"].get_integer(0));
+    throw_effect_.charged_distance =
+        static_cast<int32_t>(src["charge"]["distance"].get_integer(0));
 
     // Node existence, not vector values or range emptiness, protects explicit rectangles.
     preserve_rectangular_range_ = static_cast<bool>(src["lt"])
@@ -139,9 +162,15 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
         // positions, so the generic per-mob hit effect must not also fire. Arrow Bomb ships a
         // second, smaller hit/1 for the chain blasts; Inferno/Blizzard only have hit/0, so
         // both stages reuse that animation. Skills with WZ `hitOnMob` keep the normal
-        // per-mob hit effect instead.
+        // per-mob hit effect instead. Grenade authors its main blast as the plain `special`
+        // frame list (no count/fall timing), so that is the big stage there; hit/0 stays the
+        // smaller blast on the other victims.
         hit_effect_ = std::make_unique<NoHitEffect>();
-        explosion_big_ = Animation(src["hit"]["0"]);
+        const bool plain_special_blast = src["special"].size() > 0
+                                         && src["special"]["count"].get_integer(0) == 0
+                                         && src["special"]["fall"].get_integer(0) == 0;
+        explosion_big_ = plain_special_blast ? Animation(src["special"])
+                                             : Animation(src["hit"]["0"]);
         explosion_small_ = has_hit1 ? Animation(src["hit"]["1"])
                                     : Animation(src["hit"]["0"]);
     }
@@ -298,6 +327,15 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
     attack.skill = skill_id_;
     attack.preserve_rectangular_range = preserve_rectangular_range_;
 
+    // Hold-to-charge: Combat puts the held milliseconds in attack.charge before calling
+    // here. Cap them at the skill's own charge time and turn them into the 0..1 share the
+    // hit area grows by.
+    if (charge_time_ > 0) {
+        attack.charge = std::clamp<int32_t>(attack.charge, 0, charge_time_);
+        attack.charge_fraction =
+            static_cast<float>(attack.charge) / static_cast<float>(charge_time_);
+    }
+
     int32_t level = user.get_skilllevel(skill_id_);
     const SkillData &data = SkillData::get(skill_id_);
     const SkillData::Stats stats = data.get_stats(level);
@@ -341,12 +379,30 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
     // victim, not the arrow's own hit strip. Combat reads the WZ box separately to grow the
     // target list, so here target selection and flight distance must use the same default
     // bow strip as a plain shot: 370px reach, 192px tall, tapered from the feet instead of
-    // the 130px explosion rectangle.
+    // the 130px explosion rectangle. A held charge grows the blast box from the level's own
+    // lt/rb to the img's full-charge `charge` rectangle; the flight strip stays fixed.
     if (SkillId::is_ltrb_blast(skill_id_)) {
         attack.range = Rectangle<int16_t>(Constants::DEFAULT_RANGED_LT,
                                           Constants::DEFAULT_RANGED_RB);
         attack.preserve_rectangular_range = false;
         attack.hrange = 1.0f;
+
+        Rectangle<int16_t> blast = stats.range;
+
+        if (charge_skill_ && attack.charge_fraction > 0.0f && !blast.empty()
+            && !charge_range_.empty()) {
+            const float share = attack.charge_fraction;
+            auto grow = [share](int16_t base, int16_t charged) {
+                return static_cast<int16_t>(
+                    std::lround(base + (charged - base) * static_cast<float>(share)));
+            };
+            blast = Rectangle<int16_t>(grow(blast.left(), charge_range_.left()),
+                                       grow(blast.right(), charge_range_.right()),
+                                       grow(blast.top(), charge_range_.top()),
+                                       grow(blast.bottom(), charge_range_.bottom()));
+        }
+
+        attack.blast_range = blast;
     }
 
     // Skills replace the plain-shot rectangle prepared by Player, which is where
@@ -437,6 +493,10 @@ FallingEffectData Skill::get_falling_effect() const {
     return falling_effect_;
 }
 
+ThrowEffectData Skill::get_throw_effect() const {
+    return throw_effect_;
+}
+
 void Skill::collect_textures(std::vector<const Texture *> &textures) const {
     if (use_effect_) {
         use_effect_->collect_textures(textures);
@@ -474,6 +534,14 @@ bool Skill::is_attack() const {
 
 bool Skill::is_skill() const {
     return true;
+}
+
+bool Skill::is_charge_skill() const {
+    return charge_skill_;
+}
+
+int32_t Skill::get_charge_time() const {
+    return charge_time_;
 }
 
 int32_t Skill::get_id() const {

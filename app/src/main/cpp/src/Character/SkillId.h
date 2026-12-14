@@ -405,9 +405,32 @@ constexpr bool is_ltrb_blast(int32_t id) {
         case ARROW_BOMB:  // 3101005 爆炸箭
         case FIRE_SHOT:   // 3111003 烈火箭
         case ICE_SHOT:    // 3211003 寒冰箭
+        case 5201002:     // 投弹攻击 Grenade: thrown bomb, WZ hit/0 + special are the blasts
             return true;
         default: return false;
     }
+}
+
+// Skills whose damage packet carries the 4-byte charge time right after the skill id.
+// The server's parseDamage reads that integer unconditionally for these ids, so it must be
+// written even for a zero-length hold. These are exactly the skills shipping a `keydown`
+// node with `prepare/time` 0 (hold-to-charge); Hurricane / Rapid Fire also carry `keydown`
+// but their prepare timer marks them as hold-to-repeat and their extra bytes differ.
+constexpr bool expects_charge_int(int32_t id) {
+    switch (id) {
+        case 21001:    // 创世之破 Big Bang (shared id)
+        case 5101004:  // 贯骨击 Corkscrew Blow
+        case 5201002:  // 投弹攻击 Grenade
+            return true;
+        default: return false;
+    }
+}
+
+// Blast skills the server lets damage up to 15 mobs regardless of WZ mobCount (the
+// AbstractDealDamageHandler whitelist). Grenade is not on that list, so its blast targets
+// have to stay within the skill's own mobCount or the server flags the attack.
+constexpr bool blast_hits_mobcount(int32_t id) {
+    return id == 5201002;
 }
 
 // Sky-fall ultimates whose WZ `tile` animations are complete impact sequences (the shard or

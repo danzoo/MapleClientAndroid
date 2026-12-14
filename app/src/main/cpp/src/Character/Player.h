@@ -81,8 +81,13 @@ public:
     // Use the item from the player's inventory with the given id.
     void use_item(int32_t itemid);
 
-    // Return if the player is attacking
+    // Return if the player is attacking (a held skill charge counts as busy).
     bool is_attacking() const;
+
+    // A held skill charge roots the character like an attack does, so walking, turning and
+    // posture changes wait until the key is released.
+    void set_charging(bool charging);
+    bool is_charging() const;
 
     // Keep the rope pose while running the skill's normal cast action as a movement lock.
     void begin_rope_cast(const SpecialMove &move);
@@ -298,6 +303,9 @@ private:
 
     bool underwater_;
     std::optional<int16_t> waterline_;
+
+    // A hold-to-charge skill is being held down (Combat owns the timer).
+    bool charging_ = false;
 
     // The speed the hop leaves with, the character's own run included, and whether the tick that
     // launches it is still owed. The launch tick is a ground tick, so it needs the drive that

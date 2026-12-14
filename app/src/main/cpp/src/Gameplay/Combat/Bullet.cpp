@@ -15,6 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "Bullet.h"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -40,6 +41,26 @@ Bullet::Bullet(Animation a,
     move_obj_.set_y(start.y());
 }
 
+Bullet::Bullet(Animation a,
+               Point<int16_t> origin,
+               bool toleft,
+               int32_t rotate_period_ms,
+               int32_t flight_ms,
+               int32_t arc_height) :
+    animation_(std::move(a)),
+    flip_(toleft),
+    rotate_period_ms_(rotate_period_ms),
+    ballistic_(true),
+    flight_ms_(std::max(1, flight_ms)),
+    arc_height_(std::max(0, arc_height)) {
+    const Point<int16_t> start = muzzle(origin, toleft);
+
+    start_ = { static_cast<double>(start.x()), static_cast<double>(start.y()) };
+    end_ = start_;
+    move_obj_.set_x(start.x());
+    move_obj_.set_y(start.y());
+}
+
 void Bullet::draw(double viewx, double viewy, float alpha) const {
     Point<int16_t> bulletpos = move_obj_.get_absolute(viewx, viewy, alpha);
     DrawArgument args(angle_ + spin_, bulletpos, flip_, 1.0f);
@@ -47,6 +68,13 @@ void Bullet::draw(double viewx, double viewy, float alpha) const {
 }
 
 bool Bullet::settarget(Point<int16_t> target) {
+    if (ballistic_) {
+        // The lob always flies the whole arc, even to a point right at the muzzle.
+        end_ = { static_cast<double>(target.x()), static_cast<double>(target.y()) };
+        flip_ = end_.x() > start_.x();
+        return false;
+    }
+
     const double xdelta = target.x() - move_obj_.crnt_x();
     const double ydelta = target.y() - move_obj_.crnt_y();
 
@@ -100,6 +128,36 @@ Bullet::Flight Bullet::update(Point<int16_t> target) {
 
     if (landed_) {
         return Flight::ARRIVED;
+    }
+
+    if (ballistic_) {
+        // Fixed-time lob: x/y travel linearly along the hand->impact chord while a
+        // symmetric arc lifts the sprite and brings it back down onto the target. The
+        // frame that reaches the target is still drawn there; the next update reports
+        // ARRIVED, like the homing path.
+        elapsed_ms_ += Constants::TIMESTEP;
+        const float t = std::min(
+            1.0f, static_cast<float>(elapsed_ms_) / static_cast<float>(flight_ms_));
+        const double lift = arc_height_ * 4.0 * static_cast<double>(t) * (1.0 - t);
+        const double x = start_.x() + (end_.x() - start_.x()) * t;
+        const double y = start_.y() + (end_.y() - start_.y()) * t - lift;
+
+        move_obj_.set_x(x);
+        move_obj_.set_y(y);
+
+        // Tilt the sprite along the parabola's tangent. Screen Y points down, so the
+        // rising half tilts up; the sign follows the same convention as aim_at().
+        const double vx = end_.x() - start_.x();
+        const double vy = (end_.y() - start_.y())
+                          - arc_height_ * 4.0 * (1.0 - 2.0 * static_cast<double>(t));
+        angle_ = static_cast<float>(
+            std::atan2(vy, std::abs(vx)) * (flip_ ? 1.0 : -1.0));
+
+        if (t >= 1.0f) {
+            landed_ = true;
+        }
+
+        return Flight::FLYING;
     }
 
     // Home in on the live target: the direction is re-derived every frame instead of being

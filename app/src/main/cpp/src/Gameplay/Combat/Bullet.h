@@ -37,6 +37,16 @@ public:
            bool toleft,
            int32_t rotate_period_ms = 0);
 
+    // Lobbed variant (WZ `throw`): the shot does not home. It flies a fixed-time parabola
+    // from the muzzle to whatever point settarget() names, peaking `arc_height` px above
+    // the straight chord at mid-flight, and lands exactly on the point at `flight_ms`.
+    Bullet(Animation animation,
+           Point<int16_t> origin,
+           bool toleft,
+           int32_t rotate_period_ms,
+           int32_t flight_ms,
+           int32_t arc_height);
+
     void draw(double viewx, double viewy, float alpha) const;
 
     bool settarget(Point<int16_t> target);
@@ -44,7 +54,8 @@ public:
     // Advances the sprite and re-aims at the live target every frame, so a moving victim
     // is followed instead of the line worked out at launch. The frame that reaches the
     // target lands exactly on it and is still drawn; the next update reports ARRIVED, so
-    // the shot never vanishes short of its impact point.
+    // the shot never vanishes short of its impact point. A lobbed bullet ignores the
+    // argument and follows the parabola worked out by settarget().
     Flight update(Point<int16_t> target);
 
     // Current world position and flight direction, for pass-through hit tests.
@@ -65,5 +76,14 @@ private:
     // Set on the frame the shot lands on its target; that frame still draws there and the
     // following update reports ARRIVED.
     bool landed_ = false;
+
+    // Lobbing (WZ `throw`): fixed start/end points, flight time and arc height. While
+    // ballistic_ is set the homing path above never runs.
+    bool ballistic_ = false;
+    int32_t flight_ms_ = 1;
+    int32_t arc_height_ = 0;
+    int32_t elapsed_ms_ = 0;
+    Point<double> start_;
+    Point<double> end_;
 };
 }  // namespace ms

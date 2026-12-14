@@ -612,11 +612,13 @@ void Stage::send_key(KeyType::Id type, int32_t action, bool down) {
             playable_->get().send_action(KeyAction::get_action_by_id(action),
                                          down);
             break;
-        // One-shot actions fire on the press edge only. A tap of a virtual key is a press and a
-        // release inside one frame, so reading the release too would drink two potions per tap.
+        // A held skill key casts on the press; a hold-to-charge skill (Grenade) casts on the
+        // release instead, so the key-up must reach Combat too.
         case KeyType::Id::SKILL:
             if (down) {
                 combat_.use_move(action);
+            } else {
+                combat_.release_move(action);
             }
             break;
         case KeyType::Id::ITEM:
