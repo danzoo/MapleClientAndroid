@@ -248,6 +248,25 @@ constexpr double MOB_CHASE_RANGE = 40.0;
 // Target distance changes the flight duration, not the speed.
 constexpr double BULLET_SPEED = 750.0;
 
+// A throwing star leaves the claw on a lob instead of the flat line an arrow draws: the path
+// bows this far off the straight muzzle-to-victim line at mid-flight, upward for even stars and
+// downward for odd ones, and the bow widens by the step for every second star. That is what
+// makes the stars of one cast read as several stars instead of one streak. The bow is scaled
+// down over short flights so a point-blank star does not loop (full bow from this distance on),
+// and the spin phase offsets each star's rotation so stacked stars are not in lockstep.
+//
+// A star whose WZ carries no rotatePeriod never turns on its own, so its drawn tilt along the
+// arc is the only cue that it is flying a curve rather than a line - and on a long thin sprite
+// (金钱镖 2070005 is 48x9) the ordinary bow's ~8 degrees is invisible. Those stars bow this much
+// higher so the sprite visibly noses along the curve (~15 degrees over a 300px throw). Stars
+// that do spin keep the ordinary bow: their rotation already reads as motion, and a taller arc
+// would just make them look like they are tumbling.
+constexpr float STAR_ARC_BOW = 16.0f;
+constexpr float STAR_ARC_BOW_SPINLESS = 30.0f;
+constexpr float STAR_ARC_BOW_STEP = 6.0f;
+constexpr float STAR_ARC_SPIN_PHASE = 0.9f;
+constexpr double STAR_ARC_FULL_BOW_DISTANCE = 120.0;
+
 // Default ranged hitbox relative to the physical feet position, facing left.
 // Full height is 192px, extending 96px above and below the attack origin.
 // Mirror horizontally when facing right; skills with their own img lt/rb override this box.

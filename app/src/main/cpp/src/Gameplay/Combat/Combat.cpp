@@ -61,6 +61,37 @@ uint16_t projectile_gap_extra_ms(int32_t skill) {
     return skill == SkillId::DOUBLE_THROW ? Constants::DOUBLE_THROW_STAR_GAP_MS : 0;
 }
 
+// A throwing star leaves the claw on a lob; an arrow or a bullet keeps its flat line. The arc
+// is a draw-time offset, so hit timing and impact points stay exactly where a flat shot would
+// have put them.
+// 挑衅 (41003) throws the skill's own show-card rather than a star, so it stays flat too.
+bool tosses_arc(const Char &user, int32_t skill) {
+    return user.get_weapontype() == Weapon::CLAW && skill != SkillId::TAUNT;
+}
+
+struct StarArc {
+    float bow = 0.0f;
+    float spin_phase = 0.0f;
+};
+
+// One arc per star of a cast: the first goes over the top, the second under, and each further
+// pair bows a little wider, so a three- or four-star throw reads as a fan of separate stars
+// instead of one thick streak. The widening stops after a few pairs: past that the outer stars
+// would drift so far off the line that they read as missing rather than as a fan. The spin is
+// seeded per star for the same reason - stars that all rotate in lockstep look like one sprite.
+//
+// A star with no WZ rotatePeriod never turns by itself, so it bows higher: its tilt along the
+// arc is then the only thing that says this is a curve and not a straight shot.
+StarArc star_arc(int32_t index, int32_t rotate_period_ms) {
+    const float base = rotate_period_ms > 0
+        ? Constants::STAR_ARC_BOW : Constants::STAR_ARC_BOW_SPINLESS;
+    const int32_t pair = std::min(index / 2, 2);
+    const float bow = base + static_cast<float>(pair) * Constants::STAR_ARC_BOW_STEP;
+
+    return { index % 2 == 0 ? bow : -bow,
+             static_cast<float>(index % 4) * Constants::STAR_ARC_SPIN_PHASE };
+}
+
 // The small chain blasts start while the primary blast is still expanding.
 constexpr int64_t LTRB_BLAST_CHAIN_DELAY_MS = 120;
 
@@ -372,6 +403,12 @@ void Combat::FallingEffect::draw(double viewx, double viewy, float alpha) const 
 
 #ifdef MS_DEBUG_HITBOXES
 void Combat::draw_debug_hitboxes(double viewx, double viewy) const {
+    // Bowled stars show the arc they are riding. Drawn only while the shot is in the air, so
+    // nothing is left on the map once it lands.
+    for (const auto &bullet_eff : bullets_) {
+        bullet_eff.bullet.draw_debug_path(viewx, viewy);
+    }
+
     for (const auto &entry : *mobs_.get_mobs()) {
         const auto *mob = static_cast<const Mob *>(entry.second.get());
         if (mob) {
@@ -2250,8 +2287,16 @@ void Combat::extract_effects(const Char &user,
                 }
             }
 
+            // 吸血镖 is a claw star like any other, so it bows too. Its victims are struck as
+            // the flight line crosses their body x, which the arc does not move - the bow is
+            // only how far off that line the sprite is drawn, and at 16px it stays well inside
+            // a mob's body. The clone's trailing star takes the opposite bow and spin seed.
+            const bool arc = tosses_arc(user, result.skill);
+
             Bullet hit_bullet { bullet_anim, origin, result.toleft,
-                                bullet_rotate_period };
+                                bullet_rotate_period,
+                                arc ? star_arc(0, bullet_rotate_period).bow : 0.0f,
+                                0.0f };
             bullet_effects_.emplace(hitdelay, DamageEffect {}, std::move(hit_bullet),
                                     target, static_cast<int16_t>(0),
                                     std::vector<DamageEffect> {},
@@ -2259,7 +2304,9 @@ void Combat::extract_effects(const Char &user,
 
             if (staged_shadow) {
                 Bullet shadow_bullet { bullet_anim, shadow_origin,
-                                       result.toleft, bullet_rotate_period };
+                                       result.toleft, bullet_rotate_period,
+                                       arc ? star_arc(1, bullet_rotate_period).bow : 0.0f,
+                                       arc ? star_arc(1, bullet_rotate_period).spin_phase : 0.0f };
                 bullet_effects_.emplace(shadow_hitdelay,
                                         DamageEffect {},
                                         std::move(shadow_bullet),
@@ -2395,6 +2442,10 @@ void Combat::extract_effects(const Char &user,
             // victim's body centre, so they meet the hit flash drawn on that same line.
             const int16_t aim_y = static_cast<int16_t>(
                 origin.y() + Constants::SHOOT_LINE_Y);
+            // A claw lobs its stars; a bow or gun keeps the flat line. This branch is the
+            // aimed shot, so every star here flies at its own victim and the bow is safe.
+            const bool arc = tosses_arc(user, result.skill);
+            int32_t star = 0;
 
             for (const auto &[oid, wait] : order) {
                 const auto &vec = result.damage_lines.at(oid);
@@ -2420,8 +2471,13 @@ void Combat::extract_effects(const Char &user,
                     int16_t yoff = static_cast<int16_t>(
                         (static_cast<int32_t>(i) * 2 - static_cast<int32_t>(n) + 1)
                         * Constants::ARROW_SPREAD_Y / 2);
+                    // Each star of the cast gets its own bow and spin seed, so the two stars
+                    // of Double Throw leave on opposite arcs instead of on top of each other.
+                    const StarArc stararc = arc ? star_arc(star, bullet_rotate_period) : StarArc {};
                     Bullet hit_bullet { bullet_anim, origin + Point<int16_t>(0, yoff),
-                                        result.toleft, bullet_rotate_period };
+                                        result.toleft, bullet_rotate_period,
+                                        stararc.bow, stararc.spin_phase };
+                    star++;
                     // Desired flight line; the per-frame re-target re-clamps it into the
                     // victim's sprite as it animates. On arrival the hit flash is pinned to
                     // wherever the shot actually stopped, so both share one position.
@@ -2448,8 +2504,11 @@ void Combat::extract_effects(const Char &user,
                     DamageEffect effect { attack_user, {}, 0, false, 0, 0 };
                     int16_t yoff = static_cast<int16_t>(
                         (i * 2 - result.hitcount + 1) * Constants::ARROW_SPREAD_Y / 2);
+                    const StarArc stararc = arc ? star_arc(star, bullet_rotate_period) : StarArc {};
                     Bullet hit_bullet { bullet_anim, origin + Point<int16_t>(0, yoff),
-                                        result.toleft, bullet_rotate_period };
+                                        result.toleft, bullet_rotate_period,
+                                        stararc.bow, stararc.spin_phase };
+                    star++;
                     bullet_effects_.emplace(
                         user.get_attackdelay(i)
                             + static_cast<uint16_t>(i)
@@ -2541,19 +2600,14 @@ void Combat::give_foreign_buff(int32_t cid, int32_t skillid, int8_t level) {
         OtherChar &user = *ouser;
         user.update_skill(skillid, level);
 
-        const SpecialMove &move = get_move(skillid);
         user.add_recurring_effect(
-            1,
-            img::wz::skill["MobSkill.img"][skillid]["level"][level]["affected"],
-            1);
+            img::wz::skill["MobSkill.img"][skillid]["level"][level]["affected"]);
     }
 }
 
 void Combat::show_player_disease(int32_t skillid, int8_t level) {
     player_.add_recurring_effect(
-        1,
-        img::wz::skill["MobSkill.img"][skillid]["level"][level]["affected"],
-        1);
+        img::wz::skill["MobSkill.img"][skillid]["level"][level]["affected"]);
 }
 
 const SpecialMove &Combat::get_move(int32_t move_id) {

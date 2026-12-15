@@ -36,19 +36,15 @@ public:
 
     Rectangle<int16_t> get_range() const;
 
-    // True when this swing was authored in Skill.wz's afterimage subtree, rather than
-    // falling back to the weapon's generic Character/Afterimage blur.
-    bool is_skill_specific() const;
-
-    // Keep the range/first frame for range and timing calculations, but skip drawing the sprite.
-    void set_visible(bool visible);
-
 private:
     Animation animation_;
     Rectangle<int16_t> range_;
     uint8_t first_frame_;
     bool displayed_;
+    // Whether the swing sprite is drawn at all. A skill-authored swing draws; the generic
+    // weapon blur on a skill cast is hidden while its range and first frame still drive the
+    // attack reach and the swing sound's timing. Derived in the constructor, so callers do
+    // not have to restate the rule.
     bool visible_;
-    bool skill_specific_;
 };
 }  // namespace ms

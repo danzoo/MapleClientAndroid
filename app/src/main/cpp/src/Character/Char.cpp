@@ -22,7 +22,9 @@
 #include <unordered_map>
 #include <utility>
 
+#include "../Data/SkillData.h"
 #include "../Data/WeaponData.h"
+#include "SkillId.h"
 
 namespace ms {
 namespace {
@@ -57,26 +59,6 @@ const Animation &shadow_partner_animation(Stance::Id stance) {
     }
 
     return cache.emplace(key, Animation(src)).first->second;
-}
-
-// These spells are cast with their own sounds: the weapon's swing sound must not be layered on
-// top. The generic weapon swing is hidden for every skill (see set_afterimage), while a swing
-// authored in the skill's own afterimage subtree is still drawn.
-bool uses_no_weapon_swing(int32_t skill_id) {
-    switch (skill_id) {
-        case 2001004:  // 能量弹
-        case 2001005:  // 魔法飞弹
-        case 2101005:  // 毒爆
-        case 2201004:  // 冰冻术
-        case 2201005:  // 雷电术
-        case 2221003:  // 冰凤球
-        case 2221006:  // 链环闪电
-        case 2121003:  // 火魔
-        case 21001:  // 创世之破
-            return true;
-        default:
-            return false;
-    }
 }
 }  // namespace
 
@@ -363,9 +345,10 @@ void Char::show_effect_id(CharEffect::Id toshow) {
     effects_.add(effect);
 }
 
-void Char::add_recurring_effect(int16_t effect_id,
-                                const Animation &animation,
-                                int8_t z) {
+void Char::add_recurring_effect(const Animation &animation) {
+    // Buff icons and disease markers both sit above the body, offset to the head. The id and
+    // draw layer the callers used to pass were never read, so they are gone rather than kept
+    // as parameters that change nothing.
     recurring_effects_.add(animation, DrawArgument(0, -60));
 }
 
@@ -535,15 +518,24 @@ void Char::set_afterimage(int32_t skill_id) {
         weapon.get_equipdata().get_reqstat(MapleStat::Id::LEVEL);
     const std::string &ai_name = weapon.get_afterimage();
 
-    const bool no_weapon_swing = uses_no_weapon_swing(skill_id);
+    // The weapon's swing sound and sprite belong to plain attacks only. Every skill cast is
+    // carried by the skill's own Sound/Skill.img sample, so the equipped weapon's whoosh is
+    // never layered on top of it - the same rule that hides the weapon's afterimage for every
+    // skill. A skill with no `Use` sample of its own is left to the weapon swing; whether that
+    // is heard then depends on the skill's action being an actual weapon swing (a BodyAction
+    // such as alert2 or magic3 never fires the pending sound). A cast that neither ships a
+    // sample nor swings the weapon is simply silent, which is the intended behaviour.
+    //
+    // A small, extensible set of skills opts out of the mute because the weapon sound is part
+    // of how the skill sounds rather than a leftover from a plain swing; that set lives in
+    // SkillId::keeps_weapon_swing_with_cast_sound so play testing can grow it in one place.
+    const bool mute_weapon_swing =
+        skill_id != 0 && SkillData::get(skill_id).has_cast_sound()
+        && !SkillId::keeps_weapon_swing_with_cast_sound(skill_id);
 
     after_image_ = Afterimage(skill_id, ai_name, stance_name, weapon_level);
-    // A swing authored in the skill's afterimage subtree is the skill's own visual and must
-    // be drawn. The generic weapon blur belongs to plain attacks only: on a skill cast its
-    // late stance frame reads as a delayed slash, so only its range and timing are kept.
-    after_image_.set_visible(skill_id == 0 || after_image_.is_skill_specific());
 
-    look_.set_attack_sound_frame(after_image_.get_first_frame(), !no_weapon_swing);
+    look_.set_attack_sound_frame(after_image_.get_first_frame(), !mute_weapon_swing);
 }
 
 const Afterimage &Char::get_afterimage() const {

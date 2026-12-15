@@ -119,10 +119,9 @@ public:
     // Display an animation as an effect on top of the character.
     void show_effect_id(CharEffect::Id toshow);
 
-    // Display a recurring animation as an effect on top of the character.
-    void add_recurring_effect(int16_t effect_id,
-                              const Animation &animation,
-                              int8_t z);
+    // Display a recurring animation as an effect on top of the character (foreign buffs and
+    // disease icons both draw here).
+    void add_recurring_effect(const Animation &animation);
 
     // Remove a recurring animation.
     void remove_recurring_effect();

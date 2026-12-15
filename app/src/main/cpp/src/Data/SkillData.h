@@ -126,6 +126,12 @@ public:
     // reused as an impact-centred explosion (no world-anchored blast stages).
     bool is_hit_on_mob() const;
 
+    // True when the skill carries its own cast sample in Sound/Skill.img (`Use`). Every skill
+    // cast is then carried by that sample, so the equipped weapon's swing sound is suppressed.
+    // A skill with no `Use` sample of its own is left to the weapon swing: it is heard only if
+    // that skill's action really swings the weapon, and is silent otherwise.
+    bool has_cast_sound() const;
+
     // Return the default masterlevel.
     int32_t get_masterlevel() const;
 
@@ -183,6 +189,8 @@ private:
     bool passive_;
     bool invisible_;
     bool hit_on_mob_;
+    // Filled at load time: this skill has its own Sound/Skill.img `Use` sample.
+    bool has_cast_sound_;
 
     std::string name_;
     std::string desc_;

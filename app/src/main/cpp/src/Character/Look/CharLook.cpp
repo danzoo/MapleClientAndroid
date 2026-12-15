@@ -807,6 +807,10 @@ namespace ms {
 
     void CharLook::set_attack_sound_frame(uint8_t frame, bool play_sound) {
         if (!play_sound) {
+            // The skill is audible through its own sample, so this swing has no weapon sound
+            // at all. Dropping the sample too keeps replay_attack_sound() silent for a later
+            // projectile of the same swing instead of letting only that one whoosh through.
+            attack_sound_ = Sound();
             attack_sound_pending_ = false;
             return;
         }

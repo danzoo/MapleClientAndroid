@@ -55,6 +55,7 @@ enum Id : uint32_t {
     SWORD_COMA = 1111005,
     AXE_COMA = 1111006,
     SHOUT = 1111008,
+    COMBO = 1111002,
 
     // Hero
     ADVANCED_COMBO_ATTACK = 1120003,
@@ -62,6 +63,7 @@ enum Id : uint32_t {
     GUARDIAN_HERO = 10005,
     RUSH_HERO = 11006,
     BRANDISH = 1121008,
+    ENRAGE = 1121010,
 
     // Page
     SWORD_MASTERY_PAGE = 10000,
@@ -75,6 +77,12 @@ enum Id : uint32_t {
 
     // White Knight
     CHARGE = 1211002,
+    SWORD_FIRE_CHARGE = 1211003,
+    BW_FIRE_CHARGE = 1211004,
+    SWORD_ICE_CHARGE = 1211005,
+    BW_ICE_CHARGE = 1211006,
+    SWORD_LIT_CHARGE = 1211007,
+    BW_LIT_CHARGE = 1211008,
 
     // Paladin
     ACHILLES_PALADIN = 10004,
@@ -83,6 +91,8 @@ enum Id : uint32_t {
     RUSH_PALADIN = 11006,
     BLAST = 1221009,
     HEAVENS_HAMMER = 1221011,
+    SWORD_HOLY_CHARGE = 1221003,
+    BW_HOLY_CHARGE = 1221004,
 
     // Spearman
     SPEAR_MASTERY = 1300000,
@@ -101,6 +111,7 @@ enum Id : uint32_t {
     PA_FURY = 1311004,
     SACRIFICE = 1311005,
     DRAGONS_ROAR = 1311006,
+    DRAGON_BLOOD = 1311008,
 
     // Dark Knight
     ACHILLES_DK = 10004,
@@ -143,17 +154,32 @@ enum Id : uint32_t {
 
     // I/L Mage
     IL_TELEPORT = 21003,
+    COLD_BEAM = 2201004,
+    THUNDERBOLT = 2201005,
+    ICE_STRIKE = 2211002,
+    THUNDER_SPEAR = 2211003,
+    ELEMENT_COMPOSITION = 2211006,
 
     // I/L Archmage
     ICE_DEMON = 2221003,
     IFRIT = 2221005,
     CHAIN_LIGHTNING = 2221006,
+    BLIZZARD = 2221007,
 
     // Priest
     PRIEST_TELEPORT = 21003,
+    INVINCIBLE = 2301003,
+    BLESS = 2301004,
+    HOLY_ARROW = 2301005,
+    HOLY_SYMBOL = 2311003,
+    SHINING_RAY = 2311004,
+    SUMMON_DRAGON = 2311006,
 
     // Bishop
     BAHAMUT = 2321003,
+    HOLY_SHIELD = 2321005,
+    ANGEL_RAY = 2321007,
+    GENESIS = 2321008,
 
     // Bowman
     BOW_MASTERY = 3100000,
@@ -180,32 +206,127 @@ enum Id : uint32_t {
     DRAGON_PULSE_CROSSBOW = 31004,
     SNIPE = 3221007,
     FROST_PREY = 3221005,
+    FOCUS = 3001003,
+    BOW_BOOSTER = 3101002,
+    SILVER_HAWK = 3111005,
+    HAMSTRING = 3121007,
+    CONCENTRATE = 3121008,
+    CROSSBOW_BOOSTER = 3201002,
+    GOLDEN_EAGLE = 3211005,
+    BLIND = 3221006,
 
     // Rogue
     KEEN_EYES = 4000001,
     DOUBLE_THROW = 4001344,
+    DARK_SIGHT = 4001003,
+    DOUBLE_STAB = 4001334,
 
     // Assassin
     CLAW_MASTERY = 4100000,
     CRITICAL_THROW = 4100001,
+    CLAW_BOOSTER = 4101003,
+    DRAIN = 4101005,
 
     // Hermit
     SHADOW_PARTNER = 4111002,
     AVENGER = 4111005,
     FLASH_JUMP = 4111006,
+    MESO_UP = 4111001,
 
     // Night Lord
     TRIPLE_THROW = 4121007,
+    SHADOW_STARS = 4121006,
+    NINJA_STORM = 4121008,
     TAUNT = 41003,  // 挑衅, shared by 412/422 (4.img)
 
     // Bandit
     DAGGER_MASTERY = 4200000,
     MESO_EXPLOSION = 4211006,
+    DAGGER_BOOSTER = 4201002,
+    STEAL = 4201004,
+    SAVAGE_BLOW = 4201005,
+    ASSAULTER = 4211002,
+    PICKPOCKET = 4211003,
+    BAND_OF_THIEVES = 4211004,
+    MESO_GUARD = 4211005,
+
+    // Chief Bandit
+    ASSASSINATE = 4221001,
+    SMOKE_SCREEN = 4221006,
+    BOOMERANG_STEP = 4221007,
 
     // Pirate
     KNUCKLE_MASTERY = 5100001,
     GUN_MASTERY = 5200000,
-    DASH = 5001005
+    DASH = 5001005,
+    FLASH_FIST = 5001001,
+    SOMERSAULT_KICK = 5001002,
+    DOUBLE_SHOT_PIRATE = 5001003,
+
+    // Brawler
+    BACK_SPIN_BLOW = 5101002,
+    DOUBLE_UPPERCUT = 5101003,
+    CORKSCREW_BLOW = 5101004,
+    KNUCKLER_BOOSTER = 5101006,
+
+    // Marauder
+    ENERGY_BLAST = 5111002,
+    ENERGY_DRAIN = 5111004,
+    TRANSFORMATION = 5111005,
+    SHOCKWAVE = 5111006,
+
+    // Buccaneer
+    DRAGON_STRIKE = 5121001,
+    ENERGY_ORB = 5121002,
+    SUPER_TRANSFORMATION = 5121003,
+    DEMOLITION = 5121004,
+    SNATCH = 5121005,
+    BARRAGE = 5121007,
+    SPEED_INFUSION = 5121009,
+
+    // Gunslinger
+    INVISIBLE_SHOT = 5201001,
+    GRENADE = 5201002,
+    GUN_BOOSTER = 5201003,
+    BLANK_SHOT = 5201004,
+    RECOIL_SHOT = 5201006,
+
+    // Outlaw
+    OCTOPUS = 5211001,
+    GAVIOTA = 5211002,
+    FLAME_THROWER = 5211004,
+    ICE_SPLITTER = 5211005,
+    HOMING_BEACON = 5211006,
+
+    // Corsair
+    WRATH_OF_THE_OCTOPI = 5220002,
+    AERIAL_STRIKE = 5221003,
+    RAPID_FIRE = 5221004,
+    BATTLE_SHIP = 5221006,
+    BATTLESHIP_CANNON = 5221007,
+    BATTLESHIP_TORPEDO = 5221008,
+
+    // Shared skills migrated into 1.img..5.img / 666.img (5-digit ids).
+    STANCE = 11002,             // 稳如泰山
+    BIG_BANG = 21001,           // 创世之破
+    MANA_REFLECTION = 21004,    // 魔法反击
+    // Not plain INFINITY: <cmath> defines that as a macro, which would rewrite this name.
+    INFINITY_BUFF = 21007,      // 终极无限
+    PUPPET = 31002,             // 替身术
+    SHARP_EYES = 31003,         // 火眼晶晶
+    SOUL_ARROW = 31005,         // 无形箭
+    NINJA_AMBUSH = 41004,       // 忍者伏击
+    HASTE = 41005,              // 轻功
+    MAPLE_WARRIOR = 66601,      // 冒险岛勇士, one node shared by every class
+    HEROS_WILL = 66602,         // 勇士的意志, one node shared by every class
+
+    // 超能力者 (SuperGM) test skills. They reuse the names of the regular skills above,
+    // so the suffix keeps them distinct in this one flat namespace.
+    HASTE_SUPERGM = 9101001,        // 轻功(超级)
+    HOLY_SYMBOL_SUPERGM = 9101002,  // 圣化之力
+    BLESS_SUPERGM = 9101003,        // 祝福
+    HIDE_SUPERGM = 9101004,         // 隐身
+    HYPER_BODY_SUPERGM = 9101008    // 神圣之火
 };
 
 // Teleport skills: the mage Teleport line moves the player a WZ `range` distance
@@ -248,6 +369,20 @@ constexpr bool is_booster_skill(int32_t id) {
 // second star's release.
 constexpr bool repeats_attack_sound_per_projectile(int32_t id) {
     return id == DOUBLE_THROW;
+}
+
+// Skills that keep the equipped weapon's swing sound even though they ship their own
+// Sound/Skill.img `Use` sample: for these the weapon's attack sound is part of how the
+// skill sounds, not a leftover from a plain swing. Every other skill is carried by its
+// `Use` sample alone (see SkillData::has_cast_sound).
+// Add further skills here when play testing shows they need the same treatment.
+constexpr bool keeps_weapon_swing_with_cast_sound(int32_t id) {
+    switch (id) {
+        case DOUBLE_THROW:  // 4001344 双飞斩, two stars, one "fu" per star
+            return true;
+        default:
+            return false;
+    }
 }
 
 // Legacy bow/crossbow action rules are not encoded in Skill.wz's jump stat (a buff bonus).

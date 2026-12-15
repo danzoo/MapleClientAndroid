@@ -19,6 +19,7 @@
 
 #include "../Graphics/Animation.h"
 #include "../Physics/PhysicsObject.h"
+#include "../Template/Interpolated.h"
 #include "../Template/Point.h"
 
 namespace ms {
@@ -32,10 +33,17 @@ public:
 
     // rotate_period_ms is the WZ `ball/rotatePeriod`: the sprite spins once per this many
     // milliseconds while flying (the avenger star). 0 keeps the sprite fixed.
+    //
+    // arc_bow bows the drawn flight off the straight muzzle-to-victim line. Positive always
+    // lifts the sprite up the screen and negative always drops it, whichever way the shot
+    // travels; 0 keeps the flat line. spin_phase seeds the rotation, so the several stars of
+    // one cast are not in lockstep on the way out.
     Bullet(Animation animation,
            Point<int16_t> origin,
            bool toleft,
-           int32_t rotate_period_ms = 0);
+           int32_t rotate_period_ms = 0,
+           float arc_bow = 0.0f,
+           float spin_phase = 0.0f);
 
     // Lobbed variant (WZ `throw`): the shot does not home. It flies a fixed-time parabola
     // from the muzzle to whatever point settarget() names, peaking `arc_height` px above
@@ -58,14 +66,26 @@ public:
     // argument and follows the parabola worked out by settarget().
     Flight update(Point<int16_t> target);
 
-    // Current world position and flight direction, for pass-through hit tests.
+    // Current world position and flight direction, for pass-through hit tests. This is the
+    // position on the straight line: the arc is a draw-time offset, so hit timing and impact
+    // points are exactly what a flat shot would have produced.
     Point<double> get_position() const;
     bool is_travelling_right() const;
+
+#ifdef MS_DEBUG_HITBOXES
+    // Draw the bow a star is riding right now, so the debug build shows the curve starting on
+    // the muzzle and ending on the victim while the shot is in the air. It lives only as long
+    // as the shot does, and flat shots draw nothing.
+    void draw_debug_path(double viewx, double viewy) const;
+#endif
 
 private:
     // Point the flight at the target. Arrival is decided by update(), which can land the
     // sprite exactly on the point instead of stopping a step short of it.
     void aim_at(Point<int16_t> target);
+
+    // Turn the sprite to a direction given as a delta without re-deciding which way it faces.
+    void tilt_along(double dx, double dy);
 
     Animation animation_;
     MovingObject move_obj_;
@@ -73,6 +93,14 @@ private:
     float angle_ = 0.0f;
     float spin_ = 0.0f;
     int32_t rotate_period_ms_ = 0;
+    // Height of the drawn bow, how far the shot has flown, and the vertical offset the sprite
+    // is drawn at. All three are draw-only; the flight position stays on the straight line.
+    float arc_bow_ = 0.0f;
+    double flown_ = 0.0;
+    Linear<double> bow_offset_ {};
+    // Muzzle and current aim point, kept only for the debug curve.
+    Point<double> launch_ {};
+    Point<int16_t> aim_target_ {};
     // Set on the frame the shot lands on its target; that frame still draws there and the
     // following update reports ARRIVED.
     bool landed_ = false;

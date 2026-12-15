@@ -61,8 +61,11 @@ Afterimage::Afterimage(int32_t skill_id,
     range_ = src;
     first_frame_ = 0;
     displayed_ = false;
-    visible_ = true;
-    skill_specific_ = skill_specific;
+    // A swing authored in the skill's own afterimage subtree is the skill's own visual and is
+    // drawn. The generic weapon blur belongs to plain attacks only: on a skill cast its late
+    // stance frame reads as a delayed slash, so only its range and timing are kept. Deriving
+    // that here keeps the policy with the sprite instead of leaving every caller to repeat it.
+    visible_ = skill_id == 0 || skill_specific;
 
     for (const img::node &sub : src) {
         auto frame = string_conversion::or_default<uint8_t>(sub.name(), 255);
@@ -74,8 +77,7 @@ Afterimage::Afterimage(int32_t skill_id,
     }
 }
 
-Afterimage::Afterimage() :
-    first_frame_(0), displayed_(true), visible_(true), skill_specific_(false) {}
+Afterimage::Afterimage() : first_frame_(0), displayed_(true), visible_(true) {}
 
 void Afterimage::draw(uint8_t stframe,
                       const DrawArgument &args,
@@ -97,13 +99,5 @@ uint8_t Afterimage::get_first_frame() const {
 
 Rectangle<int16_t> Afterimage::get_range() const {
     return range_;
-}
-
-bool Afterimage::is_skill_specific() const {
-    return skill_specific_;
-}
-
-void Afterimage::set_visible(bool visible) {
-    visible_ = visible;
 }
 }  // namespace ms

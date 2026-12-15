@@ -213,6 +213,11 @@ SkillData::SkillData(int32_t id) {
     invisible_ = src["invisible"].get_bool();
     // Generic opt-in from WZ data: no per-skill id checks in the combat code.
     hit_on_mob_ = src["hitOnMob"].get_bool();
+    // A skill that ships its own cast sample is audible on its own; one without any falls
+    // back to the weapon's swing sound rather than casting in silence.
+    has_cast_sound_ =
+        img::wz::sound["Skill.img"][strid]["Use"].data_type()
+        == img::node::type::audio;
 
     /// Load required skills
     img::node reqsrc = src["req"];
@@ -285,227 +290,227 @@ int32_t SkillData::flags_of(int32_t id) const {
         // 只收录真正走攻击结算的主动技；带 damage 节点的 buff（精神力、属性_charge_、
         // 斗气集中、祝福）与召唤兽/变身/纯 debuff 一律不在此表，仍走 UseSkill 发包。
         // Crusader
-        { 1111008, ATTACK },                  // 虎咆哮
+        { SkillId::SHOUT, ATTACK },                  // 虎咆哮
         // F/P Archmage
-        { 21001, ATTACK | RANGED },         // 创世之破
+        { SkillId::BIG_BANG, ATTACK | RANGED },         // 创世之破
         // I/L Wizard
-        { 2201004, ATTACK | RANGED },         // 冰冻术
-        { 2201005, ATTACK | RANGED },         // 雷电术
+        { SkillId::COLD_BEAM, ATTACK | RANGED },         // 冰冻术
+        { SkillId::THUNDERBOLT, ATTACK | RANGED },         // 雷电术
         // I/L Mage
-        { 2211002, ATTACK | RANGED },         // 冰咆哮
-        { 2211003, ATTACK | RANGED },         // 落雷枪
-        { 21006, ATTACK },                  // 封印术
-        { 2211006, ATTACK | RANGED },         // 冰雷合击
+        { SkillId::ICE_STRIKE, ATTACK | RANGED },         // 冰咆哮
+        { SkillId::THUNDER_SPEAR, ATTACK | RANGED },         // 落雷枪
+        { SkillId::SEAL_FP, ATTACK },                  // 封印术
+        { SkillId::ELEMENT_COMPOSITION, ATTACK | RANGED },         // 冰雷合击
         // I/L Archmage
-        { 21001, ATTACK | RANGED },         // 创世之破
+        { SkillId::BIG_BANG, ATTACK | RANGED },         // 创世之破
         { SkillId::ICE_DEMON, ATTACK | RANGED },         // 冰凤球
         { SkillId::CHAIN_LIGHTNING, ATTACK | RANGED },         // 链环闪电
-        { 2221007, ATTACK | RANGED },         // 落霜冰破
+        { SkillId::BLIZZARD, ATTACK | RANGED },         // 落霜冰破
         // Cleric
-        { 2301005, ATTACK | RANGED },         // 圣箭术
+        { SkillId::HOLY_ARROW, ATTACK | RANGED },         // 圣箭术
         // Priest
-        { 2311004, ATTACK | RANGED },         // 圣光
+        { SkillId::SHINING_RAY, ATTACK | RANGED },         // 圣光
         // Bishop
-        { 21001, ATTACK | RANGED },         // 创世之破
-        { 2321007, ATTACK | RANGED },         // 光芒飞箭
-        { 2321008, ATTACK | RANGED },         // 圣光普照
+        { SkillId::BIG_BANG, ATTACK | RANGED },         // 创世之破
+        { SkillId::ANGEL_RAY, ATTACK | RANGED },         // 光芒飞箭
+        { SkillId::GENESIS, ATTACK | RANGED },         // 圣光普照
         // Hunter
         { SkillId::POWER_KNOCKBACK_BOW, ATTACK }, // 强弓：近战击退，不是射箭
-        { 3101005, ATTACK | RANGED },         // 爆炸箭
+        { SkillId::ARROW_BOMB, ATTACK | RANGED },         // 爆炸箭
         // Ranger
-        { 3111003, ATTACK | RANGED },         // 烈火箭
-        { 3111004, ATTACK | RANGED },         // 箭雨
-        { 31007, ATTACK | RANGED },         // 箭扫射
+        { SkillId::FIRE_SHOT, ATTACK | RANGED },         // 烈火箭
+        { SkillId::ARROW_RAIN, ATTACK | RANGED },         // 箭雨
+        { SkillId::STRAFE_BOW, ATTACK | RANGED },         // 箭扫射
         // Bowmaster
-        { 31004, ATTACK | RANGED },         // 飞龙冲击波
-        { 3121004, ATTACK | RANGED },         // 暴风箭雨
+        { SkillId::DRAGON_PULSE_BOW, ATTACK | RANGED },         // 飞龙冲击波
+        { SkillId::HURRICANE, ATTACK | RANGED },         // 暴风箭雨
         // Crossbowman
         { SkillId::POWER_KNOCKBACK_CROSSBOW, ATTACK }, // 强弩：近战击退
-        { 31006, ATTACK | RANGED },         // 穿透箭
+        { SkillId::IRON_ARROW, ATTACK | RANGED },         // 穿透箭
         // Sniper
-        { 3211003, ATTACK | RANGED },         // 寒冰箭
-        { 3211004, ATTACK | RANGED },         // 升龙弩
-        { 31007, ATTACK | RANGED },         // 箭扫射
+        { SkillId::ICE_SHOT, ATTACK | RANGED },         // 寒冰箭
+        { SkillId::ARROW_ERUPTION, ATTACK | RANGED },         // 升龙弩
+        { SkillId::STRAFE_BOW, ATTACK | RANGED },         // 箭扫射
         // Marksman
-        { 31006, ATTACK | RANGED },         // 穿透箭
-        { 31004, ATTACK | RANGED },         // 飞龙冲击波
-        { 3221007, ATTACK | RANGED },         // 一击要害
+        { SkillId::IRON_ARROW, ATTACK | RANGED },         // 穿透箭
+        { SkillId::DRAGON_PULSE_BOW, ATTACK | RANGED },         // 飞龙冲击波
+        { SkillId::SNIPE, ATTACK | RANGED },         // 一击要害
         // Rogue
-        { 4001334, ATTACK },                  // 二连击
-        { 4001344, ATTACK | RANGED },         // 双飞斩
+        { SkillId::DOUBLE_STAB, ATTACK },                  // 二连击
+        { SkillId::DOUBLE_THROW, ATTACK | RANGED },         // 双飞斩
         // Assassin
-        { 4101005, ATTACK | RANGED },         // 生命吸收
+        { SkillId::DRAIN, ATTACK | RANGED },         // 生命吸收
         // Hermit
         { SkillId::AVENGER, ATTACK | RANGED }, // 吸血镖
         // Night Lord
-        { 41004, ATTACK | RANGED },         // 忍者伏击
+        { SkillId::NINJA_AMBUSH, ATTACK | RANGED },         // 忍者伏击
         { SkillId::TAUNT, ATTACK | RANGED }, // 挑衅
-        { 4121008, ATTACK | RANGED },         // 忍者冲击
+        { SkillId::NINJA_STORM, ATTACK | RANGED },         // 忍者冲击
         { SkillId::TRIPLE_THROW, ATTACK | RANGED }, // 三飞杀
         // Bandit
-        { 4201004, ATTACK },                  // 神通术
-        { 4201005, ATTACK },                  // 回旋斩
+        { SkillId::STEAL, ATTACK },                  // 神通术
+        { SkillId::SAVAGE_BLOW, ATTACK },                  // 回旋斩
         // Chief Bandit
-        { 4211002, ATTACK },                  // 落叶斩
-        { 4211004, ATTACK },                  // 分身术
+        { SkillId::ASSAULTER, ATTACK },                  // 落叶斩
+        { SkillId::BAND_OF_THIEVES, ATTACK },                  // 分身术
         // Shadower
-        { 4221001, ATTACK },                  // 暗杀
-        { 41004, ATTACK },                  // 忍者伏击
-        { 4221007, ATTACK },                  // 一出双击
+        { SkillId::ASSASSINATE, ATTACK },                  // 暗杀
+        { SkillId::NINJA_AMBUSH, ATTACK },                  // 忍者伏击
+        { SkillId::BOOMERANG_STEP, ATTACK },                  // 一出双击
         // Pirate
-        { 5001001, ATTACK },                  // 百裂拳
-        { 5001002, ATTACK },                  // 半月踢
-        { 5001003, ATTACK | RANGED },         // 双弹射击
+        { SkillId::FLASH_FIST, ATTACK },                  // 百裂拳
+        { SkillId::SOMERSAULT_KICK, ATTACK },                  // 半月踢
+        { SkillId::DOUBLE_SHOT_PIRATE, ATTACK | RANGED },         // 双弹射击
         // Brawler
-        { 5101002, ATTACK },                  // 回马
-        { 5101003, ATTACK },                  // 升龙连击
-        { 5101004, ATTACK },                  // 贯骨击
+        { SkillId::BACK_SPIN_BLOW, ATTACK },                  // 回马
+        { SkillId::DOUBLE_UPPERCUT, ATTACK },                  // 升龙连击
+        { SkillId::CORKSCREW_BLOW, ATTACK },                  // 贯骨击
         // Marauder
-        { 5111002, ATTACK },                  // 能量爆破
-        { 5111004, ATTACK },                  // 能量耗转
-        { 5111006, ATTACK },                  // 碎石乱击
+        { SkillId::ENERGY_BLAST, ATTACK },                  // 能量爆破
+        { SkillId::ENERGY_DRAIN, ATTACK },                  // 能量耗转
+        { SkillId::SHOCKWAVE, ATTACK },                  // 碎石乱击
         // Buccaneer
-        { 5121001, ATTACK },                  // 潜龙出渊
-        { 5121002, ATTACK },                  // 超能量
-        { 5121004, ATTACK },                  // 金手指
-        { 5121005, ATTACK },                  // 索命
-        { 5121007, ATTACK },                  // 光速拳
+        { SkillId::DRAGON_STRIKE, ATTACK },                  // 潜龙出渊
+        { SkillId::ENERGY_ORB, ATTACK },                  // 超能量
+        { SkillId::DEMOLITION, ATTACK },                  // 金手指
+        { SkillId::SNATCH, ATTACK },                  // 索命
+        { SkillId::BARRAGE, ATTACK },                  // 光速拳
         // Gunslinger
-        { 5201001, ATTACK | RANGED },         // 快枪手
-        { 5201002, ATTACK | RANGED },         // 投弹攻击
-        { 5201004, ATTACK | RANGED },         // 迷惑射击
-        { 5201006, ATTACK | RANGED },         // 激退射杀
+        { SkillId::INVISIBLE_SHOT, ATTACK | RANGED },         // 快枪手
+        { SkillId::GRENADE, ATTACK | RANGED },         // 投弹攻击
+        { SkillId::BLANK_SHOT, ATTACK | RANGED },         // 迷惑射击
+        { SkillId::RECOIL_SHOT, ATTACK | RANGED },         // 激退射杀
         // Outlaw
-        { 5211004, ATTACK | RANGED },         // 烈焰喷射
-        { 5211005, ATTACK | RANGED },         // 寒冰喷射
-        { 5211006, ATTACK | RANGED },         // 导航
+        { SkillId::FLAME_THROWER, ATTACK | RANGED },         // 烈焰喷射
+        { SkillId::ICE_SPLITTER, ATTACK | RANGED },         // 寒冰喷射
+        { SkillId::HOMING_BEACON, ATTACK | RANGED },         // 导航
         // Corsair
-        { 5221003, ATTACK | RANGED },         // 地毯式空袭
-        { 5221004, ATTACK | RANGED },         // 金属风暴
-        { 5221007, ATTACK | RANGED },         // 急速射
-        { 5221008, ATTACK | RANGED },         // 重量炮击
+        { SkillId::AERIAL_STRIKE, ATTACK | RANGED },         // 地毯式空袭
+        { SkillId::RAPID_FIRE, ATTACK | RANGED },         // 金属风暴
+        { SkillId::BATTLESHIP_CANNON, ATTACK | RANGED },         // 急速射
+        { SkillId::BATTLESHIP_TORPEDO, ATTACK | RANGED },         // 重量炮击
 
         // Player buffs: checked against SkillFactory/StatEffect's player statups.
         // Non-attack is not sufficient: monster debuffs, summons, movement and map chairs
         // intentionally have no BUFF flag. Use the client's corrected Iron Body ID.
-        { 1001, BUFF },                      // Recovery
-        { 1002, BUFF },                      // Nimble Feet
-        { 1005, BUFF },                      // Echo of Hero
+        { SkillId::HEAL, BUFF },                      // Recovery
+        { SkillId::FEATHER, BUFF },                      // Nimble Feet
+        { SkillId::ECHO_OF_THE_HERO, BUFF },                      // Echo of Hero
         { SkillId::IRON_BODY, BUFF },
-        { 11004, BUFF },                   // Sword Booster
-        { 1101005, BUFF },                   // Axe Booster
-        { 1101006, BUFF },                   // Rage
-        { 11007, BUFF },                   // Power Guard
-        { 1111002, BUFF },                   // Combo
-        { 66601, BUFF },                   // Maple Warrior
-        { 11002, BUFF },                   // Stance
-        { 1121010, BUFF },                   // Enrage
-        { 66602, BUFF },                   // Hero's Will
-        { 11004, BUFF },                   // Sword Booster
-        { 1201005, BUFF },                   // BW Booster
-        { 11007, BUFF },                   // Power Guard
-        { 1211003, BUFF },                   // Sword Fire Charge
-        { 1211004, BUFF },                   // BW Fire Charge
-        { 1211005, BUFF },                   // Sword Ice Charge
-        { 1211006, BUFF },                   // BW Ice Charge
-        { 1211007, BUFF },                   // Sword Lightning Charge
-        { 1211008, BUFF },                   // BW Lightning Charge
-        { 66601, BUFF },                   // Maple Warrior
-        { 11002, BUFF },                   // Stance
-        { 1221003, BUFF },                   // Sword Holy Charge
-        { 1221004, BUFF },                   // BW Holy Charge
-        { 66602, BUFF },                   // Hero's Will
-        { 1301004, BUFF },                   // Spear Booster
-        { 1301005, BUFF },                   // Polearm Booster
-        { 1301006, BUFF },                   // Iron Will
-        { 1301007, BUFF },                   // Hyper Body
-        { 1311008, BUFF },                   // Dragon Blood
-        { 66601, BUFF },                   // Maple Warrior
-        { 11002, BUFF },                   // Stance
-        { 66602, BUFF },                   // Hero's Will
-        { 2001002, BUFF },                   // Magic Guard
-        { 2001003, BUFF },                   // Magic Armor
-        { 21002, BUFF },                   // Meditation
-        { 21008, BUFF },                   // Spell Booster
-        { 66601, BUFF },                   // Maple Warrior
-        { 21004, BUFF },                   // Mana Reflection
-        { 21007, BUFF },                   // Infinity
-        { 66602, BUFF },                   // Hero's Will
-        { 21002, BUFF },                   // Meditation
-        { 21008, BUFF },                   // Spell Booster
-        { 66601, BUFF },                   // Maple Warrior
-        { 21004, BUFF },                   // Mana Reflection
-        { 21007, BUFF },                   // Infinity
-        { 66602, BUFF },                   // Hero's Will
-        { 2301003, BUFF },                   // Invincible
-        { 2301004, BUFF },                   // Bless
-        { 2311003, BUFF },                   // Holy Symbol
-        { 66601, BUFF },                   // Maple Warrior
-        { 21004, BUFF },                   // Mana Reflection
-        { 21007, BUFF },                   // Infinity
-        { 2321005, BUFF },                   // Holy Shield
-        { 66602, BUFF },                   // Hero's Will
-        { 3001003, BUFF },                   // Focus
-        { 3101002, BUFF },                   // Bow Booster
-        { 31005, BUFF },                   // Soul Arrow
-        { 66601, BUFF },                   // Maple Warrior
-        { 31003, BUFF },                   // Sharp Eyes
-        { 3121007, BUFF },                   // Hamstring
-        { 3121008, BUFF },                   // Concentrate
-        { 66602, BUFF },                   // Hero's Will
-        { 3201002, BUFF },                   // Crossbow Booster
-        { 31005, BUFF },                   // Soul Arrow
-        { 66601, BUFF },                   // Maple Warrior
-        { 31003, BUFF },                   // Sharp Eyes
-        { 3221006, BUFF },                   // Blind
-        { 66602, BUFF },                   // Hero's Will
-        { 4001003, BUFF },                   // Dark Sight
-        { 4101003, BUFF },                   // Claw Booster
-        { 41005, BUFF },                   // Haste
-        { 4111001, BUFF },                   // Meso Up
-        { 4111002, BUFF },                   // Shadow Partner
-        { 66601, BUFF },                   // Maple Warrior
-        { 4121006, BUFF },                   // Shadow Stars: explicit ammunition cost retained
-        { 66602, BUFF },                   // Hero's Will
-        { 4201002, BUFF },                   // Dagger Booster
-        { 41005, BUFF },                   // Haste
-        { 4211003, BUFF },                   // Pickpocket
-        { 4211005, BUFF },                   // Meso Guard
-        { 66601, BUFF },                   // Maple Warrior
-        { 4221006, BUFF },                   // Smoke Screen
-        { 66602, BUFF },                   // Hero's Will
-        { 5001005, BUFF },                   // Dash
-        { 5101006, BUFF },                   // Knuckler Booster
-        { 5111005, BUFF },                   // Transformation
-        { 66601, BUFF },                   // Maple Warrior
-        { 5121003, BUFF },                   // Super Transformation
-        { 5121009, BUFF },                   // Speed Infusion
-        { 5201003, BUFF },                   // Gun Booster
-        { 66601, BUFF },                   // Maple Warrior
-        { 5221006, BUFF },                   // Battleship
-        { 66602, BUFF },                   // Speed Infusion
-        { 9101001, BUFF },                   // Haste
-        { 9101002, BUFF },                   // Holy Symbol
-        { 9101003, BUFF },                   // Bless
-        { 9101004, BUFF },                   // Hide
-        { 9101008, BUFF },                   // Hyper Body
+        { SkillId::SWORD_BOOSTER_FIGHTER, BUFF },                   // Sword Booster
+        { SkillId::AXE_BOOSTER, BUFF },                   // Axe Booster
+        { SkillId::RAGE, BUFF },                   // Rage
+        { SkillId::POWER_GUARD_FIGHTER, BUFF },                   // Power Guard
+        { SkillId::COMBO, BUFF },                   // Combo
+        { SkillId::MAPLE_WARRIOR, BUFF },                   // Maple Warrior
+        { SkillId::STANCE, BUFF },                   // Stance
+        { SkillId::ENRAGE, BUFF },                   // Enrage
+        { SkillId::HEROS_WILL, BUFF },                   // Hero's Will
+        { SkillId::SWORD_BOOSTER_FIGHTER, BUFF },                   // Sword Booster
+        { SkillId::BW_BOOSTER, BUFF },                   // BW Booster
+        { SkillId::POWER_GUARD_FIGHTER, BUFF },                   // Power Guard
+        { SkillId::SWORD_FIRE_CHARGE, BUFF },                   // Sword Fire Charge
+        { SkillId::BW_FIRE_CHARGE, BUFF },                   // BW Fire Charge
+        { SkillId::SWORD_ICE_CHARGE, BUFF },                   // Sword Ice Charge
+        { SkillId::BW_ICE_CHARGE, BUFF },                   // BW Ice Charge
+        { SkillId::SWORD_LIT_CHARGE, BUFF },                   // Sword Lightning Charge
+        { SkillId::BW_LIT_CHARGE, BUFF },                   // BW Lightning Charge
+        { SkillId::MAPLE_WARRIOR, BUFF },                   // Maple Warrior
+        { SkillId::STANCE, BUFF },                   // Stance
+        { SkillId::SWORD_HOLY_CHARGE, BUFF },                   // Sword Holy Charge
+        { SkillId::BW_HOLY_CHARGE, BUFF },                   // BW Holy Charge
+        { SkillId::HEROS_WILL, BUFF },                   // Hero's Will
+        { SkillId::SPEAR_BOOSTER, BUFF },                   // Spear Booster
+        { SkillId::PA_BOOSTER, BUFF },                   // Polearm Booster
+        { SkillId::IRON_WILL, BUFF },                   // Iron Will
+        { SkillId::HYPER_BODY, BUFF },                   // Hyper Body
+        { SkillId::DRAGON_BLOOD, BUFF },                   // Dragon Blood
+        { SkillId::MAPLE_WARRIOR, BUFF },                   // Maple Warrior
+        { SkillId::STANCE, BUFF },                   // Stance
+        { SkillId::HEROS_WILL, BUFF },                   // Hero's Will
+        { SkillId::MAGIC_GUARD, BUFF },                   // Magic Guard
+        { SkillId::MAGIC_ARMOR, BUFF },                   // Magic Armor
+        { SkillId::MEDITATION_FP, BUFF },                   // Meditation
+        { SkillId::SPELL_BOOSTER_FP, BUFF },                   // Spell Booster
+        { SkillId::MAPLE_WARRIOR, BUFF },                   // Maple Warrior
+        { SkillId::MANA_REFLECTION, BUFF },                   // Mana Reflection
+        { SkillId::INFINITY_BUFF, BUFF },                   // Infinity
+        { SkillId::HEROS_WILL, BUFF },                   // Hero's Will
+        { SkillId::MEDITATION_FP, BUFF },                   // Meditation
+        { SkillId::SPELL_BOOSTER_FP, BUFF },                   // Spell Booster
+        { SkillId::MAPLE_WARRIOR, BUFF },                   // Maple Warrior
+        { SkillId::MANA_REFLECTION, BUFF },                   // Mana Reflection
+        { SkillId::INFINITY_BUFF, BUFF },                   // Infinity
+        { SkillId::HEROS_WILL, BUFF },                   // Hero's Will
+        { SkillId::INVINCIBLE, BUFF },                   // Invincible
+        { SkillId::BLESS, BUFF },                   // Bless
+        { SkillId::HOLY_SYMBOL, BUFF },                   // Holy Symbol
+        { SkillId::MAPLE_WARRIOR, BUFF },                   // Maple Warrior
+        { SkillId::MANA_REFLECTION, BUFF },                   // Mana Reflection
+        { SkillId::INFINITY_BUFF, BUFF },                   // Infinity
+        { SkillId::HOLY_SHIELD, BUFF },                   // Holy Shield
+        { SkillId::HEROS_WILL, BUFF },                   // Hero's Will
+        { SkillId::FOCUS, BUFF },                   // Focus
+        { SkillId::BOW_BOOSTER, BUFF },                   // Bow Booster
+        { SkillId::SOUL_ARROW, BUFF },                   // Soul Arrow
+        { SkillId::MAPLE_WARRIOR, BUFF },                   // Maple Warrior
+        { SkillId::SHARP_EYES, BUFF },                   // Sharp Eyes
+        { SkillId::HAMSTRING, BUFF },                   // Hamstring
+        { SkillId::CONCENTRATE, BUFF },                   // Concentrate
+        { SkillId::HEROS_WILL, BUFF },                   // Hero's Will
+        { SkillId::CROSSBOW_BOOSTER, BUFF },                   // Crossbow Booster
+        { SkillId::SOUL_ARROW, BUFF },                   // Soul Arrow
+        { SkillId::MAPLE_WARRIOR, BUFF },                   // Maple Warrior
+        { SkillId::SHARP_EYES, BUFF },                   // Sharp Eyes
+        { SkillId::BLIND, BUFF },                   // Blind
+        { SkillId::HEROS_WILL, BUFF },                   // Hero's Will
+        { SkillId::DARK_SIGHT, BUFF },                   // Dark Sight
+        { SkillId::CLAW_BOOSTER, BUFF },                   // Claw Booster
+        { SkillId::HASTE, BUFF },                   // Haste
+        { SkillId::MESO_UP, BUFF },                   // Meso Up
+        { SkillId::SHADOW_PARTNER, BUFF },                   // Shadow Partner
+        { SkillId::MAPLE_WARRIOR, BUFF },                   // Maple Warrior
+        { SkillId::SHADOW_STARS, BUFF },                   // Shadow Stars: explicit ammunition cost retained
+        { SkillId::HEROS_WILL, BUFF },                   // Hero's Will
+        { SkillId::DAGGER_BOOSTER, BUFF },                   // Dagger Booster
+        { SkillId::HASTE, BUFF },                   // Haste
+        { SkillId::PICKPOCKET, BUFF },                   // Pickpocket
+        { SkillId::MESO_GUARD, BUFF },                   // Meso Guard
+        { SkillId::MAPLE_WARRIOR, BUFF },                   // Maple Warrior
+        { SkillId::SMOKE_SCREEN, BUFF },                   // Smoke Screen
+        { SkillId::HEROS_WILL, BUFF },                   // Hero's Will
+        { SkillId::DASH, BUFF },                   // Dash
+        { SkillId::KNUCKLER_BOOSTER, BUFF },                   // Knuckler Booster
+        { SkillId::TRANSFORMATION, BUFF },                   // Transformation
+        { SkillId::MAPLE_WARRIOR, BUFF },                   // Maple Warrior
+        { SkillId::SUPER_TRANSFORMATION, BUFF },                   // Super Transformation
+        { SkillId::SPEED_INFUSION, BUFF },                   // Speed Infusion
+        { SkillId::GUN_BOOSTER, BUFF },                   // Gun Booster
+        { SkillId::MAPLE_WARRIOR, BUFF },                   // Maple Warrior
+        { SkillId::BATTLE_SHIP, BUFF },                   // Battleship
+        { SkillId::HEROS_WILL, BUFF },                   // Speed Infusion
+        { SkillId::HASTE_SUPERGM, BUFF },                   // Haste
+        { SkillId::HOLY_SYMBOL_SUPERGM, BUFF },                   // Holy Symbol
+        { SkillId::BLESS_SUPERGM, BUFF },                   // Bless
+        { SkillId::HIDE_SUPERGM, BUFF },                   // Hide
+        { SkillId::HYPER_BODY_SUPERGM, BUFF },                   // Hyper Body
 
         // Summons whose v209 WZ data lacks a `summon` animation node. Without this
         // flag the client omits the cast position from USE_SKILL and the server never
         // spawns the summon entity (StatEffect checks pos != null).
-        { 2311006, SUMMON },                   // 圣龙召唤 Priest Summon Dragon
-        { 2321003, SUMMON },                   // Bahamut Bishop
-        { 2121005, SUMMON },                   // Elquines FP Archmage
-        { 2221005, SUMMON },                   // Ifrit IL Archmage
-        { 31002, SUMMON },                   // Puppet Ranger
-        { 3111005, SUMMON },                   // Silver Hawk Ranger
-        { 31002, SUMMON },                   // Puppet Sniper
-        { 3211005, SUMMON },                   // Golden Eagle Sniper
-        { 3121006, SUMMON },                   // Phoenix Bowmaster
-        { 3221005, SUMMON },                   // Frost Prey Marksman
-        { 5211001, SUMMON },                   // Octopus Outlaw
-        { 5211002, SUMMON },                   // Gaviota Outlaw
-        { 5220002, SUMMON }                    // Wrath of the Octopi Corsair
+        { SkillId::SUMMON_DRAGON, SUMMON },                   // 圣龙召唤 Priest Summon Dragon
+        { SkillId::BAHAMUT, SUMMON },                   // Bahamut Bishop
+        { SkillId::ELQUINES, SUMMON },                   // Elquines FP Archmage
+        { SkillId::IFRIT, SUMMON },                   // Ifrit IL Archmage
+        { SkillId::PUPPET, SUMMON },                   // Puppet Ranger
+        { SkillId::SILVER_HAWK, SUMMON },                   // Silver Hawk Ranger
+        { SkillId::PUPPET, SUMMON },                   // Puppet Sniper
+        { SkillId::GOLDEN_EAGLE, SUMMON },                   // Golden Eagle Sniper
+        { SkillId::PHOENIX, SUMMON },                   // Phoenix Bowmaster
+        { SkillId::FROST_PREY, SUMMON },                   // Frost Prey Marksman
+        { SkillId::OCTOPUS, SUMMON },                   // Octopus Outlaw
+        { SkillId::GAVIOTA, SUMMON },                   // Gaviota Outlaw
+        { SkillId::WRATH_OF_THE_OCTOPI, SUMMON }                    // Wrath of the Octopi Corsair
     };
 
     auto iter = skill_flags.find(id);
@@ -527,6 +532,10 @@ bool SkillData::is_attack() const {
 
 bool SkillData::is_buff() const {
     return !passive_ && !is_attack() && (flags_ & BUFF);
+}
+
+bool SkillData::has_cast_sound() const {
+    return has_cast_sound_;
 }
 
 bool SkillData::is_ranged() const {
