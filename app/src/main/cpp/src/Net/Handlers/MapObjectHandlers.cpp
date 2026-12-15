@@ -1365,4 +1365,20 @@ void SummonAttackHandler::handle(InPacket &recv) const {
 
     Stage::get().get_summons().show_attack(oid, direction, targets);
 }
+
+void ThrowGrenadeHandler::handle(InPacket &recv) const {
+    int32_t cid = recv.read_int();
+    int32_t x = recv.read_int();
+    int32_t y = recv.read_int();
+    int32_t keyDown = recv.read_int();
+    int32_t skill = recv.read_int();
+    int32_t level = recv.read_int();
+
+    Stage::get().get_combat().show_remote_bomb(
+        cid,
+        Point<int16_t>(static_cast<int16_t>(x), static_cast<int16_t>(y)),
+        skill,
+        keyDown,
+        level);
+}
 }  // namespace ms

@@ -424,6 +424,7 @@ enum Opcode : uint16_t {
     SHOW_FOREIGN_EFFECT = 198,
     GIVE_FOREIGN_BUFF = 199,
     CANCEL_FOREIGN_BUFF = 200,
+    THROW_GRENADE = 204,
     SHOW_ITEM_GAIN_INCHAT = 206,  // TODO: Rename this (Terribly named)
 
     /// Player
@@ -543,6 +544,7 @@ PacketSwitch::PacketSwitch() {
     emplace<REMOVE_SPECIAL_MAPOBJECT, RemoveSummonHandler>();
     emplace<MOVE_SUMMON, MoveSummonHandler>();
     emplace<SUMMON_ATTACK, SummonAttackHandler>();
+    emplace<THROW_GRENADE, ThrowGrenadeHandler>();
 
     // Attack handlers
     emplace<ATTACKED_CLOSE, CloseAttackHandler>();

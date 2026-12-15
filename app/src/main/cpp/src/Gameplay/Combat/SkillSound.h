@@ -24,6 +24,10 @@ public:
     virtual void play_use() = 0;
 
     virtual void play_hit() = 0;
+
+    // Start a fresh hit-sample budget. A normal cast starts one on play_use; a planted
+    // bomb settles seconds later, so its blast restarts the budget at that moment.
+    virtual void reset_hit_budget() {}
 };
 
 // No sound.
@@ -34,7 +38,9 @@ public:
     void play_hit() override {}
 };
 
-// Plays one use and one hit sound.
+// Plays one use and one hit sound. The hit sample is retriggered at most four times per
+// cast - the standing rule for hit sounds - so a wide attack cannot stack a dozen copies
+// of the same sample on one frame.
 class SingleSkillSound : public SkillSound {
 public:
     SingleSkillSound(const std::string &strid);
@@ -43,7 +49,13 @@ public:
 
     void play_hit() override;
 
+    void reset_hit_budget() override;
+
 private:
+    static constexpr int32_t MAX_HIT_PLAYS = 4;
+
+    // Per-cast budget; play_use starts a fresh one.
+    int32_t hit_plays_ = 0;
     Sound use_sound_;
     Sound hit_sound_;
 };

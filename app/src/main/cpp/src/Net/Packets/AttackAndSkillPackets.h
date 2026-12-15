@@ -168,4 +168,19 @@ public:
         write_byte(facing_left ? 1 : 0);
     }
 };
+
+// Notifies the server that this player planted a 投弹攻击 bomb. The server rebroadcasts it
+// to the players around as THROW_GRENADE, so they can draw the same bomb; the fuse rides in
+// the keyDown field the echo carries.
+// Opcode: GRENADE_EFFECT(109)
+class GrenadeEffectPacket : public OutPacket {
+public:
+    GrenadeEffectPacket(Point<int16_t> position, int32_t fuse_ms, int32_t skillid) :
+        OutPacket(OutPacket::Opcode::GRENADE_EFFECT) {
+        write_int(position.x());
+        write_int(position.y());
+        write_int(fuse_ms);
+        write_int(skillid);
+    }
+};
 }  // namespace ms

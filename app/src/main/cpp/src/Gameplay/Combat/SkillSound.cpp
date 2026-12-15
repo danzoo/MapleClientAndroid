@@ -26,10 +26,21 @@ SingleSkillSound::SingleSkillSound(const std::string &strid) {
 }
 
 void SingleSkillSound::play_use() {
+    // Every cast starts a fresh hit budget.
+    hit_plays_ = 0;
     use_sound_.play();
 }
 
 void SingleSkillSound::play_hit() {
+    if (hit_plays_ >= MAX_HIT_PLAYS) {
+        return;
+    }
+
+    ++hit_plays_;
     hit_sound_.play();
+}
+
+void SingleSkillSound::reset_hit_budget() {
+    hit_plays_ = 0;
 }
 }  // namespace ms

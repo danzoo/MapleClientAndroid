@@ -85,6 +85,17 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
     throw_effect_.charged_distance =
         static_cast<int32_t>(src["charge"]["distance"].get_integer(0));
 
+    bomb_.fuse_ms = static_cast<int32_t>(src["bomb"]["fuse"].get_integer(0));
+    bomb_.prone_ms = static_cast<int32_t>(src["bomb"]["prone"].get_integer(0));
+    bomb_.shake_amp = static_cast<int32_t>(src["bomb"]["amp"].get_integer(0));
+    bomb_.shake_period_ms =
+        static_cast<int32_t>(src["bomb"]["periodStart"].get_integer(0));
+    bomb_.shake_period_end_ms =
+        static_cast<int32_t>(src["bomb"]["periodEnd"].get_integer(0));
+    bomb_.blasts = static_cast<int32_t>(src["bomb"]["blasts"].get_integer(0));
+    bomb_.blast_gap_ms =
+        static_cast<int32_t>(src["bomb"]["blastGap"].get_integer(0));
+
     // Node existence, not vector values or range emptiness, protects explicit rectangles.
     preserve_rectangular_range_ = static_cast<bool>(src["lt"])
                                   || static_cast<bool>(src["rb"])
@@ -157,22 +168,31 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
     }
 
     if (SkillId::is_ltrb_blast(skill_id_) && has_hit0 && !hit_on_mob_) {
-        // For the impact-centred lt/rb skills the game's hit/0 is a blast drawn at the
-        // arrow's landing point, not a per-mob hit animation. Combat spawns these at world
-        // positions, so the generic per-mob hit effect must not also fire. Arrow Bomb ships a
-        // second, smaller hit/1 for the chain blasts; Inferno/Blizzard only have hit/0, so
-        // both stages reuse that animation. Skills with WZ `hitOnMob` keep the normal
-        // per-mob hit effect instead. Grenade authors its main blast as the plain `special`
-        // frame list (no count/fall timing), so that is the big stage there; hit/0 stays the
-        // smaller blast on the other victims.
-        hit_effect_ = std::make_unique<NoHitEffect>();
-        const bool plain_special_blast = src["special"].size() > 0
-                                         && src["special"]["count"].get_integer(0) == 0
-                                         && src["special"]["fall"].get_integer(0) == 0;
-        explosion_big_ = plain_special_blast ? Animation(src["special"])
-                                             : Animation(src["hit"]["0"]);
-        explosion_small_ = has_hit1 ? Animation(src["hit"]["1"])
-                                    : Animation(src["hit"]["0"]);
+        // Standard two-stage layout (Grenade): special/0 is the big blast, special/1 the
+        // small one, and hit/0 stays the per-mob hit animation played on every victim.
+        const bool staged_special = static_cast<bool>(src["special"]["0"]["0"]);
+
+        if (staged_special) {
+            explosion_big_ = Animation(src["special"]["0"]);
+            explosion_small_ = src["special"]["1"].size() > 0
+                                   ? Animation(src["special"]["1"])
+                                   : explosion_big_;
+        } else {
+            // For the other impact-centred lt/rb skills the game's hit/0 is a blast drawn at
+            // the arrow's landing point, not a per-mob hit animation. Combat spawns these at
+            // world positions, so the generic per-mob hit effect must not also fire. Arrow
+            // Bomb ships a second, smaller hit/1 for the chain blasts; Inferno/Blizzard only
+            // have hit/0, so both stages reuse that animation. Skills with WZ `hitOnMob` keep
+            // the normal per-mob hit effect instead.
+            hit_effect_ = std::make_unique<NoHitEffect>();
+            const bool plain_special_blast = src["special"].size() > 0
+                                             && src["special"]["count"].get_integer(0) == 0
+                                             && src["special"]["fall"].get_integer(0) == 0;
+            explosion_big_ = plain_special_blast ? Animation(src["special"])
+                                                 : Animation(src["hit"]["0"]);
+            explosion_small_ = has_hit1 ? Animation(src["hit"]["1"])
+                                        : Animation(src["hit"]["0"]);
+        }
     }
 
     bool has_action0 = src["action"]["0"].data_type() == img::node::type::string;
@@ -495,6 +515,18 @@ FallingEffectData Skill::get_falling_effect() const {
 
 ThrowEffectData Skill::get_throw_effect() const {
     return throw_effect_;
+}
+
+BombData Skill::get_bomb() const {
+    return bomb_;
+}
+
+void Skill::play_impact_sound() const {
+    sound_->play_hit();
+}
+
+void Skill::reset_hit_budget() const {
+    sound_->reset_hit_budget();
 }
 
 void Skill::collect_textures(std::vector<const Texture *> &textures) const {

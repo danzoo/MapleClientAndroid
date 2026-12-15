@@ -237,4 +237,11 @@ class MoveSummonHandler : public PacketHandler {
 class SummonAttackHandler : public PacketHandler {
     void handle(InPacket &recv) const override;
 };
+
+// Show another player's planted 投弹攻击 bomb (their GRENADE_EFFECT, rebroadcast by the
+// server). The fuse arrives in the keyDown field.
+// Opcode: THROW_GRENADE(204)
+class ThrowGrenadeHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
 }  // namespace ms

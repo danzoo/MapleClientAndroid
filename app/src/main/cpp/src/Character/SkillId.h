@@ -441,6 +441,12 @@ constexpr bool mage_requires_ground(int32_t id) {
     }
 }
 
+// 投弹攻击 plants the bomb at the caster's feet, so it can only be cast standing on a
+// platform: an airborne cast would drop the bomb in mid-air.
+constexpr bool bomb_requires_ground(int32_t id) {
+    return id == 5201002;
+}
+
 constexpr bool bow_has_minimum_range(int32_t id) {
     switch (id) {
         case 0:
@@ -540,10 +546,17 @@ constexpr bool is_ltrb_blast(int32_t id) {
         case ARROW_BOMB:  // 3101005 爆炸箭
         case FIRE_SHOT:   // 3111003 烈火箭
         case ICE_SHOT:    // 3211003 寒冰箭
-        case 5201002:     // 投弹攻击 Grenade: thrown bomb, WZ hit/0 + special are the blasts
+        case 5201002:     // 投弹攻击 Grenade: WZ special is the blast, hit/0 the chain blast
             return true;
         default: return false;
     }
+}
+
+// 投弹攻击 is a planted bomb rather than a thrown one: the cast lies the character down,
+// drops a fuse bomb at the caster's feet and the blast - damage packet included - goes off
+// when the WZ `bomb/fuse` timer ends. Combat owns the timer; the packet is sent then.
+constexpr bool is_placed_bomb(int32_t id) {
+    return id == 5201002;
 }
 
 // Skills whose damage packet carries the 4-byte charge time right after the skill id.

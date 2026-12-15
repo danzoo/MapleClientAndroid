@@ -78,6 +78,14 @@ public:
     // Add an attack to the attack queue.
     void push_attack(const AttackResult &attack);
 
+    // Another player planted a 投弹攻击 bomb (THROW_GRENADE echo): show the same shaking
+    // bomb where they placed it. `fuse_ms` is the fuse that packet carried.
+    void show_remote_bomb(int32_t cid,
+                          Point<int16_t> position,
+                          int32_t skillid,
+                          int32_t fuse_ms,
+                          int32_t level);
+
     // Show a buff effect.
     void show_buff(int32_t cid, int32_t skillid, int8_t level);
 
@@ -131,6 +139,10 @@ private:
         bool flip;
         // 1.0 unless a held charge grew the blast.
         float scale = 1.0f;
+        // Scattered bomb blasts start `delay` ms after the primary one; elapsed only
+        // matters while that wait is still running.
+        int32_t delay = 0;
+        int32_t elapsed = 0;
     };
 
     // One meteor from an img-driven barrage. The rock glides down along its own
@@ -222,6 +234,30 @@ private:
         HitTokens hit_tokens;
     };
 
+    // A bomb planted by 投弹攻击. It sits at the caster's feet for `fuse_ms`, drawn shaking
+    // left and right with a period that shrinks toward the blast, then explodes: Combat
+    // picks the mobs inside the skill's lt/rb box and sends the attack packet then.
+    struct PlacedBomb {
+        Animation sprite;
+        Attack attack;
+        Point<int16_t> position;
+        // Constant lift that rests the sprite's bottom edge on the floor. Frozen at
+        // placement: the ball frames alternate sizes, and following them would bob.
+        int16_t lift = 0;
+        bool toleft = false;
+        int32_t fuse_ms = 0;
+        int32_t elapsed = 0;
+        int32_t shake_amp = 0;
+        int32_t shake_period_ms = 1;
+        int32_t shake_period_end_ms = 1;
+        double shake_phase = 0.0;
+        // Skill level for the blast scatter (remote bombs come from the echo packet).
+        int32_t level = 0;
+        // False for bombs shown on behalf of another player: the texture blasts at the end
+        // of their fuse, but the blows and their numbers come later with the attack echo.
+        bool damaging = true;
+    };
+
     // A weapon attack sound replayed when a later projectile of the same swing is released.
     struct DelayedAttackSound {};
 
@@ -263,6 +299,21 @@ private:
     void apply_bullet_damage(const BulletEffect &effect);
 
     void apply_damage_effect(const DamageEffect &effect);
+
+    // 投弹攻击: arm the fuse bomb at the caster's feet instead of firing this instant.
+    void place_bomb(const SpecialMove &move, const Attack &attack);
+
+    // The fuse ran out: blow the bomb, damage every mob inside the skill's lt/rb box
+    // anchored at the bomb, and report that attack to the server now.
+    void explode_bomb(const PlacedBomb &bomb);
+
+    // The blast visuals: one explosion on the bomb, then `bomb/blasts` more scattered
+    // across the level lt/rb box (anchored here), `bomb/blastGap` ms apart. Shared by the
+    // local cast and the remote placement echo.
+    void spawn_bomb_blasts(int32_t skillid,
+                           Point<int16_t> position,
+                           bool toleft,
+                           const Rectangle<int16_t> &blast_range);
 
     void extract_effects(const Char &user,
                          const SpecialMove &move,
@@ -343,6 +394,7 @@ private:
     std::list<FallingEffect> falling_effects_;
     std::list<TileEffect> tile_effects_;
     std::list<ChainEffect> chain_effects_;
+    std::list<PlacedBomb> bombs_;
 
 #ifdef MS_DEBUG_HITBOXES
     struct DebugTarget {

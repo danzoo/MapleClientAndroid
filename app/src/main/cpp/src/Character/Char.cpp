@@ -529,9 +529,15 @@ void Char::set_afterimage(int32_t skill_id) {
     // A small, extensible set of skills opts out of the mute because the weapon sound is part
     // of how the skill sounds rather than a leftover from a plain swing; that set lives in
     // SkillId::keeps_weapon_swing_with_cast_sound so play testing can grow it in one place.
+    //
+    // The planted bomb (投弹攻击) is laid down while lying prone, not swung, so its cast never
+    // carries the weapon's use sound either - and with no stance timing to wait for, arming it
+    // here would replay the stale swing sound immediately.
     const bool mute_weapon_swing =
-        skill_id != 0 && SkillData::get(skill_id).has_cast_sound()
-        && !SkillId::keeps_weapon_swing_with_cast_sound(skill_id);
+        skill_id != 0
+        && ((SkillData::get(skill_id).has_cast_sound()
+             && !SkillId::keeps_weapon_swing_with_cast_sound(skill_id))
+            || SkillId::is_placed_bomb(skill_id));
 
     after_image_ = Afterimage(skill_id, ai_name, stance_name, weapon_level);
 

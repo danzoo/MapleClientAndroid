@@ -136,6 +136,7 @@ void Combat::clear() {
     falling_effects_.clear();
     tile_effects_.clear();
     chain_effects_.clear();
+    bombs_.clear();
     preload_queue_.clear();
     preloading_ = false;
     rope_skill_delay_ = false;
@@ -191,9 +192,35 @@ void Combat::draw(double viewx, double viewy, float alpha) const {
         dmg_eff.draw(viewx, viewy, alpha);
     }
 
+    // Fuse bombs rest on the floor at the caster's feet and rock side to side about that
+    // bottom edge like a roly-poly. Drawn before the blasts so the explosion covers them.
+    for (const auto &bomb : bombs_) {
+        const double angle = static_cast<double>(bomb.shake_amp)
+                             * (M_PI / 180.0)
+                             * std::sin(2.0 * M_PI * bomb.shake_phase);
+
+        // The sprite quad rotates around its own centre, so put the pivot's rotation
+        // displacement back: the bottom edge stays planted while the body leans.
+        const double pivot =
+            std::max<int32_t>(1, bomb.sprite.get_dimensions().y() / 2);
+        const double dx = pivot * std::sin(angle);
+        const double dy = pivot * (1.0 - std::cos(angle));
+
+        const Point<int16_t> screen(
+            static_cast<int16_t>(std::lround(
+                static_cast<double>(bomb.position.x()) + dx + viewx)),
+            static_cast<int16_t>(std::lround(
+                static_cast<double>(bomb.position.y() - bomb.lift) + dy + viewy)));
+        bomb.sprite.draw(
+            DrawArgument(static_cast<float>(angle), screen, false, 1.0f), alpha);
+    }
+
     // Blasts are anchored to the world, not to a mob sprite, so they stay at the exact
     // impact position even if the target walks or dies while the animation is playing.
     for (const auto &explosion : explosions_) {
+        if (explosion.elapsed < explosion.delay) {
+            continue;
+        }
         Point<int16_t> screen(
             static_cast<int16_t>(explosion.position.x() + viewx),
             static_cast<int16_t>(explosion.position.y() + viewy));
@@ -510,6 +537,48 @@ void Combat::update() {
         debug_targets_.clear();
     }
 #endif
+    for (auto it = bombs_.begin(); it != bombs_.end();) {
+        PlacedBomb &bomb = *it;
+        bomb.elapsed += Constants::TIMESTEP;
+
+        // The bomb texture is a single still frame (ball/0); only the fuse and the shake
+        // run on the clock.
+
+        // The rocking speeds up toward the blast: the swing period shrinks from the
+        // placement value to the final one, and the phase integrates that period so the
+        // motion never jumps when the period changes.
+        const float share = std::min(
+            1.0f, static_cast<float>(bomb.elapsed)
+                      / static_cast<float>(std::max(1, bomb.fuse_ms)));
+        const int32_t period = static_cast<int32_t>(std::lround(
+            static_cast<float>(bomb.shake_period_ms)
+            + (bomb.shake_period_end_ms - bomb.shake_period_ms) * share));
+
+        if (period > 0) {
+            // Phase runs one full left-right-left rock in 1.0 units, so a shrinking period
+            // only speeds up the sway without changing its shape.
+            bomb.shake_phase += static_cast<double>(Constants::TIMESTEP)
+                                / static_cast<double>(period);
+            bomb.shake_phase -= std::floor(bomb.shake_phase);
+        }
+
+        if (bomb.elapsed >= bomb.fuse_ms) {
+            if (bomb.damaging) {
+                explode_bomb(bomb);
+            } else {
+                // Someone else's bomb: the blast is ours to show where it was planted, but
+                // the blows and their numbers arrive with the attack echo.
+                const int32_t level = std::max<int32_t>(1, bomb.level);
+                spawn_bomb_blasts(
+                    bomb.attack.skill, bomb.position, bomb.toleft,
+                    SkillData::get(bomb.attack.skill).get_stats(level).range);
+            }
+            it = bombs_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
     attack_results_.update();
     bullet_effects_.update();
     damage_effects_.update();
@@ -605,6 +674,12 @@ void Combat::update() {
 
     damage_numbers_.remove_if([](DamageNumber &dn) { return dn.update(); });
     explosions_.remove_if([](Explosion &explosion) {
+        explosion.elapsed += Constants::TIMESTEP;
+
+        if (explosion.elapsed < explosion.delay) {
+            return false;
+        }
+
         return explosion.animation.update();
     });
     falling_effects_.remove_if([](FallingEffect &fx) {
@@ -694,7 +769,10 @@ void Combat::cancel_charge() {
 }
 
 void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
-    if (player_.is_rope_casting() || player_.is_attacking() || player_.is_sitting()) {
+    if (player_.is_rope_casting() || player_.is_attacking() || player_.is_sitting()
+        || player_.is_prone_cast()) {
+        // The placement prone (投弹攻击) also swallows attack input: a held key must not
+        // degenerate into a basic swing right after the plant.
         return;
     }
 
@@ -875,6 +953,22 @@ void Combat::apply_move(const SpecialMove &move, bool close, int32_t charge_ms) 
         Attack attack = player_.prepare_attack(move.get_id(), close);
         // Skill::apply_stats caps this and derives the charge share the blast grows by.
         attack.charge = charge_ms;
+
+        const BombData bomb = move.get_bomb();
+        if (bomb.valid()) {
+            // 投弹攻击 plants a bomb instead of shooting: the cast is the prone placement,
+            // the blast and its damage packet wait for the fuse.
+            move.apply_useeffects(player_);
+            move.apply_actions(player_, attack.type);
+
+            player_.set_afterimage(move.get_id());
+
+            move.apply_stats(player_, attack);
+
+            attack.origin = player_.get_attack_origin();
+            place_bomb(move, attack);
+            return;
+        }
 
         move.apply_useeffects(player_);
         move.apply_actions(player_, attack.type);
@@ -1557,6 +1651,218 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
     mobs_.finish_hit(effect.target_oid, effect.hit_token);
 }
 
+void Combat::place_bomb(const SpecialMove &move, const Attack &attack) {
+    const BombData data = move.get_bomb();
+
+    PlacedBomb bomb;
+    bomb.sprite = move.get_bullet(player_, attack.bullet);
+    bomb.attack = attack;
+    bomb.position = player_.get_position();
+
+    const Point<int16_t> dims = bomb.sprite.get_dimensions();
+    const Point<int16_t> origin = bomb.sprite.get_origin();
+    bomb.lift = dims.y() > 0
+        ? static_cast<int16_t>(dims.y() - origin.y()) : 0;
+
+    bomb.toleft = attack.toleft;
+    bomb.fuse_ms = data.fuse_ms;
+    bomb.shake_amp = data.shake_amp;
+    bomb.shake_period_ms = std::max<int32_t>(1, data.shake_period_ms);
+    bomb.shake_period_end_ms = std::max<int32_t>(1, data.shake_period_end_ms);
+    bomb.level = player_.get_skilllevel(move.get_id());
+    bombs_.push_back(std::move(bomb));
+
+    // The server rebroadcasts this to the players around as THROW_GRENADE, so they can
+    // draw the same bomb; the fuse rides in the keyDown field.
+    GrenadeEffectPacket(player_.get_position(), data.fuse_ms, move.get_id()).dispatch();
+
+    player_.begin_prone_cast(data.prone_ms);
+}
+
+void Combat::show_remote_bomb(int32_t cid,
+                              Point<int16_t> position,
+                              int32_t skillid,
+                              int32_t fuse_ms,
+                              int32_t level) {
+    if (cid == player_.get_oid() || !SkillId::is_placed_bomb(skillid)) {
+        return;
+    }
+
+    const SpecialMove &move = get_move(skillid);
+    const BombData data = move.get_bomb();
+    if (!data.valid()) {
+        return;
+    }
+
+    PlacedBomb bomb;
+    bomb.sprite = move.get_bullet(player_, 0);
+    bomb.attack.skill = skillid;
+    bomb.position = position;
+
+    const Point<int16_t> dims = bomb.sprite.get_dimensions();
+    const Point<int16_t> origin = bomb.sprite.get_origin();
+    bomb.lift = dims.y() > 0
+        ? static_cast<int16_t>(dims.y() - origin.y()) : 0;
+
+    bomb.fuse_ms = fuse_ms > 0 ? fuse_ms : data.fuse_ms;
+    bomb.shake_amp = data.shake_amp;
+    bomb.shake_period_ms = std::max<int32_t>(1, data.shake_period_ms);
+    bomb.shake_period_end_ms = std::max<int32_t>(1, data.shake_period_end_ms);
+    bomb.level = level;
+    bomb.damaging = false;
+    bombs_.push_back(std::move(bomb));
+}
+
+void Combat::explode_bomb(const PlacedBomb &bomb) {
+    const int32_t move_id = bomb.attack.skill;
+    const SpecialMove &move = get_move(move_id);
+    const int32_t level = player_.get_skilllevel(move_id);
+
+    // The blast is this bomb's settlement: its hit sample starts a fresh budget here, not
+    // at the cast seconds ago.
+    move.reset_hit_budget();
+
+    Attack attack = bomb.attack;
+    AttackResult result(attack);
+    result.attacker = player_.get_oid();
+    result.blast_position = bomb.position;
+
+    // The WZ level lt/rb is the explosion area, anchored at the bomb.
+    Rectangle<int16_t> blast_range = attack.blast_range;
+    if (blast_range.empty()) {
+        blast_range = SkillData::get(move_id).get_stats(level).range;
+    }
+
+    Rectangle<int16_t> box = blast_range;
+    std::vector<int32_t> mob_targets;
+
+    if (!box.empty()) {
+        box.shift(bomb.position);
+        // The server caps a skill's blow at its own WZ mobCount; a bomb is no exception.
+        const size_t cap = static_cast<size_t>(
+            std::max<int32_t>(1, std::min<int32_t>(15, attack.mobcount)));
+
+        for (const auto &entry : *mobs_.get_mobs()) {
+            if (mob_targets.size() >= cap) {
+                break;
+            }
+            const auto *mob = static_cast<const Mob *>(entry.second.get());
+            // Judge the mob's body box, not its feet point: a bomb planted on the platform
+            // above a mob still catches the part of it that pokes into the blast.
+            if (mob && mob->is_alive() && mob->is_in_range(box)) {
+                mob_targets.push_back(mob->get_oid());
+            }
+        }
+    }
+
+    mobs_.send_attack(result, attack, mob_targets,
+                      static_cast<uint8_t>(mob_targets.size()), 0);
+    result.hitdelay = 0;
+    fn_attack(result);
+
+#ifdef MS_DEBUG_HITBOXES
+    // The blast's real area around the bomb, kept on screen briefly so it can be compared
+    // with the mobs that took the hit.
+    if (!box.empty()) {
+        debug_explosion_range_ = box;
+        debug_explosion_range_timer_.set_for(LTRB_BLAST_DEBUG_RANGE_MS);
+    }
+#endif
+
+    // One big blast on the bomb itself, shown even when the box caught nothing, plus the
+    // scattered ones across the area. With victims, their hit effects already play the
+    // impact sample once per blow; a whiff has no one to play it, so it is heard here.
+    spawn_bomb_blasts(move_id, bomb.position, bomb.toleft, blast_range);
+
+    if (result.damage_lines.empty()) {
+        move.play_impact_sound();
+        return;
+    }
+
+    // Same rollout as the ordinary cast path, but one victim at a time: every interval
+    // moves to the next mob (nearest first), so the hit samples and numbers do not all
+    // fire on the same frame. One blast drowning out itself in six copies is what made
+    // the multi-target hit sound so loud.
+    AttackUser user { level, player_.get_level(), player_.is_twohanded(),
+                      !bomb.toleft, player_.get_position() };
+    const uint64_t attack_id = next_hit_token();
+
+    std::vector<std::pair<uint16_t, int32_t>> victims;
+    victims.reserve(result.damage_lines.size());
+    for (const auto &[oid, lines] : result.damage_lines) {
+        int64_t total = 0;
+        for (const auto &[amount, critical] : lines) {
+            total += amount;
+        }
+        mobs_.note_damage(oid, player_.get_oid(), static_cast<int32_t>(total));
+        victims.emplace_back(mobs_.get_mob_position(oid).distance(bomb.position), oid);
+    }
+    std::sort(victims.begin(), victims.end());
+
+    for (size_t v = 0; v < victims.size(); ++v) {
+        const int32_t oid = victims[v].second;
+        const auto &lines = result.damage_lines.at(oid);
+        std::vector<DamageNumber> numbers = place_numbers(oid, lines);
+        const size_t count = std::min(lines.size(), numbers.size());
+        const int64_t delay =
+            static_cast<int64_t>(v) * Constants::MOB_HIT_SPREAD_MS;
+
+        for (size_t i = 0; i < count; ++i) {
+            DamageEffect effect { user, numbers[i], lines[i].first,
+                                  bomb.toleft, oid, move_id };
+            effect.hit_token = next_hit_token();
+            mobs_.queue_hit(oid, effect.hit_token, 0);
+            effect.attack_id = attack_id;
+            damage_effects_.push(delay, effect);
+        }
+    }
+}
+
+void Combat::spawn_bomb_blasts(int32_t skillid,
+                               Point<int16_t> position,
+                               bool toleft,
+                               const Rectangle<int16_t> &blast_range) {
+    const SpecialMove &move = get_move(skillid);
+    const BombData data = move.get_bomb();
+    const Animation big = move.get_explosion(1);
+    const Animation small = move.get_explosion(2);
+    const bool flip = !toleft;
+
+    explosions_.push_back({ big, position, flip, 1.0f });
+
+    if (data.blasts <= 0) {
+        return;
+    }
+
+    // Scatter the extra blasts over the WZ lt/rb box, else a modest band around the bomb.
+    Rectangle<int16_t> area = blast_range;
+    if (area.empty()) {
+        area = Rectangle<int16_t>(-70, 70, -70, 30);
+    }
+    area.shift(position);
+
+    Randomizer rng;
+    const int32_t width = std::max<int32_t>(0, area.width());
+    const int32_t height = std::max<int32_t>(0, area.height());
+    const int32_t gap = std::max<int32_t>(1, data.blast_gap_ms);
+    const int32_t count = std::min<int32_t>(data.blasts, 15);
+
+    for (int32_t i = 0; i < count; ++i) {
+        const Point<int16_t> spot(
+            static_cast<int16_t>(area.left() + rng.next_int<int32_t>(width + 1)),
+            static_cast<int16_t>(area.top() + rng.next_int<int32_t>(height + 1)));
+        // Each scattered blast is one of the two authored sizes (WZ special / the
+        // smaller hit/0 sequence), slightly rescaled so repeats do not look stamped.
+        const Animation &burst = rng.next_bool() ? big : small;
+        const float scale = 0.85f + 0.3f * rng.next_real<float>(1.0f);
+        // Each extra blast follows the previous one, with a little jitter so the chain
+        // does not read as a metronome.
+        const int32_t delay = gap + i * gap / 2 + rng.next_int<int32_t>(gap / 2 + 1);
+
+        explosions_.push_back({ burst, spot, flip, scale, delay });
+    }
+}
+
 void Combat::push_attack(const AttackResult &attack) {
     QueuedAttack queued { attack, {} };
     for (const auto &[oid, lines] : attack.damage_lines) {
@@ -2053,6 +2359,44 @@ void Combat::extract_effects(const Char &user,
                 : 0;
             order.emplace_back(oid, wait);
         }
+    }
+
+    // A planted bomb from another player: the bomb and its blast are drawn from the
+    // placement echo (Combat::show_remote_bomb), so this damage echo only settles the
+    // blows - one damage effect per line, all on the same frame, no projectile.
+    if (SkillId::is_placed_bomb(result.skill)) {
+        if (result.damage_lines.empty()) {
+            return;
+        }
+
+        const uint16_t hitdelay = user.get_attackdelay(0);
+
+        // The echo is this blast's settlement: give the hit sample its own budget.
+        move.reset_hit_budget();
+
+        // One victim per interval, nearest first, so the echoed hit samples do not stack
+        // on the same frame.
+        for (size_t v = 0; v < order.size(); ++v) {
+            const int32_t oid = order[v].first;
+            const auto &vec = result.damage_lines.at(oid);
+            std::vector<DamageNumber> numbers = place_numbers(oid, vec);
+            const size_t count = std::min(vec.size(), numbers.size());
+            const int64_t delay = static_cast<int64_t>(hitdelay)
+                                  + static_cast<int64_t>(v)
+                                        * Constants::MOB_HIT_SPREAD_MS;
+            const uint16_t reserve_delay =
+                static_cast<uint16_t>(std::min<int64_t>(delay, 0x7FFF));
+
+            for (size_t i = 0; i < count; ++i) {
+                DamageEffect effect { attack_user, numbers[i], vec[i].first,
+                                      result.toleft, oid, move.get_id() };
+                effect.hit_token = reserve_hit(oid, i, reserve_delay);
+                effect.attack_id = attack_id;
+                damage_effects_.push(delay, effect);
+            }
+        }
+
+        return;
     }
 
     // Chain Lightning: one connected bolt per hop, starting at the caster and continuing

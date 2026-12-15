@@ -106,6 +106,8 @@ void Player::respawn(Point<int16_t> pos,
     keys_down_.clear();
     attacking_ = false;
     charging_ = false;
+    prone_cast_ = false;
+    prone_cast_forced_ = false;
     clear_rope_cast();
     ladder_ = {};
     leap_exclusion_ = nullptr;
@@ -253,6 +255,7 @@ int8_t Player::update(const Physics &physics) {
     const PlayerState *pst = get_state(state_);
 
     climb_cooldown_.update();
+    prone_cast_.update();
 #ifdef MS_DEBUG_HITBOXES
     debug_rope_hit_timer_.update();
 #endif
@@ -281,6 +284,8 @@ int8_t Player::update(const Physics &physics) {
         } else {
             pst->update_state(*this);
         }
+
+        update_prone_cast();
 
         // Finish the hidden action after this tick's movement, just like a ground cast.
         update_rope_cast();
@@ -443,6 +448,13 @@ SpecialMove::ForbidReason Player::can_use(const SpecialMove &move, bool ignore_p
     if (move.is_skill() && SkillId::mage_requires_ground(move.get_id())
         && (!phobj_.onground || phobj_.vforce < 0.0)) {
         // Same jump-impulse caveat as the bow rule below; reject before MP fallback.
+        return SpecialMove::ForbidReason::FBR_OTHER;
+    }
+
+    if (move.is_skill() && SkillId::bomb_requires_ground(move.get_id())
+        && (!phobj_.onground || phobj_.vforce < 0.0)) {
+        // 投弹攻击 drops the bomb at the feet, so it refuses an airborne cast instead of
+        // leaving one hanging in the air.
         return SpecialMove::ForbidReason::FBR_OTHER;
     }
 
@@ -872,6 +884,40 @@ bool Player::can_climb(const Ladder *ladder) const {
 
 bool Player::is_prone() const {
     return state_ == Char::State::PRONE;
+}
+
+void Player::begin_prone_cast(int32_t millis) {
+    if (millis > 0) {
+        prone_cast_.set_for(millis);
+    }
+}
+
+bool Player::is_prone_cast() const {
+    return static_cast<bool>(prone_cast_);
+}
+
+void Player::update_prone_cast() {
+    // The cast action itself already shows the prone pose; the state only takes over once
+    // the attack releases the look, so this waits for that frame.
+    if (attacking_ || charging_) {
+        return;
+    }
+
+    if (prone_cast_) {
+        if (state_ == Char::State::STAND || state_ == Char::State::WALK) {
+            prone_cast_forced_ = true;
+            set_state(Char::State::PRONE);
+        }
+        return;
+    }
+
+    if (prone_cast_forced_) {
+        prone_cast_forced_ = false;
+
+        if (state_ == Char::State::PRONE) {
+            set_state(Char::State::STAND);
+        }
+    }
 }
 
 float Player::get_walkforce() const {

@@ -61,6 +61,12 @@ public:
 
     ThrowEffectData get_throw_effect() const override;
 
+    BombData get_bomb() const override;
+
+    void play_impact_sound() const override;
+
+    void reset_hit_budget() const override;
+
     void collect_textures(std::vector<const Texture *> &textures) const;
 
     bool is_attack() const override;
@@ -101,6 +107,9 @@ private:
 
     // Lobbed flight from the WZ `throw` node; invalid when the skill fires normally.
     ThrowEffectData throw_effect_;
+
+    // Planted bomb from the WZ `bomb` node; invalid when the skill does not plant one.
+    BombData bomb_;
 
     int32_t skill_id_;
     bool over_regular_;

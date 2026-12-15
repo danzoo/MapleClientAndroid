@@ -234,6 +234,14 @@ public:
 
     bool is_prone() const;
 
+    // Lie the character down for a placement (投弹攻击): the prone pose takes over as soon
+    // as the cast action ends and is released again when `millis` runs out.
+    void begin_prone_cast(int32_t millis);
+
+    // True while the placement prone still holds the character: attack input is ignored
+    // instead of degenerating, so a held key cannot swing right after the plant.
+    bool is_prone_cast() const;
+
     void set_channel_id(uint8_t ch);
 
     // Obtain a reference to the player's stats.
@@ -264,6 +272,9 @@ public:
 
 private:
     void update_rope_cast();
+
+    // Apply/release the placement prone pose around the attack action it rides on.
+    void update_prone_cast();
 
     // An undrawn cast look uses the same frame delays/completion as a ground cast.
     std::optional<CharLook> rope_cast_;
@@ -306,6 +317,11 @@ private:
 
     // A hold-to-charge skill is being held down (Combat owns the timer).
     bool charging_ = false;
+
+    // Placement prone (投弹攻击): how much longer the cast keeps the character lying down,
+    // and whether the prone state currently on screen is this forced one.
+    TimedBool prone_cast_;
+    bool prone_cast_forced_ = false;
 
     // The speed the hop leaves with, the character's own run included, and whether the tick that
     // launches it is still owed. The launch tick is a ground tick, so it needs the drive that

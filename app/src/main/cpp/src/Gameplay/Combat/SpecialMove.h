@@ -94,6 +94,24 @@ struct ThrowEffectData {
     bool valid() const { return time_ms > 0; }
 };
 
+// A bomb planted on the ground (WZ `bomb` node). The cast leaves the bomb at the caster's
+// feet; it rocks about its bottom edge like a roly-poly, with a period that shrinks from
+// `shake_period_ms` to `shake_period_end_ms` and a maximum tilt of `shake_amp` degrees,
+// and explodes `fuse_ms` after placement. `prone_ms` is how long the caster stays lying
+// down for the placement. The blast itself is `blasts` extra explosions scattered over the
+// lt/rb area, `blast_gap_ms` apart, on top of the one at the bomb.
+struct BombData {
+    int32_t fuse_ms = 0;
+    int32_t prone_ms = 0;
+    int32_t shake_amp = 0;
+    int32_t shake_period_ms = 0;
+    int32_t shake_period_end_ms = 0;
+    int32_t blasts = 0;
+    int32_t blast_gap_ms = 0;
+
+    bool valid() const { return fuse_ms > 0; }
+};
+
 // Base class for attacks and buffs
 class SpecialMove {
 public:
@@ -145,6 +163,18 @@ public:
 
     // Lobbed-projectile flight (WZ `throw` node); invalid for every other skill.
     virtual ThrowEffectData get_throw_effect() const { return {}; }
+
+    // Planted-bomb timing (WZ `bomb` node); invalid for every other skill.
+    virtual BombData get_bomb() const { return {}; }
+
+    // The impact sample on its own, for blows that resolve without a mob (a bomb blast
+    // that caught nothing still has to be heard).
+    virtual void play_impact_sound() const {}
+
+    // Start a fresh hit-sample budget (the hit sample plays at most four times per
+    // settlement). Casts reset it through play_use; a planted bomb settles long after
+    // its cast and resets at the blast instead.
+    virtual void reset_hit_budget() const {}
 
     virtual bool is_attack() const = 0;
 
