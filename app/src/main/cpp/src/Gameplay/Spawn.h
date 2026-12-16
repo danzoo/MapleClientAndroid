@@ -195,8 +195,11 @@ public:
     void set_pets(std::vector<PetSpawn> pets) { pets_ = std::move(pets); }
     const std::vector<PetSpawn> &get_pets() const { return pets_; }
 
+    void set_mount(int32_t itemid) { mount_itemid_ = itemid; }
+
 private:
     std::vector<PetSpawn> pets_;
+    int32_t mount_itemid_ = 0;
     int32_t cid_;
     uint8_t level_;
     int16_t job_;

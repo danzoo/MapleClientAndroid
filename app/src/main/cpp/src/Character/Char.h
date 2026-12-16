@@ -28,6 +28,7 @@
 #include "Inventory/Weapon.h"
 #include "Look/Afterimage.h"
 #include "Look/CharLook.h"
+#include "Look/Mount.h"
 #include "Look/PetLook.h"
 #include "Look/SummonLook.h"
 #include "math.h"
@@ -211,6 +212,13 @@ public:
     // Return the type of the currently equipped weapon.
     Weapon::Type get_weapontype() const;
 
+    // Attach or detach the mount item drawn under/over this character (0 detaches).
+    void set_mount(int32_t itemid);
+    void clear_mount();
+    bool has_mount() const;
+    const Mount &get_mount() const;
+    Mount &get_mount();
+
     // Obtain a reference to this character's look.
     CharLook &get_look();
 
@@ -250,6 +258,7 @@ protected:
     float get_stancespeed() const;
 
     CharLook look_;
+    Mount mount_;
     // The card avatar's own idle-stand clock, run only while the map character climbs.
     uint8_t preview_frame_ = 0;
     uint16_t preview_elapsed_ = 0;

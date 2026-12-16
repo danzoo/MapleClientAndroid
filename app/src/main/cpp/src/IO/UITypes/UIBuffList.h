@@ -47,6 +47,7 @@ private:
     // for framed icons, the card texture's own top-left for a shaped monster-card fill.
     Point<int16_t> cover_offset_{ 1, -31 };
     bool has_base_ = false;
+    bool battleship_ = false;
     IconCover cover_;
     int32_t buffid_;
     int32_t duration_;

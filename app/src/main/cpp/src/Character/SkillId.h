@@ -515,6 +515,40 @@ constexpr bool uses_bow_range_bonus(int32_t id) {
     }
 }
 
+// 武装 (5221006) mounts the battleship item; the server names its riding buff
+// with that item id, so the buff list icon and cancel packet map back to the skill.
+constexpr int32_t BATTLE_SHIP_ITEM = 1932000;
+
+constexpr int32_t buff_icon_source(int32_t sourceid) {
+    return sourceid == BATTLE_SHIP_ITEM ? BATTLE_SHIP : sourceid;
+}
+
+// 急速射 (5221007) and 重量炮击 (5221008) only exist while riding the battleship.
+constexpr bool requires_battleship(int32_t id) {
+    return id == BATTLESHIP_CANNON || id == BATTLESHIP_TORPEDO;
+}
+
+// Skills usable while the battleship is out, matching the 武装 skill description:
+// 武装, 投弹攻击, 速射, 烈焰喷射, 寒冰喷射, 海鸥空袭, 章鱼炮台, 冒险岛勇士,
+// 勇士的意志, plus 急速射/重量炮击 which the skills themselves require.
+constexpr bool battleship_allows(int32_t id) {
+    switch (id) {
+        case BATTLE_SHIP:
+        case GRENADE:             // 5201002
+        case RAPID_FIRE:          // 5221004
+        case BATTLESHIP_CANNON:   // 5221007
+        case BATTLESHIP_TORPEDO:  // 5221008
+        case FLAME_THROWER:       // 5211004
+        case ICE_SPLITTER:        // 5211005
+        case AERIAL_STRIKE:       // 5221003
+        case OCTOPUS:             // 5211001
+        case MAPLE_WARRIOR:       // 66601
+        case HEROS_WILL:          // 66602
+            return true;
+        default: return false;
+    }
+}
+
 // Skills whose hit strip / flight distance must also grow with 鹰眼 (4000001).
 // Plain throwing-star shots get the bonus in Player::prepare_attack; these skills
 // override the range there, so Skill::apply_stats re-applies it after their range
@@ -529,6 +563,12 @@ constexpr bool uses_claw_range_bonus(int32_t id) {
             return true;
         default: return false;
     }
+}
+
+// 快枪手 (5201001) fires a scatter instead of a bullet: its damage resolves on the strike
+// frame against every mob inside its lt/rb box, and no projectile is ever spawned for it.
+constexpr bool is_shotgun(int32_t id) {
+    return id == INVISIBLE_SHOT;
 }
 
 // 挑衅 (41003) throws the skill's own show-card at the mobs instead of a throwing star.

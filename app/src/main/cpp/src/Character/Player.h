@@ -146,6 +146,14 @@ public:
     // Return whether the buff is active.
     bool has_buff(Buffstat::Id stat) const;
 
+    // Whether the battleship mount is currently out (ride buff active).
+    bool is_riding_battleship() const;
+
+    // Current battleship durability from the server's 5221999 cooldown marker,
+    // and the full value derived from the character level and 武装 skill level.
+    int32_t get_battleship_hp() const;
+    int32_t get_battleship_max_hp() const;
+
     // The stat value carried by the buff packet (0 when the stat is not active).
     int16_t get_buff_value(Buffstat::Id stat) const;
 

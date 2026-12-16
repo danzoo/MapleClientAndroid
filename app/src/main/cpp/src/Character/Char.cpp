@@ -88,6 +88,10 @@ void Char::draw(double viewx, double viewy, float alpha) const {
             alpha);
     }
 
+    if (mount_.is_drawable()) {
+        mount_.draw_rear(DrawArgument(absp, facing_right_));
+    }
+
     if (shadow_partner_ || shadow_fade_ms_ > 0) {
         // 影分身 is its own art set (Skill.wz/411.img/4111002/special), a dark silhouette
         // with one run per stance. It shares the caster's stance frame, so the clone copies
@@ -117,10 +121,27 @@ void Char::draw(double viewx, double viewy, float alpha) const {
         color = Color::Code::CWHITE;
     }
 
-    look_.draw(DrawArgument(absp, color), alpha);
+    Point<int16_t> lookpos = absp;
+    if (mount_.is_drawable()) {
+        // Seat the rider so its navel meets the mount frame's map/navel point;
+        // the horizontal offset mirrors with the facing like both sprites do.
+        const Point<int16_t> mount_navel = mount_.get_navel();
+        const Point<int16_t> char_navel = look_.get_navel();
+        const int16_t offset_x =
+            static_cast<int16_t>(mount_navel.x() - char_navel.x());
+        lookpos += Point<int16_t>(
+            static_cast<int16_t>(facing_right_ ? -offset_x : offset_x),
+            static_cast<int16_t>(mount_navel.y() - char_navel.y()));
+    }
+
+    look_.draw(DrawArgument(lookpos, color), alpha);
+
+    if (mount_.is_drawable()) {
+        mount_.draw_front(DrawArgument(absp, facing_right_));
+    }
 
     after_image_.draw(look_.get_frame(),
-                      DrawArgument(absp, facing_right_),
+                      DrawArgument(lookpos, facing_right_),
                       alpha);
 
     if (iron_body_) {
@@ -128,7 +149,7 @@ void Char::draw(double viewx, double viewy, float alpha) const {
         float scale = 1.0f + ibalpha;
         float opacity = 1.0f - ibalpha;
 
-        look_.draw(DrawArgument(absp, scale, scale, opacity), alpha);
+        look_.draw(DrawArgument(lookpos, scale, scale, opacity), alpha);
     }
 
     for (const auto &pet : pets_) {
@@ -274,7 +295,10 @@ bool Char::update(const Physics &physics, float speed) {
 
     after_image_.update(look_.get_frame(), stancespeed);
 
-    return look_.update(stancespeed);
+    bool aniend = look_.update(stancespeed);
+    mount_.update(look_.get_stance(), look_.get_action(), stancespeed);
+
+    return aniend;
 }
 
 float Char::get_stancespeed() const {
@@ -709,7 +733,7 @@ bool Char::can_use_chair() const {
     // The alerted (brace) window covers both the swing itself and the few seconds after a hit, so
     // it is the one test for "committed to the fight". A chair then would cancel the combat pose,
     // and is refused silently rather than with a dialog.
-    return !look_.get_alerted();
+    return !look_.get_alerted() && !has_mount();
 }
 
 bool Char::is_climbing() const {
@@ -728,6 +752,26 @@ Weapon::Type Char::get_weapontype() const {
     }
 
     return WeaponData::get(weapon_id).get_type();
+}
+
+void Char::set_mount(int32_t itemid) {
+    mount_.set(itemid);
+}
+
+void Char::clear_mount() {
+    mount_.clear();
+}
+
+bool Char::has_mount() const {
+    return mount_.is_active();
+}
+
+const Mount &Char::get_mount() const {
+    return mount_;
+}
+
+Mount &Char::get_mount() {
+    return mount_;
 }
 
 bool Char::getflip() const {

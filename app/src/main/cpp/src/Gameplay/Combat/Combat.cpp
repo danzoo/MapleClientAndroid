@@ -28,6 +28,7 @@
 #include "../../IO/UIStateGame.h"
 #include "../../Net/Packets/AttackAndSkillPackets.h"
 #include "../../Net/Packets/GameplayPackets.h"
+#include "../../Net/Packets/PlayerPackets.h"
 #include "../../Util/Randomizer.h"
 #include "../Stage.h"
 #include "AttackHitbox.h"
@@ -785,6 +786,18 @@ void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
         // Only explicitly classified player buffs can use the rope exception.
         // Reject debuffs/utility skills and attacks before resource/prone fallbacks.
         return;
+    }
+
+    if (player_.is_riding_battleship()) {
+        if (move_id == SkillId::Id::BATTLE_SHIP) {
+            // Using 武装 again leaves the battleship; the server owns the buff.
+            CancelBuffPacket(SkillId::Id::BATTLE_SHIP).dispatch();
+            return;
+        }
+        if (!move->is_skill()) {
+            // No basic gun swing while the battleship is out.
+            return;
+        }
     }
 
     if (SkillId::is_teleport_skill(move_id)) {
@@ -2531,7 +2544,7 @@ void Combat::extract_effects(const Char &user,
         return;
     }
 
-    if (result.bullet) {
+    if (result.bullet && !SkillId::is_shotgun(result.skill)) {
         const Bullet::Sprite &bullet_sprite = move.get_bullet_sprite();
         const int32_t bullet_rotate_period =
             bullet_sprite.rotate_period(user, result.bullet);

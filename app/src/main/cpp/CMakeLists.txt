@@ -56,6 +56,7 @@ add_library(OpenMapleClient SHARED
         src/Character/Look/EquipSlot.cpp
         src/Character/Look/Face.cpp
         src/Character/Look/Hair.cpp
+        src/Character/Look/Mount.cpp
         src/Character/Look/PetLook.cpp
         src/Character/Look/Stance.cpp
         src/Character/Look/SummonLook.cpp

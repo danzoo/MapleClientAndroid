@@ -112,6 +112,9 @@ bool Stage::preload() {
         // Critical textures first: these are always visible or triggered by the player's own
         // actions, so they must be resident regardless of atlas pressure.
         player_.get_look().collect_textures(preload_textures_);
+        if (player_.has_mount()) {
+            player_.get_mount().collect_textures(preload_textures_);
+        }
         combat_.collect_preload_textures(preload_textures_);
         Char::collect_char_effect_textures(preload_textures_);
 

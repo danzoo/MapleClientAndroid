@@ -20,8 +20,11 @@
 
 #include <algorithm>
 
+#include "../../Character/Player.h"
+#include "../../Character/SkillId.h"
 #include "../../Character/SkillLookup.h"
 #include "../../Gameplay/Stage.h"
+#include "../../Graphics/Geometry.h"
 #include "../../Net/Packets/PlayerPackets.h"
 #include "../Data/ItemData.h"
 #include "../UI.h"
@@ -34,6 +37,7 @@ BuffIcon::BuffIcon(int32_t buff, int32_t dur, int32_t total) :
            std::max<int32_t>(total - dur, 0)) {
     buffid_ = buff;
     duration_ = dur;
+    battleship_ = buff == SkillId::BATTLE_SHIP;
     opacity_.set(1.0f);
     // The blink is a rate per second rather than an amount per update, and the sign is what says
     // which way it is going.
@@ -84,7 +88,11 @@ void BuffIcon::draw(Point<int16_t> position, float alpha) const {
         base_.draw(DrawArgument(position, opacity));
     }
     icon_.draw(DrawArgument(position + icon_offset_, opacity));
-    cover_.draw(position + cover_offset_, alpha);
+    // The battleship's server duration is its skill id rather than its real
+    // lifetime, so its durability bar replaces the time cover.
+    if (!battleship_) {
+        cover_.draw(position + cover_offset_, alpha);
+    }
 }
 
 bool BuffIcon::update() {
@@ -134,6 +142,28 @@ void UIBuffList::draw(float alpha) const {
 
     for (const auto &icon : icons_) {
         icon.second.draw(icpos, alpha);
+        if (icon.first == SkillId::BATTLE_SHIP) {
+            const Player &player = Stage::get().get_player();
+            const int32_t maxhp = player.get_battleship_max_hp();
+            if (maxhp > 0) {
+                const float scale = std::clamp(
+                    static_cast<float>(player.get_battleship_hp())
+                        / static_cast<float>(maxhp),
+                    0.0f, 1.0f);
+                const Point<int16_t> barpos = icpos + Point<int16_t>(3, -5);
+                const ColorBox back(26, 3, Color::EMPEROR, 0.9f);
+                back.draw(DrawArgument(barpos, Point<int16_t>(26, 3)));
+                const int16_t fill = static_cast<int16_t>(26 * scale);
+                if (fill > 0) {
+                    const ColorBox front(fill,
+                                         3,
+                                         scale > 0.35f ? Color::LIGHTGREEN
+                                                       : Color::RED,
+                                         1.0f);
+                    front.draw(DrawArgument(barpos, Point<int16_t>(fill, 3)));
+                }
+            }
+        }
         icpos.shift_x(-32);
     }
 }

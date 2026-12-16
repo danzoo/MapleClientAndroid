@@ -17,6 +17,7 @@
 
 #include "../../Constants.h"
 #include "../../Data/SkillData.h"
+#include "../../Character/SkillId.h"
 #include "../../Gameplay/Stage.h"
 #include "../../IO/UI.h"
 #include "../../IO/UITypes/UIBuffList.h"
@@ -244,7 +245,9 @@ void ApplyBuffHandler::handle_buff(InPacket &recv, Buffstat::Id bs) const {
         Stage::get().get_player().give_buff({ bs, value, skillid, duration });
 
         if (auto bufflist = UI::get().get_element<UIBuffList>()) {
-            bufflist->get().add_buff(skillid, duration, total);
+            bufflist->get().add_buff(SkillId::buff_icon_source(skillid),
+                                     duration,
+                                     total);
         }
     }
 }
@@ -256,12 +259,24 @@ void CancelBuffHandler::handle_buff(InPacket &, Buffstat::Id bs) const {
 
     const int32_t skillid = Stage::get().get_player().cancel_buff(bs);
 
-    // The buff list is keyed by source id, not stat, so a summon cancelled when a new one
-    // replaces it would keep its icon until the old timer ran out. The wire mask also aliases
-    // SUMMON to COMBO (PUPPET to PICKPOCKET), so identify the summon by its skill instead.
-    if (skillid > 0 && SkillData::get(skillid).is_summon()) {
-        if (auto bufflist = UI::get().get_element<UIBuffList>()) {
-            bufflist->get().remove_buff(skillid);
+    if (skillid > 0) {
+        const int32_t icon_id = SkillId::buff_icon_source(skillid);
+        // Mount buffs arrive named by the mount item id but use the riding
+        // skill's icon, so map before deciding whether to drop the icon.
+        if (icon_id != skillid) {
+            if (auto bufflist = UI::get().get_element<UIBuffList>()) {
+                bufflist->get().remove_buff(icon_id);
+            }
+            return;
+        }
+
+        // The buff list is keyed by source id, not stat, so a summon cancelled when a new one
+        // replaces it would keep its icon until the old timer ran out. The wire mask also aliases
+        // SUMMON to COMBO (PUPPET to PICKPOCKET), so identify the summon by its skill instead.
+        if (SkillData::get(skillid).is_summon()) {
+            if (auto bufflist = UI::get().get_element<UIBuffList>()) {
+                bufflist->get().remove_buff(skillid);
+            }
         }
     }
 }

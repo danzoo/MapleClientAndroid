@@ -83,6 +83,10 @@ public:
 
     void set_action(const std::string &action);
 
+    // The body action currently playing, empty for ordinary stances. The mount
+    // reads it so cannon/torpedo and the other rider actions stay in step.
+    const std::string &get_action() const;
+
     void set_direction(bool mirrored);
 
     bool get_direction() const;
@@ -94,6 +98,10 @@ public:
     bool is_twohanded(Stance::Id stance) const;
 
     uint16_t get_attackdelay(size_t no, uint8_t first_frame) const;
+
+    // The current pose's navel offset from the foot anchor (WZ map/navel),
+    // used to seat the rider on a mount's own map/navel point.
+    Point<int16_t> get_navel() const;
 
     // The stance frame delay and the ping-pong next frame, public for a caller running its
     // own animation clock on a static pose (see the frame-taking draw overload).

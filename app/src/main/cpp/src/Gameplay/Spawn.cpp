@@ -241,12 +241,16 @@ int32_t CharSpawn::get_cid() const {
 }
 
 std::unique_ptr<MapObject> CharSpawn::instantiate() const {
-    return std::make_unique<OtherChar>(cid_,
-                                       look_,
-                                       level_,
-                                       job_,
-                                       name_,
-                                       stance_,
-                                       position_);
+    auto character = std::make_unique<OtherChar>(cid_,
+                                                 look_,
+                                                 level_,
+                                                 job_,
+                                                 name_,
+                                                 stance_,
+                                                 position_);
+    if (mount_itemid_ > 0) {
+        character->set_mount(mount_itemid_);
+    }
+    return character;
 }
 }  // namespace ms

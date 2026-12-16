@@ -469,6 +469,16 @@ bool Player::can_shoot_at_close_range() const {
 
 SpecialMove::ForbidReason Player::can_use(const SpecialMove &move, bool ignore_prone) const {
     const Weapon::Type weapon = get_weapontype();
+    const int32_t move_id = move.get_id();
+    if (move.is_skill()) {
+        if (SkillId::requires_battleship(move_id) && !is_riding_battleship()) {
+            return SpecialMove::ForbidReason::FBR_OTHER;
+        }
+        if (is_riding_battleship() && !SkillId::battleship_allows(move_id)) {
+            return SpecialMove::ForbidReason::FBR_OTHER;
+        }
+    }
+
     if (move.is_skill() && SkillId::mage_requires_ground(move.get_id())
         && (!phobj_.onground || phobj_.vforce < 0.0)) {
         // Same jump-impulse caveat as the bow rule below; reject before MP fallback.
@@ -764,6 +774,11 @@ MobAttackResult Player::damage(const MobAttack &attack) {
 void Player::give_buff(Buff buff) {
     buffs_[buff.stat] = buff;
 
+    if (buff.stat == Buffstat::Id::MONSTER_RIDING) {
+        set_mount(buff.skillid);
+        return;
+    }
+
     if (buff.stat == Buffstat::Id::SHADOWPARTNER) {
         set_shadow_partner(buff.value > 0);
     }
@@ -772,6 +787,13 @@ void Player::give_buff(Buff buff) {
 int32_t Player::cancel_buff(Buffstat::Id stat) {
     const int32_t skillid = buffs_[stat].skillid;
     buffs_[stat] = {};
+
+    if (stat == Buffstat::Id::MONSTER_RIDING) {
+        clear_mount();
+        cooldowns_.erase(5221999);
+        return skillid;
+    }
+
     remove_recurring_effect();
 
     if (stat == Buffstat::Id::SHADOWPARTNER) {
@@ -783,6 +805,8 @@ int32_t Player::cancel_buff(Buffstat::Id stat) {
 
 void Player::clear_buffs() {
     buffs_ = {};
+    clear_mount();
+    cooldowns_.erase(5221999);
     remove_recurring_effect();
     remove_magnet_effect();
     // Map transitions drop the clone outright: a ghost fading in on the new field reads as a bug.
@@ -799,6 +823,24 @@ void Player::clear_buffs() {
 
 bool Player::has_buff(Buffstat::Id stat) const {
     return buffs_[stat].value > 0;
+}
+
+bool Player::is_riding_battleship() const {
+    return has_mount() && get_mount().get_itemid() == SkillId::BATTLE_SHIP_ITEM;
+}
+
+int32_t Player::get_battleship_hp() const {
+    auto iter = cooldowns_.find(5221999);
+    return iter == cooldowns_.end() ? 0 : iter->second.seconds;
+}
+
+int32_t Player::get_battleship_max_hp() const {
+    const int32_t skill_level = skill_book_.get_level(SkillId::BATTLE_SHIP);
+    if (skill_level <= 0) {
+        return 0;
+    }
+    const int32_t extra = std::max<int32_t>(0, static_cast<int32_t>(get_level()) - 120);
+    return 400 * skill_level + extra * 200;
 }
 
 int16_t Player::get_buff_value(Buffstat::Id stat) const {
@@ -1063,6 +1105,11 @@ float Player::get_walkforce() const {
 }
 
 float Player::get_walkspeed() const {
+    if (has_mount()) {
+        return PhysicsParams::walk_speed()
+               * static_cast<float>(get_mount().get_speed()) / 100.0f;
+    }
+
     const float speed =
         static_cast<float>(stats_.get_total(EquipStat::Id::SPEED));
 
@@ -1070,6 +1117,11 @@ float Player::get_walkspeed() const {
 }
 
 float Player::get_jumpspeed() const {
+    if (has_mount()) {
+        return PhysicsParams::jump_speed()
+               * static_cast<float>(get_mount().get_jump()) / 100.0f;
+    }
+
     const float jump =
         static_cast<float>(stats_.get_total(EquipStat::Id::JUMP));
 

@@ -446,6 +446,11 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
         }
     }
 
+    if (SkillId::is_shotgun(skill_id_)) {
+        // The scatter resolves on the strike frame; nothing leaves the muzzle to draw.
+        attack.bullet = 0;
+    }
+
     // Melee attacks without an img lt/rb (or a skill afterimage rectangle) inherit the
     // equipped weapon's afterimage hitbox. This covers skills with their own action too,
     // e.g. 4201005 Savage Blow uses action "savage" and must not fall back to the 400px

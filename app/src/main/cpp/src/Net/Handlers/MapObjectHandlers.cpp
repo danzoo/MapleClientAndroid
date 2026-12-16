@@ -277,7 +277,7 @@ void SpawnCharHandler::handle(InPacket &recv) const {
 
     recv.skip(43);
 
-    recv.read_int();  // 'mount'
+    const int32_t mount_itemid = recv.read_int();  // 'mount' (0 when not riding)
 
     recv.skip(61);
 
@@ -322,6 +322,9 @@ void SpawnCharHandler::handle(InPacket &recv) const {
 
     CharSpawn spawn(cid, look, level, job, name, stance, position);
     spawn.set_pets(std::move(pets));
+    if (mount_itemid > 0) {
+        spawn.set_mount(mount_itemid);
+    }
     Stage::get().get_chars().spawn(std::move(spawn));
 }
 
@@ -543,6 +546,17 @@ void GiveForeignBuffHandler::handle_buff(InPacket &recv,
         if (auto character = Stage::get().get_character(cid)) {
             character->get().show_magnet_effect();
         }
+    } else if (stat == Buffstat::Id::MONSTER_RIDING) {
+        // showMonsterRiding: value short, mount item id, riding skill id, tick, short, byte.
+        recv.read_short();  // value
+        const int32_t mount_itemid = recv.read_int();
+        recv.read_int();  // riding skill id
+        recv.skip(7);     // tick (4), trailing zero short + byte
+
+        if (auto character = Stage::get().get_character(cid)) {
+            character->get().set_mount(mount_itemid);
+        }
+        return;
     } else {
         int16_t value = recv.read_short();  // TODO
 
@@ -566,6 +580,8 @@ void CancelForeignBuffHandler::handle_buff(InPacket &recv,
             chr->get().remove_magnet_effect();
         } else if (stat == Buffstat::Id::SHADOWPARTNER) {
             chr->get().set_shadow_partner(false);
+        } else if (stat == Buffstat::Id::MONSTER_RIDING) {
+            chr->get().clear_mount();
         } else {
             chr->get().remove_recurring_effect();
         }

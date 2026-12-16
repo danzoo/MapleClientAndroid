@@ -1039,6 +1039,19 @@ namespace ms {
         }
     }
 
+    const std::string &CharLook::get_action() const {
+        return actionstr_;
+    }
+
+    Point<int16_t> CharLook::get_navel() const {
+        Point<int16_t> navel =
+                draw_info_.get_body_position(stance_.get(), st_frame_.get());
+        if (navel.x() == 0 && navel.y() == 0) {
+            navel = draw_info_.get_body_position(Stance::Id::STAND1, 0);
+        }
+        return navel;
+    }
+
     void CharLook::set_direction(bool f) {
         flip_ = f;
     }
