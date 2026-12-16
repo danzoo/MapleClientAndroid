@@ -62,6 +62,7 @@ public:
         BACK_SHIELD_BELOW_BODY,
         SHIELD_OVER_HAIR,
         SHIELD_OVER_HAND,
+        WEAPON_OVER_SHIELD,
         WEAPON,
         BACK_WEAPON,
         WEAPON_BELOW_ARM,

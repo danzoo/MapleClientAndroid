@@ -119,8 +119,7 @@ Clothing::Clothing(int32_t id, const BodyDrawInfo &drawinfo) : item_id_(id) {
                     // The alert pose is the breathing stance used for a few
                     // seconds after an attack. Whatever z the WZ gives the
                     // alert frames (shieldOverHair / shield / shieldBelowBody),
-                    // draw them last so the shield sits on top of the face and
-                    // hands instead of being covered by them.
+                    // draw them over the face and hands instead.
                     z = Clothing::Layer::SHIELD_OVER_HAND;
                 } else {
                     auto sublayer_iter = sub_layer_names_.find(zs);
@@ -180,6 +179,16 @@ Clothing::Clothing(int32_t id, const BodyDrawInfo &drawinfo) : item_id_(id) {
                 stances_[stance][z]
                     .emplace(frame, partnode)
                     ->second.shift(shift);
+
+                if (eq_slot_ == EquipSlot::Id::WEAPON
+                    && stance == Stance::Id::ALERT) {
+                    // Keep the normal layering, and stage a copy above the
+                    // alert shield so CharLook can draw the weapon on top of
+                    // it when a shield is equipped.
+                    stances_[stance][Clothing::Layer::WEAPON_OVER_SHIELD]
+                        .emplace(frame, partnode)
+                        ->second.shift(shift);
+                }
             }
         }
     }

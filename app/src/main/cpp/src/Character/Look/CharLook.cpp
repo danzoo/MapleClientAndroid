@@ -265,6 +265,19 @@ namespace ms {
                          interframe,
                          args);
         } else {
+            const bool alert_shield =
+                interstance == Stance::Id::ALERT
+                && equips_.get_equip(EquipSlot::Id::SHIELD) != 0;
+            auto draw_weapon = [&](Clothing::Layer layer) {
+                if (!alert_shield) {
+                    equips_.draw(EquipSlot::Id::WEAPON,
+                                 interstance,
+                                 layer,
+                                 interframe,
+                                 args);
+                }
+            };
+
             hair_->draw(interstance, Hair::Layer::BELOW_BODY, interframe, args);
             equips_.draw(EquipSlot::Id::HAT,
                          interstance,
@@ -291,11 +304,7 @@ namespace ms {
                          Clothing::Layer::SHIELD_BELOW_BODY,
                          interframe,
                          args);
-            equips_.draw(EquipSlot::Id::WEAPON,
-                         interstance,
-                         Clothing::Layer::WEAPON_BELOW_BODY,
-                         interframe,
-                         args);
+            draw_weapon(Clothing::Layer::WEAPON_BELOW_BODY);
             equips_.draw(EquipSlot::Id::HAT,
                          interstance,
                          Clothing::Layer::CAP_BELOW_BODY,
@@ -446,11 +455,7 @@ namespace ms {
                          Clothing::Layer::SHIELD_BELOW_ARM,
                          interframe,
                          args);
-            equips_.draw(EquipSlot::Id::WEAPON,
-                         interstance,
-                         Clothing::Layer::WEAPON_BELOW_ARM,
-                         interframe,
-                         args);
+            draw_weapon(Clothing::Layer::WEAPON_BELOW_ARM);
             bool twohanded = is_twohanded(interstance);
 
             if (twohanded) {
@@ -460,17 +465,9 @@ namespace ms {
                              interframe,
                              args);
                 body_->draw(interstance, Body::Layer::ARM, interframe, args);
-                equips_.draw(EquipSlot::Id::WEAPON,
-                             interstance,
-                             Clothing::Layer::WEAPON,
-                             interframe,
-                             args);
+                draw_weapon(Clothing::Layer::WEAPON);
             } else {
-                equips_.draw(EquipSlot::Id::WEAPON,
-                             interstance,
-                             Clothing::Layer::WEAPON,
-                             interframe,
-                             args);
+                draw_weapon(Clothing::Layer::WEAPON);
                 body_->draw(interstance, Body::Layer::ARM, interframe, args);
                 equips_.draw(EquipSlot::Id::TOP,
                              interstance,
@@ -489,11 +486,7 @@ namespace ms {
                          Clothing::Layer::GLOVE,
                          interframe,
                          args);
-            equips_.draw(EquipSlot::Id::WEAPON,
-                         interstance,
-                         Clothing::Layer::WEAPON_OVER_GLOVE,
-                         interframe,
-                         args);
+            draw_weapon(Clothing::Layer::WEAPON_OVER_GLOVE);
 
             body_->draw(interstance,
                         Body::Layer::HAND_BELOW_WEAPON,
@@ -505,16 +498,8 @@ namespace ms {
                         Body::Layer::ARM_OVER_HAIR_BELOW_WEAPON,
                         interframe,
                         args);
-            equips_.draw(EquipSlot::Id::WEAPON,
-                         interstance,
-                         Clothing::Layer::WEAPON_OVER_HAND,
-                         interframe,
-                         args);
-            equips_.draw(EquipSlot::Id::WEAPON,
-                         interstance,
-                         Clothing::Layer::WEAPON_OVER_BODY,
-                         interframe,
-                         args);
+            draw_weapon(Clothing::Layer::WEAPON_OVER_HAND);
+            draw_weapon(Clothing::Layer::WEAPON_OVER_BODY);
             body_->draw(interstance, Body::Layer::HAND_OVER_HAIR, interframe, args);
             body_->draw(interstance,
                         Body::Layer::HAND_OVER_WEAPON,
@@ -541,6 +526,14 @@ namespace ms {
                          Clothing::Layer::SHIELD_OVER_HAND,
                          interframe,
                          args);
+
+            if (alert_shield) {
+                equips_.draw(EquipSlot::Id::WEAPON,
+                             interstance,
+                             Clothing::Layer::WEAPON_OVER_SHIELD,
+                             interframe,
+                             args);
+            }
         }
     }
 
@@ -577,7 +570,8 @@ namespace ms {
                     // relaxed stand1 shield art is tagged shieldBelowBody, so
                     // using it here buried the shield under the face and hands
                     // for the whole post-attack window. The alert frames are
-                    // routed to SHIELD_OVER_HAND and drawn last instead.
+                    // routed to SHIELD_OVER_HAND and the weapon is then drawn
+                    // on top of them.
                     interstance = Stance::Id::ALERT;
                 }
 
