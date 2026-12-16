@@ -22,6 +22,7 @@ const EnumMap<CharEffect::Id, const char *> CharEffect::PATHS = {
     "Enchant/Success",
     "Enchant/Failure",
     "MonsterBook/cardGet",
-    "Teleport"
+    "Teleport",
+    "Flying"
 };
 }

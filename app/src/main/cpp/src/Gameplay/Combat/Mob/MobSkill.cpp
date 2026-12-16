@@ -17,7 +17,7 @@
 
 #include <imgwz/wz.hpp>
 
-#include "../MapleMap/Mob.h"
+#include "../../MapleMap/Mob.h"
 
 namespace ms {
 MobSkill::MobSkill(int32_t id, int32_t level) : skill_id_(id), level_(level) {

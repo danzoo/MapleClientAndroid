@@ -255,6 +255,10 @@ struct PhysicsObject : public MovingObject {
     double hacc = 0.0;
     double vacc = 0.0;
 
+    // Per-object terminal falling speed in px/s; 0 keeps the archive's fallSpeed. 轻羽鞋
+    // (5201005) lowers it for the buff's duration so the body glides down.
+    double fall_speed_cap = 0.0;
+
     // How far one force alone carries the object during a single timestep, in pixels. This is the
     // term that a step projection has to add to hstep() to see where the object will be next tick.
     double hpush() const {

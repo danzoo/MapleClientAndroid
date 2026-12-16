@@ -13,33 +13,36 @@
 //
 //	You should have received a copy of the GNU Affero General Public License
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
-#include "MobSkillHitEffect.h"
+#pragma once
 
-#include "../MapleMap/Mob.h"
+#include <memory>
+
+#include "../../../Graphics/Animation.h"
+#include "MobSkillHitEffect.h"
+#include "MobSkillUseEffect.h"
 
 namespace ms {
-MobSingleHitEffect::MobSingleHitEffect(const img::node &src) :
-    effect_(src["mob"]) {}
+class Mob;
 
-void MobSingleHitEffect::apply(Mob &mob) const {
-    const auto func = [&mob](const Animation &a, int8_t b, int8_t c, bool d) {
-        mob.show_effect(a, b, c, d);
-    };
+// The attack implementation of special move
+class MobSpecialAttack {
+public:
+    MobSpecialAttack(int32_t mob_id, int32_t move_id);
 
-    effect_.apply(func);
-}
+    void apply_useeffects(Mob &mob) const;
 
-MobBySkillLevelHitEffect::MobBySkillLevelHitEffect(const img::node &src) {
-    // for (auto sub : src["level"]) {
-    //     auto level = string_conversion::or_zero<int32_t>(sub.name());
-    //     effects_.emplace(level, sub["hit"]["0"]);
-    // }
-}
+    void apply_hiteffects(Mob &mob) const;
 
-void MobBySkillLevelHitEffect::apply(Mob &mob) const {
-    // auto iter = effects_.find(user.skilllevel);
+    bool is_attack() const;
 
-    // if (iter != effects_.end())
-    //     iter->second.apply(target, user.flip);
-}
+    bool is_skill() const;
+
+    int32_t get_id() const;
+
+private:
+    std::unique_ptr<MobSkillUseEffect> use_effect_;
+    std::unique_ptr<MobSkillHitEffect> hit_effect_;
+
+    int32_t move_id_;
+};
 }  // namespace ms

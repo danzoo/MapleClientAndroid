@@ -21,7 +21,7 @@
 #include "../Character/Player.h"
 #include "../IO/KeyType.h"
 #include "Combat/Combat.h"
-#include "Combat/MobCombat.h"
+#include "Combat/Mob/MobCombat.h"
 #include "MapleMap/MapBackgrounds.h"
 #include "MapleMap/MapChars.h"
 #include "MapleMap/MapDrops.h"

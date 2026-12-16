@@ -325,7 +325,9 @@ double Physics::move_normal(PhysicsObject &phobj) const {
     phobj.hforce = 0.0;
     phobj.vforce = 0.0;
 
-    const double maxfall = PhysicsParams::max_fall_speed();
+    const double maxfall = phobj.fall_speed_cap > 0.0
+        ? std::min(phobj.fall_speed_cap, PhysicsParams::max_fall_speed())
+        : PhysicsParams::max_fall_speed();
     if (airborne) {
         start_vspeed = std::min(start_vspeed, maxfall);
     }

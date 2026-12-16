@@ -17,9 +17,9 @@
 
 #include <vector>
 
-#include "../../Constants.h"
-#include "../../Template/BoolPair.h"
-#include "../MapleMap/Mob.h"
+#include "../../../Constants.h"
+#include "../../../Template/BoolPair.h"
+#include "../../MapleMap/Mob.h"
 
 namespace ms {
 // Interface for hit effects, animations applied to a mob for each hit.

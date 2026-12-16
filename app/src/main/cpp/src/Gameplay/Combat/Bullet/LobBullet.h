@@ -15,34 +15,31 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-#include <memory>
-
-#include "../../Graphics/Animation.h"
-#include "MobSkillHitEffect.h"
-#include "MobSkillUseEffect.h"
+#include "Bullet.h"
 
 namespace ms {
-class Mob;
-
-// The attack implementation of special move
-class MobSpecialAttack {
+// 4. Parabolic / lobbed projectile (WZ `throw`): it does not home. It flies a fixed-time
+// parabola from the muzzle to whatever point settarget() names, peaking `arc_height` pixels
+// above the straight chord at mid-flight, and lands exactly on that point at `flight_ms`.
+class LobBullet : public Bullet {
 public:
-    MobSpecialAttack(int32_t mob_id, int32_t move_id);
+    LobBullet(const Sprite &sprite,
+              const Char &user,
+              int32_t bulletid,
+              Point<int16_t> origin,
+              bool toleft,
+              int32_t flight_ms,
+              int32_t arc_height);
 
-    void apply_useeffects(Mob &mob) const;
-
-    void apply_hiteffects(Mob &mob) const;
-
-    bool is_attack() const;
-
-    bool is_skill() const;
-
-    int32_t get_id() const;
+    bool settarget(Point<int16_t> target) override;
+    Flight update(Point<int16_t> target) override;
+    std::unique_ptr<Bullet> clone() const override;
 
 private:
-    std::unique_ptr<MobSkillUseEffect> use_effect_;
-    std::unique_ptr<MobSkillHitEffect> hit_effect_;
-
-    int32_t move_id_;
+    int32_t flight_ms_ = 1;
+    int32_t arc_height_ = 0;
+    int32_t elapsed_ms_ = 0;
+    Point<double> start_;
+    Point<double> end_;
 };
 }  // namespace ms

@@ -486,6 +486,7 @@ int32_t SkillData::flags_of(int32_t id) const {
         { SkillId::SUPER_TRANSFORMATION, BUFF },                   // Super Transformation
         { SkillId::SPEED_INFUSION, BUFF },                   // Speed Infusion
         { SkillId::GUN_BOOSTER, BUFF },                   // Gun Booster
+        { SkillId::WINGS, BUFF },                   // 轻羽鞋 Wings
         { SkillId::MAPLE_WARRIOR, BUFF },                   // Maple Warrior
         { SkillId::BATTLE_SHIP, BUFF },                   // Battleship
         { SkillId::HEROS_WILL, BUFF },                   // Speed Infusion

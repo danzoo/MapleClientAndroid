@@ -17,7 +17,7 @@
 
 #include <vector>
 
-#include "../../Character/Char.h"
+#include "../../../Character/Char.h"
 
 namespace ms {
 // Interface for skill effects

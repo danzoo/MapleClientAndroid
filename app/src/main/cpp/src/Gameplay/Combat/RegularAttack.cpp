@@ -42,15 +42,6 @@ void RegularAttack::apply_stats(const Char &user, Attack &attack) const {
 
 void RegularAttack::apply_hiteffects(const AttackUser &, Mob &, const HitFlash &) const {}
 
-Animation RegularAttack::get_bullet(const Char &user, int32_t bulletid) const {
-    return bullet_.get(user, bulletid);
-}
-
-int32_t RegularAttack::get_bullet_rotate_period(const Char &user,
-                                                int32_t bulletid) const {
-    return bullet_.get_rotate_period(user, bulletid);
-}
-
 bool RegularAttack::is_attack() const {
     return true;
 }

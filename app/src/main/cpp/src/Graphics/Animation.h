@@ -40,6 +40,9 @@ public:
 
     uint16_t get_delay() const;
 
+    // Replace the WZ per-frame delay, for callers that run the run off their own clock.
+    void set_delay(uint16_t delay);
+
     Point<int16_t> get_origin() const;
 
     Point<int16_t> get_dimensions() const;
@@ -91,6 +94,11 @@ public:
     // Play the run back and forth (0,1,2,1,0,…) instead of wrapping. The archive flags this per
     // node, but idle stands are meant to breathe even where the flag is absent.
     void set_zigzag(bool on);
+
+    // Give every frame the same delay so one full pass over the run takes period_ms. Used for
+    // WZ bullets, whose frames are one turn paced by `bullet/rotatePeriod` rather than by the
+    // per-frame `delay` the archive carries (or omits).
+    void set_loop_period(uint32_t period_ms);
 
     void draw(const DrawArgument &arguments, float alpha) const;
 

@@ -128,7 +128,9 @@ public:
 
     // Draw (or stop drawing) the 影分身 silhouette that mirrors this character. Set from the
     // Shadow Partner buff on the local player and from GIVE/CANCEL_FOREIGN_BUFF for others.
-    void set_shadow_partner(bool on);
+    // Turning it off fades the silhouette out over SHADOW_PARTNER_FADE_MS unless animate is
+    // false (map transitions drop it outright instead of leaving a ghost on the new map).
+    void set_shadow_partner(bool on, bool animate = true);
 
     // Whether the 影分身 silhouette is currently active for this character.
     bool has_shadow_partner() const;
@@ -228,6 +230,10 @@ public:
     // box instead of its sprite.
     static void collect_char_effect_textures(std::vector<const Texture *> &textures);
 
+    // Animation behind a CharEffect id, lazy-loaded the same way show_effect_id does it.
+    // Callers that anchor the effect to the world (not to the body) draw this themselves.
+    static const Animation &char_effect(CharEffect::Id id);
+
 protected:
     Char(int32_t oid, const CharLook &look, const std::string &name);
 
@@ -257,6 +263,9 @@ protected:
     // a turn (or grabbing a rope) makes the clone slide across instead of jumping there.
     float shadow_x_ = 0.0f;
     float shadow_y_ = 0.0f;
+    // Remaining fade-out time in milliseconds after the buff ends. The silhouette keeps
+    // drawing at a dimming opacity until this runs down, then it is gone.
+    uint16_t shadow_fade_ms_ = 0;
     int32_t chair_itemid_ = 0;
     Animation chair_anim_;
 

@@ -15,6 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <cstdint>
 #include <imgwz/node.hpp>
 #include <unordered_map>
 
@@ -63,6 +64,13 @@ public:
     Sound();
 
     void play(float volume = 1.0f) const;
+
+    // Start a looping playback of this sample on a free channel. Returns the channel
+    // handle (0 when unavailable); hand it to stop_channel() to end the loop.
+    uint32_t play_loop(float volume = 1.0f) const;
+
+    // Stop a looping channel started by play_loop().
+    static void stop_channel(uint32_t channel);
 
     static Error init();
     static void close();

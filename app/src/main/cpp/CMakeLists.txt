@@ -171,22 +171,26 @@ add_library(OpenMapleClient SHARED
         src/Gameplay/MapleMap/Reactor.cpp
         src/Gameplay/MapleMap/Summon.cpp
         src/Gameplay/MapleMap/Tile.cpp
-        src/Gameplay/Combat/Bullet.cpp
+        src/Gameplay/Combat/Bullet/ArcBullet.cpp
+        src/Gameplay/Combat/Bullet/ArcOffset.cpp
+        src/Gameplay/Combat/Bullet/Bullet.cpp
+        src/Gameplay/Combat/Bullet/LobBullet.cpp
+        src/Gameplay/Combat/Bullet/PiercingBullet.cpp
+        src/Gameplay/Combat/Bullet/StraightBullet.cpp
         src/Gameplay/Combat/Combat.cpp
         src/Gameplay/Combat/DamageNumber.cpp
-        src/Gameplay/Combat/MobCombat.cpp
-        src/Gameplay/Combat/MobSkill.cpp
-        src/Gameplay/Combat/MobSkillHitEffect.cpp
-        src/Gameplay/Combat/MobSkillUseEffect.cpp
-        src/Gameplay/Combat/MobSpecialAttack.cpp
+        src/Gameplay/Combat/Mob/MobCombat.cpp
+        src/Gameplay/Combat/Mob/MobSkill.cpp
+        src/Gameplay/Combat/Mob/MobSkillHitEffect.cpp
+        src/Gameplay/Combat/Mob/MobSkillUseEffect.cpp
+        src/Gameplay/Combat/Mob/MobSpecialAttack.cpp
         src/Gameplay/Combat/RegularAttack.cpp
-        src/Gameplay/Combat/Skill.cpp
-        src/Gameplay/Combat/SkillAction.cpp
-        src/Gameplay/Combat/SkillAffectedEffect.cpp
-        src/Gameplay/Combat/SkillBullet.cpp
-        src/Gameplay/Combat/SkillHitEffect.cpp
-        src/Gameplay/Combat/SkillSound.cpp
-        src/Gameplay/Combat/SkillUseEffect.cpp
+        src/Gameplay/Combat/Skill/Skill.cpp
+        src/Gameplay/Combat/Skill/SkillAction.cpp
+        src/Gameplay/Combat/Skill/SkillAffectedEffect.cpp
+        src/Gameplay/Combat/Skill/SkillHitEffect.cpp
+        src/Gameplay/Combat/Skill/SkillSound.cpp
+        src/Gameplay/Combat/Skill/SkillUseEffect.cpp
         src/Gameplay/Combat/Teleport.cpp
         src/Gameplay/Physics/CompanionFollow.cpp
         src/Gameplay/Physics/Foothold.cpp

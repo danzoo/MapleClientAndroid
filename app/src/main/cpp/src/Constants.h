@@ -140,6 +140,10 @@ constexpr int16_t SHADOW_PARTNER_OFFSET = 30;
 constexpr int16_t SHADOW_PARTNER_CLIMB_OFFSET = 40;
 constexpr float SHADOW_PARTNER_SLIDE_MS = 80.0f;
 
+// When the buff ends the clone dims out where it stands instead of blinking away. Draw-side
+// opacity ramp only; the buff itself is off from the first frame of the fade.
+constexpr uint16_t SHADOW_PARTNER_FADE_MS = 400;
+
 // How long a body that has just leapt off a rope or ladder is kept from grabbing that same one back.
 // A leap leaves along the rope rather than past an end of it, and the key is still held, so without
 // this the next frame undoes the jump. Other ropes stay grabbable during the cooldown so a mid-air
@@ -252,20 +256,24 @@ constexpr double BULLET_SPEED = 750.0;
 // bows this far off the straight muzzle-to-victim line at mid-flight, upward for even stars and
 // downward for odd ones, and the bow widens by the step for every second star. That is what
 // makes the stars of one cast read as several stars instead of one streak. The bow is scaled
-// down over short flights so a point-blank star does not loop (full bow from this distance on),
-// and the spin phase offsets each star's rotation so stacked stars are not in lockstep.
+// down over short flights so a point-blank star does not loop (full bow from this distance on).
 //
-// A star whose WZ carries no rotatePeriod never turns on its own, so its drawn tilt along the
-// arc is the only cue that it is flying a curve rather than a line - and on a long thin sprite
-// (金钱镖 2070005 is 48x9) the ordinary bow's ~8 degrees is invisible. Those stars bow this much
-// higher so the sprite visibly noses along the curve (~15 degrees over a 300px throw). Stars
-// that do spin keep the ordinary bow: their rotation already reads as motion, and a taller arc
-// would just make them look like they are tumbling.
+// A star whose WZ carries no rotatePeriod (金钱镖 2070005 is 48x9) reads flat as it flies, so
+// its drawn tilt along the arc is the main cue that it is flying a curve rather than a line -
+// and on a long thin sprite the ordinary bow's ~8 degrees is nearly invisible. Those stars bow
+// this much higher (~15 degrees over a 300px throw). Stars that carry a rotatePeriod animate
+// through their rotation frames and keep the ordinary bow, which already reads as motion.
 constexpr float STAR_ARC_BOW = 16.0f;
 constexpr float STAR_ARC_BOW_SPINLESS = 30.0f;
 constexpr float STAR_ARC_BOW_STEP = 6.0f;
-constexpr float STAR_ARC_SPIN_PHASE = 0.9f;
 constexpr double STAR_ARC_FULL_BOW_DISTANCE = 120.0;
+
+// How far into its flight a star that never hits anything climbs before it stops rising. An
+// unaimed throw has no victim to return to, so past this point the bow holds flat and the star
+// flies level at its apex until it runs out of strip and disappears. Half the flight keeps the
+// climb and the level run balanced; the rate itself is continuous, so the sprite tilt eases to
+// level exactly at this point rather than snapping.
+constexpr double STAR_ARC_APEX_FRACTION = 0.5;
 
 // Default ranged hitbox relative to the physical feet position, facing left.
 // Full height is 192px, extending 96px above and below the attack origin.
@@ -353,6 +361,14 @@ constexpr double MOB_KNOCKBACK_ACCEL_AIR = 1562.5;
 // img's points into the extra slide).
 constexpr double MOB_KNOCKBACK_SHOVE = 25.0;
 constexpr double MOB_HOP_SPEED = 625.0;
+
+// 二段跳 (4111006): one airborne reuse of a jump per take-off. The cast resets a fall
+// into a fresh rise and replaces the body's horizontal speed with one that covers the
+// leap's distance. The distance itself grows with skill level and lives in the img
+// (Skill/411.img/4111006/level/<n>/x, pixels from a cast at the top of a jump); the rise
+// is fixed because the archive carries nothing for it either. The PC client hardcodes
+// both, so this rise is this client's own figure - about a jump's height at JUMP 100.
+constexpr double FLASH_JUMP_RISE = 550.0;
 
 // Dragon Pulse (31004) drags every pierced victim along the arrow instead of only
 // flinching. The slide uses the arrow's own flight speed so a mob the arrow reaches

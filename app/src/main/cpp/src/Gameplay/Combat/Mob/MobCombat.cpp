@@ -15,10 +15,10 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "MobCombat.h"
 
-#include "../../Character/SkillId.h"
-#include "../../IO/Messages.h"
-#include "../../Net/Packets/AttackAndSkillPackets.h"
-#include "../../Net/Packets/GameplayPackets.h"
+#include "../../../Character/SkillId.h"
+#include "../../../IO/Messages.h"
+#include "../../../Net/Packets/AttackAndSkillPackets.h"
+#include "../../../Net/Packets/GameplayPackets.h"
 
 namespace ms {
 MobCombat::MobCombat(Player &in_player, MapChars &in_chars, MapMobs &in_mobs) :

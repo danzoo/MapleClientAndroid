@@ -26,6 +26,7 @@ enum Id {
     SCROLL_FAILURE,
     MONSTER_CARD,
     TELEPORT,
+    FLASH_JUMP,
     LENGTH
 };
 

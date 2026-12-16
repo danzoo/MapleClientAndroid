@@ -21,11 +21,10 @@
 
 #include "SkillAction.h"
 #include "SkillAffectedEffect.h"
-#include "SkillBullet.h"
 #include "SkillHitEffect.h"
 #include "SkillSound.h"
 #include "SkillUseEffect.h"
-#include "SpecialMove.h"
+#include "../SpecialMove.h"
 
 namespace ms {
 // The skill implementation of special move
@@ -48,10 +47,6 @@ public:
                           const HitFlash &flash) const override;
 
     void apply_affected_effects(Char &user) const override;
-
-    Animation get_bullet(const Char &user, int32_t bulletid) const override;
-
-    int32_t get_bullet_rotate_period(const Char &user, int32_t bulletid) const override;
 
     std::vector<Animation> get_chain_bullets(const Char &user) const override;
 
@@ -88,7 +83,6 @@ public:
 
 private:
     std::unique_ptr<SkillAction> action_;
-    std::unique_ptr<SkillBullet> bullet_;
     std::unique_ptr<SkillSound> sound_;
     std::unique_ptr<SkillUseEffect> use_effect_;
     std::unique_ptr<SkillHitEffect> hit_effect_;

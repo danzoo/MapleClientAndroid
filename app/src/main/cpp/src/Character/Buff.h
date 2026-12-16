@@ -95,6 +95,7 @@ enum Id {
     SEDUCE,
     SLOW,
     MESO_MAGNET,
+    WINGS,
     LENGTH
 };
 

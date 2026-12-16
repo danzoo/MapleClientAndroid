@@ -289,6 +289,7 @@ enum Id : uint32_t {
     GRENADE = 5201002,
     GUN_BOOSTER = 5201003,
     BLANK_SHOT = 5201004,
+    WINGS = 5201005,
     RECOIL_SHOT = 5201006,
 
     // Outlaw

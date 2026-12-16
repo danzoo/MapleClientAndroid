@@ -15,24 +15,21 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-#include <cstdint>
-#include <functional>
-#include <map>
-#include <imgwz/wz.hpp>
 #include <vector>
 
-#include "../../Graphics/Animation.h"
-#include "../../Template/BoolPair.h"
+#include "../../../Template/BoolPair.h"
+#include "../../../Character/Char.h"
+#include "imgwz/wz.hpp"
 
 namespace ms {
-class Mob;
-
-// Interface for hit effects, animations applied to a character for each hit.
-class MobSkillHitEffect {
+// Interface for affected effects
+class SkillAffectedEffect {
 public:
-    virtual ~MobSkillHitEffect() = default;
+    virtual ~SkillAffectedEffect() = default;
 
-    virtual void apply(Mob &mob) const = 0;
+    virtual void apply(Char &target) const = 0;
+
+    virtual void collect_textures(std::vector<const Texture *> &textures) const {}
 
 protected:
     class Effect {
@@ -43,9 +40,12 @@ protected:
             z_ = src["z"];
         }
 
-        void apply(const std::function<void(Animation, int8_t, int8_t, bool)>
-                       &func_show_effect) const {
-            func_show_effect(animation_, pos_, z_, false);
+        void apply(Char &target) const {
+            target.show_attack_effect(animation_, z_);
+        }
+
+        void collect_textures(std::vector<const Texture *> &textures) const {
+            animation_.collect_textures(textures);
         }
 
     private:
@@ -56,30 +56,21 @@ protected:
 };
 
 // No animation
-class MobNoHitEffect : public MobSkillHitEffect {
+class NoAffectedEffect : public SkillAffectedEffect {
 public:
-    void apply(Mob & /*mob*/) const override {}
+    void apply(Char &) const override {}
 };
 
-// A single animation
-class MobSingleHitEffect : public MobSkillHitEffect {
+// An effect which displays an animation over the character's position
+class SingleAffectedEffect : public SkillAffectedEffect {
 public:
-    MobSingleHitEffect(const img::node &src);
+    SingleAffectedEffect(const img::node &src);
 
-    void apply(Mob &mob) const override;
+    void apply(Char &target) const override;
+
+    void collect_textures(std::vector<const Texture *> &textures) const override;
 
 private:
     Effect effect_;
-};
-
-// The animation changes with the skill level
-class MobBySkillLevelHitEffect : public MobSkillHitEffect {
-public:
-    MobBySkillLevelHitEffect(const img::node &src);
-
-    void apply(Mob &mob) const override;
-
-private:
-    std::map<int32_t, Effect> effects_;
 };
 }  // namespace ms

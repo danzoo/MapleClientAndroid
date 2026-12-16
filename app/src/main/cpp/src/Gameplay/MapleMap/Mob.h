@@ -27,10 +27,9 @@
 #include "../../Util/Randomizer.h"
 #include "../../Util/TimedBool.h"
 #include "../Combat/Attack.h"
-#include "../Combat/Bullet.h"
 #include "../Combat/DamageNumber.h"
-#include "../Combat/MobSkill.h"
-#include "../Combat/MobSpecialAttack.h"
+#include "../Combat/Mob/MobSkill.h"
+#include "../Combat/Mob/MobSpecialAttack.h"
 #include "../Movement.h"
 #include "MapObject.h"
 

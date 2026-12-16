@@ -15,12 +15,15 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-#include "../../Character/Player.h"
-#include "../../Template/TimedQueue.h"
-#include "../MapleMap/MapChars.h"
-#include "../MapleMap/MapMobs.h"
-#include "../MapleMap/MapReactors.h"
-#include "RegularAttack.h"
+#include <memory>
+
+#include "../../../Character/Player.h"
+#include "../../../Template/TimedQueue.h"
+#include "../../MapleMap/MapChars.h"
+#include "../../MapleMap/MapMobs.h"
+#include "../../MapleMap/MapReactors.h"
+#include "../Bullet/Bullet.h"
+#include "../RegularAttack.h"
 
 namespace ms {
 class MobCombat {
@@ -59,7 +62,7 @@ private:
 
     struct BulletEffect {
         DamageEffect damageeffect;
-        Bullet bullet;
+        std::unique_ptr<Bullet> bullet;
         Point<int16_t> target;
     };
 

@@ -15,7 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "MobSkillUseEffect.h"
 
-#include "../MapleMap/Mob.h"
+#include "../../MapleMap/Mob.h"
 
 namespace ms {
 MobSingleUseEffect::MobSingleUseEffect(const img::node &src) :

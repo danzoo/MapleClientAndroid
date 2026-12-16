@@ -18,7 +18,8 @@
 #include <chrono>
 #include <optional>
 
-#include "../Gameplay/Combat/Skill.h"
+#include "../Audio/Audio.h"
+#include "../Gameplay/Combat/Skill/Skill.h"
 #include "../Gameplay/MapleMap/Layer.h"
 #include "../Gameplay/MapleMap/MapInfo.h"
 #include "../Gameplay/Physics/Physics.h"
@@ -119,6 +120,12 @@ public:
 
     // Execute a rush movement
     void rush(double targetx);
+
+    // 二段跳 (4111006): a second leap that only exists in the air, once per take-off.
+    // Distance is the skill's WZ `x`: the ground the leap covers from a cast at the top
+    // of a jump, growing with level. Combat draws its Flying ring at the cast spot.
+    bool can_flash_jump() const;
+    void flash_jump(int32_t distance_px);
 
     // Check whether the player is invincible
     bool is_invincible() const override;
@@ -276,6 +283,11 @@ private:
     // Apply/release the placement prone pose around the attack action it rides on.
     void update_prone_cast();
 
+    // 轻羽鞋 (5201005): cap the fall speed while the buff lasts and clock the WZ `special`
+    // (airborne) and one-shot `finish` (landing) runs.
+    void update_wings();
+    void draw_wings(double viewx, double viewy, float alpha) const;
+
     // An undrawn cast look uses the same frame delays/completion as a ground cast.
     std::optional<CharLook> rope_cast_;
 
@@ -318,10 +330,26 @@ private:
     // A hold-to-charge skill is being held down (Combat owns the timer).
     bool charging_ = false;
 
+    // 二段跳 has been spent since the last take-off; landing hands it back.
+    bool flash_jump_used_ = false;
+
     // Placement prone (投弹攻击): how much longer the cast keeps the character lying down,
     // and whether the prone state currently on screen is this forced one.
     TimedBool prone_cast_;
     bool prone_cast_forced_ = false;
+
+    // 轻羽鞋 art comes from Skill.wz/520.img/5201005; both runs load on the first buff.
+    Animation wings_special_;
+    Animation wings_finish_;
+    bool wings_loaded_ = false;
+    bool wings_airborne_ = false;
+    bool wings_finish_playing_ = false;
+
+    // The active glide keeps the Loop sample playing on its own channel; the cast plays one
+    // pass through the ordinary one-shot path.
+    Sound wings_loop_sound_;
+    bool wings_sound_loaded_ = false;
+    uint32_t wings_loop_channel_ = 0;
 
     // The speed the hop leaves with, the character's own run included, and whether the tick that
     // launches it is still owed. The launch tick is a ground tick, so it needs the drive that

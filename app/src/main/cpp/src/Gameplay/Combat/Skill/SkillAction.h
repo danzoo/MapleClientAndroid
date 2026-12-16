@@ -15,8 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-#include "../../Character/Char.h"
-#include "Attack.h"
+#include "../../../Character/Char.h"
+#include "../Attack.h"
 
 namespace ms {
 class SkillAction {

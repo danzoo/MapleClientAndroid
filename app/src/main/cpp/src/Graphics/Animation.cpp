@@ -83,6 +83,10 @@ uint16_t Frame::get_delay() const {
     return delay_;
 }
 
+void Frame::set_delay(uint16_t delay) {
+    delay_ = delay ? delay : 1;
+}
+
 Point<int16_t> Frame::get_origin() const {
     return texture_.get_origin();
 }
@@ -171,6 +175,22 @@ void Animation::stop() {
 
 void Animation::set_zigzag(bool on) {
     zigzag_ = on;
+}
+
+void Animation::set_loop_period(uint32_t period_ms) {
+    if (frames_.size() < 2 || period_ms == 0) {
+        return;
+    }
+
+    // The period covers the whole run: each frame holds its share of it.
+    const auto step = static_cast<uint16_t>(
+        std::max<uint32_t>(1, period_ms / frames_.size()));
+
+    for (auto &frame : frames_) {
+        frame.set_delay(step);
+    }
+
+    reset(frame_.get());
 }
 
 void Animation::draw(const DrawArgument &args, float alpha) const {

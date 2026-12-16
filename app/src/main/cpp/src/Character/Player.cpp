@@ -17,12 +17,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <imgwz/wz.hpp>
 
 #include "../Audio/Audio.h"
 #include "../Constants.h"
 #include "../Data/SkillData.h"
 #include "../Data/WeaponData.h"
-#include "../Gameplay/Combat/Skill.h"
+#include "../Gameplay/Combat/Skill/Skill.h"
 #include "../Gameplay/Physics/PhysicsParams.h"
 #include "../Gameplay/Stage.h"
 #include "../IO/UI.h"
@@ -111,6 +112,14 @@ void Player::respawn(Point<int16_t> pos,
     clear_rope_cast();
     ladder_ = {};
     leap_exclusion_ = nullptr;
+    wings_airborne_ = false;
+    wings_finish_playing_ = false;
+
+    if (wings_loop_channel_ != 0) {
+        Sound::stop_channel(wings_loop_channel_);
+        wings_loop_channel_ = 0;
+    }
+
     nullstate.update_state(*this);
 }
 
@@ -188,6 +197,8 @@ void Player::draw(Layer::Id layer,
                   double viewy,
                   float alpha) const {
     if (layer == get_layer()) {
+        // The wing streaks sit behind the body, like the 影分身 silhouette does.
+        draw_wings(viewx, viewy, alpha);
         Char::draw(viewx, viewy, alpha);
     }
 }
@@ -274,7 +285,18 @@ int8_t Player::update(const Physics &physics) {
             phobj_.hforce += PhysicsParams::ground_drive(knockback_speed_);
         }
 
+        // 轻羽鞋 lowers this fall's terminal speed; every other state keeps the archive's.
+        phobj_.fall_speed_cap =
+            has_buff(Buffstat::Id::WINGS) && state_ == Char::State::FALL
+                ? static_cast<double>(get_buff_value(Buffstat::Id::WINGS))
+                : 0.0;
+
         physics.move_object(phobj_);
+
+        // 二段跳 hands its one airborne reuse back once the feet are down again.
+        if (phobj_.onground) {
+            flash_jump_used_ = false;
+        }
 
         bool aniend = Char::update(physics, get_stancespeed());
 
@@ -289,6 +311,8 @@ int8_t Player::update(const Physics &physics) {
 
         // Finish the hidden action after this tick's movement, just like a ground cast.
         update_rope_cast();
+
+        update_wings();
     }
 
     uint8_t stancebyte = facing_right_ ? state_ : state_ + 1;
@@ -592,6 +616,30 @@ void Player::rush(double targetx) {
     }
 }
 
+bool Player::can_flash_jump() const {
+    // Airborne on the ground engines only; water and floating maps keep their own movement.
+    return phobj_.is_ground_type() && !phobj_.onground && !flash_jump_used_;
+}
+
+void Player::flash_jump(int32_t distance_px) {
+    flash_jump_used_ = true;
+
+    // The WZ `x` is the ground one leap covers when it starts at the top of a jump. The
+    // speed that covers it is that distance over the airtime the rise buys under this
+    // map's gravity, so the img figure alone decides how far the leap reaches.
+    const double gravity = PhysicsParams::gravity();
+    const double airtime =
+        gravity > 0.0 ? 2.0 * Constants::FLASH_JUMP_RISE / gravity : 0.0;
+
+    if (distance_px > 0 && airtime > 0.0) {
+        const double speed = static_cast<double>(distance_px) / airtime;
+        phobj_.hspeed = facing_right_ ? speed : -speed;
+    }
+
+    // A rise already faster than this leap keeps its momentum; a fall is reset into the leap.
+    phobj_.vspeed = std::min(phobj_.vspeed, -Constants::FLASH_JUMP_RISE);
+}
+
 bool Player::is_invincible() const {
     if (state_ == Char::State::DIED) {
         return true;
@@ -737,7 +785,16 @@ void Player::clear_buffs() {
     buffs_ = {};
     remove_recurring_effect();
     remove_magnet_effect();
-    set_shadow_partner(false);
+    // Map transitions drop the clone outright: a ghost fading in on the new field reads as a bug.
+    set_shadow_partner(false, false);
+
+    if (wings_loop_channel_ != 0) {
+        Sound::stop_channel(wings_loop_channel_);
+        wings_loop_channel_ = 0;
+    }
+
+    wings_airborne_ = false;
+    wings_finish_playing_ = false;
 }
 
 bool Player::has_buff(Buffstat::Id stat) const {
@@ -854,6 +911,11 @@ void Player::set_ladder(
     ladder_ = ldr;
 
     if (ladder_) {
+        // A rope holds the body up, so grabbing it ends whatever airborne episode was in
+        // progress: leaping off starts a fresh one and 二段跳 is available again. Without
+        // this the one-per-flight flag set before the grab stayed spent until the next
+        // ground contact, locking the leap-off double jump until the body landed.
+        flash_jump_used_ = false;
         leap_exclusion_ = nullptr;
         phobj_.set_x(ldr->get().get_x());
         phobj_.hspeed = 0.0;
@@ -917,6 +979,80 @@ void Player::update_prone_cast() {
         if (state_ == Char::State::PRONE) {
             set_state(Char::State::STAND);
         }
+    }
+}
+
+void Player::update_wings() {
+    const bool active = has_buff(Buffstat::Id::WINGS);
+
+    if (!active) {
+        if (wings_loop_channel_ != 0) {
+            Sound::stop_channel(wings_loop_channel_);
+            wings_loop_channel_ = 0;
+        }
+        wings_airborne_ = false;
+        wings_finish_playing_ = false;
+        return;
+    }
+
+    if (!wings_loaded_) {
+        const img::node src =
+            img::wz::skill["520.img"]["skill"]["5201005"];
+        wings_special_ = Animation(src["special"]);
+        wings_finish_ = Animation(src["finish"]);
+        wings_loaded_ = true;
+    }
+
+    if (!wings_sound_loaded_) {
+        wings_loop_sound_ =
+            Sound(img::wz::sound["Skill.img"]["5201005"]["Loop"]);
+        wings_sound_loaded_ = true;
+    }
+
+    const bool airborne = state_ == Char::State::FALL;
+
+    if (airborne) {
+        if (!wings_airborne_) {
+            wings_special_.reset();
+            wings_finish_playing_ = false;
+        }
+        wings_special_.update(Constants::TIMESTEP);
+
+        // The 0.75 s Loop sample has to repeat for the whole glide.
+        if (wings_loop_channel_ == 0) {
+            wings_loop_channel_ = wings_loop_sound_.play_loop();
+        }
+    } else {
+        if (wings_airborne_) {
+            // Touch-down frame: the one-shot finish run takes over from the looping special.
+            wings_finish_.reset();
+            wings_finish_playing_ = true;
+        }
+        if (wings_loop_channel_ != 0) {
+            Sound::stop_channel(wings_loop_channel_);
+            wings_loop_channel_ = 0;
+        }
+    }
+
+    if (wings_finish_playing_ && wings_finish_.update(Constants::TIMESTEP)) {
+        wings_finish_playing_ = false;
+    }
+
+    wings_airborne_ = airborne;
+}
+
+void Player::draw_wings(double viewx, double viewy, float alpha) const {
+    if (!wings_loaded_ || !has_buff(Buffstat::Id::WINGS)) {
+        return;
+    }
+
+    const Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
+    const DrawArgument args(absp, facing_right_);
+
+    if (state_ == Char::State::FALL) {
+        wings_special_.draw(args, alpha);
+    } else if (wings_finish_playing_) {
+        wings_finish_.draw(args, alpha);
     }
 }
 

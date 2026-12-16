@@ -19,6 +19,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <memory>
 
 #include "../../Character/SkillId.h"
 #include "../../Data/SkillData.h"
@@ -30,6 +31,10 @@
 #include "../../Util/Randomizer.h"
 #include "../Stage.h"
 #include "AttackHitbox.h"
+#include "Bullet/ArcBullet.h"
+#include "Bullet/LobBullet.h"
+#include "Bullet/PiercingBullet.h"
+#include "Bullet/StraightBullet.h"
 
 #ifdef MS_DEBUG_HITBOXES
 #include <android/log.h>
@@ -69,27 +74,21 @@ bool tosses_arc(const Char &user, int32_t skill) {
     return user.get_weapontype() == Weapon::CLAW && skill != SkillId::TAUNT;
 }
 
-struct StarArc {
-    float bow = 0.0f;
-    float spin_phase = 0.0f;
-};
-
 // One arc per star of a cast: the first goes over the top, the second under, and each further
 // pair bows a little wider, so a three- or four-star throw reads as a fan of separate stars
 // instead of one thick streak. The widening stops after a few pairs: past that the outer stars
-// would drift so far off the line that they read as missing rather than as a fan. The spin is
-// seeded per star for the same reason - stars that all rotate in lockstep look like one sprite.
+// would drift so far off the line that they read as missing rather than as a fan.
 //
-// A star with no WZ rotatePeriod never turns by itself, so it bows higher: its tilt along the
-// arc is then the only thing that says this is a curve and not a straight shot.
-StarArc star_arc(int32_t index, int32_t rotate_period_ms) {
+// A star whose WZ carries no rotatePeriod has only a short flip of frames that reads poorly as
+// rotation, so it bows higher: its tilt along the arc is then the clearest cue that this is a
+// curve and not a straight shot.
+float star_arc(int32_t index, int32_t rotate_period_ms) {
     const float base = rotate_period_ms > 0
         ? Constants::STAR_ARC_BOW : Constants::STAR_ARC_BOW_SPINLESS;
     const int32_t pair = std::min(index / 2, 2);
     const float bow = base + static_cast<float>(pair) * Constants::STAR_ARC_BOW_STEP;
 
-    return { index % 2 == 0 ? bow : -bow,
-             static_cast<float>(index % 4) * Constants::STAR_ARC_SPIN_PHASE };
+    return index % 2 == 0 ? bow : -bow;
 }
 
 // The small chain blasts start while the primary blast is still expanding.
@@ -185,7 +184,7 @@ void Combat::collect_preload_textures(std::vector<const Texture *> &textures) co
 
 void Combat::draw(double viewx, double viewy, float alpha) const {
     for (const auto &bullet_eff : bullets_) {
-        bullet_eff.bullet.draw(viewx, viewy, alpha);
+        bullet_eff.bullet->draw(viewx, viewy, alpha);
     }
 
     for (const auto &dmg_eff : damage_numbers_) {
@@ -430,12 +429,6 @@ void Combat::FallingEffect::draw(double viewx, double viewy, float alpha) const 
 
 #ifdef MS_DEBUG_HITBOXES
 void Combat::draw_debug_hitboxes(double viewx, double viewy) const {
-    // Bowled stars show the arc they are riding. Drawn only while the shot is in the air, so
-    // nothing is left on the map once it lands.
-    for (const auto &bullet_eff : bullets_) {
-        bullet_eff.bullet.draw_debug_path(viewx, viewy);
-    }
-
     for (const auto &entry : *mobs_.get_mobs()) {
         const auto *mob = static_cast<const Mob *>(entry.second.get());
         if (mob) {
@@ -591,9 +584,9 @@ void Combat::update() {
             // line passes its body x, one after another down the path. Any victim still
             // waiting when the shot runs out of strip has its blow land at the end.
             const bool flying =
-                mb.bullet.update(mb.target) == Bullet::Flight::FLYING;
-            const bool to_right = mb.bullet.is_travelling_right();
-            const Point<double> pos = mb.bullet.get_position();
+                mb.bullet->update(mb.target) == Bullet::Flight::FLYING;
+            const bool to_right = mb.bullet->is_travelling_right();
+            const Point<double> pos = mb.bullet->get_position();
 
             for (auto it = mb.pierce.begin(); it != mb.pierce.end();) {
                 const bool passed =
@@ -626,13 +619,13 @@ void Combat::update() {
                 mb.target = Point<int16_t>(
                     body.x(), mobs_.clamp_mob_hit_y(target_oid, mb.aim_y));
             }
-            Bullet::Flight flight = mb.bullet.update(mb.target);
+            Bullet::Flight flight = mb.bullet->update(mb.target);
 
             switch (flight) {
                 case Bullet::Flight::ARRIVED: {
                     // The shot stopped here on its last drawn frame. Pin the hit flash to that
                     // point so it appears exactly where the projectile disappeared.
-                    const Point<double> stop = mb.bullet.get_position();
+                    const Point<double> stop = mb.bullet->get_position();
                     mb.damageeffect.flash = {
                         HitFlash::Mode::Impact,
                         Point<int16_t>(
@@ -654,14 +647,14 @@ void Combat::update() {
         // last valid position, without reading DIE bounds or producing a corpse hit.
         mobs_.finish_hit(target_oid, mb.damageeffect.hit_token);
         mb.damageeffect.hit_token = 0;
-        const bool arrived = mb.bullet.update(mb.target) != Bullet::Flight::FLYING;
+        const bool arrived = mb.bullet->update(mb.target) != Bullet::Flight::FLYING;
 
         // A charged explosion that hit nothing still blows up where the bomb lands; the
         // per-victim blasts above never ran because there was no victim to anchor them on.
         const int32_t blast_skill = mb.damageeffect.move_id;
         if (arrived && blast_skill != 0 && SkillId::is_ltrb_blast(blast_skill)
             && get_move(blast_skill).is_charge_skill()) {
-            const Point<double> stop = mb.bullet.get_position();
+            const Point<double> stop = mb.bullet->get_position();
             explosions_.push_back(
                 { get_move(blast_skill).get_explosion(1),
                   Point<int16_t>(static_cast<int16_t>(std::lround(stop.x())),
@@ -804,6 +797,12 @@ void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
         if (!teleport_.destination(distance, dest)) {
             return;
         }
+    }
+
+    if (move_id == SkillId::Id::FLASH_JUMP && !player_.can_flash_jump()) {
+        // 二段跳 is an airborne skill: on the ground, or already spent since this take-off,
+        // the key refuses silently - no MP spent, no effect, no message.
+        return;
     }
 
     const auto requested_reason = player_.can_use(*move, true);
@@ -1522,7 +1521,21 @@ void Combat::apply_use_movement(const SpecialMove &move) {
             }
             break;
         }
-        case SkillId::Id::FLASH_JUMP:
+        case SkillId::Id::FLASH_JUMP: {
+            // 二段跳 (4111006): the airborne forward boost. The cast position was already
+            // validated by can_flash_jump before MP was spent. Its 飞 ring plays once where
+            // the leap began - anchored to the world, so the body flies out of it instead of
+            // dragging it along - and mirrors to the facing like every use effect.
+            const int32_t level = player_.get_skilllevel(SkillId::Id::FLASH_JUMP);
+            const int32_t distance =
+                SkillData::get(SkillId::Id::FLASH_JUMP).get_stats(level).x;
+            explosions_.push_back({ Char::char_effect(CharEffect::Id::FLASH_JUMP),
+                                    player_.get_position(),
+                                    player_.getflip(),
+                                    1.0f });
+            player_.flash_jump(distance);
+            break;
+        }
         default: break;
     }
 }
@@ -1555,7 +1568,7 @@ void Combat::apply_bullet_effect(const BulletEffect &effect) {
         damage.hit_token = 0;
     }
 
-    if (bullet_effect.bullet.settarget(effect.target)) {
+    if (bullet_effect.bullet->settarget(effect.target)) {
         // Already touching the muzzle: resolve on the spot, with the spark on the victim.
         bullet_effect.damageeffect.flash = { HitFlash::Mode::Impact, effect.target };
         apply_bullet_damage(bullet_effect);
@@ -2519,9 +2532,9 @@ void Combat::extract_effects(const Char &user,
     }
 
     if (result.bullet) {
-        Animation bullet_anim = move.get_bullet(user, result.bullet);
+        const Bullet::Sprite &bullet_sprite = move.get_bullet_sprite();
         const int32_t bullet_rotate_period =
-            move.get_bullet_rotate_period(user, result.bullet);
+            bullet_sprite.rotate_period(user, result.bullet);
         Point<int16_t> origin = user.get_position();
 
         if (SkillId::is_piercing_projectile(result.skill)) {
@@ -2634,23 +2647,21 @@ void Combat::extract_effects(const Char &user,
             // 吸血镖 is a claw star like any other, so it bows too. Its victims are struck as
             // the flight line crosses their body x, which the arc does not move - the bow is
             // only how far off that line the sprite is drawn, and at 16px it stays well inside
-            // a mob's body. The clone's trailing star takes the opposite bow and spin seed.
+            // a mob's body. The clone's trailing star takes the opposite bow.
             const bool arc = tosses_arc(user, result.skill);
 
-            Bullet hit_bullet { bullet_anim, origin, result.toleft,
-                                bullet_rotate_period,
-                                arc ? star_arc(0, bullet_rotate_period).bow : 0.0f,
-                                0.0f };
+            auto hit_bullet = std::make_unique<PiercingBullet>(
+                bullet_sprite, user, result.bullet, origin, result.toleft,
+                arc ? star_arc(0, bullet_rotate_period) : 0.0f);
             bullet_effects_.emplace(hitdelay, DamageEffect {}, std::move(hit_bullet),
                                     target, static_cast<int16_t>(0),
                                     std::vector<DamageEffect> {},
                                     std::move(pierce));
 
             if (staged_shadow) {
-                Bullet shadow_bullet { bullet_anim, shadow_origin,
-                                       result.toleft, bullet_rotate_period,
-                                       arc ? star_arc(1, bullet_rotate_period).bow : 0.0f,
-                                       arc ? star_arc(1, bullet_rotate_period).spin_phase : 0.0f };
+                auto shadow_bullet = std::make_unique<PiercingBullet>(
+                    bullet_sprite, user, result.bullet, shadow_origin, result.toleft,
+                    arc ? star_arc(1, bullet_rotate_period) : 0.0f);
                 bullet_effects_.emplace(shadow_hitdelay,
                                         DamageEffect {},
                                         std::move(shadow_bullet),
@@ -2770,11 +2781,15 @@ void Combat::extract_effects(const Char &user,
                 splash.push_back(std::move(victim));
             }
 
-            Bullet hit_bullet = move.get_throw_effect().valid()
-                ? Bullet(bullet_anim, origin, result.toleft, bullet_rotate_period,
-                         move.get_throw_effect().time_ms,
-                         move.get_throw_effect().height)
-                : Bullet(bullet_anim, origin, result.toleft, bullet_rotate_period);
+            std::unique_ptr<Bullet> hit_bullet;
+            if (move.get_throw_effect().valid()) {
+                hit_bullet = std::make_unique<LobBullet>(
+                    bullet_sprite, user, result.bullet, origin, result.toleft,
+                    move.get_throw_effect().time_ms, move.get_throw_effect().height);
+            } else {
+                hit_bullet = std::make_unique<StraightBullet>(
+                    bullet_sprite, user, result.bullet, origin, result.toleft);
+            }
             bullet_effects_.emplace(hitdelay,
                                     std::move(impact),
                                     std::move(hit_bullet),
@@ -2815,12 +2830,18 @@ void Combat::extract_effects(const Char &user,
                     int16_t yoff = static_cast<int16_t>(
                         (static_cast<int32_t>(i) * 2 - static_cast<int32_t>(n) + 1)
                         * Constants::ARROW_SPREAD_Y / 2);
-                    // Each star of the cast gets its own bow and spin seed, so the two stars
-                    // of Double Throw leave on opposite arcs instead of on top of each other.
-                    const StarArc stararc = arc ? star_arc(star, bullet_rotate_period) : StarArc {};
-                    Bullet hit_bullet { bullet_anim, origin + Point<int16_t>(0, yoff),
-                                        result.toleft, bullet_rotate_period,
-                                        stararc.bow, stararc.spin_phase };
+                    // Each star of the cast gets its own bow, so the two stars of Double
+                    // Throw leave on opposite arcs instead of on top of each other.
+                    const Point<int16_t> start = origin + Point<int16_t>(0, yoff);
+                    std::unique_ptr<Bullet> hit_bullet;
+                    if (arc) {
+                        hit_bullet = std::make_unique<ArcBullet>(
+                            bullet_sprite, user, result.bullet, start, result.toleft,
+                            star_arc(star, bullet_rotate_period));
+                    } else {
+                        hit_bullet = std::make_unique<StraightBullet>(
+                            bullet_sprite, user, result.bullet, start, result.toleft);
+                    }
                     star++;
                     // Desired flight line; the per-frame re-target re-clamps it into the
                     // victim's sprite as it animates. On arrival the hit flash is pinned to
@@ -2830,7 +2851,7 @@ void Combat::extract_effects(const Char &user,
 
                     bullet_effects_.emplace(hitdelay,
                                             std::move(effect),
-                                            hit_bullet,
+                                            std::move(hit_bullet),
                                             Point<int16_t>(body.x(), target_y),
                                             flight_y);
                     i++;
@@ -2848,17 +2869,27 @@ void Combat::extract_effects(const Char &user,
                     DamageEffect effect { attack_user, {}, 0, false, 0, 0 };
                     int16_t yoff = static_cast<int16_t>(
                         (i * 2 - result.hitcount + 1) * Constants::ARROW_SPREAD_Y / 2);
-                    const StarArc stararc = arc ? star_arc(star, bullet_rotate_period) : StarArc {};
-                    Bullet hit_bullet { bullet_anim, origin + Point<int16_t>(0, yoff),
-                                        result.toleft, bullet_rotate_period,
-                                        stararc.bow, stararc.spin_phase };
+                    // Nothing to hit, so the star bows up and then holds its apex level to the
+                    // end of the strip instead of arcing back onto the launch line (there is no
+                    // impact to meet). A hit-seeking star above keeps the full arc that lands it
+                    // on the victim, so its sprite and the flash converge.
+                    const Point<int16_t> start = origin + Point<int16_t>(0, yoff);
+                    std::unique_ptr<Bullet> hit_bullet;
+                    if (arc) {
+                        hit_bullet = std::make_unique<ArcBullet>(
+                            bullet_sprite, user, result.bullet, start, result.toleft,
+                            star_arc(star, bullet_rotate_period), true);
+                    } else {
+                        hit_bullet = std::make_unique<StraightBullet>(
+                            bullet_sprite, user, result.bullet, start, result.toleft);
+                    }
                     star++;
                     bullet_effects_.emplace(
                         user.get_attackdelay(i)
                             + static_cast<uint16_t>(i)
                                 * projectile_gap_extra_ms(result.skill),
                         std::move(effect),
-                        hit_bullet,
+                        std::move(hit_bullet),
                         target + Point<int16_t>(0, yoff));
                 }
             }

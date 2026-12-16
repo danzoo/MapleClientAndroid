@@ -88,7 +88,7 @@ void Char::draw(double viewx, double viewy, float alpha) const {
             alpha);
     }
 
-    if (shadow_partner_) {
+    if (shadow_partner_ || shadow_fade_ms_ > 0) {
         // 影分身 is its own art set (Skill.wz/411.img/4111002/special), a dark silhouette
         // with one run per stance. It shares the caster's stance frame, so the clone copies
         // every walk and attack swing on the same frame.
@@ -96,9 +96,14 @@ void Char::draw(double viewx, double viewy, float alpha) const {
             static_cast<int16_t>(std::lround(shadow_x_)),
             static_cast<int16_t>(std::lround(shadow_y_))
         };
+        // While the buff is off and the fade is running, dim the clone out linearly.
+        const float opacity =
+            shadow_partner_ ? 1.0f
+                            : static_cast<float>(shadow_fade_ms_)
+                                  / static_cast<float>(Constants::SHADOW_PARTNER_FADE_MS);
         shadow_partner_animation(look_.get_stance())
             .draw_frame(look_.get_frame(),
-                        DrawArgument(absp + offset, facing_right_));
+                        DrawArgument(absp + offset, facing_right_) + opacity);
     }
 
     Color color;
@@ -223,6 +228,11 @@ bool Char::update(const Physics &physics, float speed) {
                       / Constants::SHADOW_PARTNER_SLIDE_MS);
         shadow_x_ += (static_cast<float>(target.x()) - shadow_x_) * factor;
         shadow_y_ += (static_cast<float>(target.y()) - shadow_y_) * factor;
+    } else if (shadow_fade_ms_ > 0) {
+        // The clone stays put while it fades; there is no buff left to follow the pose.
+        shadow_fade_ms_ = shadow_fade_ms_ > Constants::TIMESTEP
+                              ? static_cast<uint16_t>(shadow_fade_ms_ - Constants::TIMESTEP)
+                              : 0;
     }
 
     chat_balloon_.update();
@@ -329,6 +339,10 @@ void Char::show_attack_effect(const Animation &toshow, int8_t z) {
 }
 
 void Char::show_effect_id(CharEffect::Id toshow) {
+    effects_.add(char_effect(toshow));
+}
+
+const Animation &Char::char_effect(CharEffect::Id toshow) {
     Animation &effect = char_effects_[toshow];
 
     // The table is filled once at first draw. An entry that came back empty there would make
@@ -342,7 +356,7 @@ void Char::show_effect_id(CharEffect::Id toshow) {
                             effect.get_dimensions().x(), effect.get_dimensions().y());
     }
 
-    effects_.add(effect);
+    return effect;
 }
 
 void Char::add_recurring_effect(const Animation &animation) {
@@ -356,12 +370,23 @@ void Char::remove_recurring_effect() {
     recurring_effects_ = RecurringEffect();
 }
 
-void Char::set_shadow_partner(bool on) {
-    // Appear where the clone belongs: there is nothing to slide from on the summon frame.
-    if (on && !shadow_partner_) {
-        const Point<int16_t> target = shadow_partner_target();
-        shadow_x_ = target.x();
-        shadow_y_ = target.y();
+void Char::set_shadow_partner(bool on, bool animate) {
+    if (on) {
+        // Appear where the clone belongs: there is nothing to slide from on the summon frame.
+        if (!shadow_partner_) {
+            const Point<int16_t> target = shadow_partner_target();
+            shadow_x_ = target.x();
+            shadow_y_ = target.y();
+        }
+        shadow_fade_ms_ = 0;
+    } else if (animate) {
+        // Dim out where the clone stands instead of blinking away. The buff itself is already
+        // off (damage routing reads shadow_partner_), this only keeps the art on screen.
+        if (shadow_partner_) {
+            shadow_fade_ms_ = Constants::SHADOW_PARTNER_FADE_MS;
+        }
+    } else {
+        shadow_fade_ms_ = 0;
     }
 
     shadow_partner_ = on;

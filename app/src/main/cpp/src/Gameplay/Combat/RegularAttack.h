@@ -15,8 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-#include "SkillAction.h"
-#include "SkillBullet.h"
+#include "Skill/SkillAction.h"
 #include "SpecialMove.h"
 
 namespace ms {
@@ -34,10 +33,6 @@ public:
 
     void apply_affected_effects(Char &) const override {};
 
-    Animation get_bullet(const Char &user, int32_t bulletid) const override;
-
-    int32_t get_bullet_rotate_period(const Char &user, int32_t bulletid) const override;
-
     bool is_attack() const override;
 
     bool is_skill() const override;
@@ -53,6 +48,5 @@ public:
 
 private:
     RegularAction action_;
-    RegularBullet bullet_;
 };
 }  // namespace ms

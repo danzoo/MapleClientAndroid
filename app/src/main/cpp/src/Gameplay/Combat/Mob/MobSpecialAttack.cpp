@@ -18,7 +18,7 @@
 #include <imgwz/wz.hpp>
 
 #include "StringHandling.h"
-#include "../MapleMap/Mob.h"
+#include "../../MapleMap/Mob.h"
 
 namespace ms {
 MobSpecialAttack::MobSpecialAttack(int32_t mob_id, int32_t move_id) :

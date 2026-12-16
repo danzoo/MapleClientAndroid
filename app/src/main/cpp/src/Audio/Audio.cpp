@@ -78,6 +78,34 @@ void Sound::play(float volume) const {
     }
 }
 
+uint32_t Sound::play_loop(float volume) const {
+    if (id_ == 0 || !samples_.count(id_)) {
+        return 0;
+    }
+
+    auto channel = BASS_SampleGetChannel(
+        static_cast<HSAMPLE>(samples_.at(id_)), false);
+
+    if (!channel) {
+        return 0;
+    }
+
+    if (volume < 1.0f) {
+        BASS_ChannelSetAttribute(channel, BASS_ATTRIB_VOL, volume);
+    }
+
+    BASS_ChannelFlags(channel, BASS_SAMPLE_LOOP, BASS_SAMPLE_LOOP);
+    BASS_ChannelPlay(channel, true);
+
+    return static_cast<uint32_t>(channel);
+}
+
+void Sound::stop_channel(uint32_t channel) {
+    if (channel != 0) {
+        BASS_ChannelStop(static_cast<HCHANNEL>(channel));
+    }
+}
+
 Error Sound::init() {
     if (!BASS_Init(-1, 44100, 0, nullptr, 0)) {
         return Error::Code::AUDIO;

@@ -18,6 +18,7 @@
 #include "../../Character/Char.h"
 #include "../../Character/Job.h"
 #include "../../Graphics/Animation.h"
+#include "Bullet/Bullet.h"
 #include "../MapleMap/Mob.h"
 
 #include <vector>
@@ -141,10 +142,14 @@ public:
 
     virtual void apply_affected_effects(Char &user) const = 0;
 
-    virtual Animation get_bullet(const Char &user, int32_t bulletid) const = 0;
+    // The projectile sprite this move fires: the skill's own WZ `ball` (or per-level
+    // `level/<n>/ball`) when it has one, otherwise the character's equipped bullets.
+    const Bullet::Sprite &get_bullet_sprite() const { return bullet_sprite_; }
 
-    // WZ `ball/rotatePeriod` in ms, or 0 when the projectile does not spin in flight.
-    virtual int32_t get_bullet_rotate_period(const Char &, int32_t) const { return 0; }
+    // Raw animation for non-flying uses of the same sprite (planted bomb, charge ball).
+    Animation get_bullet(const Char &user, int32_t bulletid) const {
+        return bullet_sprite_.animation(user, bulletid);
+    }
 
     // Chain Lightning draws one connected bolt made of the skill's WZ `ball` variants
     // laid end to end. Only the chain skill overrides this.
@@ -195,5 +200,10 @@ public:
                                  uint16_t hp,
                                  uint16_t mp,
                                  uint16_t bullets) const = 0;
+
+protected:
+    // Resolved once when the move is parsed: the skill's own WZ sprite or the equipped
+    // bullet fallback. Kept here so every projectile of the move starts from the same source.
+    Bullet::Sprite bullet_sprite_;
 };
 }  // namespace ms

@@ -22,10 +22,10 @@
 
 #include <imgwz/wz.hpp>
 
-#include "../../Character/SkillId.h"
-#include "../../Character/SkillLookup.h"
-#include "../../Constants.h"
-#include "../../Data/SkillData.h"
+#include "../../../Character/SkillId.h"
+#include "../../../Character/SkillLookup.h"
+#include "../../../Constants.h"
+#include "../../../Data/SkillData.h"
 #include "StringHandling.h"
 
 namespace ms {
@@ -216,15 +216,8 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
         action_ = std::make_unique<NoAction>();
     }
 
-    bool has_ball = src["ball"].size() > 0;
-    bool by_level_ball = src["level"]["1"]["ball"].size() > 0;
-
-    if (by_level_ball) {
-        bullet_ = std::make_unique<BySkillLevelBullet>(src, skill_id_);
-    } else if (has_ball) {
-        bullet_ = std::make_unique<SingleBullet>(src);
-    } else {
-        bullet_ = std::make_unique<RegularBullet>();
+    bullet_sprite_ = Bullet::Sprite::from_skill(src, skill_id_);
+    if (!bullet_sprite_.is_skill_sprite()) {
         projectile_ = false;
     }
 
@@ -489,14 +482,6 @@ void Skill::apply_affected_effects(Char &user) const {
     affected_effects_->apply(user);
 }
 
-Animation Skill::get_bullet(const Char &user, int32_t bulletid) const {
-    return bullet_->get(user, bulletid);
-}
-
-int32_t Skill::get_bullet_rotate_period(const Char &user, int32_t bulletid) const {
-    return bullet_->get_rotate_period(user, bulletid);
-}
-
 std::vector<Animation> Skill::get_chain_bullets(const Char &) const {
     return chain_bullets_;
 }
@@ -539,9 +524,7 @@ void Skill::collect_textures(std::vector<const Texture *> &textures) const {
     if (affected_effects_) {
         affected_effects_->collect_textures(textures);
     }
-    if (bullet_) {
-        bullet_->collect_textures(textures);
-    }
+    bullet_sprite_.collect_textures(textures);
     for (const auto &bullet : chain_bullets_) {
         bullet.collect_textures(textures);
     }

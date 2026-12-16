@@ -17,6 +17,7 @@
 
 #include <chrono>
 #include <deque>
+#include <memory>
 #include <vector>
 
 #include "../../Character/Player.h"
@@ -25,6 +26,7 @@
 #include "../MapleMap/MapChars.h"
 #include "../MapleMap/MapMobs.h"
 #include "../MapleMap/MapReactors.h"
+#include "Bullet/Bullet.h"
 #include "RegularAttack.h"
 #include "Teleport.h"
 
@@ -214,7 +216,7 @@ private:
 
     struct BulletEffect {
         DamageEffect damageeffect;
-        Bullet bullet;
+        std::unique_ptr<Bullet> bullet;
         Point<int16_t> target;
         // World y of an aimed shot's desired flight line (shooter's hand height plus the
         // multi-shot spread). The per-frame re-target re-clamps it into the victim's sprite,
@@ -226,6 +228,42 @@ private:
         // Non-empty only for piercing arrows; these are applied one by one as the arrow
         // passes them instead of on arrival.
         std::vector<PierceHit> pierce;
+
+        BulletEffect(DamageEffect damageeffect,
+                     std::unique_ptr<Bullet> bullet,
+                     Point<int16_t> target,
+                     int16_t aim_y = 0,
+                     std::vector<DamageEffect> splash = {},
+                     std::vector<PierceHit> pierce = {}) :
+            damageeffect(std::move(damageeffect)),
+            bullet(std::move(bullet)),
+            target(target),
+            aim_y(aim_y),
+            splash(std::move(splash)),
+            pierce(std::move(pierce)) {}
+
+        BulletEffect(const BulletEffect &other) :
+            damageeffect(other.damageeffect),
+            bullet(other.bullet ? other.bullet->clone() : nullptr),
+            target(other.target),
+            aim_y(other.aim_y),
+            splash(other.splash),
+            pierce(other.pierce) {}
+
+        BulletEffect &operator=(const BulletEffect &other) {
+            if (this != &other) {
+                damageeffect = other.damageeffect;
+                bullet = other.bullet ? other.bullet->clone() : nullptr;
+                target = other.target;
+                aim_y = other.aim_y;
+                splash = other.splash;
+                pierce = other.pierce;
+            }
+            return *this;
+        }
+
+        BulletEffect(BulletEffect &&) = default;
+        BulletEffect &operator=(BulletEffect &&) = default;
     };
 
     using HitTokens = std::unordered_map<int32_t, std::vector<uint64_t>>;
