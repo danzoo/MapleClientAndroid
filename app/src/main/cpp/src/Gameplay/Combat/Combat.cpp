@@ -788,7 +788,8 @@ void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
         return;
     }
 
-    if (player_.is_riding_battleship()) {
+    const bool riding_battleship = player_.is_riding_battleship();
+    if (riding_battleship) {
         if (move_id == SkillId::Id::BATTLE_SHIP) {
             // Using 武装 again leaves the battleship; the server owns the buff.
             CancelBuffPacket(SkillId::Id::BATTLE_SHIP).dispatch();
@@ -866,7 +867,7 @@ void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
     }
 
     if (bow && move->is_attack() && SkillId::bow_has_minimum_range(move->get_id())
-        && !close_range_unlocked
+        && !close_range_unlocked && !riding_battleship
         && (reason == SpecialMove::FBR_NONE || reason == SpecialMove::FBR_BULLETCOST)
         && has_close_ranged_target()) {
         // Without the close-range unlock, use the basic move in its entirety: no skill MP,
@@ -884,7 +885,7 @@ void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
     // standing on, so the key swings the claw instead of throwing. The whole skill is
     // dropped - no MP, multiplier, effect or star is spent.
     if (claw && move->is_attack() && SkillId::claw_has_minimum_range(move->get_id())
-        && !close_range_unlocked
+        && !close_range_unlocked && !riding_battleship
         && (reason == SpecialMove::FBR_NONE || reason == SpecialMove::FBR_BULLETCOST)
         && has_close_ranged_target()) {
         move = &get_move(0);
@@ -899,7 +900,7 @@ void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
     // standing on, so the key swings the gun instead. The skill is dropped whole - no MP,
     // multiplier, effect or bullet is spent.
     if (gun && move->is_attack() && SkillId::gun_has_minimum_range(move->get_id())
-        && !close_range_unlocked
+        && !close_range_unlocked && !riding_battleship
         && (reason == SpecialMove::FBR_NONE || reason == SpecialMove::FBR_BULLETCOST)
         && has_close_ranged_target()) {
         move = &get_move(0);
@@ -2548,7 +2549,8 @@ void Combat::extract_effects(const Char &user,
         return;
     }
 
-    if (result.bullet && !SkillId::is_shotgun(result.skill)) {
+    if (result.bullet && !SkillId::is_shotgun(result.skill)
+        && !SkillId::is_stream_spray(result.skill)) {
         const Bullet::Sprite &bullet_sprite = move.get_bullet_sprite();
         const int32_t bullet_rotate_period =
             bullet_sprite.rotate_period(user, result.bullet);

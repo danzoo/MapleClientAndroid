@@ -120,15 +120,22 @@ void Char::draw(double viewx, double viewy, float alpha) const {
             alpha);
     }
 
-    // Boarding fade: the summoned ship and its rider ramp in together.
+    // Boarding fade: the summoned ship and its rider ramp in together. Dismissing fades the
+    // ship body itself out over the wait for effect frame 5.
     const float mount_opacity =
         mount_fade_ms_ > 0
             ? 1.0f - static_cast<float>(mount_fade_ms_)
                          / static_cast<float>(Constants::BATTLESHIP_MOUNT_FADE_MS)
             : 1.0f;
+    float ship_opacity = mount_opacity;
+    if (mount_dismiss_pending_) {
+        const uint16_t dismiss_total = battleship_leave_delay_ms();
+        ship_opacity *= static_cast<float>(mount_dismiss_ms_)
+                        / static_cast<float>(dismiss_total > 0 ? dismiss_total : 1);
+    }
 
     if (mount_.is_drawable()) {
-        mount_.draw_rear(DrawArgument(absp, facing_right_, mount_opacity));
+        mount_.draw_rear(DrawArgument(absp, facing_right_, ship_opacity));
     }
 
     if (shadow_partner_ || shadow_fade_ms_ > 0) {
@@ -180,7 +187,7 @@ void Char::draw(double viewx, double viewy, float alpha) const {
     look_.draw(DrawArgument(lookpos, color), alpha);
 
     if (mount_.is_drawable()) {
-        mount_.draw_front(DrawArgument(absp, facing_right_, mount_opacity));
+        mount_.draw_front(DrawArgument(absp, facing_right_, ship_opacity));
     }
 
     after_image_.draw(look_.get_frame(),
@@ -863,6 +870,10 @@ void Char::set_mount(int32_t itemid, bool fade_in) {
     // A mounted rider holds its seat instead of playing the idle stand's breathing frames;
     // the mount's own animation supplies the motion.
     look_.set_stand_still(mount_.is_drawable());
+    // The battleship plays every cast action itself (cannon, torpedo, fireburner, ...), so
+    // its rider stays in the seated stand pose while the action clock runs for timing.
+    look_.set_pose_pinned(mount_.is_drawable()
+                          && mount_.get_itemid() == SkillId::BATTLE_SHIP_ITEM);
     // Mounting or dismounting mid-walk leaves the state unchanged, so the pose of a mounted
     // walk has to be re-applied here rather than waiting for the next state transition.
     look_.set_stance(body_stance(state_));
@@ -879,6 +890,7 @@ void Char::clear_mount() {
     mount_dismiss_ms_ = 0;
     mount_dismiss_pending_ = false;
     look_.set_stand_still(false);
+    look_.set_pose_pinned(false);
     look_.set_stance(body_stance(state_));
 }
 

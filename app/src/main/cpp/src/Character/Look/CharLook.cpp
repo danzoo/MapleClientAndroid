@@ -545,7 +545,7 @@ namespace ms {
 
         Point<int16_t> acmove;
 
-        if (action_) {
+        if (action_ && !pose_pinned_) {
             acmove = action_->get_move();
 
             // Body-action `move` is authored in the unflipped (left-facing) art frame;
@@ -557,12 +557,14 @@ namespace ms {
 
         DrawArgument relargs = {acmove, flip_};
 
-        Stance::Id interstance = stance_.get(alpha);
+        Stance::Id interstance = pose_pinned_
+                                     ? Stance::Id::STAND1
+                                     : stance_.get(alpha);
         Expression::Id interexpression = expression_.get(alpha);
-        uint8_t interframe = st_frame_.get(alpha);
+        uint8_t interframe = pose_pinned_ ? 0 : st_frame_.get(alpha);
         uint8_t interexpframe = exp_frame_.get(alpha);
 
-        switch (interstance) {
+        switch (pose_pinned_ ? Stance::Id::NONE : interstance) {
             case Stance::Id::STAND1:
             case Stance::Id::STAND2:
                 if (alerted_) {
@@ -865,6 +867,10 @@ namespace ms {
         }
     }
 
+    void CharLook::set_pose_pinned(bool pinned) {
+        pose_pinned_ = pinned;
+    }
+
     void CharLook::set_stand_still(bool still) {
         if (stand_still_ == still) {
             return;
@@ -1070,8 +1076,12 @@ namespace ms {
     }
 
     Point<int16_t> CharLook::get_navel() const {
-        Point<int16_t> navel =
-                draw_info_.get_body_position(stance_.get(), st_frame_.get());
+        Point<int16_t> navel;
+        if (pose_pinned_) {
+            navel = draw_info_.get_body_position(Stance::Id::STAND1, 0);
+        } else {
+            navel = draw_info_.get_body_position(stance_.get(), st_frame_.get());
+        }
         if (navel.x() == 0 && navel.y() == 0) {
             navel = draw_info_.get_body_position(Stance::Id::STAND1, 0);
         }

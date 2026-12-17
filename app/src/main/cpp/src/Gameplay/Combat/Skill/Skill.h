@@ -117,5 +117,7 @@ private:
     bool charge_skill_ = false;
     int32_t charge_time_ = 0;
     Rectangle<int16_t> charge_range_;
+    // WZ `effect_ship/lt` + `rb`: hitbox replacing the level box while riding the battleship.
+    Rectangle<int16_t> ship_range_;
 };
 }  // namespace ms

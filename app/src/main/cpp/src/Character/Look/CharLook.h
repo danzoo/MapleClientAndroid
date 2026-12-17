@@ -84,6 +84,12 @@ public:
     // rider's breathing while riding.
     void set_stand_still(bool still);
 
+    // Show the rider in its seated stand pose even while an action clock runs.
+    // The battleship plays every cast action itself, so the rider's body stays
+    // still while the internal action timing keeps driving attack delays and the
+    // ship's matching action.
+    void set_pose_pinned(bool pinned);
+
     void set_expression(Expression::Id expression);
 
     void set_action(const std::string &action);
@@ -153,6 +159,7 @@ private:
     // rather than wrapping, so the step flips at each end of the run.
     int8_t stand_step_ = 1;
     bool stand_still_ = false;
+    bool pose_pinned_ = false;
 
     Nominal<Expression::Id> expression_;
     Nominal<uint8_t> exp_frame_;

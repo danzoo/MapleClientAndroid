@@ -19,7 +19,7 @@
 
 namespace ms {
 SingleUseEffect::SingleUseEffect(const img::node &src) :
-    effect_(src["effect"]) {}
+    effect_(src["effect"], src["effect_ship"]) {}
 
 void SingleUseEffect::apply(Char &target) const {
     effect_.apply(target);

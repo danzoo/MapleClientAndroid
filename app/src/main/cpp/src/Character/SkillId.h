@@ -534,16 +534,16 @@ constexpr bool requires_battleship(int32_t id) {
 constexpr bool battleship_allows(int32_t id) {
     switch (id) {
         case BATTLE_SHIP:
-        case GRENADE:             // 5201002
-        case RAPID_FIRE:          // 5221004
-        case BATTLESHIP_CANNON:   // 5221007
-        case BATTLESHIP_TORPEDO:  // 5221008
-        case FLAME_THROWER:       // 5211004
-        case ICE_SPLITTER:        // 5211005
-        case AERIAL_STRIKE:       // 5221003
-        case OCTOPUS:             // 5211001
-        case MAPLE_WARRIOR:       // 66601
-        case HEROS_WILL:          // 66602
+        case GRENADE:             // 5201002 投弹攻击
+        case GUN_BOOSTER:         // 5201003 速射
+        case BATTLESHIP_CANNON:   // 5221007 急速射
+        case BATTLESHIP_TORPEDO:  // 5221008 重量炮击
+        case FLAME_THROWER:       // 5211004 烈焰喷射
+        case ICE_SPLITTER:        // 5211005 寒冰喷射
+        case GAVIOTA:             // 5211002 海鸥空袭
+        case OCTOPUS:             // 5211001 章鱼炮台
+        case MAPLE_WARRIOR:       // 66601 冒险岛勇士
+        case HEROS_WILL:          // 66602 勇士的意志
             return true;
         default: return false;
     }
@@ -569,6 +569,13 @@ constexpr bool uses_claw_range_bonus(int32_t id) {
 // frame against every mob inside its lt/rb box, and no projectile is ever spawned for it.
 constexpr bool is_shotgun(int32_t id) {
     return id == INVISIBLE_SHOT;
+}
+
+// 烈焰喷射 (5211004) / 寒冰喷射 (5211005) spray a stream from the gun instead of firing a
+// projectile: damage resolves on the cast against the lt/rb box, with no bullet in either
+// the on-foot or battleship state.
+constexpr bool is_stream_spray(int32_t id) {
+    return id == FLAME_THROWER || id == ICE_SPLITTER;
 }
 
 // 挑衅 (41003) throws the skill's own show-card at the mobs instead of a throwing star.

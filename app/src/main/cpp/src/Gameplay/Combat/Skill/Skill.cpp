@@ -107,6 +107,11 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
         }
     }
 
+    if (static_cast<bool>(src["effect_ship"]["lt"])
+        && static_cast<bool>(src["effect_ship"]["rb"])) {
+        ship_range_ = Rectangle<int16_t>(src["effect_ship"]);
+    }
+
     projectile_ = true;
     over_regular_ = false;
 
@@ -388,6 +393,11 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
         attack.hrange = 1.0f;
     }
 
+    if (!ship_range_.empty() && user.has_mount()
+        && user.get_mount().get_itemid() == SkillId::BATTLE_SHIP_ITEM) {
+        attack.range = ship_range_;
+    }
+
     // For these skills the img lt/rb is the blast rectangle centred on the arrow's first
     // victim, not the arrow's own hit strip. Combat reads the WZ box separately to grow the
     // target list, so here target selection and flight distance must use the same default
@@ -446,8 +456,8 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
         }
     }
 
-    if (SkillId::is_shotgun(skill_id_)) {
-        // The scatter resolves on the strike frame; nothing leaves the muzzle to draw.
+    if (SkillId::is_shotgun(skill_id_) || SkillId::is_stream_spray(skill_id_)) {
+        // The scatter / spray resolves on the strike frame; nothing leaves the muzzle to draw.
         attack.bullet = 0;
     }
 

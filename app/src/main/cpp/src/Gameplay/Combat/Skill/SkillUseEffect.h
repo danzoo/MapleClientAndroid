@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "../../../Character/Char.h"
+#include "../../../Character/SkillId.h"
 
 namespace ms {
 // Interface for skill effects
@@ -32,21 +33,33 @@ public:
 protected:
     class Effect {
     public:
-        Effect(const img::node &src) {
+        Effect(const img::node &src, const img::node &ship = img::node()) {
             animation_ = src;
             z_ = src["z"];
+            if (ship) {
+                ship_animation_ = ship;
+                has_ship_ = true;
+            }
         }
 
         void apply(Char &target) const {
-            target.show_attack_effect(animation_, z_);
+            const bool on_ship =
+                has_ship_ && target.has_mount()
+                && target.get_mount().get_itemid() == SkillId::BATTLE_SHIP_ITEM;
+            target.show_attack_effect(on_ship ? ship_animation_ : animation_, z_);
         }
 
         void collect_textures(std::vector<const Texture *> &textures) const {
             animation_.collect_textures(textures);
+            if (has_ship_) {
+                ship_animation_.collect_textures(textures);
+            }
         }
 
     private:
         Animation animation_;
+        Animation ship_animation_;
+        bool has_ship_ = false;
         int8_t z_;
     };
 };
