@@ -112,6 +112,10 @@ protected:
     // Vertical draw-only offset of the sprite at the given interpolation fraction.
     virtual double draw_offset(float alpha) const;
 
+    // Drawn just under the solid sprite, with the same pose arguments. Default does nothing; a
+    // subclass uses it to add a glow/outline that makes a thin projectile read on screen.
+    virtual void draw_glow(const DrawArgument &args, float alpha) const;
+
     Animation animation_;
     MovingObject move_obj_;
     bool flip_;

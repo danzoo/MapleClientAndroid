@@ -101,10 +101,6 @@ bool Mount::has_action(const std::string &name) const {
     return static_cast<bool>(node) && node.size() > 0;
 }
 
-bool Mount::can_climb() const {
-    return has_action("ladder") || has_action("rope");
-}
-
 Mount::Action Mount::load_action(const Data &data, const std::string &name) {
     Action action;
     action.loop = is_looping_action(name);

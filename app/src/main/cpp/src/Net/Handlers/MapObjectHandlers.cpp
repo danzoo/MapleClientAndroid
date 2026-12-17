@@ -581,7 +581,7 @@ void CancelForeignBuffHandler::handle_buff(InPacket &recv,
         } else if (stat == Buffstat::Id::SHADOWPARTNER) {
             chr->get().set_shadow_partner(false);
         } else if (stat == Buffstat::Id::MONSTER_RIDING) {
-            chr->get().clear_mount();
+            chr->get().dismiss_mount();
         } else {
             chr->get().remove_recurring_effect();
         }

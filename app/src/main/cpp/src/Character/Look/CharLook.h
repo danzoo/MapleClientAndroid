@@ -79,6 +79,11 @@ public:
 
     void set_stance(Stance::Id stance);
 
+    // Hold the idle stand on its first frame instead of breathing through its
+    // frames. A mounted rider's motion comes from the mount, so Char pauses the
+    // rider's breathing while riding.
+    void set_stand_still(bool still);
+
     void set_expression(Expression::Id expression);
 
     void set_action(const std::string &action);
@@ -147,6 +152,7 @@ private:
     // Direction the idle stand walks its frames in: it breathes back and forth (0,1,2,1,0,…)
     // rather than wrapping, so the step flips at each end of the run.
     int8_t stand_step_ = 1;
+    bool stand_still_ = false;
 
     Nominal<Expression::Id> expression_;
     Nominal<uint8_t> exp_frame_;

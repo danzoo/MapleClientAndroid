@@ -32,8 +32,10 @@ public:
     int32_t get_speed() const;
     int32_t get_jump() const;
 
+    // Whether this mount's archive carries the named climbing/riding action, i.e.
+    // TamingMob/<itemid>.img has a non-empty node for it. A mount without the
+    // "ladder" node cannot take its rider up a rope or ladder.
     bool has_action(const std::string &name) const;
-    bool can_climb() const;
 
     void update(Stance::Id stance,
                 const std::string &action,

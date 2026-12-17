@@ -17,6 +17,8 @@
 
 #include <utility>
 
+#include "../../../Constants.h"
+
 namespace ms {
 ArcBullet::ArcBullet(const Sprite &sprite,
                      const Char &user,
@@ -34,6 +36,16 @@ std::unique_ptr<Bullet> ArcBullet::clone() const {
 
 double ArcBullet::draw_offset(float alpha) const {
     return arc_.offset_at(alpha);
+}
+
+void ArcBullet::draw_glow(const DrawArgument &args, float alpha) const {
+    // Same pose as the solid sprite, scaled up and faded to a halo. Animation::draw composes this
+    // with the run's own per-frame scale and the caller's alpha, so the glow tracks the star.
+    const DrawArgument halo =
+        args + DrawArgument(Constants::STAR_GLOW_SCALE,
+                            Constants::STAR_GLOW_SCALE,
+                            Constants::STAR_GLOW_OPACITY);
+    animation_.draw(halo, alpha);
 }
 
 void ArcBullet::on_arrival() {

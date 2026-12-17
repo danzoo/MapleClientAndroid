@@ -213,8 +213,13 @@ public:
     Weapon::Type get_weapontype() const;
 
     // Attach or detach the mount item drawn under/over this character (0 detaches).
-    void set_mount(int32_t itemid);
+    // fade_in ramps the mounted sprite (mount and rider) in from transparent.
+    void set_mount(int32_t itemid, bool fade_in = false);
+    // Detach at once, dropping any pending battleship dismissal.
     void clear_mount();
+    // Dismiss like the cancel-buff packet: a battleship plays its effect pair and detaches
+    // when effect reaches frame 5; other mounts detach immediately.
+    void dismiss_mount();
     bool has_mount() const;
     const Mount &get_mount() const;
     Mount &get_mount();
@@ -253,6 +258,10 @@ protected:
     // below while climbing a rope or ladder.
     Point<int16_t> shadow_partner_target() const;
 
+    // The stance the body wears for a state. A rider on a mount does not stride - the walk
+    // cycle belongs to the mount - so a mounted walk keeps the body standing.
+    Stance::Id body_stance(State st) const;
+
     // The milliseconds of the artwork's own timeline that one update is worth: pixels of ground
     // covered for a walk or a climb, a rate on real time for everything else.
     float get_stancespeed() const;
@@ -264,7 +273,9 @@ protected:
     uint16_t preview_elapsed_ = 0;
     std::array<PetLook, 3> pets_;
 
-    State state_;
+    // Seeded as standing: a spawn attaches the mount before the first update reports a state,
+    // and the mounted pose is read from it.
+    State state_ = State::STAND;
     bool attacking_;
     bool facing_right_;
     bool shadow_partner_ = false;
@@ -275,6 +286,10 @@ protected:
     // Remaining fade-out time in milliseconds after the buff ends. The silhouette keeps
     // drawing at a dimming opacity until this runs down, then it is gone.
     uint16_t shadow_fade_ms_ = 0;
+    uint16_t mount_fade_ms_ = 0;
+    // Battleship dismissal: effect pair is playing and the mount waits for effect frame 5.
+    uint16_t mount_dismiss_ms_ = 0;
+    bool mount_dismiss_pending_ = false;
     int32_t chair_itemid_ = 0;
     Animation chair_anim_;
 

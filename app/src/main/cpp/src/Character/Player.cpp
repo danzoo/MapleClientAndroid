@@ -109,6 +109,8 @@ void Player::respawn(Point<int16_t> pos,
     charging_ = false;
     prone_cast_ = false;
     prone_cast_forced_ = false;
+    battleship_board_delay_ = 0;
+    battleship_board_pending_ = false;
     clear_rope_cast();
     ladder_ = {};
     leap_exclusion_ = nullptr;
@@ -308,6 +310,7 @@ int8_t Player::update(const Physics &physics) {
         }
 
         update_prone_cast();
+        update_battleship_board();
 
         // Finish the hidden action after this tick's movement, just like a ground cast.
         update_rope_cast();
@@ -775,6 +778,13 @@ void Player::give_buff(Buff buff) {
     buffs_[buff.stat] = buff;
 
     if (buff.stat == Buffstat::Id::MONSTER_RIDING) {
+        if (buff.skillid == SkillId::BATTLE_SHIP_ITEM
+            && battleship_board_delay_ > 0) {
+            // The server's riding buff arrived while the summon effect is still playing;
+            // hold the ship until the effect reaches its ship frame.
+            battleship_board_pending_ = true;
+            return;
+        }
         set_mount(buff.skillid);
         return;
     }
@@ -789,7 +799,9 @@ int32_t Player::cancel_buff(Buffstat::Id stat) {
     buffs_[stat] = {};
 
     if (stat == Buffstat::Id::MONSTER_RIDING) {
-        clear_mount();
+        battleship_board_delay_ = 0;
+        battleship_board_pending_ = false;
+        dismiss_mount();
         cooldowns_.erase(5221999);
         return skillid;
     }
@@ -805,6 +817,8 @@ int32_t Player::cancel_buff(Buffstat::Id stat) {
 
 void Player::clear_buffs() {
     buffs_ = {};
+    battleship_board_delay_ = 0;
+    battleship_board_pending_ = false;
     clear_mount();
     cooldowns_.erase(5221999);
     remove_recurring_effect();
@@ -827,6 +841,43 @@ bool Player::has_buff(Buffstat::Id stat) const {
 
 bool Player::is_riding_battleship() const {
     return has_mount() && get_mount().get_itemid() == SkillId::BATTLE_SHIP_ITEM;
+}
+
+void Player::begin_battleship_summon() {
+    // The effect layer plays the skill's `effect` frames at the caster's attack-speed rate;
+    // the rider boards once frame 5 has played, so sum frames 0..5 of its WZ delays.
+    img::node effect =
+        img::wz::skill["522.img"]["skill"]["5221006"]["effect"];
+    uint16_t effect_ms = 0;
+    for (int frame = 0; frame <= 5; ++frame) {
+        int64_t delay =
+            effect[std::to_string(frame)]["delay"].get_integer(0);
+        effect_ms += static_cast<uint16_t>(delay > 0 ? delay : 100);
+    }
+
+    battleship_board_delay_ = effect_ms;
+    battleship_board_speed_ = get_real_attackspeed();
+    battleship_board_pending_ = false;
+}
+
+void Player::update_battleship_board() {
+    if (battleship_board_delay_ == 0) {
+        return;
+    }
+
+    const uint16_t step = static_cast<uint16_t>(
+        Constants::TIMESTEP * battleship_board_speed_);
+
+    if (step < battleship_board_delay_) {
+        battleship_board_delay_ -= step;
+        return;
+    }
+
+    battleship_board_delay_ = 0;
+    if (battleship_board_pending_) {
+        battleship_board_pending_ = false;
+        set_mount(SkillId::BATTLE_SHIP_ITEM, true);
+    }
 }
 
 int32_t Player::get_battleship_hp() const {
@@ -980,6 +1031,19 @@ void Player::set_climb_cooldown(const Ladder *exclude) {
 }
 
 bool Player::can_climb(const Ladder *ladder) const {
+    // Riding a mount up a rope or ladder needs that mount's own climbing artwork. A mount
+    // archive without the matching action (e.g. the battleship 01932000, which has neither
+    // ladder nor rope) stays on the ground instead of sliding up in a standing pose.
+    if (ladder && has_mount()) {
+        const Mount &mount = get_mount();
+        const bool artwork =
+            ladder->is_ladder() ? mount.has_action("ladder")
+                                : mount.has_action("rope");
+        if (!artwork) {
+            return false;
+        }
+    }
+
     if (!climb_cooldown_) {
         return true;
     }

@@ -144,6 +144,10 @@ constexpr float SHADOW_PARTNER_SLIDE_MS = 80.0f;
 // opacity ramp only; the buff itself is off from the first frame of the fade.
 constexpr uint16_t SHADOW_PARTNER_FADE_MS = 400;
 
+// After 武装 (5221006)'s summon effect plays through the ship frame, the mounted sprite fades
+// in over this long instead of popping onto the field.
+constexpr uint16_t BATTLESHIP_MOUNT_FADE_MS = 400;
+
 // How long a body that has just leapt off a rope or ladder is kept from grabbing that same one back.
 // A leap leaves along the rope rather than past an end of it, and the key is still held, so without
 // this the next frame undoes the jump. Other ropes stay grabbable during the cooldown so a mid-air
@@ -267,6 +271,14 @@ constexpr float STAR_ARC_BOW = 16.0f;
 constexpr float STAR_ARC_BOW_SPINLESS = 30.0f;
 constexpr float STAR_ARC_BOW_STEP = 6.0f;
 constexpr double STAR_ARC_FULL_BOW_DISTANCE = 120.0;
+
+// Glow underlay for arc-flying stars. A throwing star sprite is a thin sliver (金钱镖 2070005 is
+// 48x9) and flies fast, so it barely registers on screen. Each star draws its own texture once,
+// enlarged by this scale and at this low opacity, underneath the solid frame - which reads as a
+// halo/outline that thickens the silhouette without a real bloom (textures shade multiply-only, so
+// they can darken/tint but never brighten). Only ArcBullet enables it; straight bolts stay plain.
+constexpr float STAR_GLOW_SCALE = 1.8f;
+constexpr float STAR_GLOW_OPACITY = 0.45f;
 
 // How far into its flight a star that never hits anything climbs before it stops rising. An
 // unaimed throw has no victim to return to, so past this point the bow holds flat and the star

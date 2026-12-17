@@ -1433,6 +1433,10 @@ void Combat::apply_move(const SpecialMove &move, bool close, int32_t charge_ms) 
 #endif
 
         move.apply_useeffects(player_);
+        if (moveid == SkillId::Id::BATTLE_SHIP) {
+            // The rider boards only after the summon effect reaches its ship frame.
+            player_.begin_battleship_summon();
+        }
         if (player_.is_climbing()) {
             // The cast action runs off-screen: lock only skills that also lock ground movement,
             // without making attacking_ prevent damage from releasing the rope.

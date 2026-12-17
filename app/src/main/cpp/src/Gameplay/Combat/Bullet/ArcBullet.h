@@ -48,6 +48,7 @@ protected:
                        double ydelta) override;
     void on_arrival() override;
     double draw_offset(float alpha) const override;
+    void draw_glow(const DrawArgument &args, float alpha) const override;
 
 private:
     ArcOffset arc_;

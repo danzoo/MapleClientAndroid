@@ -149,6 +149,10 @@ public:
     // Whether the battleship mount is currently out (ride buff active).
     bool is_riding_battleship() const;
 
+    // 武装 (5221006) cast locally: the rider boards only after the summon effect has played
+    // through frame 5, then the mounted sprite fades in.
+    void begin_battleship_summon();
+
     // Current battleship durability from the server's 5221999 cooldown marker,
     // and the full value derived from the character level and 武装 skill level.
     int32_t get_battleship_hp() const;
@@ -291,6 +295,9 @@ private:
     // Apply/release the placement prone pose around the attack action it rides on.
     void update_prone_cast();
 
+    // Count down the 5221006 summon effect and attach the waiting battleship when it finishes.
+    void update_battleship_board();
+
     // 轻羽鞋 (5201005): cap the fall speed while the buff lasts and clock the WZ `special`
     // (airborne) and one-shot `finish` (landing) runs.
     void update_wings();
@@ -345,6 +352,13 @@ private:
     // and whether the prone state currently on screen is this forced one.
     TimedBool prone_cast_;
     bool prone_cast_forced_ = false;
+
+    // 武装 (5221006): the summon effect's frames 0..5 must play before the mount appears.
+    // The delay counts the effect's own WZ milliseconds at the rate it is played back, and
+    // remembers whether the server's buff packet already arrived while waiting.
+    uint16_t battleship_board_delay_ = 0;
+    float battleship_board_speed_ = 1.0f;
+    bool battleship_board_pending_ = false;
 
     // 轻羽鞋 art comes from Skill.wz/520.img/5201005; both runs load on the first buff.
     Animation wings_special_;

@@ -60,6 +60,38 @@ const Animation &shadow_partner_animation(Stance::Id stance) {
 
     return cache.emplace(key, Animation(src)).first->second;
 }
+
+// 武装 (5221006) carries a paired use effect: `effect` is the flash/summon and `effect0` the
+// light burst that starts after its blank lead-in. The skill plays both in step on cast;
+// dismissing the battleship replays the same pair from the start.
+const Animation &battleship_effect_animation() {
+    static const Animation effect =
+        Animation(img::wz::skill["522.img"]["skill"]["5221006"]["effect"]);
+    return effect;
+}
+
+const Animation &battleship_effect0_animation() {
+    static const Animation effect =
+        Animation(img::wz::skill["522.img"]["skill"]["5221006"]["effect0"]);
+    return effect;
+}
+
+// Time the dismiss effect takes to play through frame 5, at its authored rate; the mount
+// detaches when that frame finishes, mirroring how boarding waits for `effect` frame 5 too.
+uint16_t battleship_leave_delay_ms() {
+    static const uint16_t delay = [] {
+        img::node node =
+            img::wz::skill["522.img"]["skill"]["5221006"]["effect"];
+        uint16_t total = 0;
+        for (int frame = 0; frame <= 5; ++frame) {
+            int64_t frame_delay =
+                node[std::to_string(frame)]["delay"].get_integer(0);
+            total += static_cast<uint16_t>(frame_delay > 0 ? frame_delay : 100);
+        }
+        return total;
+    }();
+    return delay;
+}
 }  // namespace
 
 Char::Char(int32_t o, const CharLook &lk, const std::string &name) :
@@ -88,8 +120,15 @@ void Char::draw(double viewx, double viewy, float alpha) const {
             alpha);
     }
 
+    // Boarding fade: the summoned ship and its rider ramp in together.
+    const float mount_opacity =
+        mount_fade_ms_ > 0
+            ? 1.0f - static_cast<float>(mount_fade_ms_)
+                         / static_cast<float>(Constants::BATTLESHIP_MOUNT_FADE_MS)
+            : 1.0f;
+
     if (mount_.is_drawable()) {
-        mount_.draw_rear(DrawArgument(absp, facing_right_));
+        mount_.draw_rear(DrawArgument(absp, facing_right_, mount_opacity));
     }
 
     if (shadow_partner_ || shadow_fade_ms_ > 0) {
@@ -121,6 +160,10 @@ void Char::draw(double viewx, double viewy, float alpha) const {
         color = Color::Code::CWHITE;
     }
 
+    if (mount_opacity < 1.0f) {
+        color = Color(color.r(), color.g(), color.b(), color.a() * mount_opacity);
+    }
+
     Point<int16_t> lookpos = absp;
     if (mount_.is_drawable()) {
         // Seat the rider so its navel meets the mount frame's map/navel point;
@@ -137,7 +180,7 @@ void Char::draw(double viewx, double viewy, float alpha) const {
     look_.draw(DrawArgument(lookpos, color), alpha);
 
     if (mount_.is_drawable()) {
-        mount_.draw_front(DrawArgument(absp, facing_right_));
+        mount_.draw_front(DrawArgument(absp, facing_right_, mount_opacity));
     }
 
     after_image_.draw(look_.get_frame(),
@@ -261,6 +304,20 @@ bool Char::update(const Physics &physics, float speed) {
     hit_reaction_.update();
     iron_body_.update();
 
+    if (mount_fade_ms_ > 0) {
+        mount_fade_ms_ = mount_fade_ms_ > Constants::TIMESTEP
+                             ? static_cast<uint16_t>(mount_fade_ms_ - Constants::TIMESTEP)
+                             : 0;
+    }
+
+    if (mount_dismiss_pending_) {
+        if (mount_dismiss_ms_ > Constants::TIMESTEP) {
+            mount_dismiss_ms_ -= Constants::TIMESTEP;
+        } else {
+            clear_mount();
+        }
+    }
+
     // Hold the hit expression (the F1 face) for the whole hit window. CharLook reverts a
     // non-default expression after one animation cycle, so re-applying it every frame keeps the
     // face visible while the character flashes. Only damage actually taken sets hit_reaction_,
@@ -295,8 +352,31 @@ bool Char::update(const Physics &physics, float speed) {
 
     after_image_.update(look_.get_frame(), stancespeed);
 
-    bool aniend = look_.update(stancespeed);
-    mount_.update(look_.get_stance(), look_.get_action(), stancespeed);
+    // A mounted rider keeps its standing pose while walking or lying down (see body_stance),
+    // so the look no longer reports the stance the mount picks its own action from and the
+    // mount would tread in place under a moving rider or stand under a lying one. It is
+    // handed the stance the look would have carried were the body striding or lying. A swing
+    // owns the pose, and then the mount follows the look as it always has.
+    const bool pose_held_by_mount =
+        mount_.is_drawable() && !attacking_
+        && (state_ == State::WALK || state_ == State::PRONE);
+
+    // The distance-based rate paces a stride. The rider's pose is a stand now, so that rate
+    // belongs to the mount alone; advanced by it, the idle breathing would speed up with the
+    // mount's own speed instead of with the clock.
+    const uint16_t look_speed =
+        pose_held_by_mount ? Constants::TIMESTEP : stancespeed;
+
+    bool aniend = look_.update(look_speed);
+
+    // Read after the update, as the mount always has: the look may have finished an action and
+    // settled back to a stance during this tick.
+    const Stance::Id stride =
+        pose_held_by_mount
+            ? look_.get_equips().adjust_stance(Stance::by_state(state_))
+            : look_.get_stance();
+
+    mount_.update(stride, look_.get_action(), stancespeed);
 
     return aniend;
 }
@@ -536,21 +616,29 @@ void Char::attack(const std::string &action) {
     look_.set_action(action);
 
     attacking_ = true;
-    look_.set_alerted(5000);
+    // A mounted rider stays in its riding pose after a swing: the mount carries the attack
+    // motion, so the post-attack alert (breathing) brace would only stack on top of it.
+    if (!mount_.is_drawable()) {
+        look_.set_alerted(5000);
+    }
 }
 
 void Char::attack(Stance::Id stance) {
     look_.attack(stance);
 
     attacking_ = true;
-    look_.set_alerted(5000);
+    if (!mount_.is_drawable()) {
+        look_.set_alerted(5000);
+    }
 }
 
 void Char::attack(bool degenerate) {
     look_.attack(degenerate);
 
     attacking_ = true;
-    look_.set_alerted(5000);
+    if (!mount_.is_drawable()) {
+        look_.set_alerted(5000);
+    }
 }
 
 void Char::set_afterimage(int32_t skill_id) {
@@ -613,8 +701,20 @@ void Char::set_direction(bool f) {
 void Char::set_state(State st) {
     state_ = st;
 
-    Stance::Id stance = Stance::by_state(state_);
-    look_.set_stance(stance);
+    look_.set_stance(body_stance(state_));
+}
+
+Stance::Id Char::body_stance(State st) const {
+    // A mounted rider does not stride or lie down: the walk cycle and the prone pose belong
+    // to the mount, so those states hold the body in its standing pose. The test is on the
+    // artwork rather than on the item, so a mount with no archive to draw falls back to the
+    // ordinary walk or prone instead of sliding a standing figure across the ground.
+    if (mount_.is_drawable()
+        && (st == State::WALK || st == State::PRONE)) {
+        return Stance::Id::STAND1;
+    }
+
+    return Stance::by_state(st);
 }
 
 void Char::add_pet(uint8_t index,
@@ -754,12 +854,54 @@ Weapon::Type Char::get_weapontype() const {
     return WeaponData::get(weapon_id).get_type();
 }
 
-void Char::set_mount(int32_t itemid) {
+void Char::set_mount(int32_t itemid, bool fade_in) {
+    const bool already_mounted =
+        mount_.is_drawable() && mount_.get_itemid() == itemid;
+    mount_dismiss_ms_ = 0;
+    mount_dismiss_pending_ = false;
     mount_.set(itemid);
+    // A mounted rider holds its seat instead of playing the idle stand's breathing frames;
+    // the mount's own animation supplies the motion.
+    look_.set_stand_still(mount_.is_drawable());
+    // Mounting or dismounting mid-walk leaves the state unchanged, so the pose of a mounted
+    // walk has to be re-applied here rather than waiting for the next state transition.
+    look_.set_stance(body_stance(state_));
+    if (fade_in && !already_mounted && mount_.is_drawable()) {
+        mount_fade_ms_ = Constants::BATTLESHIP_MOUNT_FADE_MS;
+    } else if (!mount_.is_drawable()) {
+        mount_fade_ms_ = 0;
+    }
 }
 
 void Char::clear_mount() {
     mount_.clear();
+    mount_fade_ms_ = 0;
+    mount_dismiss_ms_ = 0;
+    mount_dismiss_pending_ = false;
+    look_.set_stand_still(false);
+    look_.set_stance(body_stance(state_));
+}
+
+void Char::dismiss_mount() {
+    if (!mount_.is_drawable()
+        || mount_.get_itemid() != SkillId::BATTLE_SHIP_ITEM) {
+        clear_mount();
+        return;
+    }
+
+    if (mount_dismiss_pending_) {
+        return;
+    }
+
+    // Replay 武装 (5221006)'s effect pair at the authored rate (not paced by attack speed);
+    // the ship stays under the rider until effect has played through frame 5.
+    img::node node = img::wz::skill["522.img"]["skill"]["5221006"]["effect0"];
+    effects_.add(battleship_effect_animation(), DrawArgument(facing_right_), 0);
+    effects_.add(battleship_effect0_animation(),
+                 DrawArgument(facing_right_),
+                 static_cast<int8_t>(node["z"].get_integer(-1)));
+    mount_dismiss_ms_ = battleship_leave_delay_ms();
+    mount_dismiss_pending_ = true;
 }
 
 bool Char::has_mount() const {
