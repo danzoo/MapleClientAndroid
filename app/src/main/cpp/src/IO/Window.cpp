@@ -399,6 +399,10 @@ namespace ms {
         return hold_press;
     }
 
+    bool Window::is_touch_down() const {
+        return active_touches > 0;
+    }
+
     void Window::move_cursor(double x, double y) {
         Point<double_t> ui_pos = to_ui(x, y);
         auto pos = Point<int16_t>(static_cast<int16_t>(ui_pos.x()),

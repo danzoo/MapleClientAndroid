@@ -21,6 +21,7 @@
 #include "../Net/Packets/GameplayPackets.h"
 #include "OptionalCreator.h"
 #include "UI.h"
+#include "Window.h"
 #include "NativeChat.h"
 #include "NativeNpcTalk.h"
 #include "UITypes/UIBuffList.h"
@@ -234,6 +235,22 @@ namespace ms {
                 }
             }
         }
+
+        if (tooltip_) {
+            const UIElement *notice = get(UIElement::Type::NOTICE);
+            const bool aside = notice && notice->is_active();
+
+            if (tooltip_->get().update(!aside && Window::get().is_touch_down(),
+                                       UI::get().get_cursor_position())) {
+                tooltip_version_++;
+            }
+        }
+
+        // A finger that lifted without its press reaching a control (a scroll, a cancel) must not
+        // leave the next press owned by a control that is no longer held.
+        if (!Window::get().is_touch_down()) {
+            tooltip_press_held_ = false;
+        }
     }
 
     bool UIStateGame::drop_icon(const Icon &icon, Point<int16_t> pos) {
@@ -265,6 +282,14 @@ namespace ms {
     }
 
     void UIStateGame::doubleclick(Point<int16_t> pos) {
+        // A press the preview's controls took is theirs alone: a second tap on one is another
+        // press of that control, not a double-click on the window the preview floats over.
+        if (tooltip_claimed_press_) {
+            tooltip_claimed_press_ = false;
+
+            return;
+        }
+
         if (UIElement *front = get_front(pos)) {
             front->doubleclick(pos);
             dragged_icon_ = {};  //Fix UIItemInventory crash when doubleclick equipment happens after dragging
@@ -480,6 +505,8 @@ namespace ms {
         bool clicked = cursorstate == Cursor::State::CLICKING
                        || cursorstate == Cursor::State::VSCROLL_IDLE;
 
+        tooltip_claimed_press_ = false;
+
         // A preview raised for the native window carries a column of controls, and it stands wherever
         // the panel falls - over the window that raised it, over another window, over the map. So the
         // press has to be read here, before the cursor is handed to whatever lies under it: asked
@@ -488,21 +515,58 @@ namespace ms {
         // While the preview is aside for a question of its own raising (see draw), its controls are
         // not on show, so they must not answer the press meant for that question's buttons.
         const UIElement *notice = get(UIElement::Type::NOTICE);
-        if (tooltip_ && !(notice && notice->is_active())) {
+        const bool aside = notice && notice->is_active();
+        const bool touch_down = Window::get().is_touch_down();
+
+        if (clicked) {
+            if (tooltip_ && !aside && tooltip_->get().action_at(cursorpos)) {
+                Tooltip &tooltip = tooltip_->get();
+
+                NativeChat::sink();
+                tooltip_claimed_press_ = true;
+                tooltip_press_held_ = false;
+
+                // A click that arrives while the finger is still on the screen is the touch layer
+                // committing a hold, not a lift: a repeating control is already firing on its own,
+                // and the others wait for the finger to come up.
+                if (!touch_down && tooltip.press_action(cursorpos)) {
+                    tooltip_version_++;
+                }
+
+                // The preview stays up. Its control spends one piece of a stack a press, so the
+                // next press is the next piece; putting the panel down would make the player point
+                // at the bag again for every one of them.
+                return Cursor::State::IDLE;
+            }
+
+            // The control the finger went down on has gone while it was held - the last piece of a
+            // stack was spent, or the preview was replaced. The lift still belongs to it and not to
+            // whatever window the preview was floating over.
+            if (!aside && tooltip_press_held_ && !touch_down) {
+                NativeChat::sink();
+                tooltip_claimed_press_ = true;
+                tooltip_press_held_ = false;
+
+                return Cursor::State::IDLE;
+            }
+        }
+        else if (tooltip_ && !aside) {
             Tooltip &tooltip = tooltip_->get();
 
-            if (clicked) {
-                if (tooltip.press_action(cursorpos)) {
-                    NativeChat::sink();
+            if (tooltip.action_at(cursorpos)) {
+                if (touch_down) {
+                    tooltip_press_held_ = true;
 
-                    // The preview stays up. Its control spends one piece of a stack a press, so the
-                    // next press is the next piece; putting the panel down would make the player
-                    // point at the bag again for every one of them.
-                    return Cursor::State::IDLE;
+                    if (tooltip.touch_action(cursorpos)) {
+                        tooltip_version_++;
+                    }
                 }
-            }
-            else if (tooltip.action_at(cursorpos)) {
+
                 return Cursor::State::CAN_CLICK;
+            }
+
+            if (touch_down) {
+                tooltip_press_held_ = false;
             }
         }
 
@@ -684,7 +748,8 @@ namespace ms {
     }
 
     void UIStateGame::add_tooltip_action(std::string label,
-                                         std::function<void()> on_pressed) {
+                                         std::function<void()> on_pressed,
+                                         bool repeatable) {
         if (!tooltip_) {
             return;
         }
@@ -692,7 +757,7 @@ namespace ms {
         // The control is recorded while the preview is written out, so asking for it means the
         // preview has to be written out again - otherwise it would never reach the screen, and its
         // place on the screen would never be known well enough to be pressed.
-        tooltip_->get().add_action(std::move(label), std::move(on_pressed));
+        tooltip_->get().add_action(std::move(label), std::move(on_pressed), repeatable);
         tooltip_version_++;
     }
 

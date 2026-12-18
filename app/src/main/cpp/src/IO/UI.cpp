@@ -531,8 +531,9 @@ namespace ms {
     }
 
     void UI::add_tooltip_action(std::string label,
-                                std::function<void()> on_pressed) {
-        state_->add_tooltip_action(std::move(label), std::move(on_pressed));
+                                std::function<void()> on_pressed,
+                                bool repeatable) {
+        state_->add_tooltip_action(std::move(label), std::move(on_pressed), repeatable);
     }
 
     void UI::show_skill(Tooltip::Parent parent,

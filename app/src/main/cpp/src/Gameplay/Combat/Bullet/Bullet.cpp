@@ -124,10 +124,14 @@ double Bullet::draw_offset(float) const {
 
 void Bullet::draw_glow(const DrawArgument &, float) const {}
 
+float Bullet::spin_angle(float) const {
+    return 0.0f;
+}
+
 void Bullet::draw(double viewx, double viewy, float alpha) const {
     Point<int16_t> bulletpos = move_obj_.get_absolute(viewx, viewy, alpha);
     bulletpos.shift_y(static_cast<int16_t>(std::lround(draw_offset(alpha))));
-    DrawArgument args(angle_, bulletpos, flip_, 1.0f);
+    DrawArgument args(angle_ + spin_angle(alpha), bulletpos, flip_, 1.0f);
     draw_glow(args, alpha);
     animation_.draw(args, alpha);
 }

@@ -669,11 +669,20 @@ int8_t Mob::update(const Physics &physics) {
                     // flinch but let this drive run out, so the mob does not slide farther with
                     // every line.
                     if (knockback_remaining_ > 0) {
-                        const double kbaccel = phobj_.onground
-                                                   ? Constants::MOB_KNOCKBACK_ACCEL
-                                                   : Constants::MOB_KNOCKBACK_ACCEL_AIR;
-                        phobj_.hforce = flip_ ? -kbaccel : kbaccel;
+                        if (knockback_slide_ != 0.0) {
+                            phobj_.hspeed = knockback_slide_;
+                            phobj_.hforce = 0.0;
+                        } else {
+                            const double kbaccel =
+                                phobj_.onground ? Constants::MOB_KNOCKBACK_ACCEL
+                                                : Constants::MOB_KNOCKBACK_ACCEL_AIR;
+                            phobj_.hforce = flip_ ? -kbaccel : kbaccel;
+                        }
                     } else {
+                        if (knockback_slide_ != 0.0) {
+                            phobj_.hspeed = 0.0;
+                            knockback_slide_ = 0.0;
+                        }
                         phobj_.hforce = 0.0;
                     }
 
@@ -815,6 +824,7 @@ int8_t Mob::update(const Physics &physics) {
                     // one has landed, then runs the usual recovery beat.
                     case Stance::HIT:
                         next = counter_ > Constants::MOB_WANDER_MS
+                               && knockback_remaining_ <= 0
                                && !has_pending_hits();
                         break;
                     case Stance::JUMP: next = leftground; break;
@@ -1762,7 +1772,8 @@ void Mob::apply_damage(int32_t damage,
                        bool toleft,
                        uint8_t knockback,
                        int16_t push_target_x,
-                       uint64_t attack_id) {
+                       uint64_t attack_id,
+                       uint8_t knockback_chance) {
     if (!can_receive_hit()) {
         return;
     }
@@ -1792,6 +1803,9 @@ void Mob::apply_damage(int32_t damage,
         apply_death();
     } else if (control_ && is_alive() && !is_boss_
                && (damage >= knockback_
+                   || (knockback_chance > 0
+                       && randomizer_.below(static_cast<float>(knockback_chance)
+                                            / 100.0f))
                    || (attack_id != 0 && attack_id == last_knockback_attack_))) {
         const bool same_attack = attack_id != 0
                                  && attack_id == last_knockback_attack_;
@@ -1816,13 +1830,23 @@ void Mob::apply_damage(int32_t damage,
         if (!same_attack) {
             last_knockback_attack_ = attack_id;
             knockback_remaining_ = Constants::MOB_HIT_GRACE_MS;
+            knockback_slide_ = 0.0;
 
             // The swung weapon's own push, from its img: only bow and crossbow files carry the
-            // key, and it rides on top of the flinch as a one-off shove, so their swings slide a
-            // mob further while every other weapon keeps the base flinch untouched.
+            // key, and it slides at a steady speed so the distance stays proportional to the
+            // points (Power Knockback triples them). Once the speed cap binds, the slide simply
+            // runs longer to cover the same distance.
             if (knockback && can_move_ && !is_frozen()) {
-                phobj_.hspeed += (toleft ? -1.0 : 1.0)
-                                 * knockback * Constants::MOB_KNOCKBACK_SHOVE;
+                const double raw_speed =
+                    knockback * Constants::MOB_KNOCKBACK_SHOVE;
+                const double speed =
+                    std::min(raw_speed, Constants::MOB_KNOCKBACK_MAX_SPEED);
+                const double travel = knockback * Constants::MOB_KNOCKBACK_TRAVEL;
+                const auto slide_ms = static_cast<int16_t>(std::lround(
+                    speed > 0.0 ? travel / speed * 1000.0 : 0.0));
+                knockback_slide_ = (toleft ? -1.0 : 1.0) * speed;
+                knockback_remaining_ =
+                    std::max<int16_t>(Constants::MOB_HIT_GRACE_MS, slide_ms);
             }
         }
 

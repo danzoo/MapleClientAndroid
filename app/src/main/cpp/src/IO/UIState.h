@@ -99,7 +99,8 @@ public:
     // there. Adding one does not rebuild anything by itself; the window asks for the preview afresh
     // when it wants the controls to appear.
     virtual void add_tooltip_action(std::string label,
-                                    std::function<void()> on_pressed) {}
+                                    std::function<void()> on_pressed,
+                                    bool repeatable = false) {}
 
     virtual void show_skill(Tooltip::Parent parent,
                             int32_t skill_id,

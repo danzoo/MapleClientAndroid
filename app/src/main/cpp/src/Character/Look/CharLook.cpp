@@ -50,6 +50,7 @@ namespace ms {
         action_ = nullptr;
         actionstr_ = "";
         actframe_ = 0;
+        loop_action_ = false;
 
         attack_sound_ = Sound();
         attack_sound_frame_ = 0;
@@ -681,7 +682,20 @@ namespace ms {
                 st_elapsed_ = timestep - delta;
                 actframe_ = draw_info_.next_action_frame(actionstr_, actframe_);
 
-                if (actframe_ > 0) {
+                if (actframe_ == 0 && loop_action_) {
+                    action_ = draw_info_.get_action(actionstr_, 0);
+
+                    if (action_ != nullptr) {
+                        actframe_ = 0;
+                        stance_.set(action_->get_stance());
+                        st_frame_.set(action_->get_frame());
+                    } else {
+                        aniend = true;
+                        loop_action_ = false;
+                        actionstr_ = "";
+                        set_stance(Stance::Id::STAND1);
+                    }
+                } else if (actframe_ > 0) {
                     action_ = draw_info_.get_action(actionstr_, actframe_);
 
                     float threshold = static_cast<float>(delta) / timestep;
@@ -1051,6 +1065,8 @@ namespace ms {
     }
 
     void CharLook::set_action(const std::string &acstr) {
+        loop_action_ = false;
+
         if (acstr == actionstr_ || acstr.empty()) {
             return;
         }
@@ -1069,6 +1085,29 @@ namespace ms {
                 st_frame_.set(action_->get_frame());
             }
         }
+    }
+
+    void CharLook::set_looping_action(const std::string &acstr) {
+        if (acstr.empty()) {
+            return;
+        }
+
+        set_action(acstr);
+        loop_action_ = action_ != nullptr;
+    }
+
+    void CharLook::stop_looping_action() {
+        if (!loop_action_) {
+            return;
+        }
+
+        loop_action_ = false;
+        action_ = nullptr;
+        actionstr_ = "";
+        actframe_ = 0;
+        set_stance(Stance::Id::STAND1);
+        st_frame_.set(0);
+        st_elapsed_ = 0;
     }
 
     const std::string &CharLook::get_action() const {

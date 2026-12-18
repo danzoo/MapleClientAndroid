@@ -69,8 +69,14 @@ public:
     // handle (0 when unavailable); hand it to stop_channel() to end the loop.
     uint32_t play_loop(float volume = 1.0f) const;
 
+    // Playback length of this sample in seconds; 0 when unknown/invalid.
+    double duration_seconds() const;
+
     // Stop a looping channel started by play_loop().
     static void stop_channel(uint32_t channel);
+
+    // Fade a channel's volume to zero over fade_ms and stop it when the slide ends.
+    static void fade_out_channel(uint32_t channel, uint32_t fade_ms);
 
     static Error init();
     static void close();

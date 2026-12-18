@@ -86,6 +86,9 @@ struct Attack {
     // The swung weapon's push, straight from its img (knockback points). 0 unless a bow or
     // crossbow is the one swinging - those files carry the key and nothing else's do.
     uint8_t knockback = 0;
+    // Percent chance to force the knockback reaction even when the victim's `pushed`
+    // threshold is above the damage; Power Knockback reads it from the skill's `prop`.
+    uint8_t knockback_chance = 0;
 };
 
 // an attack coming from a mob
@@ -160,6 +163,7 @@ struct AttackResult {
         toleft = attack.toleft;
         shootdistance = attack.shootdistance;
         knockback = attack.knockback;
+        knockback_chance = attack.knockback_chance;
         charge = attack.charge;
         charge_fraction = attack.charge_fraction;
     }
@@ -182,6 +186,7 @@ struct AttackResult {
     bool toleft = false;
     int16_t shootdistance = 0;
     uint8_t knockback = 0;
+    uint8_t knockback_chance = 0;
     std::unordered_map<int32_t, std::vector<std::pair<int32_t, bool>>>
         damage_lines;
     // Where each attacked mob actually stood when the blow was worked out. The server never

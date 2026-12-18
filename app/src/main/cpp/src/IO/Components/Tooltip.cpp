@@ -17,17 +17,25 @@
 
 #include <imgwz/wz.hpp>
 
+#include <algorithm>
+
+#include "../../Audio/Audio.h"
+#include "../../Constants.h"
+
 namespace ms {
     Tooltip::Tooltip() {
-        action_plate_ =
-            img::wz::ui["Basic.img"]["BtOK4"]["normal"]["0"];
+        img::node button = img::wz::ui["UIWindow2.img"]["BtBigOrange_68_35"];
+        action_plate_ = button["enable"];
+        action_pressed_plate_ = button["pressed"];
     }
 
     void Tooltip::add_action(std::string label,
-                             std::function<void()> on_pressed) {
+                             std::function<void()> on_pressed,
+                             bool repeatable) {
         Action action;
         action.label = std::move(label);
         action.on_pressed = std::move(on_pressed);
+        action.repeatable = repeatable;
 
         // The box is written when the art goes out, and the art has not gone out yet for this
         // control. Leaving the last one standing would answer a press where nothing can be seen.
@@ -36,34 +44,141 @@ namespace ms {
 
     void Tooltip::clear_actions() {
         actions_.clear();
+        touched_index_ = -1;
+        hold_ms_ = 0;
+        repeat_ms_ = 0;
+        hold_fired_ = false;
+        flash_index_ = -1;
+        flash_ms_ = 0;
     }
 
-    bool Tooltip::action_at(Point<int16_t> cursorpos) const {
-        for (const Action &action : actions_) {
+    int Tooltip::action_index_at(Point<int16_t> cursorpos) const {
+        for (size_t i = 0; i < actions_.size(); i++) {
+            const Action &action = actions_[i];
+
             if (action.on_pressed && action.rect.contains(cursorpos)) {
-                return true;
+                return static_cast<int>(i);
             }
         }
 
-        return false;
+        return -1;
+    }
+
+    bool Tooltip::action_at(Point<int16_t> cursorpos) const {
+        return action_index_at(cursorpos) >= 0;
     }
 
     bool Tooltip::press_action(Point<int16_t> cursorpos) {
-        for (Action &action : actions_) {
-            if (!action.on_pressed || !action.rect.contains(cursorpos)) {
-                continue;
-            }
+        const int index = action_index_at(cursorpos);
 
-            // A copy, not the list's own: a control may ask for a preview of its own, which writes
-            // this list from the front and would take the call being run out from under it. Copied
-            // rather than moved so the control is still there for the next press.
-            std::function<void()> on_pressed = action.on_pressed;
-            on_pressed();
+        if (index < 0) {
+            return false;
+        }
+
+        // A hold that already fired its repeats does not spend one more piece when the finger lifts.
+        const bool spent = index == touched_index_ && hold_fired_;
+
+        touched_index_ = -1;
+        hold_ms_ = 0;
+        repeat_ms_ = 0;
+        hold_fired_ = false;
+        flash_index_ = static_cast<int16_t>(index);
+        flash_ms_ = ACTION_FLASH_MS;
+
+        if (spent) {
+            return true;
+        }
+
+        Sound(Sound::Name::BUTTON_CLICK).play();
+
+        // A copy, not the list's own: a control may ask for a preview of its own, which writes
+        // this list from the front and would take the call being run out from under it. Copied
+        // rather than moved so the control is still there for the next press.
+        std::function<void()> on_pressed = actions_[index].on_pressed;
+        on_pressed();
+
+        return true;
+    }
+
+    bool Tooltip::touch_action(Point<int16_t> cursorpos) {
+        const int index = action_index_at(cursorpos);
+
+        if (index == touched_index_) {
+            return false;
+        }
+
+        touched_index_ = static_cast<int16_t>(index);
+        hold_ms_ = 0;
+        repeat_ms_ = 0;
+        hold_fired_ = false;
+
+        return true;
+    }
+
+    bool Tooltip::update(bool touch_down, Point<int16_t> cursorpos) {
+        bool changed = false;
+
+        if (flash_ms_ > 0) {
+            flash_ms_ = flash_ms_ > Constants::TIMESTEP
+                            ? static_cast<uint16_t>(flash_ms_ - Constants::TIMESTEP)
+                            : 0;
+
+            if (flash_ms_ == 0) {
+                flash_index_ = -1;
+                changed = true;
+            }
+        }
+
+        if (touched_index_ < 0) {
+            return changed;
+        }
+
+        if (!touch_down || action_index_at(cursorpos) != touched_index_) {
+            touched_index_ = -1;
+            hold_ms_ = 0;
+            repeat_ms_ = 0;
+            hold_fired_ = false;
 
             return true;
         }
 
-        return false;
+        Action &action = actions_[touched_index_];
+        bool first_fire = false;
+
+        if (hold_ms_ < HOLD_DELAY_MS) {
+            hold_ms_ = static_cast<uint16_t>(
+                std::min<int>(HOLD_DELAY_MS, hold_ms_ + Constants::TIMESTEP));
+
+            if (hold_ms_ < HOLD_DELAY_MS || !action.repeatable) {
+                return changed;
+            }
+
+            hold_fired_ = true;
+            repeat_ms_ = HOLD_REPEAT_MS;
+            first_fire = true;
+        } else if (action.repeatable) {
+            if (repeat_ms_ > Constants::TIMESTEP) {
+                repeat_ms_ = static_cast<uint16_t>(repeat_ms_ - Constants::TIMESTEP);
+                return changed;
+            }
+
+            repeat_ms_ = HOLD_REPEAT_MS;
+        } else {
+            return changed;
+        }
+
+        // The first repeat is the press arriving while the finger stays down; later ones are just
+        // the control firing again and do not play the click over and over.
+        if (first_fire) {
+            Sound(Sound::Name::BUTTON_CLICK).play();
+        }
+
+        // A repeat takes the same safe route as a press: copied, because the control may rebuild
+        // the column from inside its callback.
+        std::function<void()> on_pressed = action.on_pressed;
+        on_pressed();
+
+        return changed;
     }
 
     int16_t Tooltip::actions_height() const {
@@ -83,12 +198,9 @@ namespace ms {
             return;
         }
 
-        // Each control is the game's own dialog button, at the width the archive has it and grown to
-        // the height of the room it stands in: the rounded corners and the outline are what make it
-        // read as a button, and stretching it to the width of the panel pulls those apart into a
-        // slab. The export cuts the plate to this height, so the corner art comes over whole and the
-        // body alone is what grows - the word lettered into it is a line tall and would stand over
-        // the canvas's own sixteen rows.
+        // Each control is the inventory's orange button at the size the archive has it: the
+        // rounded corners and outline are what make it read as a button, so it is never stretched
+        // to the width or height of the panel.
         const Point<int16_t> size(action_plate_.get_dimensions().x(),
                                   ACTION_HEIGHT);
 
@@ -102,24 +214,33 @@ namespace ms {
         int16_t x = interior.right() - ACTION_INSET - row_width;
         const int16_t y = interior.bottom() - actions_height();
 
-        for (Action &action : actions_) {
+        for (size_t i = 0; i < actions_.size(); i++) {
+            Action &action = actions_[i];
             const Point<int16_t> top_left(x, y);
 
             action.rect = Rectangle<int16_t>(top_left, top_left + size);
 
-            // The plate's own lettering ("OK") is blanked out of the copy the window reads, so the
-            // word shown is this one. Every control reads the same plate: the name is the art's path
-            // in the archive, and the window draws one record per control at its own box.
-            list.picture(action_plate_, DrawArgument(top_left, size),
-                         "BtOK4/normal/0/plate");
+            const bool pressed = static_cast<int16_t>(i) == touched_index_
+                                 || static_cast<int16_t>(i) == flash_index_;
+            const bool use_pressed = pressed && action_pressed_plate_.is_valid();
 
-            // The lettering is black because the plate is the dialog button's own green, whose light
-            // face is what the word has to stand off.
-            action.text = Text(Text::Font::A12B,
+            list.picture(use_pressed ? action_pressed_plate_ : action_plate_,
+                         DrawArgument(top_left, size),
+                         use_pressed ? "BtBigOrange_68_35/pressed"
+                                     : "BtBigOrange_68_35/enable");
+
+            // The lettering is white with a black shadow, the same pairing the inventory puts on
+            // this button, because the orange face is too bright for black ink alone.
+            action.text = Text(Text::Font::A15B,
                                Text::Alignment::CENTER,
-                               Color::Name::BLACK,
+                               Color::Name::WHITE,
                                action.label,
                                size.x());
+            action.shadow = Text(Text::Font::A15B,
+                                 Text::Alignment::CENTER,
+                                 Color::Name::BLACK,
+                                 action.label,
+                                 size.x());
 
             // Centered lettering takes the origin as the middle of the line rather than its start, so
             // the pen is the middle of the plate. The window letters at the baseline, and the ink of
@@ -128,14 +249,15 @@ namespace ms {
             // set down by what he asked for, because the box centered is still a word that reads too
             // high on the button's face.
             const Text::VerticalInk ink = action.text.ink_vertical();
+            const Point<int16_t> origin(
+                top_left.x() + size.x() / 2,
+                top_left.y()
+                    + (size.y() - (ink.bottom - ink.top)) / 2
+                    - ink.top
+                    + ACTION_LABEL_DROP);
 
-            list.text(action.text,
-                      Point<int16_t>(
-                          top_left.x() + size.x() / 2,
-                          top_left.y()
-                              + (size.y() - (ink.bottom - ink.top)) / 2
-                              - ink.top
-                              + ACTION_LABEL_DROP));
+            list.text(action.shadow, origin + Point<int16_t>(1, 1));
+            list.text(action.text, origin);
 
             x += size.x() + ACTION_ROW_GAP;
         }

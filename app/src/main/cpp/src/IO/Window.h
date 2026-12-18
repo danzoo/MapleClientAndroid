@@ -85,6 +85,11 @@ namespace ms {
         // picks up on a hold, cannot tell them apart on its own.
         bool is_hold_press() const;
 
+        // Whether a finger is currently resting on the screen. A press delivered on the way up
+        // cannot tell a tap from the lift of a hold on its own; a control that repeats while
+        // held needs to know whether the finger is still down.
+        bool is_touch_down() const;
+
         // Translate a touch position in surface pixels from the top left into the space the
         // interface is laid out in, undoing the letterbox offset and the interface's own scale.
         Point<double_t> to_ui(double x, double y) const;

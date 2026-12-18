@@ -133,6 +133,8 @@ private:
         // Where the hit sprite goes. Projectile blows pin it to the point the shot stopped or
         // crossed the body at, so the flash replaces the shot's last frame in the same spot.
         HitFlash flash;
+        // Percent chance to force knockback past the victim's `pushed` threshold.
+        uint8_t knockback_chance = 0;
     };
 
     struct Explosion {
@@ -308,11 +310,22 @@ private:
     // Run the move proper; charge_ms is the held time of a charge skill (0 otherwise).
     void cast_move(int32_t move_id, int32_t charge_ms);
 
+    // Hold-to-repeat channel (金属风暴 5221004): press starts the WZ `prepare` charge-up,
+    // the `keydown` loop keeps firing shots until the key is released, and release plays
+    // `keydownend`. Combat owns the timers; Player only owns the rooted pose.
+    void start_channel(const SpecialMove &move);
+    void update_channel();
+    void fire_channel_shot(const SpecialMove &move);
+    void end_channel(bool play_end);
+
     // Replay the weapon's attack sound for every projectile after the first one. Double
     // Throw arms that sound once per cast but releases its two stars one beat apart.
     void schedule_extra_attack_sounds(const SpecialMove &move, const Char &user);
 
-    void apply_move(const SpecialMove &move, bool close = false, int32_t charge_ms = 0);
+    void apply_move(const SpecialMove &move,
+                    bool close = false,
+                    int32_t charge_ms = 0,
+                    bool channel_shot = false);
 
     // Minimum shooting range is checked before choosing an action, against live mobs in the
     // weapon's own melee band; shared by the bow/crossbow, claw and gun close-range fallbacks.
@@ -416,6 +429,13 @@ private:
     int32_t charge_time_ = 0;
     std::chrono::steady_clock::time_point charge_start_;
     Animation charge_ball_;
+
+    // A held channel skill: its id (0 when idle), whether the prepare wind-up finished and
+    // firing has started, and the accumulated WZ-time in prepare / since the last shot.
+    int32_t channel_skill_ = 0;
+    bool channel_firing_ = false;
+    float channel_prepare_elapsed_ = 0.0f;
+    float channel_shot_elapsed_ = 0.0f;
 
     // Minimum repeat-cast throttle; Player separately tracks the actual rope cast action.
     TimedBool rope_skill_delay_;

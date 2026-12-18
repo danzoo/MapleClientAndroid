@@ -262,11 +262,13 @@ public final class NativeTooltip {
             // have. Geometry is left out of that test on purpose: the preview is drawn at the cursor,
             // so touching a new piece first carries the piece being left behind to the new cursor and
             // only then hands over the one being read. Counting that carry as an arrival makes the
-            // old item pop once more on the way to the new.
+            // old item pop once more on the way to the new. Picture asset names are left out as
+            // well: swapping a button between its plain and pressed plate keeps every record in
+            // place and only trades the bitmap behind one of them, which is feedback on the preview
+            // already open rather than a new preview arriving.
             final boolean again = params.alpha > 0.0f
                     && Arrays.equals(without_geometry(ops), without_geometry(nextOps))
-                    && Arrays.equals(texts, nextTexts)
-                    && Arrays.equals(names, nextNames);
+                    && Arrays.equals(texts, nextTexts);
 
             ops = nextOps;
             texts = nextTexts;

@@ -76,6 +76,16 @@ public:
 
     int32_t get_charge_time() const override;
 
+    const ChannelData *get_channel() const override;
+
+    void apply_channel_useeffects(Char &user) const override;
+
+    void start_channel_sound() const override;
+
+    void update_channel_useeffects(uint16_t timestep) const override;
+
+    void stop_channel_useeffects() const override;
+
     int32_t get_id() const override;
 
     ForbidReason can_use(int32_t level,
@@ -121,6 +131,9 @@ private:
     bool over_regular_;
     bool projectile_;
     bool preserve_rectangular_range_;
+    // Multiple applied to the equipped weapon's knockback points, read from the skill img's
+    // `knockback` node; 1 for every skill without one.
+    uint8_t knockback_multiplier_ = 1;
     // WZ `hitOnMob`: hit/0 stays a per-mob hit effect instead of an explosion stage.
     bool hit_on_mob_;
 
@@ -129,6 +142,9 @@ private:
     bool charge_skill_ = false;
     int32_t charge_time_ = 0;
     Rectangle<int16_t> charge_range_;
+
+    // Hold-to-repeat channel (5221004 金属风暴): prepare/keydown/keydown0/keydownend runs.
+    ChannelData channel_;
     // WZ `effect_ship/lt` + `rb`: hitbox replacing the level box while riding the battleship.
     Rectangle<int16_t> ship_range_;
 };

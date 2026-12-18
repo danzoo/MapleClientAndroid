@@ -565,6 +565,18 @@ void GiveForeignBuffHandler::handle_buff(InPacket &recv,
                 character->get().set_shadow_partner(true);
             }
         }
+
+        if (stat == Buffstat::Id::DARKSIGHT) {
+            if (auto character = Stage::get().get_character(cid)) {
+                character->get().set_stealth(true);
+            }
+        }
+
+        if (stat == Buffstat::Id::MORPH) {
+            if (auto character = Stage::get().get_character(cid)) {
+                character->get().set_morph(value);
+            }
+        }
     }
 
     std::cerr << std::endl
@@ -580,6 +592,10 @@ void CancelForeignBuffHandler::handle_buff(InPacket &recv,
             chr->get().remove_magnet_effect();
         } else if (stat == Buffstat::Id::SHADOWPARTNER) {
             chr->get().set_shadow_partner(false);
+        } else if (stat == Buffstat::Id::DARKSIGHT) {
+            chr->get().set_stealth(false);
+        } else if (stat == Buffstat::Id::MORPH) {
+            chr->get().set_morph(0);
         } else if (stat == Buffstat::Id::MONSTER_RIDING) {
             chr->get().dismiss_mount();
         } else {

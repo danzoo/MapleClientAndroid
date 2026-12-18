@@ -113,6 +113,30 @@ struct BombData {
     bool valid() const { return fuse_ms > 0; }
 };
 
+// Hold-to-repeat channel (金属风暴 5221004 / 暴风箭雨 3121004). The WZ `prepare`
+// charge-up plays once on press, `keydown` loops for the whole firing hold (Rapid Fire's
+// muzzle flash, Hurricane's winged wind aura), optional `keydown0` loops behind the
+// caster (Rapid Fire's wings) and `keydownend` plays on release.
+struct ChannelData {
+    Animation prepare;
+    Animation keydown;
+    Animation keydown0;
+    Animation keydownend;
+    std::string action;
+    int32_t prepare_ms = 0;
+    int32_t shot_interval_ms = 0;
+    int8_t prepare_z = 0;
+    int8_t aura_z = 0;
+    int8_t keydown_z = 0;
+    int8_t end_z = 0;
+    // Hurricane has no keydown0: its solo `keydown` loop is the wind aura.
+    bool has_aura = false;
+    // Rapid Fire's shots follow its muzzle-flash frames and scale with attack speed;
+    // Hurricane fires on a fixed 120 ms storm cadence regardless of attack speed.
+    bool shot_scaled = true;
+    bool valid = false;
+};
+
 // Base class for attacks and buffs
 class SpecialMove {
 public:
@@ -204,6 +228,22 @@ public:
 
     // Milliseconds of holding that make a full charge (0 when the move does not charge).
     virtual int32_t get_charge_time() const { return 0; }
+
+    // Hold-to-repeat channel data; nullptr for every other move.
+    virtual const ChannelData *get_channel() const { return nullptr; }
+
+    // Start/stop the hold-to-repeat channel's repeating Use sound. Ordinary moves keep
+    // the one-shot cast sound; channel skills loop it until the key is released.
+    virtual void apply_channel_useeffects(Char &user) const {
+        apply_useeffects(user);
+    }
+
+    // Hold audio starts when the channel's first shot actually leaves, not during prepare.
+    virtual void start_channel_sound() const {}
+
+    virtual void update_channel_useeffects(uint16_t) const {}
+
+    virtual void stop_channel_useeffects() const {}
 
     virtual ForbidReason can_use(int32_t level,
                                  Weapon::Type weapon,

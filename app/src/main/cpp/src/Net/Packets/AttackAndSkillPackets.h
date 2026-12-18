@@ -89,9 +89,7 @@ public:
                 // TODO: Add critical here
             }
 
-            if (attack.skill != 5221004) {
-                skip(4);
-            }
+            skip(4);
         }
     }
 

@@ -127,13 +127,15 @@ public:
         const Attack &attack);
 
     // Apply damage to the mob. knockback is the swung weapon's img value (0 when it has none).
+    // knockback_chance is a percent chance to force knockback past the `pushed` threshold.
     // push_target_x is set by Dragon Pulse: the victim slides along the arrow to that world x.
     // attack_id is shared by all lines of one attack so only its first blow knocks back.
     void apply_damage(int32_t damage,
                       bool toleft,
                       uint8_t knockback = 0,
                       int16_t push_target_x = 0,
-                      uint64_t attack_id = 0);
+                      uint64_t attack_id = 0,
+                      uint8_t knockback_chance = 0);
 
     // Register each queued damage line once, then retire it on arrival or obstruction.
     // Tokens belong to this mob instance, so old effects cannot hit a replacement with the same oid.
@@ -515,6 +517,9 @@ private:
     // multi-hit attack refresh the flinch but not this window, so the mob stays flinching in
     // place instead of sliding farther with every line.
     int16_t knockback_remaining_ = 0;
+    // Signed px/s slide speed for the weapon-knockback shove while knockback_remaining_ runs;
+    // 0 means the blow only has the plain flinch drive.
+    double knockback_slide_ = 0.0;
     Linear<float> opacity_;
 };
 }  // namespace ms

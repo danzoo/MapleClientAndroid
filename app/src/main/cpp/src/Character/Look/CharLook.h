@@ -94,6 +94,11 @@ public:
 
     void set_action(const std::string &action);
 
+    // Run a body action as a persistent looping pose (hold-to-repeat skills). The action
+    // restarts on its first frame instead of finishing until stop_looping_action() is called.
+    void set_looping_action(const std::string &action);
+    void stop_looping_action();
+
     // The body action currently playing, empty for ordinary stances. The mount
     // reads it so cannon/torpedo and the other rider actions stay in step.
     const std::string &get_action() const;
@@ -160,6 +165,7 @@ private:
     int8_t stand_step_ = 1;
     bool stand_still_ = false;
     bool pose_pinned_ = false;
+    bool loop_action_ = false;
 
     Nominal<Expression::Id> expression_;
     Nominal<uint8_t> exp_frame_;

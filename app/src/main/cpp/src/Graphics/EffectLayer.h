@@ -57,6 +57,16 @@ public:
              int8_t z,
              float speed);
 
+    // A looping effect stays until remove(key) is called; it restarts from frame 0
+    // each time the animation reaches its end.
+    void add_looping(uint32_t key,
+                     const Animation &effect,
+                     const DrawArgument &args,
+                     int8_t z,
+                     float speed = EFFECT_RATE_DEFAULT);
+
+    void remove(uint32_t key);
+
     void add(const Animation &effect, const DrawArgument &args, int8_t z);
 
     void add(const Animation &effect, const DrawArgument &args);
@@ -69,10 +79,12 @@ private:
         Effect(const Animation &a,
                const DrawArgument &args,
                float s,
-               uint32_t key = 0) :
+               uint32_t key = 0,
+               bool looping = false) :
             sprite_(a, args),
             speed_(s),
-            key_(key) {}
+            key_(key),
+            looping_(looping) {}
 
         uint32_t key() const { return key_; }
 
@@ -85,14 +97,24 @@ private:
             // it spends one timestep of the artwork's timeline per update at rate one.
             // Effects are always one-shot: a single-frame hit effect (e.g. Savage Blow's 4201005
             // hit/1 and hit/2) must finish after its delay instead of being held on screen forever.
-            return sprite_.update(
-                static_cast<uint16_t>(Constants::TIMESTEP * speed_), true);
+            if (sprite_.update(
+                    static_cast<uint16_t>(Constants::TIMESTEP * speed_), true)) {
+                if (looping_) {
+                    sprite_.reset();
+                    return false;
+                }
+
+                return true;
+            }
+
+            return false;
         }
 
     private:
         Sprite sprite_;
         float speed_;
         uint32_t key_;
+        bool looping_;
     };
 
     std::map<int8_t, std::list<Effect>> effects_;

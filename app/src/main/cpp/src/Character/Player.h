@@ -82,13 +82,19 @@ public:
     // Use the item from the player's inventory with the given id.
     void use_item(int32_t itemid);
 
-    // Return if the player is attacking (a held skill charge counts as busy).
+    // Return if the player is attacking (a held skill charge or channel counts as busy).
     bool is_attacking() const;
 
     // A held skill charge roots the character like an attack does, so walking, turning and
     // posture changes wait until the key is released.
     void set_charging(bool charging);
     bool is_charging() const;
+
+    // Hold-to-repeat skill (金属风暴 5221004): loops the skill's body action for the held
+    // duration instead of playing it as a one-shot swing.
+    void begin_channel(const std::string &action);
+    void end_channel();
+    bool is_channeling() const;
 
     // Keep the rope pose while running the skill's normal cast action as a movement lock.
     void begin_rope_cast(const SpecialMove &move);
@@ -152,6 +158,10 @@ public:
     // 武装 (5221006) cast locally: the rider boards only after the summon effect has played
     // through frame 5, then the mounted sprite fades in.
     void begin_battleship_summon();
+
+    // 橡木伪装 (5101007) cast locally: turn into the barrel only after the cast effect
+    // animation has finished playing.
+    void begin_oak_barrel_morph();
 
     // Current battleship durability from the server's 5221999 cooldown marker,
     // and the full value derived from the character level and 武装 skill level.
@@ -298,6 +308,9 @@ private:
     // Count down the 5221006 summon effect and attach the waiting battleship when it finishes.
     void update_battleship_board();
 
+    // Count down the 5101007 cast effect and apply the waiting barrel morph when it finishes.
+    void update_oak_barrel_morph();
+
     // 轻羽鞋 (5201005): cap the fall speed while the buff lasts and clock the WZ `special`
     // (airborne) and one-shot `finish` (landing) runs.
     void update_wings();
@@ -345,6 +358,9 @@ private:
     // A hold-to-charge skill is being held down (Combat owns the timer).
     bool charging_ = false;
 
+    // A hold-to-repeat skill channel is active (Combat owns the timer and shots).
+    bool channeling_ = false;
+
     // 二段跳 has been spent since the last take-off; landing hands it back.
     bool flash_jump_used_ = false;
 
@@ -359,6 +375,12 @@ private:
     uint16_t battleship_board_delay_ = 0;
     float battleship_board_speed_ = 1.0f;
     bool battleship_board_pending_ = false;
+
+    // 橡木伪装 (5101007): the cast effect's frames must play before the barrel morph appears.
+    uint16_t oak_barrel_morph_delay_ = 0;
+    float oak_barrel_morph_speed_ = 1.0f;
+    int32_t oak_barrel_morph_pending_ = 0;
+    uint16_t oak_barrel_tail_ms_ = 0;
 
     // 轻羽鞋 art comes from Skill.wz/520.img/5201005; both runs load on the first buff.
     Animation wings_special_;

@@ -50,6 +50,81 @@ auto fn_use_item = [](auto&&... args) {
 auto fn_use_chair = [](auto&&... args) {
     UseChairPacket(std::forward<decltype(args)>(args)...).dispatch();
 };
+
+constexpr int16_t OAK_BARREL_MORPH_START_FRAME = 2;
+
+const Animation &oak_barrel_affected_animation() {
+    static const Animation affected =
+        Animation(img::wz::skill["510.img"]["skill"]["5101007"]["affected"]);
+    return affected;
+}
+
+uint16_t oak_barrel_effect_ms() {
+    static const uint16_t total = [] {
+        img::node effect =
+            img::wz::skill["510.img"]["skill"]["5101007"]["effect"];
+        uint32_t sum = 0;
+        for (int frame = 0; frame <= 5; ++frame) {
+            img::node canvas = effect[std::to_string(frame)];
+            int64_t delay = canvas["delay"].get_integer(0);
+            sum += static_cast<uint32_t>(delay > 0 ? delay : 100);
+        }
+        return static_cast<uint16_t>(sum);
+    }();
+    return total;
+}
+
+struct OakBarrelTailFrame {
+    uint16_t start_ms;
+    uint16_t duration_ms;
+    int16_t offset_y;
+};
+
+const std::array<OakBarrelTailFrame, 4> &oak_barrel_tail_frames() {
+    static const std::array<OakBarrelTailFrame, 4> frames = [] {
+        img::node effect =
+            img::wz::skill["510.img"]["skill"]["5101007"]["effect"];
+        img::node morph_stand = img::wz::morph["1002.img"]["stand"];
+        Point<int16_t> morph_origin =
+            morph_stand[std::to_string(OAK_BARREL_MORPH_START_FRAME)]
+                ["origin"];
+        std::array<OakBarrelTailFrame, 4> out {};
+        uint16_t start = 0;
+        for (int i = 0; i < 4; ++i) {
+            img::node canvas = effect[std::to_string(6 + i)];
+            int64_t delay = canvas["delay"].get_integer(0);
+            Point<int16_t> origin = canvas["origin"];
+            out[i] = {
+                start,
+                static_cast<uint16_t>(delay > 0 ? delay : 100),
+                static_cast<int16_t>(morph_origin.y() - origin.y())
+            };
+            start = static_cast<uint16_t>(start + out[i].duration_ms);
+        }
+        return out;
+    }();
+    return frames;
+}
+
+uint16_t oak_barrel_tail_total_ms() {
+    static const uint16_t total = [] {
+        uint16_t sum = 0;
+        for (const auto &frame : oak_barrel_tail_frames()) {
+            sum = static_cast<uint16_t>(sum + frame.duration_ms);
+        }
+        return sum;
+    }();
+    return total;
+}
+
+int16_t oak_barrel_tail_offset(uint16_t elapsed_ms) {
+    for (const auto &frame : oak_barrel_tail_frames()) {
+        if (elapsed_ms < frame.start_ms + frame.duration_ms) {
+            return frame.offset_y;
+        }
+    }
+    return 0;
+}
 }  // namespace
 
 const PlayerNullState nullstate;
@@ -107,6 +182,8 @@ void Player::respawn(Point<int16_t> pos,
     keys_down_.clear();
     attacking_ = false;
     charging_ = false;
+    look_.stop_looping_action();
+    channeling_ = false;
     prone_cast_ = false;
     prone_cast_forced_ = false;
     battleship_board_delay_ = 0;
@@ -311,6 +388,7 @@ int8_t Player::update(const Physics &physics) {
 
         update_prone_cast();
         update_battleship_board();
+        update_oak_barrel_morph();
 
         // Finish the hidden action after this tick's movement, just like a ground cast.
         update_rope_cast();
@@ -346,7 +424,7 @@ int8_t Player::get_integer_attackspeed() const {
 }
 
 void Player::set_direction(bool flipped) {
-    if (!attacking_ && !charging_) {
+    if (!attacking_ && !charging_ && !channeling_) {
         Char::set_direction(flipped);
     }
 }
@@ -362,12 +440,16 @@ void Player::set_state(State st) {
         st = State::STAND;
     }
 
-    // Dying drops a held charge immediately; every other posture waits for the release.
+    // Dying drops a held charge or channel immediately; every other posture waits for the release.
     if (charging_ && st == State::DIED) {
         charging_ = false;
     }
+    if (channeling_ && st == State::DIED) {
+        channeling_ = false;
+        look_.stop_looping_action();
+    }
 
-    if (!attacking_ && !charging_) {
+    if (!attacking_ && !charging_ && !channeling_) {
         // The server only stops item-chair recovery when it receives CANCEL_CHAIR; movement alone
         // does not clear its chair state. Map benches have no chair item and need no cancellation.
         if (state_ == State::SIT && st != State::SIT && chair_itemid_ != 0) {
@@ -393,7 +475,7 @@ void Player::set_state(State st) {
 }
 
 bool Player::is_attacking() const {
-    return attacking_ || charging_;
+    return attacking_ || charging_ || channeling_;
 }
 
 void Player::set_charging(bool charging) {
@@ -402,6 +484,29 @@ void Player::set_charging(bool charging) {
 
 bool Player::is_charging() const {
     return charging_;
+}
+
+void Player::begin_channel(const std::string &action) {
+    channeling_ = true;
+    look_.set_looping_action(action);
+
+    if (!mount_.is_drawable()) {
+        look_.set_alerted(5000);
+    }
+}
+
+void Player::end_channel() {
+    if (!channeling_) {
+        return;
+    }
+
+    channeling_ = false;
+    look_.stop_looping_action();
+    nullstate.update_state(*this);
+}
+
+bool Player::is_channeling() const {
+    return channeling_;
 }
 
 void Player::begin_rope_cast(const SpecialMove &move) {
@@ -798,6 +903,24 @@ void Player::give_buff(Buff buff) {
     if (buff.stat == Buffstat::Id::SHADOWPARTNER) {
         set_shadow_partner(buff.value > 0);
     }
+
+    if (buff.stat == Buffstat::Id::MORPH) {
+        if (buff.skillid == SkillId::OAK_BARREL && buff.value > 0
+            && oak_barrel_morph_delay_ > 0) {
+            oak_barrel_morph_pending_ = buff.value;
+        } else {
+            oak_barrel_morph_pending_ = 0;
+            set_morph(buff.value,
+                      buff.skillid == SkillId::OAK_BARREL
+                          ? OAK_BARREL_MORPH_START_FRAME
+                          : 0);
+        }
+    }
+
+    if (buff.stat == Buffstat::Id::DARKSIGHT
+        && buff.skillid == SkillId::DARK_SIGHT) {
+        set_stealth(buff.value > 0);
+    }
 }
 
 int32_t Player::cancel_buff(Buffstat::Id stat) {
@@ -818,6 +941,20 @@ int32_t Player::cancel_buff(Buffstat::Id stat) {
         set_shadow_partner(false);
     }
 
+    if (stat == Buffstat::Id::MORPH) {
+        set_morph(0);
+        oak_barrel_morph_delay_ = 0;
+        oak_barrel_morph_pending_ = 0;
+        oak_barrel_tail_ms_ = 0;
+        if (skillid == SkillId::OAK_BARREL) {
+            show_attack_effect(oak_barrel_affected_animation(), 0);
+        }
+    }
+
+    if (stat == Buffstat::Id::DARKSIGHT && skillid == SkillId::DARK_SIGHT) {
+        set_stealth(false);
+    }
+
     return skillid;
 }
 
@@ -831,6 +968,11 @@ void Player::clear_buffs() {
     remove_magnet_effect();
     // Map transitions drop the clone outright: a ghost fading in on the new field reads as a bug.
     set_shadow_partner(false, false);
+    set_stealth(false, false);
+    set_morph(0);
+    oak_barrel_morph_delay_ = 0;
+    oak_barrel_morph_pending_ = 0;
+    oak_barrel_tail_ms_ = 0;
 
     if (wings_loop_channel_ != 0) {
         Sound::stop_channel(wings_loop_channel_);
@@ -884,6 +1026,54 @@ void Player::update_battleship_board() {
         battleship_board_pending_ = false;
         set_mount(SkillId::BATTLE_SHIP_ITEM, true);
     }
+}
+
+void Player::begin_oak_barrel_morph() {
+    oak_barrel_morph_delay_ = oak_barrel_effect_ms();
+    oak_barrel_morph_speed_ = get_real_attackspeed();
+    oak_barrel_morph_pending_ = 0;
+    oak_barrel_tail_ms_ = 0;
+}
+
+void Player::update_oak_barrel_morph() {
+    if (oak_barrel_morph_delay_ > 0) {
+        const uint16_t step = static_cast<uint16_t>(
+            Constants::TIMESTEP * oak_barrel_morph_speed_);
+
+        if (step < oak_barrel_morph_delay_) {
+            oak_barrel_morph_delay_ -= step;
+            return;
+        }
+
+        oak_barrel_morph_delay_ = 0;
+        if (oak_barrel_morph_pending_ != 0) {
+            set_morph(oak_barrel_morph_pending_, OAK_BARREL_MORPH_START_FRAME);
+            set_morph_paused(true);
+            oak_barrel_morph_pending_ = 0;
+            oak_barrel_tail_ms_ = oak_barrel_tail_total_ms();
+            set_morph_offset(oak_barrel_tail_offset(0));
+        }
+        return;
+    }
+
+    if (oak_barrel_tail_ms_ == 0) {
+        return;
+    }
+
+    const uint16_t step = static_cast<uint16_t>(
+        Constants::TIMESTEP * oak_barrel_morph_speed_);
+
+    if (step < oak_barrel_tail_ms_) {
+        oak_barrel_tail_ms_ -= step;
+        const uint16_t elapsed = static_cast<uint16_t>(
+            oak_barrel_tail_total_ms() - oak_barrel_tail_ms_);
+        set_morph_offset(oak_barrel_tail_offset(elapsed));
+        return;
+    }
+
+    oak_barrel_tail_ms_ = 0;
+    set_morph_offset(0);
+    set_morph_paused(false);
 }
 
 int32_t Player::get_battleship_hp() const {

@@ -76,6 +76,44 @@ const Animation &battleship_effect0_animation() {
     return effect;
 }
 
+const char *morph_stance_name(Stance::Id stance) {
+    switch (stance) {
+        case Stance::WALK1:
+        case Stance::WALK2: return "walk";
+        case Stance::JUMP: return "jump";
+        case Stance::FLY: return "fly";
+        case Stance::PRONE:
+        case Stance::PRONESTAB: return "prone";
+        case Stance::SIT: return "sit";
+        case Stance::LADDER: return "ladder";
+        case Stance::ROPE: return "rope";
+        default: return "stand";
+    }
+}
+
+const Animation &morph_animation_source(int32_t morph_id,
+                                        const std::string &stance) {
+    static std::unordered_map<std::string, Animation> cache;
+
+    const std::string key = std::to_string(morph_id) + "/" + stance;
+    auto iter = cache.find(key);
+    if (iter != cache.end()) {
+        return iter->second;
+    }
+
+    std::string stem = std::to_string(morph_id);
+    while (stem.size() < 4) {
+        stem.insert(stem.begin(), '0');
+    }
+
+    img::node root = img::wz::morph[stem + ".img"];
+    img::node src = root[stance];
+    if (src.size() == 0) {
+        src = root["stand"];
+    }
+    return cache.emplace(key, Animation(src)).first->second;
+}
+
 // Time the dismiss effect takes to play through frame 5, at its authored rate; the mount
 // detaches when that frame finishes, mirroring how boarding waits for `effect` frame 5 too.
 uint16_t battleship_leave_delay_ms() {
@@ -175,6 +213,10 @@ void Char::draw(double viewx, double viewy, float alpha) const {
         color = Color(color.r(), color.g(), color.b(), color.a() * mount_opacity);
     }
 
+    if (stealth_opacity_ < 1.0f) {
+        color = Color(color.r(), color.g(), color.b(), color.a() * stealth_opacity_);
+    }
+
     Point<int16_t> lookpos = absp;
     if (mount_.is_drawable()) {
         // Seat the rider so its navel meets the mount frame's map/navel point;
@@ -188,22 +230,31 @@ void Char::draw(double viewx, double viewy, float alpha) const {
             static_cast<int16_t>(mount_navel.y() - char_navel.y()));
     }
 
-    look_.draw(DrawArgument(lookpos, color), alpha);
+    const bool morphed = morph_id_ != 0;
+    if (morphed) {
+        Point<int16_t> mpos = lookpos;
+        mpos.set_y(static_cast<int16_t>(mpos.y() + morph_offset_y_));
+        morph_anim_.draw(DrawArgument(mpos, facing_right_), alpha);
+    } else {
+        look_.draw(DrawArgument(lookpos, color), alpha);
+    }
 
     if (mount_.is_drawable()) {
         mount_.draw_front(DrawArgument(absp, facing_right_, ship_opacity));
     }
 
-    after_image_.draw(look_.get_frame(),
-                      DrawArgument(lookpos, facing_right_),
-                      alpha);
+    if (!morphed) {
+        after_image_.draw(look_.get_frame(),
+                          DrawArgument(lookpos, facing_right_),
+                          alpha);
 
-    if (iron_body_) {
-        float ibalpha = iron_body_.alpha();
-        float scale = 1.0f + ibalpha;
-        float opacity = 1.0f - ibalpha;
+        if (iron_body_) {
+            float ibalpha = iron_body_.alpha();
+            float scale = 1.0f + ibalpha;
+            float opacity = 1.0f - ibalpha;
 
-        look_.draw(DrawArgument(lookpos, scale, scale, opacity), alpha);
+            look_.draw(DrawArgument(lookpos, scale, scale, opacity), alpha);
+        }
     }
 
     for (const auto &pet : pets_) {
@@ -319,6 +370,31 @@ bool Char::update(const Physics &physics, float speed) {
     invincible_.update();
     hit_reaction_.update();
     iron_body_.update();
+
+    const float stealth_target =
+        stealth_ ? Constants::STEALTH_OPACITY : 1.0f;
+    if (stealth_opacity_ != stealth_target) {
+        const float step =
+            static_cast<float>(Constants::TIMESTEP)
+            * (1.0f - Constants::STEALTH_OPACITY)
+            / static_cast<float>(Constants::STEALTH_FADE_MS);
+        stealth_opacity_ = stealth_target > stealth_opacity_
+                               ? std::min(stealth_target, stealth_opacity_ + step)
+                               : std::max(stealth_target, stealth_opacity_ - step);
+    }
+
+    if (morph_id_ != 0) {
+        const char *stance = morph_stance_name(look_.get_stance());
+        if (morph_stance_ != stance) {
+            morph_stance_ = stance;
+            morph_anim_ = morph_animation_source(morph_id_, morph_stance_);
+            if (morph_start_frame_ != 0) {
+                morph_anim_.reset(morph_start_frame_);
+            }
+        } else if (!morph_paused_) {
+            morph_anim_.update();
+        }
+    }
 
     if (mount_fade_ms_ > 0) {
         mount_fade_ms_ = mount_fade_ms_ > Constants::TIMESTEP
@@ -458,6 +534,20 @@ void Char::show_attack_effect(const Animation &toshow, int8_t z) {
     effects_.add(toshow, DrawArgument(facing_right_), z, attackspeed);
 }
 
+void Char::show_looping_attack_effect(uint32_t key,
+                                      const Animation &toshow,
+                                      int8_t z) {
+    effects_.add_looping(key,
+                         toshow,
+                         DrawArgument(facing_right_),
+                         z,
+                         get_real_attackspeed());
+}
+
+void Char::remove_attack_effect(uint32_t key) {
+    effects_.remove(key);
+}
+
 void Char::show_effect_id(CharEffect::Id toshow) {
     effects_.add(char_effect(toshow));
 }
@@ -519,6 +609,30 @@ void Char::set_shadow_partner(bool on, bool animate) {
 
 bool Char::has_shadow_partner() const {
     return shadow_partner_;
+}
+
+void Char::set_stealth(bool on, bool animate) {
+    stealth_ = on;
+    if (!animate) {
+        stealth_opacity_ = on ? Constants::STEALTH_OPACITY : 1.0f;
+    }
+}
+
+void Char::set_morph(int32_t morph_id, int16_t start_frame) {
+    morph_id_ = morph_id;
+    morph_start_frame_ = morph_id != 0 ? start_frame : 0;
+    morph_paused_ = false;
+    morph_offset_y_ = 0;
+    morph_stance_.clear();
+    morph_anim_ = Animation();
+}
+
+void Char::set_morph_paused(bool paused) {
+    morph_paused_ = paused;
+}
+
+void Char::set_morph_offset(int16_t offset_y) {
+    morph_offset_y_ = offset_y;
 }
 
 Point<int16_t> Char::shadow_partner_target() const {

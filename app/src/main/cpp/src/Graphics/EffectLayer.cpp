@@ -73,6 +73,29 @@ void EffectLayer::add(const Animation &animation,
     effects_[z].emplace_back(animation, args, speed);
 }
 
+void EffectLayer::add_looping(uint32_t key,
+                              const Animation &animation,
+                              const DrawArgument &args,
+                              int8_t z,
+                              float speed) {
+    if (key != 0) {
+        remove(key);
+    }
+
+    effects_[z].emplace_back(animation, args, speed, key, true);
+}
+
+void EffectLayer::remove(uint32_t key) {
+    if (key == 0) {
+        return;
+    }
+
+    for (auto &effectlist : effects_) {
+        effectlist.second.remove_if(
+            [key](const Effect &effect) { return effect.key() == key; });
+    }
+}
+
 void EffectLayer::add(const Animation &animation,
                       const DrawArgument &args,
                       int8_t z) {

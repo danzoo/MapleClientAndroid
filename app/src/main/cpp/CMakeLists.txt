@@ -174,6 +174,7 @@ add_library(OpenMapleClient SHARED
         src/Gameplay/MapleMap/Tile.cpp
         src/Gameplay/Combat/Bullet/ArcBullet.cpp
         src/Gameplay/Combat/Bullet/ArcOffset.cpp
+        src/Gameplay/Combat/Bullet/AvengerBullet.cpp
         src/Gameplay/Combat/Bullet/Bullet.cpp
         src/Gameplay/Combat/Bullet/LobBullet.cpp
         src/Gameplay/Combat/Bullet/PiercingBullet.cpp

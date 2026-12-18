@@ -33,6 +33,7 @@
 #include "../Stage.h"
 #include "AttackHitbox.h"
 #include "Bullet/ArcBullet.h"
+#include "Bullet/AvengerBullet.h"
 #include "Bullet/LobBullet.h"
 #include "Bullet/PiercingBullet.h"
 #include "Bullet/StraightBullet.h"
@@ -116,6 +117,11 @@ constexpr int64_t LTRB_BLAST_CHAIN_DELAY_MS = 120;
 // Maximum random start offset between the sky-fall ultimates' platform impacts.
 constexpr int32_t TILE_BARRAGE_STAGGER_MS = 400;
 
+// Looping effect layer keys for the channeled skill's behind-caster aura and its main
+// keydown loop (Rapid Fire muzzle flash / Hurricane wind aura).
+constexpr uint32_t CHANNEL_FX_AURA = 0x52210041;
+constexpr uint32_t CHANNEL_FX_MAIN = 0x52210042;
+
 #ifdef MS_DEBUG_HITBOXES
 // Long enough to cover the arrow flight plus the blast animation after a cast.
 constexpr int64_t LTRB_BLAST_DEBUG_RANGE_MS = 1500;
@@ -144,6 +150,7 @@ Combat::Combat(Player &player,
 
 void Combat::clear() {
     cancel_charge();
+    end_channel(false);
     attack_results_.clear();
     bullet_effects_.clear();
     damage_effects_.clear();
@@ -519,6 +526,8 @@ void Combat::draw_debug_teleport_box(double viewx, double viewy) const {
 #endif
 
 void Combat::update() {
+    update_channel();
+
     if (charge_skill_ != 0) {
         // Spinning bomb in hand: loop, and drop the hold if it can no longer be cast.
         if (charge_ball_.update()) {
@@ -706,6 +715,17 @@ void Combat::update() {
 }
 
 void Combat::use_move(int32_t move_id) {
+    if (player_.has_buff(Buffstat::Id::DARKSIGHT)
+        && !SkillId::is_stealth_skill(move_id)) {
+        return;
+    }
+
+    if (channel_skill_ != 0) {
+        // A held channel key keeps re-asking (keyboard/gamepad repeat): the hold is
+        // already running and only release_move ends it.
+        return;
+    }
+
     if (charge_skill_ != 0) {
         // A held skill key keeps re-asking (gamepad repeat): one charge at a time.
         return;
@@ -744,6 +764,17 @@ void Combat::use_move(int32_t move_id) {
 }
 
 void Combat::release_move(int32_t move_id) {
+    if (channel_skill_ != 0 && move_id == channel_skill_) {
+        // A tap that lets go before the wind-up finished still fires one shot, so a quick
+        // press or a touch quick-slot tap is not a dead input.
+        if (!channel_firing_) {
+            fire_channel_shot(get_move(channel_skill_));
+        }
+
+        end_channel(true);
+        return;
+    }
+
     if (charge_skill_ == 0 || move_id != charge_skill_) {
         return;
     }
@@ -780,7 +811,143 @@ void Combat::cancel_charge() {
     player_.set_charging(false);
 }
 
+void Combat::start_channel(const SpecialMove &move) {
+    const ChannelData *channel = move.get_channel();
+
+    if (channel == nullptr || !channel->valid || channel_skill_ != 0) {
+        return;
+    }
+
+    channel_skill_ = move.get_id();
+    channel_firing_ = false;
+    channel_prepare_elapsed_ = 0.0f;
+    channel_shot_elapsed_ = 0.0f;
+
+    // Root a grounded character in a clean stand, then hand it the skill's looping pose.
+    // Airborne casts keep their FALL state; the loop pose still overrides the body look.
+    if (player_.get_phobj().onground) {
+        player_.set_state(Char::State::STAND);
+    }
+
+    player_.begin_channel(channel->action);
+    player_.set_afterimage(move.get_id());
+
+    move.apply_channel_useeffects(player_);
+    player_.show_attack_effect(channel->prepare, channel->prepare_z);
+}
+
+void Combat::update_channel() {
+    if (channel_skill_ == 0) {
+        return;
+    }
+
+    const SpecialMove &move = get_move(channel_skill_);
+    const ChannelData *channel = move.get_channel();
+
+    if (channel == nullptr || !channel->valid
+        || !player_.is_channeling()
+        || player_.get_stats().get_stat(MapleStat::Id::HP) == 0
+        || player_.is_sitting()
+        || player_.is_climbing()
+        || (UI::get().get_state_type() == typeid(UIStateGame)
+            && UI::get().is_modal_active())) {
+        end_channel(false);
+        return;
+    }
+
+    move.update_channel_useeffects(Constants::TIMESTEP);
+
+    const float speed = player_.get_real_attackspeed();
+    const uint16_t wz_step = static_cast<uint16_t>(
+        Constants::TIMESTEP * (speed > 0.0f ? speed : 1.0f));
+
+    if (!channel_firing_) {
+        channel_prepare_elapsed_ += static_cast<float>(wz_step);
+
+        if (channel_prepare_elapsed_ < static_cast<float>(channel->prepare_ms)) {
+            return;
+        }
+
+        channel_firing_ = true;
+        channel_shot_elapsed_ = 0.0f;
+
+        // The Use sample starts together with the first arrow/bullet, not during prepare.
+        move.start_channel_sound();
+
+        // Rapid Fire loops a wings aura behind the caster with its muzzle flash in front;
+        // Hurricane's solo keydown loop is its winged wind aura. All effect runs play at
+        // the caster's attack-speed rate.
+        if (channel->has_aura) {
+            player_.show_looping_attack_effect(
+                CHANNEL_FX_AURA, channel->keydown0, channel->aura_z);
+        }
+        player_.show_looping_attack_effect(
+            CHANNEL_FX_MAIN, channel->keydown, channel->keydown_z);
+
+        fire_channel_shot(get_move(channel_skill_));
+        return;
+    }
+
+    channel_shot_elapsed_ += channel->shot_scaled
+        ? static_cast<float>(wz_step)
+        : static_cast<float>(Constants::TIMESTEP);
+    const float interval = static_cast<float>(
+        std::max<int32_t>(1, channel->shot_interval_ms));
+
+    while (channel_skill_ != 0 && channel_shot_elapsed_ >= interval) {
+        channel_shot_elapsed_ -= interval;
+        fire_channel_shot(get_move(channel_skill_));
+    }
+}
+
+void Combat::fire_channel_shot(const SpecialMove &move) {
+    const SpecialMove::ForbidReason reason = player_.can_use(move, true);
+
+    if (reason != SpecialMove::ForbidReason::FBR_NONE) {
+        if (reason == SpecialMove::ForbidReason::FBR_MPCOST
+            || reason == SpecialMove::ForbidReason::FBR_BULLETCOST) {
+            ForbidSkillMessage(reason, player_.get_weapontype()).drop();
+        }
+
+        end_channel(true);
+        return;
+    }
+
+    // Every shot is its own settlement, so its hit sample gets a fresh budget.
+    move.reset_hit_budget();
+    apply_move(move, false, 0, true);
+}
+
+void Combat::end_channel(bool play_end) {
+    if (channel_skill_ == 0) {
+        return;
+    }
+
+    const int32_t skill = channel_skill_;
+    const ChannelData *channel = get_move(skill).get_channel();
+
+    channel_skill_ = 0;
+    channel_firing_ = false;
+    channel_prepare_elapsed_ = 0.0f;
+    channel_shot_elapsed_ = 0.0f;
+
+    get_move(skill).stop_channel_useeffects();
+    player_.remove_attack_effect(CHANNEL_FX_AURA);
+    player_.remove_attack_effect(CHANNEL_FX_MAIN);
+
+    if (play_end && channel != nullptr && channel->valid) {
+        player_.show_attack_effect(channel->keydownend, channel->end_z);
+    }
+
+    player_.end_channel();
+}
+
 void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
+    if (player_.has_buff(Buffstat::Id::DARKSIGHT)
+        && !SkillId::is_stealth_skill(move_id)) {
+        return;
+    }
+
     // Passive skills have no cast of their own. 三连射杀 (5210000) is the passive
     // enhancement of 双弹射击 (5001003), which borrows its data below.
     if (move_id != 0 && SkillData::get(move_id).is_passive()) {
@@ -953,7 +1120,13 @@ void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
     }
 
     if (reason == SpecialMove::ForbidReason::FBR_NONE) {
-        apply_move(*move, close, charge_ms);
+        const ChannelData *channel = move->get_channel();
+
+        if (!close && channel != nullptr && channel->valid) {
+            start_channel(*move);
+        } else {
+            apply_move(*move, close, charge_ms);
+        }
     } else {
         ForbidSkillMessage(reason, weapontype).drop();
     }
@@ -992,7 +1165,10 @@ bool Combat::has_close_ranged_target() const {
     return false;
 }
 
-void Combat::apply_move(const SpecialMove &move, bool close, int32_t charge_ms) {
+void Combat::apply_move(const SpecialMove &move,
+                        bool close,
+                        int32_t charge_ms,
+                        bool channel_shot) {
     if (move.is_attack()) {
         Attack attack = player_.prepare_attack(move.get_id(), close);
         // Skill::apply_stats caps this and derives the charge share the blast grows by.
@@ -1014,11 +1190,13 @@ void Combat::apply_move(const SpecialMove &move, bool close, int32_t charge_ms) 
             return;
         }
 
-        move.apply_useeffects(player_);
-        move.apply_actions(player_, attack.type);
+        if (!channel_shot) {
+            move.apply_useeffects(player_);
+            move.apply_actions(player_, attack.type);
 
-        player_.set_afterimage(move.get_id());
-        schedule_extra_attack_sounds(move, player_);
+            player_.set_afterimage(move.get_id());
+            schedule_extra_attack_sounds(move, player_);
+        }
 
         if (move.get_id() == SkillId::DRAGONS_ROAR
             || SkillId::is_sky_fall_barrage(move.get_id())
@@ -1478,6 +1656,10 @@ void Combat::apply_move(const SpecialMove &move, bool close, int32_t charge_ms) 
             // The rider boards only after the summon effect reaches its ship frame.
             player_.begin_battleship_summon();
         }
+        if (moveid == SkillId::OAK_BARREL) {
+            // The barrel morph appears only after the cast effect finishes.
+            player_.begin_oak_barrel_morph();
+        }
         if (player_.is_climbing()) {
             // The cast action runs off-screen: lock only skills that also lock ground movement,
             // without making attacking_ prevent damage from releasing the rope.
@@ -1717,7 +1899,8 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
                            effect.knockback,
                            effect.push_target_x,
                            effect.flash,
-                           effect.attack_id);
+                           effect.attack_id,
+                           effect.knockback_chance);
     }
     mobs_.finish_hit(effect.target_oid, effect.hit_token);
 }
@@ -2710,18 +2893,36 @@ void Combat::extract_effects(const Char &user,
             // a mob's body. The clone's trailing star takes the opposite bow.
             const bool arc = tosses_arc(user, result.skill);
 
-            auto hit_bullet = std::make_unique<PiercingBullet>(
-                bullet_sprite, user, result.bullet, origin, result.toleft,
-                arc ? star_arc(0, bullet_rotate_period) : 0.0f);
+            std::unique_ptr<Bullet> hit_bullet;
+            if (result.skill == SkillId::AVENGER) {
+                hit_bullet = std::make_unique<AvengerBullet>(
+                    bullet_sprite, user, result.bullet, origin, result.toleft,
+                    arc ? star_arc(0, bullet_rotate_period) : 0.0f,
+                    bullet_rotate_period);
+            } else {
+                hit_bullet = std::make_unique<PiercingBullet>(
+                    bullet_sprite, user, result.bullet, origin, result.toleft,
+                    arc ? star_arc(0, bullet_rotate_period) : 0.0f);
+            }
             bullet_effects_.emplace(hitdelay, DamageEffect {}, std::move(hit_bullet),
                                     target, static_cast<int16_t>(0),
                                     std::vector<DamageEffect> {},
                                     std::move(pierce));
 
             if (staged_shadow) {
-                auto shadow_bullet = std::make_unique<PiercingBullet>(
-                    bullet_sprite, user, result.bullet, shadow_origin, result.toleft,
-                    arc ? star_arc(1, bullet_rotate_period) : 0.0f);
+                std::unique_ptr<Bullet> shadow_bullet;
+                if (result.skill == SkillId::AVENGER) {
+                    shadow_bullet = std::make_unique<AvengerBullet>(
+                        bullet_sprite, user, result.bullet, shadow_origin,
+                        result.toleft,
+                        arc ? star_arc(1, bullet_rotate_period) : 0.0f,
+                        bullet_rotate_period);
+                } else {
+                    shadow_bullet = std::make_unique<PiercingBullet>(
+                        bullet_sprite, user, result.bullet, shadow_origin,
+                        result.toleft,
+                        arc ? star_arc(1, bullet_rotate_period) : 0.0f);
+                }
                 bullet_effects_.emplace(shadow_hitdelay,
                                         DamageEffect {},
                                         std::move(shadow_bullet),
@@ -2975,6 +3176,7 @@ void Combat::extract_effects(const Char &user,
                                       result.toleft, oid,    move.get_id(),
                                       result.knockback, token };
                 effect.attack_id = attack_id;
+                effect.knockback_chance = result.knockback_chance;
                 damage_effects_.emplace(hitdelay, std::move(effect));
 
                 i++;

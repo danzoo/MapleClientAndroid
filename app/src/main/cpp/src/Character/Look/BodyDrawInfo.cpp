@@ -18,6 +18,7 @@
 #include <imgwz/wz.hpp>
 
 #include "Body.h"
+#include "../../Constants.h"
 
 namespace ms {
 void BodyDrawInfo::init() {
@@ -207,10 +208,19 @@ uint16_t BodyDrawInfo::get_attack_delay(const std::string &action,
                                         size_t no) const {
     auto action_iter = attack_delays_.find(action);
 
-    if (action_iter != attack_delays_.end()) {
-        if (no < action_iter->second.size()) {
-            return action_iter->second[no];
+    if (action_iter != attack_delays_.end() && !action_iter->second.empty()) {
+        const std::vector<uint16_t> &delays = action_iter->second;
+
+        if (no < delays.size()) {
+            return delays[no];
         }
+
+        // A skill can land more blows than its action has strike frames (4201005 at skill
+        // level 21-30 hits 6 times while "savage" has 5). Keep the extra blows on the
+        // multi-hit beat after the last frame instead of returning 0, which would land
+        // them on the cast frame itself.
+        return static_cast<uint16_t>(
+            delays.back() + (no + 1 - delays.size()) * Constants::MULTI_HIT_SPREAD_MS);
     }
 
     return 0;

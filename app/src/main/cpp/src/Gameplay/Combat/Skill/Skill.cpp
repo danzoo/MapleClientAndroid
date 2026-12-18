@@ -30,6 +30,10 @@
 
 namespace ms {
 namespace {
+// Hurricane's storm cadence: one arrow every 120 ms (8.33 shots/s), a fixed value the
+// original client does not scale with attack speed.
+constexpr int32_t HURRICANE_SHOT_INTERVAL_MS = 120;
+
 // Traverse only the custom afterimage subtree, not effect/hit animations.
 // UOL nodes can share an ancestor's child records; visit each node identity only once.
 bool has_rectangle(const img::node &node) {
@@ -136,6 +140,60 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
         }
     }
 
+    // Hold-to-repeat (金属风暴 5221004 / 暴风箭雨 3121004): `prepare` plays once on
+    // press, `keydown` loops while the key is held, optional `keydown0` loops behind the
+    // caster, and `keydownend` plays on release.
+    if (SkillId::is_hold_repeat_skill(skill_id_)) {
+        img::node keydown = src["keydown"];
+        img::node keydown0 = src["keydown0"];
+        img::node keydownend = src["keydownend"];
+
+        if (keydown.size() > 0 && keydownend.size() > 0) {
+            channel_.prepare = Animation(src["prepare"]);
+            channel_.keydown = Animation(keydown);
+            channel_.has_aura = keydown0.size() > 0;
+            if (channel_.has_aura) {
+                channel_.keydown0 = Animation(keydown0);
+            }
+            channel_.keydownend = Animation(keydownend);
+
+            img::node action_node = src["prepare"]["action"];
+            if (action_node.data_type() == img::node::type::string) {
+                channel_.action = std::string(action_node);
+            }
+
+            channel_.prepare_ms =
+                static_cast<int32_t>(src["prepare"]["time"].get_integer(0));
+            if (channel_.prepare_ms <= 0) {
+                channel_.prepare_ms =
+                    static_cast<int32_t>(channel_.prepare.get_total_delay());
+            }
+
+            if (skill_id_ == SkillId::HURRICANE) {
+                channel_.shot_interval_ms = HURRICANE_SHOT_INTERVAL_MS;
+                channel_.shot_scaled = false;
+            } else {
+                // Rapid Fire's 8-frame keydown loop holds two equal 4-frame muzzle
+                // bursts, one shot per burst; WZ time scales with attack speed.
+                const int32_t loop_ms =
+                    static_cast<int32_t>(channel_.keydown.get_total_delay());
+                channel_.shot_interval_ms = loop_ms / 2;
+                channel_.shot_scaled = true;
+            }
+
+            channel_.prepare_z =
+                static_cast<int8_t>(src["prepare"]["z"].get_integer(0));
+            channel_.aura_z =
+                static_cast<int8_t>(keydown0["z"].get_integer(0));
+            channel_.keydown_z =
+                static_cast<int8_t>(keydown["z"].get_integer(0));
+            channel_.end_z =
+                static_cast<int8_t>(keydownend["z"].get_integer(0));
+            channel_.valid = channel_.prepare_ms > 0
+                             && channel_.shot_interval_ms > 0;
+        }
+    }
+
     // Lobbed projectile (Grenade): the WZ `throw` node turns the shot into a fixed-time
     // parabola from the hand to a landing point ahead, instead of a homing shot. The base
     // distance is the uncharged throw; `charge/distance` is the full-charge one.
@@ -156,10 +214,14 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
     bomb_.blast_gap_ms =
         static_cast<int32_t>(src["bomb"]["blastGap"].get_integer(0));
 
+    knockback_multiplier_ = static_cast<uint8_t>(
+        std::max<int32_t>(1, src["knockback"].get_integer(1)));
+
     // Node existence, not vector values or range emptiness, protects explicit rectangles.
     preserve_rectangular_range_ = static_cast<bool>(src["lt"])
                                   || static_cast<bool>(src["rb"])
-                                  || has_rectangle(src["afterimage"]);
+                                  || (!SkillId::bow_melee(skill_id_)
+                                      && has_rectangle(src["afterimage"]));
     for (const img::node &level : src["level"]) {
         if (static_cast<bool>(level["lt"]) || static_cast<bool>(level["rb"])) {
             preserve_rectangular_range_ = true;
@@ -444,6 +506,16 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
     attack.ignoredef += stats.ignoredef;
     attack.mobcount = stats.mobcount;
     attack.hrange = stats.hrange;
+    if (knockback_multiplier_ > 1) {
+        attack.knockback = static_cast<uint8_t>(std::min<int32_t>(
+            255, static_cast<int32_t>(attack.knockback) * knockback_multiplier_));
+    }
+    // Power Knockback's img `prop` is its knock-back rate: the share of blows that shove a
+    // victim whose own push threshold the damage did not reach.
+    if (SkillId::bow_melee(skill_id_)) {
+        attack.knockback_chance = static_cast<uint8_t>(std::lround(
+            std::clamp(stats.chance, 0.0f, 1.0f) * 100.0f));
+    }
 
     switch (attack.type) {
         case Attack::RANGED: attack.hitcount = stats.bulletcount; break;
@@ -627,6 +699,14 @@ void Skill::collect_textures(std::vector<const Texture *> &textures) const {
         explosion_big_.collect_textures(textures);
         explosion_small_.collect_textures(textures);
     }
+    if (channel_.valid) {
+        channel_.prepare.collect_textures(textures);
+        channel_.keydown.collect_textures(textures);
+        if (channel_.has_aura) {
+            channel_.keydown0.collect_textures(textures);
+        }
+        channel_.keydownend.collect_textures(textures);
+    }
     if (falling_effect_.valid() || falling_effect_.has_tile_barrage()
         || falling_effect_.is_burst()) {
         for (const auto &rock : falling_effect_.rocks) {
@@ -652,6 +732,26 @@ bool Skill::is_charge_skill() const {
 
 int32_t Skill::get_charge_time() const {
     return charge_time_;
+}
+
+const ChannelData *Skill::get_channel() const {
+    return channel_.valid ? &channel_ : nullptr;
+}
+
+void Skill::apply_channel_useeffects(Char &user) const {
+    use_effect_->apply(user);
+}
+
+void Skill::start_channel_sound() const {
+    sound_->play_use_loop();
+}
+
+void Skill::update_channel_useeffects(uint16_t timestep) const {
+    sound_->update_use_loop(timestep);
+}
+
+void Skill::stop_channel_useeffects() const {
+    sound_->stop_use_loop();
 }
 
 int32_t Skill::get_id() const {

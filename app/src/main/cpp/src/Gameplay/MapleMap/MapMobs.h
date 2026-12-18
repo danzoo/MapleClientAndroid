@@ -75,7 +75,8 @@ public:
                       uint8_t knockback = 0,
                       int16_t push_target_x = 0,
                       const HitFlash &flash = {},
-                      uint64_t attack_id = 0);
+                      uint64_t attack_id = 0,
+                      uint8_t knockback_chance = 0);
 
     // Plays the skill's hit sprite/sound on a mob without damaging or staggering it
     // (挑衅 marks the target instead of hurting it).

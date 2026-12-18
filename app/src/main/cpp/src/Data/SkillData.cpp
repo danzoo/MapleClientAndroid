@@ -466,6 +466,7 @@ int32_t SkillData::flags_of(int32_t id) const {
         { SkillId::BLIND, BUFF },                   // Blind
         { SkillId::HEROS_WILL, BUFF },                   // Hero's Will
         { SkillId::DARK_SIGHT, BUFF },                   // Dark Sight
+        { SkillId::OAK_BARREL, BUFF },                   // 橡木伪装 Oak Barrel
         { SkillId::CLAW_BOOSTER, BUFF },                   // Claw Booster
         { SkillId::HASTE, BUFF },                   // Haste
         { SkillId::MESO_UP, BUFF },                   // Meso Up

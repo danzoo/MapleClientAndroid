@@ -14,6 +14,7 @@
 //	You should have received a copy of the GNU Affero General Public License
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "../../Audio/Audio.h"
+#include <vector>
 
 namespace ms {
 // Interface for skill sound.
@@ -22,6 +23,16 @@ public:
     virtual ~SkillSound() = default;
 
     virtual void play_use() = 0;
+
+    // Hold-to-repeat channel: loop the whole Use sample for the whole hold and stop it
+    // on release, instead of playing it once per cast.
+    virtual void play_use_loop() {}
+
+    // Advance the hold audio clock; further copies start every 20% of the sample so
+    // consecutive passes overlap by 80%.
+    virtual void update_use_loop(uint16_t) {}
+
+    virtual void stop_use_loop() {}
 
     virtual void play_hit() = 0;
 
@@ -47,6 +58,12 @@ public:
 
     void play_use() override;
 
+    void play_use_loop() override;
+
+    void update_use_loop(uint16_t timestep) override;
+
+    void stop_use_loop() override;
+
     void play_hit() override;
 
     void reset_hit_budget() override;
@@ -56,6 +73,12 @@ private:
 
     // Per-cast budget; play_use starts a fresh one.
     int32_t hit_plays_ = 0;
+    // Overlapping loop voices: a new looping voice starts every 20% of the Use
+    // sample, so five voices are active at once and consecutive passes overlap 80%.
+    std::vector<uint32_t> use_loop_channels_;
+    uint32_t use_loop_overlap_delay_ms_ = 0;
+    uint32_t use_loop_elapsed_ms_ = 0;
+    uint32_t use_loop_target_count_ = 1;
     Sound use_sound_;
     Sound hit_sound_;
 };

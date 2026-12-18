@@ -268,6 +268,7 @@ enum Id : uint32_t {
     DOUBLE_UPPERCUT = 5101003,
     CORKSCREW_BLOW = 5101004,
     KNUCKLER_BOOSTER = 5101006,
+    OAK_BARREL = 5101007,
 
     // Marauder
     ENERGY_BLAST = 5111002,
@@ -341,6 +342,11 @@ constexpr bool is_teleport_skill(int32_t id) {
         default:
             return false;
     }
+}
+
+// Stealth skills share the DARKSIGHT buff on both sides; the caster may still recast them.
+constexpr bool is_stealth_skill(int32_t id) {
+    return id == DARK_SIGHT || id == OAK_BARREL;
 }
 
 // Booster skills: each accepts a specific weapon family (1H and 2H where applicable).
@@ -627,6 +633,13 @@ constexpr bool expects_charge_int(int32_t id) {
             return true;
         default: return false;
     }
+}
+
+// Hold-to-repeat skills: pressing the key starts the WZ `prepare` charge-up and the
+// `keydown` loop keeps firing shots until the key is released, then `keydownend` plays.
+// 5221004 金属风暴 (Rapid Fire) and 3121004 暴风箭雨 (Hurricane) share this WZ shape.
+constexpr bool is_hold_repeat_skill(int32_t id) {
+    return id == RAPID_FIRE || id == HURRICANE;
 }
 
 // Blast skills the server lets damage up to 15 mobs regardless of WZ mobCount (the

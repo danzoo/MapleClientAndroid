@@ -197,10 +197,12 @@ void MapMobs::apply_damage(int32_t oid,
                            uint8_t knockback,
                            int16_t push_target_x,
                            const HitFlash &flash,
-                           uint64_t attack_id) {
+                           uint64_t attack_id,
+                           uint8_t knockback_chance) {
     flush_spawn_events();
     if (auto mob = mobs_.get<Mob>(oid); mob && mob->get().can_receive_hit()) {
-        mob->get().apply_damage(damage, toleft, knockback, push_target_x, attack_id);
+        mob->get().apply_damage(damage, toleft, knockback, push_target_x,
+                                attack_id, knockback_chance);
         move.apply_hiteffects(user, *mob, flash);
     }
 }

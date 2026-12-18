@@ -116,6 +116,10 @@ protected:
     // subclass uses it to add a glow/outline that makes a thin projectile read on screen.
     virtual void draw_glow(const DrawArgument &args, float alpha) const;
 
+    // Additional sprite rotation layered on top of the flight tilt, in radians. Default none;
+    // a continuously spinning projectile overrides it with its own interpolated angle.
+    virtual float spin_angle(float alpha) const;
+
     Animation animation_;
     MovingObject move_obj_;
     bool flip_;

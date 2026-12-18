@@ -38,6 +38,11 @@ constexpr std::uint32_t guid_len = 51;
 //! duplicated callback; a genuinely separate throw a moment later still sounds on its own.
 constexpr auto drop_sound_dedup = std::chrono::milliseconds(200);
 
+void CALLBACK fade_out_done(HSYNC, DWORD channel, DWORD, void *) {
+    BASS_ChannelStop(channel);
+    BASS_ChannelSetAttribute(channel, BASS_ATTRIB_VOL, 1.0f);
+}
+
 std::uint16_t le16(const std::uint8_t *p) {
     return static_cast<std::uint16_t>(p[0] | (p[1] << 8));
 }
@@ -90,19 +95,72 @@ uint32_t Sound::play_loop(float volume) const {
         return 0;
     }
 
-    if (volume < 1.0f) {
-        BASS_ChannelSetAttribute(channel, BASS_ATTRIB_VOL, volume);
-    }
+    BASS_ChannelSetAttribute(channel, BASS_ATTRIB_VOL, volume);
 
+    // BASS loops the sample buffer back-to-back with no gap between passes.
     BASS_ChannelFlags(channel, BASS_SAMPLE_LOOP, BASS_SAMPLE_LOOP);
     BASS_ChannelPlay(channel, true);
 
     return static_cast<uint32_t>(channel);
 }
 
+double Sound::duration_seconds() const {
+    if (id_ == 0 || !samples_.count(id_)) {
+        return 0.0;
+    }
+
+    const HSAMPLE sample = static_cast<HSAMPLE>(samples_.at(id_));
+    const auto channel = BASS_SampleGetChannel(sample, false);
+
+    if (channel) {
+        const QWORD length = BASS_ChannelGetLength(channel, BASS_POS_BYTE);
+        const double seconds = BASS_ChannelBytes2Seconds(channel, length);
+        BASS_ChannelStop(channel);
+
+        if (seconds > 0.0) {
+            return seconds;
+        }
+    }
+
+    BASS_SAMPLE info {};
+    if (BASS_SampleGetInfo(sample, &info) && info.freq > 0 && info.chans > 0) {
+        const double bytes_per_sample =
+            (info.flags & BASS_SAMPLE_FLOAT) ? 4.0
+            : (info.flags & BASS_SAMPLE_8BITS) ? 1.0 : 2.0;
+        return static_cast<double>(info.length)
+               / (static_cast<double>(info.freq) * info.chans * bytes_per_sample);
+    }
+
+    return 0.0;
+}
+
 void Sound::stop_channel(uint32_t channel) {
     if (channel != 0) {
         BASS_ChannelStop(static_cast<HCHANNEL>(channel));
+    }
+}
+
+void Sound::fade_out_channel(uint32_t channel, uint32_t fade_ms) {
+    if (channel == 0) {
+        return;
+    }
+
+    const DWORD handle = static_cast<DWORD>(channel);
+
+    if (fade_ms == 0) {
+        BASS_ChannelStop(handle);
+        return;
+    }
+
+    const HSYNC sync = BASS_ChannelSetSync(
+        handle, BASS_SYNC_SLIDE | BASS_SYNC_ONETIME, 0, &fade_out_done, nullptr);
+
+    if (!BASS_ChannelSlideAttribute(handle, BASS_ATTRIB_VOL, 0.0f, fade_ms)) {
+        if (sync) {
+            BASS_ChannelRemoveSync(handle, sync);
+        }
+
+        BASS_ChannelStop(handle);
     }
 }
 
@@ -186,10 +244,7 @@ void Sound::play(size_t id, float volume) {
     auto channel =
         BASS_SampleGetChannel(static_cast<HSAMPLE>(samples_.at(id)), false);
 
-    if (volume < 1.0f) {
-        BASS_ChannelSetAttribute(channel, BASS_ATTRIB_VOL, volume);
-    }
-
+    BASS_ChannelSetAttribute(channel, BASS_ATTRIB_VOL, volume);
     BASS_ChannelPlay(channel, true);
 }
 
@@ -222,7 +277,7 @@ size_t Sound::add_sound(const img::node &src) {
         sample = BASS_SampleCreate(length,
                                    le32(fmt + 4),
                                    le16(fmt + 2),
-                                   4,
+                                   16,
                                    BASS_SAMPLE_OVER_POS);
 
         if (sample && !BASS_SampleSetData(sample, blob + payload)) {
@@ -234,7 +289,7 @@ size_t Sound::add_sound(const img::node &src) {
                                  blob + payload,
                                  0,
                                  length,
-                                 4,
+                                 16,
                                  BASS_SAMPLE_OVER_POS);
     }
 

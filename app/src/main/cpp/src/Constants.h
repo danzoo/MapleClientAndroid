@@ -149,6 +149,11 @@ constexpr uint16_t SHADOW_PARTNER_FADE_MS = 400;
 // in over this long instead of popping onto the field.
 constexpr uint16_t BATTLESHIP_MOUNT_FADE_MS = 400;
 
+// 隐身 (4001003 Dark Sight / 5101007 Oak Barrel): the body fades to translucent over this long
+// when the buff starts and fades back to opaque over the same span when it ends.
+constexpr uint16_t STEALTH_FADE_MS = 400;
+constexpr float STEALTH_OPACITY = 0.5f;
+
 // How long a body that has just leapt off a rope or ladder is kept from grabbing that same one back.
 // A leap leaves along the rope rather than past an end of it, and the key is still held, so without
 // this the next frame undoes the jump. Other ropes stay grabbable during the cooldown so a mid-air
@@ -369,10 +374,13 @@ constexpr double PLAYER_KNOCKBACK_HEIGHT = 10.0;
 constexpr double PLAYER_KNOCKBACK_DISTANCE = 40.0;
 constexpr double MOB_KNOCKBACK_ACCEL = 3125.0;
 constexpr double MOB_KNOCKBACK_ACCEL_AIR = 1562.5;
-// Pixels per second of shove per knockback point in the swung weapon's img (bows carry 26-36,
-// crossbows 28-35; the shove decays with the ground damping, so this is the unit that turns the
-// img's points into the extra slide).
-constexpr double MOB_KNOCKBACK_SHOVE = 25.0;
+// Pixels per second of knockback slide per knockback point in the swung weapon's img (bows
+// carry 15-75, crossbows 28-35), capped at MOB_KNOCKBACK_MAX_SPEED. The slide covers
+// MOB_KNOCKBACK_TRAVEL pixels per point, so a capped slide simply runs longer to keep the
+// travel proportional to the points; Power Knockback's img multiplies the points by 3.
+constexpr double MOB_KNOCKBACK_SHOVE = 7.5;
+constexpr double MOB_KNOCKBACK_MAX_SPEED = 400.0;
+constexpr double MOB_KNOCKBACK_TRAVEL = 4.0;
 constexpr double MOB_HOP_SPEED = 625.0;
 
 // 二段跳 (4111006): one airborne reuse of a jump per take-off. The cast resets a fall

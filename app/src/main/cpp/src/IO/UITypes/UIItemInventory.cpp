@@ -745,11 +745,23 @@ void UIItemInventory::show_item(int16_t slot) {
                 Sound(Sound::Name::DRAG_END).play();
             }
         });
+    } else if (tab == InventoryType::Id::USE) {
+        // Consumables are used straight from the preview, the same path a double-tap on the slot
+        // takes. Unlike wearing an equip the piece may still have another use left, so the preview
+        // stays put and the server's removal of the last one takes it down.
+        UI::get().add_tooltip_action("使用", [this, slot] {
+            if (int32_t use_id =
+                    inventory_.get_item_id(InventoryType::Id::USE, slot)) {
+                fn_use_item(slot, use_id);
+            }
+        });
     }
 
+    // Resting the finger on 丢掉 keeps spending one piece of the stack until it is emptied or the
+    // finger lifts; a tap still spends a single piece.
     UI::get().add_tooltip_action("丢掉", [tab, slot, count, untradable, cashitem] {
         request_drop(tab, slot, count, untradable, cashitem, false);
-    });
+    }, true);
 }
 
 void UIItemInventory::clear_tooltip() {

@@ -476,6 +476,12 @@ void UISkillBook::doubleclick(Point<int16_t> cursorpos) {
 
         if (skill_level > 0) {
             Stage::get().get_combat().use_move(skill_id);
+
+            if (SkillId::is_hold_repeat_skill(skill_id)) {
+                // A skill-book click has no key-up: close the channel straight away so a
+                // tap fires its one shot and the caster is released from the loop pose.
+                Stage::get().get_combat().release_move(skill_id);
+            }
         }
     }
 }

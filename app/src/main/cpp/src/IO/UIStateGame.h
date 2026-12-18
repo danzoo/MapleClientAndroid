@@ -83,7 +83,8 @@ public:
                     Point<int16_t> anchor) override;
 
     void add_tooltip_action(std::string label,
-                            std::function<void()> on_pressed) override;
+                            std::function<void()> on_pressed,
+                            bool repeatable = false) override;
 
     void show_skill(Tooltip::Parent parent,
                     int32_t skill_id,
@@ -149,6 +150,14 @@ private:
     mutable Point<int16_t> native_position_;
     mutable bool native_shown_;
     mutable bool native_aside_;
+
+    // Set when a press was taken by a preview control, read by the double-click check that follows
+    // the same tap, so the window underneath the preview does not also act on it.
+    bool tooltip_claimed_press_ = false;
+
+    // Set while a finger is resting on a preview control, so the lift still belongs to that control
+    // even if the preview closed while it was held (the last piece of a stack was spent).
+    bool tooltip_press_held_ = false;
 
     std::optional<std::reference_wrapper<Icon>> dragged_icon_;
     std::chrono::time_point<std::chrono::steady_clock> time_rel_grabbed =

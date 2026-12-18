@@ -123,7 +123,8 @@ namespace ms {
                         Point<int16_t> anchor);
 
         void add_tooltip_action(std::string label,
-                                std::function<void()> on_pressed);
+                                std::function<void()> on_pressed,
+                                bool repeatable = false);
 
         void show_skill(Tooltip::Parent parent,
                         int32_t skill_id,

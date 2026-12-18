@@ -117,6 +117,12 @@ public:
     // Display an animation as an effect with the character
     void show_attack_effect(const Animation &animation, int8_t z);
 
+    // Looping attack effect, anchored to the character until remove_attack_effect(key).
+    void show_looping_attack_effect(uint32_t key,
+                                    const Animation &animation,
+                                    int8_t z);
+    void remove_attack_effect(uint32_t key);
+
     // Display an animation as an effect on top of the character.
     void show_effect_id(CharEffect::Id toshow);
 
@@ -127,11 +133,18 @@ public:
     // Remove a recurring animation.
     void remove_recurring_effect();
 
-    // Draw (or stop drawing) the 影分身 silhouette that mirrors this character. Set from the
-    // Shadow Partner buff on the local player and from GIVE/CANCEL_FOREIGN_BUFF for others.
-    // Turning it off fades the silhouette out over SHADOW_PARTNER_FADE_MS unless animate is
-    // false (map transitions drop it outright instead of leaving a ghost on the new map).
+    // Turn the 影分身 silhouette on or off, fading in/out unless animate is false.
     void set_shadow_partner(bool on, bool animate = true);
+
+    // 隐身: fade the body between opaque and the translucent stealth look.
+    void set_stealth(bool on, bool animate = true);
+
+    // Morph buff (Oak Barrel 1002, Transformation 1000/1001/1003): draw the Morph art in
+    // place of the character look. 0 restores the normal look. start_frame seeds the stance
+    // animation so a cast can join the previous effect pose seamlessly.
+    void set_morph(int32_t morph_id, int16_t start_frame = 0);
+    void set_morph_paused(bool paused);
+    void set_morph_offset(int16_t offset_y);
 
     // Whether the 影分身 silhouette is currently active for this character.
     bool has_shadow_partner() const;
@@ -289,6 +302,14 @@ protected:
     // Remaining fade-in time in milliseconds after the buff starts, ramping the clone from
     // transparent to fully opaque.
     uint16_t shadow_fade_in_ms_ = 0;
+    bool stealth_ = false;
+    float stealth_opacity_ = 1.0f;
+    int32_t morph_id_ = 0;
+    int16_t morph_start_frame_ = 0;
+    bool morph_paused_ = false;
+    int16_t morph_offset_y_ = 0;
+    std::string morph_stance_;
+    Animation morph_anim_;
     uint16_t mount_fade_ms_ = 0;
     // Battleship dismissal: effect pair is playing and the mount waits for effect frame 5.
     uint16_t mount_dismiss_ms_ = 0;
