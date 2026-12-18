@@ -293,6 +293,7 @@ enum Id : uint32_t {
     RECOIL_SHOT = 5201006,
 
     // Outlaw
+    BURST_FIRE = 5210000,
     OCTOPUS = 5211001,
     GAVIOTA = 5211002,
     FLAME_THROWER = 5211004,
@@ -578,6 +579,12 @@ constexpr bool is_stream_spray(int32_t id) {
     return id == FLAME_THROWER || id == ICE_SPLITTER;
 }
 
+// 地毯式空袭 (5221003) calls in an aerial bombing run: the bombs fall from the sky over the
+// lt/rb box, so the gun never fires and no bullet is spawned for it.
+constexpr bool is_aerial_strike(int32_t id) {
+    return id == AERIAL_STRIKE;
+}
+
 // 挑衅 (41003) throws the skill's own show-card at the mobs instead of a throwing star.
 // It is a ranged claw strike with no ammunition requirement, and the server consumes none.
 constexpr bool needs_no_ammo(int32_t id) {
@@ -692,6 +699,7 @@ constexpr bool is_burn_skill(int32_t id) {
         case IFRIT:           // 2221005 火魔兽
         case FIRE_SHOT:       // 3111003 烈火箭
         case PHOENIX:         // 3121006 火凤凰
+        case FLAME_THROWER:   // 5211004 烈焰喷射
             return true;
         default: return false;
     }

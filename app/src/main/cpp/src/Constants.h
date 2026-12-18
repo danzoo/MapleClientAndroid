@@ -140,8 +140,9 @@ constexpr int16_t SHADOW_PARTNER_OFFSET = 30;
 constexpr int16_t SHADOW_PARTNER_CLIMB_OFFSET = 40;
 constexpr float SHADOW_PARTNER_SLIDE_MS = 80.0f;
 
-// When the buff ends the clone dims out where it stands instead of blinking away. Draw-side
-// opacity ramp only; the buff itself is off from the first frame of the fade.
+// The clone fades in over this long when the buff starts and dims out over the same span when
+// the buff ends. Draw-side opacity ramp only; the buff itself is off from the first frame of
+// the fade-out.
 constexpr uint16_t SHADOW_PARTNER_FADE_MS = 400;
 
 // After 武装 (5221006)'s summon effect plays through the ship frame, the mounted sprite fades

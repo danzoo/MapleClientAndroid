@@ -356,6 +356,12 @@ void Player::set_channel_id(uint8_t ch) {
 }
 
 void Player::set_state(State st) {
+    // DOWN must not put a battleship rider into PRONE: its prone frames repeat stand1, and
+    // switching the mount action would restart the idle cycle from frame 0.
+    if (st == State::PRONE && is_riding_battleship()) {
+        st = State::STAND;
+    }
+
     // Dying drops a held charge immediately; every other posture waits for the release.
     if (charging_ && st == State::DIED) {
         charging_ = false;

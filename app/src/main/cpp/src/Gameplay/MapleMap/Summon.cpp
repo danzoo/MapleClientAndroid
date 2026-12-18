@@ -310,6 +310,11 @@ int8_t Summon::update(const Physics &physics) {
             set_stance(Stance::STAND);
         } else if (stance_ == Stance::ATTACK) {
             set_stance(Stance::STAND);
+            if (skill_id_ == static_cast<int32_t>(SkillId::GAVIOTA)) {
+                // The bomb toss sends the seagull up and away; keep it off the field
+                // until the attack timer brings it back for the next run.
+                hidden_ = true;
+            }
         }
     }
 
@@ -907,6 +912,9 @@ bool Summon::tick_attack(MapMobs &mobs) {
         attack_timer_ -= Constants::TIMESTEP;
         return false;
     }
+    if (hidden_) {
+        hidden_ = false;
+    }
     // Also wait for the swing animation itself to finish before winding up the next one, so
     // consecutive attacks play start-to-finish instead of overlapping mid-sequence. Never cut
     // into the spawn flourish or a teleport fade either.
@@ -999,6 +1007,7 @@ void Summon::show_attack(
     if (!is_alive() || dying_) {
         return;
     }
+    hidden_ = false;
 
     flip_ = direction != 0;
     if (has_attack_anim_) {
@@ -1035,7 +1044,7 @@ void Summon::draw(double viewx, double viewy, float alpha) const {
         args = args + ((teleport_phase_ == 1) ? (1.0f - t) : t);
     }
 
-    if (!dead_ && animations_.count(stance_)) {
+    if (!dead_ && !hidden_ && animations_.count(stance_)) {
         animations_.at(stance_).draw(args, alpha);
     }
 

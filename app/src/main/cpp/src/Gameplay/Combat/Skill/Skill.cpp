@@ -51,6 +51,66 @@ bool has_rectangle(const img::node &node) {
     }
     return false;
 }
+
+// A cast effect shaped [blank, (flash, residual)*, blank] with each flash canvas larger
+// than the residual after it is one muzzle flash per bullet: return each flash frame's
+// start time on the effect's WZ timeline. Anything else returns empty.
+std::vector<uint16_t> muzzle_flash_times(const img::node &effect) {
+    std::vector<img::node> frames;
+
+    for (const img::node &sub : effect) {
+        if (sub.data_type() == img::node::type::bitmap) {
+            frames.push_back(sub);
+        }
+    }
+
+    std::sort(frames.begin(), frames.end(),
+              [](const img::node &left, const img::node &right) {
+                  return string_conversion::or_default<int16_t>(left.name(), -1)
+                         < string_conversion::or_default<int16_t>(right.name(), -1);
+              });
+
+    auto blank = [](const img::node &frame) {
+        const auto bitmap = frame.get_bitmap();
+        return bitmap.width() <= 1 && bitmap.height() <= 1;
+    };
+    auto delay_of = [](const img::node &frame) {
+        auto delay = frame["delay"].get_integer(0);
+        return static_cast<uint32_t>(delay == 0 ? 100 : delay);
+    };
+
+    if (frames.size() < 4 || !blank(frames.front()) || !blank(frames.back())) {
+        return {};
+    }
+
+    const size_t middle = frames.size() - 2;
+
+    if (middle % 2 != 0) {
+        return {};
+    }
+
+    std::vector<uint16_t> times;
+    uint32_t elapsed = 0;
+
+    for (size_t i = 0; i < frames.size(); i++) {
+        if (i % 2 == 1 && i < middle + 1) {
+            const auto flash = frames[i].get_bitmap();
+            const auto residual = frames[i + 1].get_bitmap();
+
+            if (blank(frames[i]) || blank(frames[i + 1])
+                || flash.width() * flash.height()
+                       <= residual.width() * residual.height()) {
+                return {};
+            }
+
+            times.push_back(static_cast<uint16_t>(elapsed));
+        }
+
+        elapsed += delay_of(frames[i]);
+    }
+
+    return times;
+}
 }  // namespace
 
 Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
@@ -224,6 +284,16 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
     bullet_sprite_ = Bullet::Sprite::from_skill(src, skill_id_);
     if (!bullet_sprite_.is_skill_sprite()) {
         projectile_ = false;
+    }
+
+    muzzle_times_ = muzzle_flash_times(src["effect"]);
+
+    if (SkillId::is_aerial_strike(skill_id_)) {
+        // The bombing run's `effect1` leads with a blank frame while the ship makes its pass;
+        // the blasts start on the next frame. Remember that WZ-time offset so Combat's screen
+        // shake lands together with them.
+        shake_delay_ = static_cast<int32_t>(
+            Animation(src["effect1"]).get_delay(0));
     }
 
     // Chain Lightning's `ball` node is not a frame list: ball/0,1,2 are three complete
@@ -456,8 +526,10 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
         }
     }
 
-    if (SkillId::is_shotgun(skill_id_) || SkillId::is_stream_spray(skill_id_)) {
-        // The scatter / spray resolves on the strike frame; nothing leaves the muzzle to draw.
+    if (SkillId::is_shotgun(skill_id_) || SkillId::is_stream_spray(skill_id_)
+        || SkillId::is_aerial_strike(skill_id_)) {
+        // The scatter / spray / bombing run resolves on the strike frame; nothing leaves the
+        // muzzle to draw.
         attack.bullet = 0;
     }
 
@@ -515,6 +587,14 @@ FallingEffectData Skill::get_falling_effect() const {
 
 ThrowEffectData Skill::get_throw_effect() const {
     return throw_effect_;
+}
+
+int32_t Skill::get_shake_delay() const {
+    return shake_delay_;
+}
+
+const std::vector<uint16_t> &Skill::get_muzzle_times() const {
+    return muzzle_times_;
 }
 
 BombData Skill::get_bomb() const {

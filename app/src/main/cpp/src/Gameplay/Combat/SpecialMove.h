@@ -172,6 +172,17 @@ public:
     // Planted-bomb timing (WZ `bomb` node); invalid for every other skill.
     virtual BombData get_bomb() const { return {}; }
 
+    // WZ-time offset from the cast until the skill's impact visuals start (the screen shake
+    // fires on that frame); 0 for moves that shake on their action's hit frame instead.
+    virtual int32_t get_shake_delay() const { return 0; }
+
+    // WZ-time offsets where a muzzle-flash cast effect starts each shot (one flash frame
+    // per bullet, e.g. 双弹射击 / 三连射杀). Empty when the effect is not such a sequence.
+    virtual const std::vector<uint16_t> &get_muzzle_times() const {
+        static const std::vector<uint16_t> empty;
+        return empty;
+    }
+
     // The impact sample on its own, for blows that resolve without a mob (a bomb blast
     // that caught nothing still has to be heard).
     virtual void play_impact_sound() const {}

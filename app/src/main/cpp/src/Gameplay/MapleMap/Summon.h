@@ -148,6 +148,9 @@ private:
     bool animated_spawn_;
     bool dying_ = false;
     bool dead_ = false;
+    // 海鸥空袭 (Gaviota) leaves the field after its bomb-toss animation and reappears
+    // when the attack timer comes back around; other summons stay visible between swings.
+    bool hidden_ = false;
     bool flip_ = false;
     bool can_fly_ = false;
     bool has_attack_anim_ = false;

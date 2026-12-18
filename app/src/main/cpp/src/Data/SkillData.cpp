@@ -381,6 +381,7 @@ int32_t SkillData::flags_of(int32_t id) const {
         { SkillId::BLANK_SHOT, ATTACK | RANGED },         // 迷惑射击
         { SkillId::RECOIL_SHOT, ATTACK | RANGED },         // 激退射杀
         // Outlaw
+        { SkillId::BURST_FIRE, ATTACK | RANGED },         // 三连射杀
         { SkillId::FLAME_THROWER, ATTACK | RANGED },         // 烈焰喷射
         { SkillId::ICE_SPLITTER, ATTACK | RANGED },         // 寒冰喷射
         { SkillId::HOMING_BEACON, ATTACK | RANGED },         // 导航
@@ -528,7 +529,9 @@ bool SkillData::is_passive() const {
 }
 
 bool SkillData::is_attack() const {
-    return !passive_ && (flags_ & ATTACK);
+    // Flags decide this, not the passive id pattern: 三连射杀 (5210000) is a passive
+    // enhancement that still carries ATTACK|RANGED combat data for 双弹射击 to borrow.
+    return (flags_ & ATTACK) != 0;
 }
 
 bool SkillData::is_buff() const {

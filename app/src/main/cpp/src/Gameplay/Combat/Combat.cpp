@@ -67,6 +67,24 @@ uint16_t projectile_gap_extra_ms(int32_t skill) {
     return skill == SkillId::DOUBLE_THROW ? Constants::DOUBLE_THROW_STAR_GAP_MS : 0;
 }
 
+// A skill whose cast effect carries one muzzle flash per bullet (e.g. 双弹射击 / 三连射杀)
+// releases each shot on its flash frame. The effect layer plays its WZ timeline at the
+// caster's real attack speed, so the offset is converted the same way as Char::get_attackdelay.
+uint16_t muzzle_shot_delay(const SpecialMove &move,
+                           const Char &user,
+                           size_t hitcount,
+                           size_t index) {
+    const std::vector<uint16_t> &times = move.get_muzzle_times();
+
+    if (times.size() != hitcount || index >= times.size()) {
+        return user.get_attackdelay(index);
+    }
+
+    const float speed = user.get_real_attackspeed();
+    return static_cast<uint16_t>(
+        static_cast<float>(times[index]) / (speed > 0.0f ? speed : 1.0f));
+}
+
 // A throwing star leaves the claw on a lob; an arrow or a bullet keeps its flat line. The arc
 // is a draw-time offset, so hit timing and impact points stay exactly where a flat shot would
 // have put them.
@@ -763,6 +781,19 @@ void Combat::cancel_charge() {
 }
 
 void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
+    // Passive skills have no cast of their own. 三连射杀 (5210000) is the passive
+    // enhancement of 双弹射击 (5001003), which borrows its data below.
+    if (move_id != 0 && SkillData::get(move_id).is_passive()) {
+        return;
+    }
+
+    if (move_id == SkillId::DOUBLE_SHOT_PIRATE
+        && player_.get_skilllevel(SkillId::BURST_FIRE) > 0) {
+        // With 三连射杀 learnt, 双弹射击 casts as 5210000: its three-bullet stats,
+        // triplefire action, effect/hit frames and ball sprite all come from that node.
+        move_id = SkillId::BURST_FIRE;
+    }
+
     if (player_.is_rope_casting() || player_.is_attacking() || player_.is_sitting()
         || player_.is_prone_cast()) {
         // The placement prone (投弹攻击) also swallows attack input: a held key must not
@@ -990,10 +1021,19 @@ void Combat::apply_move(const SpecialMove &move, bool close, int32_t charge_ms) 
         schedule_extra_attack_sounds(move, player_);
 
         if (move.get_id() == SkillId::DRAGONS_ROAR
-            || SkillId::is_sky_fall_barrage(move.get_id())) {
-            // The roar and the sky-fall ultimates shake the ground on their impact frame,
-            // not on the input frame.
-            const uint16_t impact_delay = player_.get_attackdelay(0);
+            || SkillId::is_sky_fall_barrage(move.get_id())
+            || SkillId::is_aerial_strike(move.get_id())) {
+            // The roar, the sky-fall ultimates and the aerial bombing run shake the ground
+            // on their impact frame, not on the input frame. The bombing run's blasts start
+            // after its use effect's lead-in frame, which the effect layer plays at the
+            // caster's attack-speed rate.
+            uint16_t impact_delay = player_.get_attackdelay(0);
+            const int32_t shake_delay = move.get_shake_delay();
+            if (shake_delay > 0) {
+                const float rate = player_.get_real_attackspeed();
+                impact_delay = static_cast<uint16_t>(std::lround(
+                    static_cast<float>(shake_delay) / (rate > 0.0f ? rate : 1.0f)));
+            }
             Stage::get().shake_camera(7, 500, impact_delay);
         }
 
@@ -1387,7 +1427,7 @@ void Combat::apply_move(const SpecialMove &move, bool close, int32_t charge_ms) 
         apply_use_movement(move);
         apply_result_movement(move, result);
 
-        result.hitdelay = player_.get_attackdelay(0);
+        result.hitdelay = muzzle_shot_delay(move, player_, attack.hitcount, 0);
 
         fn_attack(result);
 
@@ -2550,7 +2590,8 @@ void Combat::extract_effects(const Char &user,
     }
 
     if (result.bullet && !SkillId::is_shotgun(result.skill)
-        && !SkillId::is_stream_spray(result.skill)) {
+        && !SkillId::is_stream_spray(result.skill)
+        && !SkillId::is_aerial_strike(result.skill)) {
         const Bullet::Sprite &bullet_sprite = move.get_bullet_sprite();
         const int32_t bullet_rotate_period =
             bullet_sprite.rotate_period(user, result.bullet);
@@ -2840,7 +2881,7 @@ void Combat::extract_effects(const Char &user,
                     };
 
                     uint16_t hitdelay = static_cast<uint16_t>(
-                        user.get_attackdelay(i) + wait
+                        muzzle_shot_delay(move, user, result.hitcount, i) + wait
                         + static_cast<uint16_t>(i)
                             * projectile_gap_extra_ms(result.skill));
                     effect.hit_token = reserve_hit(oid, i, hitdelay);
@@ -2904,7 +2945,8 @@ void Combat::extract_effects(const Char &user,
                     }
                     star++;
                     bullet_effects_.emplace(
-                        user.get_attackdelay(i)
+                        muzzle_shot_delay(move, user, result.hitcount,
+                                          static_cast<size_t>(i))
                             + static_cast<uint16_t>(i)
                                 * projectile_gap_extra_ms(result.skill),
                         std::move(effect),

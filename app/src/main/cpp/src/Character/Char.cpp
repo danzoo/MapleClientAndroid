@@ -146,11 +146,15 @@ void Char::draw(double viewx, double viewy, float alpha) const {
             static_cast<int16_t>(std::lround(shadow_x_)),
             static_cast<int16_t>(std::lround(shadow_y_))
         };
-        // While the buff is off and the fade is running, dim the clone out linearly.
+        // Dim out while fading in after cast (or while fading out after the buff ends).
         const float opacity =
-            shadow_partner_ ? 1.0f
-                            : static_cast<float>(shadow_fade_ms_)
-                                  / static_cast<float>(Constants::SHADOW_PARTNER_FADE_MS);
+            shadow_partner_
+                ? (shadow_fade_in_ms_ > 0
+                       ? 1.0f - static_cast<float>(shadow_fade_in_ms_)
+                                    / static_cast<float>(Constants::SHADOW_PARTNER_FADE_MS)
+                       : 1.0f)
+                : static_cast<float>(shadow_fade_ms_)
+                      / static_cast<float>(Constants::SHADOW_PARTNER_FADE_MS);
         shadow_partner_animation(look_.get_stance())
             .draw_frame(look_.get_frame(),
                         DrawArgument(absp + offset, facing_right_) + opacity);
@@ -299,6 +303,11 @@ bool Char::update(const Physics &physics, float speed) {
                       / Constants::SHADOW_PARTNER_SLIDE_MS);
         shadow_x_ += (static_cast<float>(target.x()) - shadow_x_) * factor;
         shadow_y_ += (static_cast<float>(target.y()) - shadow_y_) * factor;
+        if (shadow_fade_in_ms_ > 0) {
+            shadow_fade_in_ms_ = shadow_fade_in_ms_ > Constants::TIMESTEP
+                                     ? static_cast<uint16_t>(shadow_fade_in_ms_ - Constants::TIMESTEP)
+                                     : 0;
+        }
     } else if (shadow_fade_ms_ > 0) {
         // The clone stays put while it fades; there is no buff left to follow the pose.
         shadow_fade_ms_ = shadow_fade_ms_ > Constants::TIMESTEP
@@ -488,16 +497,21 @@ void Char::set_shadow_partner(bool on, bool animate) {
             const Point<int16_t> target = shadow_partner_target();
             shadow_x_ = target.x();
             shadow_y_ = target.y();
+            shadow_fade_in_ms_ = animate ? Constants::SHADOW_PARTNER_FADE_MS : 0;
         }
         shadow_fade_ms_ = 0;
     } else if (animate) {
         // Dim out where the clone stands instead of blinking away. The buff itself is already
         // off (damage routing reads shadow_partner_), this only keeps the art on screen.
         if (shadow_partner_) {
-            shadow_fade_ms_ = Constants::SHADOW_PARTNER_FADE_MS;
+            // Continue from the current opacity if the clone was still fading in.
+            shadow_fade_ms_ = Constants::SHADOW_PARTNER_FADE_MS
+                              - shadow_fade_in_ms_;
         }
+        shadow_fade_in_ms_ = 0;
     } else {
         shadow_fade_ms_ = 0;
+        shadow_fade_in_ms_ = 0;
     }
 
     shadow_partner_ = on;

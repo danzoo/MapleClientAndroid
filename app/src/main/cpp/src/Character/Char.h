@@ -286,6 +286,9 @@ protected:
     // Remaining fade-out time in milliseconds after the buff ends. The silhouette keeps
     // drawing at a dimming opacity until this runs down, then it is gone.
     uint16_t shadow_fade_ms_ = 0;
+    // Remaining fade-in time in milliseconds after the buff starts, ramping the clone from
+    // transparent to fully opaque.
+    uint16_t shadow_fade_in_ms_ = 0;
     uint16_t mount_fade_ms_ = 0;
     // Battleship dismissal: effect pair is playing and the mount waits for effect frame 5.
     uint16_t mount_dismiss_ms_ = 0;

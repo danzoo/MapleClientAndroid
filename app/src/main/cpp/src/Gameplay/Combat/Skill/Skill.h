@@ -58,6 +58,10 @@ public:
 
     BombData get_bomb() const override;
 
+    int32_t get_shake_delay() const override;
+
+    const std::vector<uint16_t> &get_muzzle_times() const override;
+
     void play_impact_sound() const override;
 
     void reset_hit_budget() const override;
@@ -104,6 +108,14 @@ private:
 
     // Planted bomb from the WZ `bomb` node; invalid when the skill does not plant one.
     BombData bomb_;
+
+    // WZ-time offsets of each muzzle-flash frame when the cast effect is a
+    // [blank, (flash, residual)*, blank] sequence; one shot leaves on each flash.
+    std::vector<uint16_t> muzzle_times_;
+
+    // WZ-time offset from the cast until the skill's delayed impact visuals start; 0 when
+    // the skill shakes on its action's hit frame instead.
+    int32_t shake_delay_ = 0;
 
     int32_t skill_id_;
     bool over_regular_;
