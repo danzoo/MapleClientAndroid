@@ -433,14 +433,28 @@ struct GamepadBindings : public Configuration::StringEntry {
 
 // On-screen gamepad layout offsets from the default places, as "control=dx,dy;control=dx,dy".
 // Control indices follow the button order, with the movement stick last. Empty means defaults.
+// This is what the device uses before a character is known; each character's own layout lives in
+// VirtualGamepadLayouts.
 struct VirtualGamepadLayout : public Configuration::StringEntry {
     VirtualGamepadLayout() : StringEntry("VirtualGamepadLayout", "") {}
 };
 
 // On-screen gamepad control visibility and opacity: "control=hidden,percent;..." where hidden is
 // 1 or 0 and percent runs from 20 to 100. Empty means every control shown at full opacity.
+// The device-wide line before a character is known; per-character styles are in VirtualGamepadStyles.
 struct VirtualGamepadStyle : public Configuration::StringEntry {
     VirtualGamepadStyle() : StringEntry("VirtualGamepadStyle", "") {}
+};
+
+// Per-character gamepad layouts, as "characterid:control=dx,dy;...|characterid:...". Written by the
+// build before the layout moved to the server; read once and uploaded, then removed.
+struct VirtualGamepadLayouts : public Configuration::StringEntry {
+    VirtualGamepadLayouts() : StringEntry("VirtualGamepadLayouts", "") {}
+};
+
+// Per-character gamepad styles, same "characterid:..." packing as VirtualGamepadLayouts.
+struct VirtualGamepadStyles : public Configuration::StringEntry {
+    VirtualGamepadStyles() : StringEntry("VirtualGamepadStyles", "") {}
 };
 
 // The default position of UIOptionMenu

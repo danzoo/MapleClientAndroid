@@ -18,18 +18,30 @@
 #include <string>
 
 namespace ms {
-void QuestLog::add_started(int16_t qid, const std::string &qdata) {
-    started_[qid] = qdata;
+void QuestLog::add_started(int16_t qid, const std::string &quest_data) {
+    started_[qid] = quest_data;
+    completed_.erase(qid);
 }
 
 void QuestLog::add_in_progress(int16_t qid,
                                int16_t qidl,
-                               const std::string &qdata) {
-    in_progress_[qid] = make_pair(qidl, qdata);
+                               const std::string &quest_data) {
+    in_progress_[qid] = make_pair(qidl, quest_data);
 }
 
 void QuestLog::add_completed(int16_t qid, int64_t time) {
+    started_.erase(qid);
+    in_progress_.erase(qid);
     completed_[qid] = time;
+}
+
+void QuestLog::remove_started(int16_t qid) {
+    started_.erase(qid);
+    in_progress_.erase(qid);
+}
+
+void QuestLog::remove_completed(int16_t qid) {
+    completed_.erase(qid);
 }
 
 bool QuestLog::is_started(int16_t qid) const {
@@ -38,6 +50,22 @@ bool QuestLog::is_started(int16_t qid) const {
 
 bool QuestLog::is_completed(int16_t qid) const {
     return completed_.count(qid) > 0;
+}
+
+int8_t QuestLog::get_status(int16_t qid) const {
+    if (started_.count(qid) > 0 || in_progress_.count(qid) > 0) {
+        return 1;
+    }
+
+    if (completed_.count(qid) > 0) {
+        return 2;
+    }
+
+    return 0;
+}
+
+size_t QuestLog::get_completed_count() const {
+    return completed_.size();
 }
 
 int16_t QuestLog::get_last_started() const {

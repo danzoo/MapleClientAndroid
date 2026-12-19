@@ -407,6 +407,9 @@ constexpr float MOB_WALK_SPEED_PER_POINT = 0.9375f;
 constexpr float MOB_FLY_SPEED_PER_POINT = 1.25f;
 constexpr double CLIMB_SPEED_PER_POINT = 1.0;
 constexpr double CHAR_SLOT_SCROLL_SPEED = 125.0;
+// How long a freshly created character takes to fade into its slot on the select screen, and a
+// deleted one to fade out before the slot empties.
+constexpr uint16_t CHAR_SELECT_FADE_MS = 320;
 
 // Dash (5001005) is cast by tapping the same direction key twice in a row.
 // The second press has to land inside this window from the first one's press edge.

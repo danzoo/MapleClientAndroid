@@ -157,6 +157,8 @@ UICharSelect::UICharSelect(std::vector<CharEntry> c,
     characters_count_(char_count),
     slots_(s),
     require_pic_(rp) {
+    char_fade_.assign(characters_.size(), 1.0f);
+
     std::string version_text = Configuration::get().get_version();
     version_ = Text(Text::Font::A11M,
                     Text::Alignment::LEFT,
@@ -335,35 +337,51 @@ void UICharSelect::draw(float inter) const {
         bool selectedslot = index == selected_character_;
 
         if (index < characters_count_) {
+            const float fade = char_fade_[index];
             Point<int16_t> charpos = get_character_slot_pos(i, 135, 234);
-            DrawArgument chararg = DrawArgument(charpos, flip_character);
+            DrawArgument chararg = DrawArgument(charpos, flip_character, fade);
 
-            nametags_[index].draw(charpos);
+            // The empty-slot silhouette trades places with the character: it fades in as a
+            // deleted character fades out, and fades out as a new one fades in.
+            if (fade < 1.0f) {
+                Point<int16_t> emptyslotpos = get_character_slot_pos(i, 130, 234);
+
+                empty_slot_effect_.draw(DrawArgument(emptyslotpos, 1.0f - fade),
+                                        inter);
+                empty_slot_.draw(DrawArgument(emptyslotpos,
+                                              flip_character,
+                                              1.0f - fade));
+            }
+
+            nametags_[index].draw(charpos, fade);
 
             const StatsEntry &character_stats = characters_[index].stats;
 
             if (selectedslot) {
-                selected_slot_effect_[1].draw(charpos + Point<int16_t>(-5, 16),
-                                              inter);
+                selected_slot_effect_[1].draw(
+                    DrawArgument(charpos + Point<int16_t>(-5, 16), fade),
+                    inter);
 
                 int8_t lvy = -115;
                 Point<int16_t> pos_adj = Point<int16_t>(668, 365);
 
-                charinfo_.draw(position_ + charinfo_pos_);
+                charinfo_.draw(DrawArgument(position_ + charinfo_pos_, fade));
 
                 std::string levelstr =
                     std::to_string(character_stats.stats[MapleStat::Id::LEVEL]);
-                int16_t lvx =
-                    level_set_.draw(levelstr,
-                                    pos_adj + Point<int16_t>(12, lvy));
-                level_set_.draw('l',
-                                pos_adj + Point<int16_t>(1 - lvx / 2, lvy));
+                int16_t lvx = level_set_.draw(
+                    levelstr,
+                    DrawArgument(pos_adj + Point<int16_t>(12, lvy), fade));
+                level_set_.draw(
+                    'l',
+                    DrawArgument(pos_adj + Point<int16_t>(1 - lvx / 2, lvy),
+                                 fade));
 
-                name_label_.draw(pos_adj + Point<int16_t>(8, -106));
+                name_label_.draw(pos_adj + Point<int16_t>(8, -106), fade);
 
                 for (size_t i = 0; i < InfoLabel::NUM_LABELS; i++) {
                     Point<int16_t> labelpos = pos_adj + get_infolabel_pos(i);
-                    info_labels_[i].draw(labelpos);
+                    info_labels_[i].draw(labelpos, fade);
                 }
             }
 
@@ -372,7 +390,7 @@ void UICharSelect::draw(float inter) const {
 
             if (selectedslot) {
                 selected_slot_effect_[0].draw(
-                    charpos + Point<int16_t>(-5, -298),
+                    DrawArgument(charpos + Point<int16_t>(-5, -298), fade),
                     inter);
             }
         } else if (index < slots_) {
@@ -443,6 +461,30 @@ void UICharSelect::update() {
 
     if (!tab_move_ && tab_move_pos_ > 0) {
         tab_move_pos_ -= 1;
+    }
+
+    const float fade_step = static_cast<float>(Constants::TIMESTEP)
+                            / static_cast<float>(Constants::CHAR_SELECT_FADE_MS);
+
+    for (size_t i = 0; i < characters_.size();) {
+        const int32_t id = characters_[i].id;
+
+        if (is_fading_out(id)) {
+            char_fade_[i] -= fade_step;
+
+            if (char_fade_[i] <= 0.0f) {
+                fade_out_ids_.erase(
+                    std::remove(fade_out_ids_.begin(), fade_out_ids_.end(), id),
+                    fade_out_ids_.end());
+                erase_character(i);
+
+                continue;
+            }
+        } else if (char_fade_[i] < 1.0f) {
+            char_fade_[i] = std::min(1.0f, char_fade_[i] + fade_step);
+        }
+
+        ++i;
     }
 
     for (auto &charlook : char_looks_) {
@@ -531,7 +573,43 @@ void UICharSelect::send_key(int32_t keycode, bool pressed, bool escape) {
             } else {
                 button_pressed(Buttons::CHARACTER_SELECT);
             }
-        } else {
+        } else if (keycode == KeyAction::Id::TAB) {
+            uint8_t prev_tab = tab_index_;
+
+            if (!tab_active_) {
+                tab_active_ = true;
+
+                if (!buttons_[Buttons::CHARACTER_SELECT]->is_active()) {
+                    tab_index_++;
+                }
+            } else {
+                tab_index_++;
+
+                if (tab_index_ > 2) {
+                    tab_active_ = false;
+                    tab_index_ = 0;
+                }
+            }
+
+            tab_move_ = true;
+            tab_move_pos_ = 0;
+
+            auto &prev_btn = buttons_[tab_map_[prev_tab]];
+            auto prev_state = prev_btn->get_state();
+
+            if (prev_state != Button::State::DISABLED) {
+                prev_btn->set_state(Button::State::NORMAL);
+            }
+
+            if (tab_active_) {
+                auto &btn = buttons_[tab_map_[tab_index_]];
+                auto state = btn->get_state();
+
+                if (state != Button::State::DISABLED) {
+                    btn->set_state(Button::State::SELECTED);
+                }
+            }
+        } else if (selected_character_ < characters_count_) {
             uint8_t selected_index = selected_character_;
             uint8_t index_total =
                 std::min(characters_count_,
@@ -600,42 +678,6 @@ void UICharSelect::send_key(int32_t keycode, bool pressed, bool escape) {
                         button_pressed(Buttons::PAGE_RIGHT);
                     }
                 }
-            } else if (keycode == KeyAction::Id::TAB) {
-                uint8_t prev_tab = tab_index_;
-
-                if (!tab_active_) {
-                    tab_active_ = true;
-
-                    if (!buttons_[Buttons::CHARACTER_SELECT]->is_active()) {
-                        tab_index_++;
-                    }
-                } else {
-                    tab_index_++;
-
-                    if (tab_index_ > 2) {
-                        tab_active_ = false;
-                        tab_index_ = 0;
-                    }
-                }
-
-                tab_move_ = true;
-                tab_move_pos_ = 0;
-
-                auto &prev_btn = buttons_[tab_map_[prev_tab]];
-                auto prev_state = prev_btn->get_state();
-
-                if (prev_state != Button::State::DISABLED) {
-                    prev_btn->set_state(Button::State::NORMAL);
-                }
-
-                if (tab_active_) {
-                    auto &btn = buttons_[tab_map_[tab_index_]];
-                    auto state = btn->get_state();
-
-                    if (state != Button::State::DISABLED) {
-                        btn->set_state(Button::State::SELECTED);
-                    }
-                }
             }
         }
     }
@@ -649,10 +691,12 @@ void UICharSelect::add_character(CharEntry &&character) {
     char_looks_.emplace_back(character.look);
     nametags_.emplace_back(nametag_, Text::Font::A13M, character.stats.name);
     characters_.emplace_back(std::forward<CharEntry>(character));
+    char_fade_.push_back(0.0f);
 
     characters_count_++;
 
     if (characters_count_ == 1) {
+        selected_character_ = 0;
         update_buttons();
         update_selected_character();
     }
@@ -677,34 +721,51 @@ void UICharSelect::post_add_character() {
 }
 
 void UICharSelect::remove_character(int32_t id) {
-    for (size_t i = 0; i < characters_.size(); i++) {
-        if (characters_[i].id == id) {
-            char_looks_.erase(char_looks_.begin() + i);
-            nametags_.erase(nametags_.begin() + i);
-            characters_.erase(characters_.begin() + i);
+    if (is_fading_out(id)) {
+        return;
+    }
 
-            characters_count_--;
-
-            if (selected_page > 0) {
-                bool page_matches =
-                    (characters_count_ - 1) / PAGESIZE_ == selected_page;
-
-                if (!page_matches) {
-                    button_pressed(Buttons::PAGE_LEFT);
-                }
-            }
-
+    for (const auto &character : characters_) {
+        if (character.id == id) {
+            fade_out_ids_.push_back(id);
             update_buttons();
-
-            if (selected_character_ < characters_count_) {
-                update_selected_character();
-            } else {
-                select_last_slot();
-            }
 
             return;
         }
     }
+}
+
+bool UICharSelect::is_fading_out(int32_t id) const {
+    return std::find(fade_out_ids_.begin(), fade_out_ids_.end(), id)
+           != fade_out_ids_.end();
+}
+
+void UICharSelect::erase_character(size_t index) {
+    const bool erased_selected = selected_character_ == index;
+
+    char_looks_.erase(char_looks_.begin() + index);
+    nametags_.erase(nametags_.begin() + index);
+    characters_.erase(characters_.begin() + index);
+    char_fade_.erase(char_fade_.begin() + index);
+
+    characters_count_--;
+
+    if (erased_selected) {
+        selected_character_ = NO_SELECTION_;
+    } else if (selected_character_ != NO_SELECTION_
+               && selected_character_ > index) {
+        selected_character_--;
+    }
+
+    if (selected_page > 0) {
+        bool page_matches = (characters_count_ - 1) / PAGESIZE_ == selected_page;
+
+        if (!page_matches) {
+            selected_page--;
+        }
+    }
+
+    update_buttons();
 }
 
 const CharEntry &UICharSelect::get_character(int32_t id) {
@@ -735,6 +796,10 @@ bool UICharSelect::update_character(int32_t id, const StatsEntry &stats) {
 Button::State UICharSelect::button_pressed(uint16_t buttonid) {
     switch (buttonid) {
         case Buttons::CHARACTER_SELECT: {
+            if (selected_character_ >= characters_count_) {
+                break;
+            }
+
             int32_t id = characters_[selected_character_].id;
 
             // Going into a character is the answer to "which one did you mean", so it is what gets
@@ -775,6 +840,10 @@ Button::State UICharSelect::button_pressed(uint16_t buttonid) {
             UI::get().emplace<UIExplorerCreation>();
             break;
         case Buttons::CHARACTER_DELETE: {
+            if (selected_character_ >= characters_count_) {
+                break;
+            }
+
             int32_t id = characters_[selected_character_].id;
 
             switch (require_pic_) {
@@ -878,9 +947,16 @@ Button::State UICharSelect::button_pressed(uint16_t buttonid) {
             break;
         default:
             if (buttonid >= Buttons::CHARACTER_SLOT0) {
-                uint8_t previous_character = selected_character_;
-                selected_character_ = buttonid - Buttons::CHARACTER_SLOT0
+                const uint8_t index = buttonid - Buttons::CHARACTER_SLOT0
                                       + selected_page * PAGESIZE_;
+
+                if (index >= characters_count_
+                    || is_fading_out(characters_[index].id)) {
+                    break;
+                }
+
+                uint8_t previous_character = selected_character_;
+                selected_character_ = index;
 
                 if (previous_character != selected_character_) {
                     if (previous_character < characters_count_) {
@@ -889,9 +965,8 @@ Button::State UICharSelect::button_pressed(uint16_t buttonid) {
                         nametags_[previous_character].set_selected(false);
                     }
 
-                    if (selected_character_ < characters_count_) {
-                        update_selected_character();
-                    }
+                    update_selected_character();
+                    update_buttons();
                 }
             }
 
@@ -905,7 +980,8 @@ void UICharSelect::update_buttons() {
     for (int i = 0; i < PAGESIZE_; i++) {
         auto index = i + selected_page * PAGESIZE_;
 
-        if (index < characters_count_) {
+        if (index < characters_count_
+            && !is_fading_out(characters_[index].id)) {
             buttons_[Buttons::CHARACTER_SLOT0 + i]->set_state(
                 Button::State::NORMAL);
         } else {
@@ -920,21 +996,13 @@ void UICharSelect::update_buttons() {
         buttons_[Buttons::CHARACTER_NEW]->set_state(Button::State::NORMAL);
     }
 
-    bool character_found = false;
+    const bool has_selection = selected_character_ < characters_count_
+                               && !is_fading_out(
+                                   characters_[selected_character_].id);
 
-    for (int i = PAGESIZE_ - 1; i >= 0; i--) {
-        int index = i + selected_page * PAGESIZE_;
-
-        if (index < characters_count_) {
-            character_found = true;
-
-            break;
-        }
-    }
-
-    buttons_[Buttons::CHARACTER_SELECT]->set_active(character_found);
+    buttons_[Buttons::CHARACTER_SELECT]->set_active(has_selection);
     buttons_[Buttons::CHARACTER_DELETE]->set_state(
-        character_found ? Button::State::NORMAL : Button::State::DISABLED);
+        has_selection ? Button::State::NORMAL : Button::State::DISABLED);
 }
 
 void UICharSelect::update_selected_character() {

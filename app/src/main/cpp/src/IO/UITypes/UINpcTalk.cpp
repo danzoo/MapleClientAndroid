@@ -18,11 +18,13 @@
 #include <imgwz/wz.hpp>
 
 #include <algorithm>
+#include <cstdlib>
 
 #include "../Components/MapleButton.h"
 #include "../Constants.h"
 #include "../Data/ItemData.h"
 #include "../Gameplay/Stage.h"
+#include "../Util/StringHandling.h"
 #include "../Net/Packets/NpcInteractionPackets.h"
 #include "../UI.h"
 #include "../Window.h"
@@ -65,10 +67,10 @@ namespace ms {
 
                     const char mark = text[pos + 1];
 
-                    if (mark == 'L') {
-                        // An answer's opener comes whole: the number it carries belongs to the mark,
-                        // and the layout letters none of it, so showing part of it would be a step
-                        // that put nothing on the screen.
+                    if (mark == 'L' || mark == 'i' || mark == 'v') {
+                        // An answer's opener or an item marker comes whole: the number it carries
+                        // belongs to the mark, and the layout letters none of it, so showing part of
+                        // it would be a step that put nothing on the screen.
                         size_t next = pos + 2;
 
                         while (next < text.size()
@@ -280,13 +282,39 @@ namespace ms {
             const Range<int16_t> band(text_min_height, text_min_height + height_);
 
             for (const auto &row: content_.rows_) {
-                row.text_.draw(position_ + row.position_ + shift, band);
+                if (!row.rich_) {
+                    row.text_.draw(position_ + row.position_ + shift, band);
+                    continue;
+                }
+
+                const Point<int16_t> origin = position_ + row.position_ + shift;
+
+                for (const auto &piece: row.pieces_) {
+                    if (piece.icon_) {
+                        piece.texture_.draw(DrawArgument(origin + piece.offset_));
+                    } else {
+                        piece.text_.draw(origin + piece.offset_, band);
+                    }
+                }
             }
 
             slider_.draw(position_);
         } else {
             for (const auto &row: content_.rows_) {
-                row.text_.draw(position_ + row.position_ + shift);
+                if (!row.rich_) {
+                    row.text_.draw(position_ + row.position_ + shift);
+                    continue;
+                }
+
+                const Point<int16_t> origin = position_ + row.position_ + shift;
+
+                for (const auto &piece: row.pieces_) {
+                    if (piece.icon_) {
+                        piece.texture_.draw(DrawArgument(origin + piece.offset_));
+                    } else {
+                        piece.text_.draw(origin + piece.offset_);
+                    }
+                }
             }
         }
     }
@@ -349,7 +377,20 @@ namespace ms {
             const Range<int16_t> band(text_min_height, text_min_height + height_);
 
             for (const auto &row: content_.rows_) {
-                list.text(row.text_, position_ + row.position_ + shift, band);
+                if (!row.rich_) {
+                    list.text(row.text_, position_ + row.position_ + shift, band);
+                    continue;
+                }
+
+                const Point<int16_t> origin = position_ + row.position_ + shift;
+
+                for (const auto &piece: row.pieces_) {
+                    if (piece.icon_) {
+                        list.icon(piece.texture_, DrawArgument(origin + piece.offset_));
+                    } else {
+                        list.text(piece.text_, origin + piece.offset_, band);
+                    }
+                }
             }
 
             slider_.build(list, position_);
@@ -358,7 +399,20 @@ namespace ms {
         }
 
         for (const auto &row: content_.rows_) {
-            list.text(row.text_, position_ + row.position_ + shift);
+            if (!row.rich_) {
+                list.text(row.text_, position_ + row.position_ + shift);
+                continue;
+            }
+
+            const Point<int16_t> origin = position_ + row.position_ + shift;
+
+            for (const auto &piece: row.pieces_) {
+                if (piece.icon_) {
+                    list.icon(piece.texture_, DrawArgument(origin + piece.offset_));
+                } else {
+                    list.text(piece.text_, origin + piece.offset_);
+                }
+            }
         }
 
         return true;
@@ -480,7 +534,7 @@ namespace ms {
             int32_t bottom = 19;
 
             for (const auto &row: content_.rows_) {
-                bottom += row.text_.height();
+                bottom += row.rich_ ? row.height_ : row.text_.height();
             }
 
             return bottom;
@@ -688,7 +742,10 @@ namespace ms {
                     // The box the line is drawn in, worked out the same way the drawing works it out,
                     // so an answer cannot be a place away from the words it is pressed on.
                     const Point<int16_t> lt = position_ + row.position_ + shift;
-                    const Rectangle<int16_t> box(lt, lt + row.text_.dimensions());
+                    const Point<int16_t> dims =
+                        row.rich_ ? Point<int16_t>(row.width_, row.height_)
+                                  : row.text_.dimensions();
+                    const Rectangle<int16_t> box(lt, lt + dims);
 
                     if (box.contains(cursorpos)) {
                         button_pressed(Buttons::TEXT_BUTTON + row.option_);
@@ -764,7 +821,7 @@ namespace ms {
         static constexpr std::string_view LAYOUT_MARKS = "bkrcLl";
         // The kinds the archive can answer. Anything else is left exactly as it was, because a
         // letter with no known meaning is not permission to swallow the text up to its next hash.
-        static constexpr std::string_view NAMED_KINDS = "pmoivqsh";
+        static constexpr std::string_view NAMED_KINDS = "pmotivqsh";
 
         auto name_of = [&](char kind, const std::string &id) {
             switch (kind) {
@@ -836,7 +893,14 @@ namespace ms {
                 id = std::to_string(npcid);
             }
 
-            formatted_text += name_of(kind, id);
+            if (kind == 'i' || kind == 'v') {
+                formatted_text += '#';
+                formatted_text += kind;
+                formatted_text += id;
+                formatted_text += '#';
+            } else {
+                formatted_text += name_of(kind, id);
+            }
             pos = last + 1;
         }
 
@@ -885,7 +949,26 @@ namespace ms {
             strid.insert(0, 7 - strid.size(), '0');
             strid.append(".img");
 
-            speaker_ = img::wz::npc[strid]["stand"]["0"];
+            img::node npc_src = img::wz::npc[strid];
+
+            for (int depth = 0; depth < 4; depth++) {
+                std::string link = npc_src["info"]["link"];
+
+                if (link.empty()) {
+                    break;
+                }
+
+                link.append(".img");
+                img::node linked = img::wz::npc[link];
+
+                if (!linked) {
+                    break;
+                }
+
+                npc_src = linked;
+            }
+
+            speaker_ = Texture(npc_src["stand"]["0"]);
 
             std::string namestr =
                     img::wz::string["Npc.img"][std::to_string(npcid)]["name"];
@@ -913,12 +996,11 @@ namespace ms {
         // whether they reach past the bottom of it and so need the bar. Sized to the words instead,
         // the window stretched downward a line at a time while the character talked and took the
         // buttons with it - a shape changing under the reader's own eyes is not one they can read.
-        const Text all_said(Text::Font::A18M,
-                            Text::Alignment::LEFT,
-                            Color::Name::DARKGREY,
-                            conversation_.text_,
-                            320);
-        const int16_t text_height = all_said.height();
+        int32_t text_height = 0;
+
+        for (const auto &row: all.rows_) {
+            text_height += row.rich_ ? row.height_ : row.text_.height();
+        }
 
         height_ = DIALOG_HEIGHT_;
         show_slider_ = false;
@@ -1033,6 +1115,7 @@ namespace ms {
     std::vector<UINpcTalk::NPCTalkContent::Line> UINpcTalk::line_plan(const std::string &text) {
         using Line = NPCTalkContent::Line;
         static const std::regex option_link("#L(\\d{1,2})#");
+        static const std::regex item_icon("#[iv]\\d+#");
 
         std::vector<Line> lines;
 
@@ -1074,8 +1157,20 @@ namespace ms {
                 colour = Color::Name::BLUE;
             }
 
-            lines.push_back({start, stop, number,
-                             Text(Text::Font::A18M, Text::Alignment::LEFT, ink, line, 320)});
+            Line planned;
+            planned.start_ = start;
+            planned.end_ = stop;
+            planned.option_ = number;
+
+            if (std::regex_search(line, item_icon)) {
+                planned.rich_ = true;
+                planned.rich_rows_ = layout_rich_line(line, ink);
+            } else {
+                planned.whole_ =
+                    Text(Text::Font::A18M, Text::Alignment::LEFT, ink, line, 320);
+            }
+
+            lines.push_back(std::move(planned));
 
             start = stop + 1;
         }
@@ -1109,8 +1204,445 @@ namespace ms {
         return content;
     }
 
+    std::vector<UINpcTalk::NPCTalkContent::RichRow> UINpcTalk::layout_rich_line(
+        const std::string &line,
+        Color::Name base_color) {
+        using RichRow = NPCTalkContent::RichRow;
+        using RichPiece = NPCTalkContent::RichPiece;
+
+        struct Atom {
+            enum class Kind { TEXT, SPACE, ICON, BREAK } kind;
+            std::string text;
+            Color::Name color = Color::Name::DARKGREY;
+            Texture icon;
+            int16_t width = 0;
+            int16_t height = 0;
+            size_t cp_start = 0;
+            size_t cp_len = 0;
+            size_t cp_show_after = 0;
+        };
+
+        static constexpr int16_t MAX_WIDTH = 320;
+
+        // An item icon sits inline with the words and keeps the same gap from them on every
+        // side. The face used here is A18M: its glyph ink fills a 17-unit band that starts 10
+        // units below the top of the 25-unit line box and reaches 2 units past the bottom, so
+        // two consecutive lines already leave an 8-unit band between their ink. Giving an icon
+        // that same band on all four sides keeps its distance to the words above, below and
+        // beside it equal.
+        static constexpr int16_t ICON_PAD = 8;
+        static constexpr int16_t TEXT_INK_TOP = 10;
+        static constexpr int16_t TEXT_INK_HEIGHT = 17;
+        static constexpr int16_t TEXT_INK_OVERHANG = 2;
+
+        static const int16_t text_line_height =
+            Text(Text::Font::A18M,
+                 Text::Alignment::LEFT,
+                 Color::Name::DARKGREY,
+                 std::string("中"),
+                 0,
+                 false)
+                .height();
+
+        const std::vector<uint32_t> cps = string_conversion::to_utf8_vector(line);
+        std::vector<Atom> atoms;
+        Color::Name color = base_color;
+
+        auto measure_text = [](const std::string &text, Color::Name col, int16_t &w, int16_t &h) {
+            Text measured(Text::Font::A18M,
+                          Text::Alignment::LEFT,
+                          col,
+                          text,
+                          0,
+                          false);
+            w = measured.width();
+            h = measured.height();
+        };
+
+        const size_t n = cps.size();
+        size_t k = 0;
+
+        while (k < n) {
+            const uint32_t c = cps[k];
+
+            if (c == '#') {
+                if (k + 1 < n) {
+                    const uint32_t mark = cps[k + 1];
+
+                    if (mark == 'b') {
+                        color = Color::Name::BLUE;
+                        k += 2;
+                        continue;
+                    }
+                    if (mark == 'k') {
+                        color = Color::Name::DARKGREY;
+                        k += 2;
+                        continue;
+                    }
+                    if (mark == 'r') {
+                        color = Color::Name::RED;
+                        k += 2;
+                        continue;
+                    }
+                    if (mark == 'c') {
+                        color = Color::Name::ORANGE;
+                        k += 2;
+                        continue;
+                    }
+                    if (mark == 'l') {
+                        k += 2;
+                        continue;
+                    }
+                    if (mark == 'L' || mark == 'i' || mark == 'v') {
+                        size_t j = k + 2;
+                        std::string digits;
+
+                        while (j < n && cps[j] >= '0' && cps[j] <= '9') {
+                            digits.push_back(static_cast<char>(cps[j]));
+                            j++;
+                        }
+
+                        if (!digits.empty() && j < n && cps[j] == '#') {
+                            if (mark == 'L') {
+                                k = j + 1;
+                                continue;
+                            }
+
+                            const int32_t item_id = std::atoi(digits.c_str());
+                            const ItemData &idata = ItemData::get(item_id);
+
+                            if (idata.is_valid()) {
+                                const Texture &icon = idata.get_icon(false);
+
+                                if (icon.is_valid()) {
+                                    Atom atom;
+                                    atom.kind = Atom::Kind::ICON;
+                                    atom.icon = icon;
+                                    atom.color = color;
+                                    atom.width = icon.width();
+                                    atom.height = icon.height();
+                                    atom.cp_show_after = j + 1;
+                                    atoms.push_back(std::move(atom));
+                                }
+                            }
+
+                            k = j + 1;
+                            continue;
+                        }
+                    }
+                }
+
+                k++;
+                continue;
+            }
+
+            if (c == '\\' && k + 1 < n && (cps[k + 1] == 'n' || cps[k + 1] == 'r')) {
+                Atom atom;
+                atom.kind = Atom::Kind::BREAK;
+                atoms.push_back(std::move(atom));
+                k += 2;
+                continue;
+            }
+
+            if (c == ' ' || c == '\t' || c == 0xA0) {
+                const size_t start = k;
+                std::string spaces;
+
+                while (k < n && (cps[k] == ' ' || cps[k] == '\t' || cps[k] == 0xA0)) {
+                    spaces += ' ';
+                    k++;
+                }
+
+                Atom atom;
+                atom.kind = Atom::Kind::SPACE;
+                atom.text = spaces;
+                atom.color = color;
+                atom.cp_start = start;
+                atom.cp_len = k - start;
+                measure_text(spaces, color, atom.width, atom.height);
+                atoms.push_back(std::move(atom));
+                continue;
+            }
+
+            const size_t start = k;
+            std::string text;
+
+            while (k < n) {
+                const uint32_t c2 = cps[k];
+
+                if (c2 == ' ' || c2 == '\t' || c2 == 0xA0 || c2 == '#' || c2 == '\\'
+                    || c2 >= 0x2E80) {
+                    break;
+                }
+
+                text += string_conversion::to_utf8_string(c2);
+                k++;
+            }
+
+            if (k == start) {
+                text = string_conversion::to_utf8_string(c);
+                k++;
+            }
+
+            Atom atom;
+            atom.kind = Atom::Kind::TEXT;
+            atom.text = text;
+            atom.color = color;
+            atom.cp_start = start;
+            atom.cp_len = k - start;
+            measure_text(text, color, atom.width, atom.height);
+            atoms.push_back(std::move(atom));
+        }
+
+        // A blank touching an item marker is only the spacing scripts put around it. The icon
+        // already keeps ICON_PAD from its neighbours, and keeping the blank on one side made that
+        // side's gap wider, so blanks beside an icon are absorbed.
+        std::vector<Atom> spaced;
+
+        for (size_t i = 0; i < atoms.size(); i++) {
+            if (atoms[i].kind == Atom::Kind::SPACE
+                && ((i > 0 && atoms[i - 1].kind == Atom::Kind::ICON)
+                    || (i + 1 < atoms.size() && atoms[i + 1].kind == Atom::Kind::ICON))) {
+                continue;
+            }
+
+            spaced.push_back(std::move(atoms[i]));
+        }
+
+        atoms = std::move(spaced);
+
+        struct FlowRow {
+            std::vector<Atom> atoms;
+            int16_t width = 0;
+        };
+
+        std::vector<FlowRow> flow_rows;
+        FlowRow current;
+        int16_t current_width = 0;
+
+        auto flush_row = [&]() {
+            flow_rows.push_back(std::move(current));
+            current = FlowRow();
+            current_width = 0;
+        };
+
+        for (const Atom &atom : atoms) {
+            if (atom.kind == Atom::Kind::BREAK) {
+                flush_row();
+                continue;
+            }
+
+            if (atom.kind == Atom::Kind::SPACE && current.atoms.empty()) {
+                continue;
+            }
+
+            // An icon keeps the same gap from whatever stands next to it on the row.
+            int16_t gap = 0;
+
+            if (!current.atoms.empty()
+                && (atom.kind == Atom::Kind::ICON
+                    || current.atoms.back().kind == Atom::Kind::ICON)) {
+                gap = ICON_PAD;
+            }
+
+            if (!current.atoms.empty() && current_width + gap + atom.width > MAX_WIDTH) {
+                flush_row();
+                gap = 0;
+
+                if (atom.kind == Atom::Kind::SPACE) {
+                    continue;
+                }
+            }
+
+            current.atoms.push_back(atom);
+            current_width += gap + atom.width;
+        }
+
+        if (!current.atoms.empty()) {
+            flush_row();
+        }
+
+        std::vector<RichRow> rows;
+
+        for (const FlowRow &flow : flow_rows) {
+            RichRow row;
+            int16_t icon_height = 0;
+
+            for (const Atom &atom : flow.atoms) {
+                if (atom.kind == Atom::Kind::ICON) {
+                    icon_height = std::max(icon_height, atom.height);
+                }
+            }
+
+            // The band the row's ink fills is the one a line of words fills, or the taller one
+            // an icon needs; the row adds the padding that separates it from the next row. The
+            // band starts where a plain line's ink starts, so consecutive rows keep the same
+            // gap between their content.
+            const int16_t row_height =
+                std::max(text_line_height, static_cast<int16_t>(icon_height + ICON_PAD));
+            const int16_t content_height = static_cast<int16_t>(row_height - ICON_PAD);
+            const int16_t band_top = static_cast<int16_t>(TEXT_INK_OVERHANG + ICON_PAD);
+            int16_t cursor = 0;
+            size_t index = 0;
+
+            while (index < flow.atoms.size()) {
+                const Atom &atom = flow.atoms[index];
+
+                if (index > 0
+                    && (atom.kind == Atom::Kind::ICON
+                        || flow.atoms[index - 1].kind == Atom::Kind::ICON)) {
+                    cursor += ICON_PAD;
+                }
+
+                if (atom.kind == Atom::Kind::ICON) {
+                    RichPiece piece;
+                    piece.icon_ = true;
+                    piece.texture_ = atom.icon;
+                    piece.width_ = atom.width;
+                    piece.height_ = atom.height;
+                    piece.left_ = cursor;
+                    piece.cp_show_after_ = atom.cp_show_after;
+
+                    const int16_t icon_y =
+                        static_cast<int16_t>(band_top + (content_height - atom.height) / 2);
+                    const Point<int16_t> origin = atom.icon.get_origin();
+                    piece.offset_ =
+                        Point<int16_t>(cursor + origin.x(), icon_y + origin.y());
+
+                    row.pieces_.push_back(std::move(piece));
+                    cursor += atom.width;
+                    index++;
+                    continue;
+                }
+
+                const Color::Name group_color = atom.color;
+                const size_t cp_start = atom.cp_start;
+                size_t cp_len = 0;
+                std::string text;
+                size_t end = index;
+
+                while (end < flow.atoms.size()) {
+                    const Atom &next = flow.atoms[end];
+
+                    if (next.kind == Atom::Kind::ICON || next.color != group_color
+                        || next.cp_start != cp_start + cp_len) {
+                        break;
+                    }
+
+                    text += next.text;
+                    cp_len += next.cp_len;
+                    end++;
+                }
+
+                Text run(Text::Font::A18M,
+                         Text::Alignment::LEFT,
+                         group_color,
+                         text,
+                         0,
+                         false);
+
+                RichPiece piece;
+                piece.icon_ = false;
+                piece.text_ = run;
+                piece.width_ = run.width();
+                piece.height_ = run.height();
+                piece.left_ = cursor;
+                piece.cp_start_ = cp_start;
+                piece.cp_len_ = cp_len;
+                const int16_t run_y = static_cast<int16_t>(
+                    band_top + (content_height - TEXT_INK_HEIGHT) / 2 - TEXT_INK_TOP);
+                piece.offset_ = Point<int16_t>(cursor, run_y);
+
+                row.pieces_.push_back(std::move(piece));
+                cursor += run.width();
+                index = end;
+            }
+
+            row.width_ = cursor;
+            row.height_ = row_height;
+            rows.push_back(std::move(row));
+        }
+
+        return rows;
+    }
+
     void UINpcTalk::NPCTalkContent::append(const Line &line, size_t shown) {
-        rows_.push_back({line.whole_.revealed(shown), line.option_, Point<int16_t>()});
+        if (!line.rich_) {
+            Row row;
+            row.text_ = line.whole_.revealed(shown);
+            row.width_ = row.text_.dimensions().x();
+            row.height_ = row.text_.height();
+            row.option_ = line.option_;
+            rows_.push_back(std::move(row));
+            return;
+        }
+
+        bool first_row = true;
+
+        for (const RichRow &rich_row: line.rich_rows_) {
+            Row row;
+            row.rich_ = true;
+            row.height_ = rich_row.height_;
+            row.width_ = 0;
+            std::string plain_text;
+
+            for (const RichPiece &piece: rich_row.pieces_) {
+                if (piece.icon_) {
+                    if (shown >= piece.cp_show_after_) {
+                        row.pieces_.push_back(piece);
+                        row.width_ = std::max<int16_t>(
+                            row.width_,
+                            static_cast<int16_t>(piece.left_ + piece.width_));
+                    }
+                    continue;
+                }
+
+                if (shown <= piece.cp_start_) {
+                    continue;
+                }
+
+                size_t visible = shown - piece.cp_start_;
+
+                if (visible > piece.cp_len_) {
+                    visible = piece.cp_len_;
+                }
+
+                if (visible == 0) {
+                    continue;
+                }
+
+                RichPiece revealed = piece;
+
+                if (visible < piece.cp_len_) {
+                    revealed.text_ = piece.text_.revealed(visible);
+                    revealed.width_ = revealed.text_.width();
+                }
+
+                row.pieces_.push_back(revealed);
+                row.width_ = std::max<int16_t>(
+                    row.width_,
+                    static_cast<int16_t>(revealed.left_ + revealed.width_));
+                plain_text += piece.text_.get_text();
+            }
+
+            if (row.pieces_.empty()) {
+                first_row = false;
+                continue;
+            }
+
+            if (line.option_ >= 0 && first_row) {
+                row.text_ = Text(Text::Font::A18M,
+                                 Text::Alignment::LEFT,
+                                 Color::Name::DARKGREY,
+                                 plain_text,
+                                 0,
+                                 false);
+                row.option_ = line.option_;
+            }
+
+            rows_.push_back(std::move(row));
+            first_row = false;
+        }
     }
 
     void UINpcTalk::reset_content_pos() {
@@ -1124,7 +1656,7 @@ namespace ms {
         for (auto &row: content_.rows_) {
             row.position_ = Point<int16_t>(x, static_cast<int16_t>(height));
 
-            height += row.text_.height();
+            height += row.rich_ ? row.height_ : row.text_.height();
         }
     }
 }  // namespace ms

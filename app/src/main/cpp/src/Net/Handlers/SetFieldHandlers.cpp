@@ -15,6 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "SetFieldHandlers.h"
 
+#include "../../Character/QuestMarkers.h"
 #include "../../Configuration.h"
 #include "../../Constants.h"
 #include "../../Gameplay/Stage.h"
@@ -135,6 +136,7 @@ void SetFieldHandler::set_field(InPacket &recv) const {
     CharacterParser::parse_skillbook(recv, player.get_skills());
     CharacterParser::parse_cooldowns(recv, player);
     CharacterParser::parse_questlog(recv, player.get_quests());
+    QuestMarkers::invalidate();
     CharacterParser::parse_minigame(recv);
     CharacterParser::parse_ring1(recv);
     CharacterParser::parse_ring2(recv);

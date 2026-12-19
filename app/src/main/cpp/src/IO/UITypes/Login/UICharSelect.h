@@ -62,6 +62,10 @@ protected:
     Button::State button_pressed(uint16_t buttonid) override;
 
 private:
+    bool is_fading_out(int32_t id) const;
+
+    void erase_character(size_t index);
+
     void update_buttons();
 
     void update_selected_character();
@@ -85,6 +89,9 @@ private:
     void check_pic(const std::string &entered_pic) const;
 
     static constexpr uint8_t PAGESIZE_ = 8;
+    // Sits in selected_character_ when no slot is chosen, which is where deleting the chosen
+    // character leaves the screen: the remaining characters stay unselected until one is tapped.
+    static constexpr uint8_t NO_SELECTION_ = 0xFF;
 
     enum Buttons : uint16_t {
         CHARACTER_SELECT,
@@ -97,6 +104,10 @@ private:
     };
 
     std::vector<CharEntry> characters_;
+    // Opacity of each character in its slot. A newly created character starts at zero and rises;
+    // a deleted one is kept in the list, falling to zero, until it can be erased.
+    std::vector<float> char_fade_;
+    std::vector<int32_t> fade_out_ids_;
     int8_t characters_count_;
     int32_t slots_;
     int8_t require_pic_;

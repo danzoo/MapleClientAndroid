@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "../../Data/ItemData.h"
+#include "../../Character/QuestMarkers.h"
 #include "../../Gameplay/Stage.h"
 #include "../../IO/UI.h"
 #include "../../IO/NativeChat.h"
@@ -176,6 +177,20 @@ void ShowStatusInfoHandler::handle(InPacket &recv) const {
                         "Mode: 0, Mode 2: " + std::to_string(mode2)
                             + " is not handled.");
         }
+    } else if (mode == 1) {
+        const int16_t quest_id = recv.read_short();
+        const int8_t status = recv.read_byte();
+        QuestLog &quests = Stage::get().get_player().get_quests();
+
+        if (status == 2) {
+            quests.add_completed(quest_id, recv.read_long());
+        } else if (status == 1) {
+            quests.add_started(quest_id, recv.read_string());
+        } else {
+            quests.remove_started(quest_id);
+        }
+
+        QuestMarkers::invalidate();
     } else if (mode == 3) {
         bool white = recv.read_bool();
         int32_t gain = recv.read_int();
@@ -222,6 +237,10 @@ void ShowStatusInfoHandler::show_status(Color::Name color,
     if (auto messenger = UI::get().get_element<UIStatusMessenger>()) {
         messenger->get().show_status(color, message);
     }
+}
+
+void UpdateQuestInfoHandler::handle(InPacket &) const {
+    QuestMarkers::invalidate();
 }
 
 void ServerMessageHandler::handle(InPacket &recv) const {
@@ -546,9 +565,11 @@ void ShowItemGainInChatHandler::handle(InPacket &recv) const {
             }
 
             std::string name = idata.get_name();
-            std::string sign = (qty < 0) ? "-" : "+";
-            std::string message = "Gained an item: " + name + " (" + sign
-                                  + std::to_string(qty) + ")";
+            std::string message = qty < 0
+                                      ? "丢弃物品：" + name + "（"
+                                            + std::to_string(-qty) + "）"
+                                      : "获得物品：" + name + "（"
+                                            + std::to_string(qty) + "）";
 
             NativeChat::send_line(message,
                                          NativeChat::LineType::BLUE,

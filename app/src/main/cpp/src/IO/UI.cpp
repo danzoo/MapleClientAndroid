@@ -104,6 +104,8 @@ namespace ms {
                 state_ = std::make_unique<UIStateLogin>();
                 break;
             case State::GAME:
+                VirtualGamepad::get().select_character(
+                        Stage::get().get_player().get_cid());
                 state_ = std::make_unique<UIStateGame>(
                         UI::get().get_element<UIWorldSelect>()
                         ? UI::get()
@@ -480,6 +482,12 @@ namespace ms {
 
         // The controller's 24 slots ride in the same positional packet, above every key Keytable
         // knows about, and their live table belongs to GamepadConfig rather than to the keyboard.
+        // The on-screen pad's own layout/style rows sit above those, owned by VirtualGamepad.
+        if (no >= VirtualGamepad::LAYOUT_FIRST_KEY && no < VirtualGamepad::KEYMAP_END) {
+            VirtualGamepad::get().assign_key(no, type, action);
+            return;
+        }
+
         if (no >= GamepadConfig::FIRST_KEY) {
             GamepadConfig::get().assign_slot(no, type, action);
             return;

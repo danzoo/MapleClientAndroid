@@ -98,6 +98,14 @@ void Npc::draw(double viewx, double viewy, float alpha) const {
         name_label_.draw(absp + Point<int16_t>(0, -4));
         func_label_.draw(absp + Point<int16_t>(0, 18));
     }
+
+    if (quest_state_ != QuestMarkers::State::NONE) {
+        const Point<int16_t> dim = animations_.count(stance_)
+                                       ? animations_.at(stance_).get_dimensions()
+                                       : Point<int16_t>();
+        quest_icon_.draw(DrawArgument(absp + Point<int16_t>(0, -(dim.y() + 26))),
+                         alpha);
+    }
 }
 
 int8_t Npc::update(const Physics &physics) {
@@ -106,6 +114,33 @@ int8_t Npc::update(const Physics &physics) {
     }
 
     physics.move_object(phobj_);
+
+    const QuestMarkers::State state = QuestMarkers::state_for_npc(npc_id_);
+
+    if (state != quest_state_) {
+        quest_state_ = state;
+
+        switch (quest_state_) {
+            case QuestMarkers::State::AVAILABLE:
+                quest_icon_ = Animation(img::wz::ui["UIWindow2.img"]["QuestIcon"]["0"]);
+                break;
+            case QuestMarkers::State::IN_PROGRESS:
+                quest_icon_ = Animation(img::wz::ui["UIWindow2.img"]["QuestIcon"]["1"]);
+                break;
+            case QuestMarkers::State::COMPLETABLE:
+                quest_icon_ = Animation(img::wz::ui["UIWindow2.img"]["QuestIcon"]["2"]);
+                break;
+            default:
+                quest_icon_ = Animation();
+                break;
+        }
+    }
+
+    if (quest_state_ != QuestMarkers::State::NONE) {
+        if (quest_icon_.update()) {
+            quest_icon_.reset();
+        }
+    }
 
     if (animations_.count(stance_)) {
         bool aniend = animations_.at(stance_).update();
@@ -149,11 +184,25 @@ bool Npc::inrange(Point<int16_t> cursorpos, Point<int16_t> viewpos) const {
                              ? animations_.at(stance_).get_dimensions()
                              : Point<int16_t>();
 
-    return Rectangle<int16_t>(absp.x() - dim.x() / 2,
-                              absp.x() + dim.x() / 2,
-                              absp.y() - dim.y(),
-                              absp.y())
-        .contains(cursorpos);
+    if (Rectangle<int16_t>(absp.x() - dim.x() / 2,
+                           absp.x() + dim.x() / 2,
+                           absp.y() - dim.y(),
+                           absp.y())
+            .contains(cursorpos)) {
+        return true;
+    }
+
+    if (quest_state_ != QuestMarkers::State::NONE) {
+        const Point<int16_t> anchor = absp + Point<int16_t>(0, -(dim.y() + 26));
+        const Point<int16_t> lt = anchor - quest_icon_.get_origin();
+        const Point<int16_t> rb = lt + quest_icon_.get_dimensions();
+
+        if (Rectangle<int16_t>(lt, rb).contains(cursorpos)) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 std::string Npc::get_name() {

@@ -17,6 +17,7 @@
 
 #include <functional>
 
+#include "../../Character/QuestMarkers.h"
 #include "../../Graphics/Animation.h"
 #include "../../Graphics/Text.h"
 #include "../../Util/Randomizer.h"
@@ -59,6 +60,8 @@ public:
 
     int get_id() const { return npc_id_; }
 
+    QuestMarkers::State get_quest_state() const { return quest_state_; }
+
     void talk(
         std::function<void(int, int, int, int, int, std::string)> talk_func) {
         if (scripted_) {
@@ -90,5 +93,7 @@ private:
     Randomizer random_;
     Text name_label_;
     Text func_label_;
+    QuestMarkers::State quest_state_ = QuestMarkers::State::NONE;
+    Animation quest_icon_;
 };
 }  // namespace ms

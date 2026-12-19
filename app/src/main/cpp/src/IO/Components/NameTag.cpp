@@ -33,7 +33,7 @@ NameTag::NameTag(const img::node &src, Text::Font f, const std::string &n) {
     selected_ = false;
 }
 
-void NameTag::draw(Point<int16_t> position) const {
+void NameTag::draw(Point<int16_t> position, float opacity) const {
     position = position + Point<int16_t>(1, 2);
 
     const auto &tag = textures_[selected_];
@@ -41,12 +41,14 @@ void NameTag::draw(Point<int16_t> position) const {
     int16_t width = name_.width();
     auto startpos = position - Point<int16_t>(6 + width / 2, -1);
 
-    tag[0].draw(startpos);
+    tag[0].draw(DrawArgument(startpos) + opacity);
     tag[1].draw(DrawArgument(startpos + Point<int16_t>(6, 0),
-                             Point<int16_t>(width, 0)));
-    tag[2].draw(DrawArgument(startpos + Point<int16_t>(width + 6, 0)));
+                             Point<int16_t>(width, 0))
+               + opacity);
+    tag[2].draw(DrawArgument(startpos + Point<int16_t>(width + 6, 0))
+                + opacity);
 
-    name_.draw(position);
+    name_.draw(position, opacity);
 }
 
 void NameTag::set_selected(bool s) {

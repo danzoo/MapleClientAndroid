@@ -60,6 +60,22 @@ namespace ms {
         // Back to closed and idle, as when the login screen comes back.
         void reset();
 
+        // Switch to the layout and style saved for this character (built-in defaults when it has
+        // none). Entering the game calls this before the keymap packet applies the saved rows.
+        void select_character(int32_t cid);
+
+        // One keymap row carrying this pad's layout or style (ids LAYOUT_FIRST_KEY..KEYMAP_END).
+        void assign_key(int32_t key, uint8_t type, int32_t action);
+
+        // Called once the whole keymap packet has been read.
+        void finish_keymap();
+
+        // Keymap ids of the pad's own per-character rows: LAYOUT_FIRST_KEY + control for position
+        // offsets and STYLE_FIRST_KEY + control for visibility/opacity, control 0..18.
+        static constexpr uint8_t LAYOUT_FIRST_KEY = 160;
+        static constexpr uint8_t STYLE_FIRST_KEY = 179;
+        static constexpr uint8_t KEYMAP_END = 198;
+
         // True while the layout editor is open (a long press on the clock box enters it).
         bool editing() const { return editing_; }
 
@@ -92,6 +108,10 @@ namespace ms {
         static constexpr uint8_t CONTROL_RIGHT_STICK = 17;
         static constexpr uint8_t CONTROL_CLOCK = 18;
         static constexpr uint8_t CONTROL_COUNT = 19;
+
+        static_assert(LAYOUT_FIRST_KEY + CONTROL_COUNT == STYLE_FIRST_KEY
+                          && STYLE_FIRST_KEY + CONTROL_COUNT == KEYMAP_END,
+                      "layout and style rows have to cover every control");
 
         struct ButtonGeometry {
             Point<int16_t> center;
@@ -187,10 +207,14 @@ namespace ms {
         void set_clock_opacity(const ClockAlphaLayout &layout, float x);
         void update_popup_texts();
         void update_clock_alpha_text();
-        void load_layout();
+        void load_layout(const std::string &stored);
         void save_layout() const;
-        void load_style();
+        void send_layout() const;
+        void reset_layout();
+        void load_style(const std::string &stored);
         void save_style() const;
+        void send_style() const;
+        void reset_style();
         void refresh_clock();
         void press_button(uint8_t index);
         void release_button(uint8_t index);
@@ -208,6 +232,8 @@ namespace ms {
         bool stick_held_ = false;
         bool right_stick_held_ = false;
         int clock_touch_ = -1;
+        int32_t character_id_ = 0;
+        uint16_t server_rows_ = 0;
         std::chrono::steady_clock::time_point clock_press_time_{};
         std::array<bool, BUTTON_COUNT> button_held_ = {};
         Point<int16_t> thumb_offset_ = Point<int16_t>(0, 0);

@@ -66,6 +66,8 @@ Configuration::Configuration() {
     settings.emplace<GamepadBindings>();
     settings.emplace<VirtualGamepadLayout>();
     settings.emplace<VirtualGamepadStyle>();
+    settings.emplace<VirtualGamepadLayouts>();
+    settings.emplace<VirtualGamepadStyles>();
     settings.emplace<PosOPTIONMENU>();
     settings.emplace<PosCHARINFO>();
     settings.emplace<MiniMapSimpleMode>();

@@ -680,7 +680,7 @@ void UIItemInventory::set_sort(bool enabled) {
     sort_enabled_ = enabled;
 
     static_cast<BigButton *>(buttons_[Buttons::BT_GATHER].get())
-        ->set_label(enabled ? "SORT" : "GATHER");
+        ->set_label(enabled ? "排序" : "集合");
 }
 
 void UIItemInventory::change_tab(InventoryType::Id type) {

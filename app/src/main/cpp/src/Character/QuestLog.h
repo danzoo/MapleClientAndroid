@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <map>
 #include <string>
 
@@ -30,9 +32,18 @@ public:
 
     void add_completed(int16_t qid, int64_t time);
 
+    void remove_started(int16_t qid);
+
+    void remove_completed(int16_t qid);
+
     bool is_started(int16_t qid) const;
 
     bool is_completed(int16_t qid) const;
+
+    // 0 = not started, 1 = started, 2 = completed.
+    int8_t get_status(int16_t qid) const;
+
+    size_t get_completed_count() const;
 
     int16_t get_last_started() const;
 

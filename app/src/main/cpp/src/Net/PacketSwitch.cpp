@@ -451,6 +451,7 @@ enum Opcode : uint16_t {
 
     /// NPC Interaction
     NPC_DIALOGUE = 304,
+    UPDATE_QUEST_INFO = 211,
     OPEN_NPC_SHOP = 305,
     CONFIRM_SHOP_TRANSACTION = 306,
     KEYMAP = 335,
@@ -564,6 +565,7 @@ PacketSwitch::PacketSwitch() {
 
     // Messaging handlers
     emplace<SHOW_STATUS_INFO, ShowStatusInfoHandler>();
+    emplace<UPDATE_QUEST_INFO, UpdateQuestInfoHandler>();
     emplace<PARTY_OPERATION, PartyOperationHandler>();
     emplace<BUDDYLIST, BuddylistHandler>();
     emplace<GUILD_OPERATION, GuildOperationHandler>();

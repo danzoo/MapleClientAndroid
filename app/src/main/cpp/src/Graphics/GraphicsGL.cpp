@@ -971,35 +971,404 @@ namespace ms {
             int16_t maxwidth,
             bool formatted,
             int16_t line_adj) {
-        size_t length = text_as_values.size();
+        const size_t length = text_as_values.size();
 
         if (length == 0) {
             return Text::Layout();
         }
 
-        LayoutBuilder builder(*this, fonts, id, alignment, maxwidth, formatted, line_adj);
+        const int16_t max_width = maxwidth > 0 ? maxwidth : 800;
+        const int16_t linespace = font_linespace(id);
 
-        const auto *p_text = text_as_values.data();
+        enum class TokKind : uint8_t { GLYPH, SPACE, MARK, BREAK };
+        enum class BreakKind : uint8_t { NONE, LF, CR };
 
-        size_t first = 0;
-        size_t offset = 0;
+        struct Tok {
+            TokKind kind = TokKind::GLYPH;
+            BreakKind brk = BreakKind::NONE;
+            size_t idx = 0;
+            size_t count = 1;
+            uint32_t cp = 0;
+            Text::Font font = Text::Font::A11M;
+            Color::Name color = Color::Name::NUM_COLORS;
+            int16_t advance = 0;
+        };
 
-        while (offset < length) {
-            size_t last = offset + 1;
-            const Text::Font run_font = fonts[offset];
+        auto is_digit_cp = [](uint32_t c) {
+            return c >= '0' && c <= '9';
+        };
 
-            while (last < length && text_as_values[last] != ' '
-                   && text_as_values[last] != '\\' && text_as_values[last] != '#'
-                   && fonts[last] == run_font) {
-                last++;
+        auto font_at = [&](size_t index) {
+            return index < fonts.size() ? fonts[index] : id;
+        };
+
+        std::vector<Tok> tokens;
+        Color::Name color = Color::Name::NUM_COLORS;
+        size_t i = 0;
+
+        while (i < length) {
+            const uint32_t c = text_as_values[i];
+
+            Tok tok;
+            tok.idx = i;
+            tok.font = font_at(i);
+            tok.color = color;
+
+            if (formatted && c == '#') {
+                size_t len = 1;
+
+                if (i + 1 < length) {
+                    const uint32_t mark = text_as_values[i + 1];
+
+                    switch (mark) {
+                        case 'k': color = Color::Name::DARKGREY; len = 2; break;
+                        case 'b': color = Color::Name::BLUE; len = 2; break;
+                        case 'r': color = Color::Name::RED; len = 2; break;
+                        case 'c': color = Color::Name::ORANGE; len = 2; break;
+                        case 'l': len = 2; break;
+                        case 'L': {
+                            size_t j = i + 2;
+
+                            while (j < length && is_digit_cp(text_as_values[j])) {
+                                j++;
+                            }
+
+                            if (j < length && text_as_values[j] == '#') {
+                                j++;
+                            }
+
+                            len = j - i;
+                        } break;
+                        default: len = 1; break;
+                    }
+                }
+
+                tok.kind = TokKind::MARK;
+                tok.count = len;
+                tok.color = color;
+                tokens.push_back(tok);
+                i += len;
+                continue;
             }
 
-            const bool font_break = offset > 0 && fonts[offset] != fonts[offset - 1];
-            first = builder.add(p_text, first, offset, last, font_break);
-            offset = last;
+            if (formatted && c == '\\') {
+                size_t len = 1;
+                BreakKind brk = BreakKind::NONE;
+
+                if (i + 1 < length) {
+                    const uint32_t next = text_as_values[i + 1];
+                    len = 2;
+
+                    if (next == 'n') {
+                        brk = BreakKind::LF;
+                    } else if (next == 'r') {
+                        brk = BreakKind::CR;
+                    }
+                }
+
+                tok.kind = brk == BreakKind::NONE ? TokKind::MARK : TokKind::BREAK;
+                tok.brk = brk;
+                tok.count = len;
+                tokens.push_back(tok);
+                i += len;
+                continue;
+            }
+
+            if (c == 10 || c == 13) {
+                tok.kind = TokKind::BREAK;
+                tok.brk = c == 10 ? BreakKind::LF : BreakKind::CR;
+                tokens.push_back(tok);
+                i++;
+                continue;
+            }
+
+            if (c < 32) {
+                tok.kind = TokKind::MARK;
+                tokens.push_back(tok);
+                i++;
+                continue;
+            }
+
+            if (c == ' ') {
+                tok.kind = TokKind::SPACE;
+                tok.advance = glyph_advance(' ', tok.font);
+                tokens.push_back(tok);
+                i++;
+                continue;
+            }
+
+            tok.kind = TokKind::GLYPH;
+            tok.cp = c;
+            tok.advance = glyph_advance(c, tok.font);
+            tokens.push_back(tok);
+            i++;
         }
 
-        return builder.finish(first, offset);
+        std::vector<int16_t> advances(length + 1, 0);
+        std::vector<Text::Layout::Line> out_lines;
+        std::vector<Text::Layout::Word> current_words;
+        int16_t ax = 0;
+        int16_t ay = linespace;
+        int16_t width = 0;
+        int16_t endy = 0;
+        bool line_has_glyph = false;
+
+        bool word_active = false;
+        size_t w_first = 0;
+        size_t w_last = 0;
+        Text::Font w_font = id;
+        Color::Name w_color = Color::Name::NUM_COLORS;
+
+        auto flush_word = [&]() {
+            if (word_active) {
+                current_words.push_back({ w_first, w_last, w_font, w_color });
+                word_active = false;
+            }
+        };
+
+        auto assign_advances = [&](const Tok &tok) {
+            for (size_t k = 0; k < tok.count && tok.idx + k < advances.size(); k++) {
+                advances[tok.idx + k] = ax;
+            }
+        };
+
+        auto make_line_x = [&]() -> int16_t {
+            if (alignment == Text::Alignment::CENTER) {
+                return static_cast<int16_t>(-ax / 2);
+            }
+            if (alignment == Text::Alignment::RIGHT) {
+                return static_cast<int16_t>(-ax);
+            }
+            return 0;
+        };
+
+        auto start_new_line = [&]() {
+            flush_word();
+
+            Text::Layout::Line line;
+            line.words = current_words;
+            line.position = Point<int16_t>(make_line_x(), ay);
+            out_lines.push_back(std::move(line));
+            current_words.clear();
+
+            endy = ay;
+            ax = 0;
+            line_has_glyph = false;
+            ay = static_cast<int16_t>(ay + linespace);
+
+            if (!out_lines.empty()) {
+                ay = static_cast<int16_t>(ay - line_adj);
+            }
+        };
+
+        size_t t = 0;
+
+        while (t < tokens.size()) {
+            const Tok &tk = tokens[t];
+
+            if (tk.kind == TokKind::MARK) {
+                flush_word();
+                assign_advances(tk);
+                t++;
+                continue;
+            }
+
+            if (tk.kind == TokKind::SPACE) {
+                flush_word();
+                assign_advances(tk);
+
+                if (line_has_glyph) {
+                    ax = static_cast<int16_t>(ax + tk.advance);
+                    if (width < ax) {
+                        width = ax;
+                    }
+                }
+
+                t++;
+                continue;
+            }
+
+            if (tk.kind == TokKind::BREAK) {
+                flush_word();
+                assign_advances(tk);
+
+                if (tk.brk == BreakKind::LF || (tk.brk == BreakKind::CR && ax > 0)) {
+                    start_new_line();
+                }
+
+                t++;
+                continue;
+            }
+
+            size_t chunk_begin = t;
+            size_t chunk_end = t;
+            int32_t chunk_width = 0;
+
+            while (chunk_end < tokens.size()
+                   && tokens[chunk_end].kind != TokKind::SPACE
+                   && tokens[chunk_end].kind != TokKind::BREAK) {
+                if (tokens[chunk_end].kind == TokKind::GLYPH) {
+                    chunk_width += tokens[chunk_end].advance;
+                }
+                chunk_end++;
+            }
+
+            if (line_has_glyph && static_cast<int32_t>(ax) + chunk_width > max_width
+                && chunk_width <= max_width) {
+                start_new_line();
+            }
+
+            size_t pos = chunk_begin;
+
+            while (pos < chunk_end) {
+                const int32_t limit =
+                    line_has_glyph ? (static_cast<int32_t>(max_width) - ax)
+                                   : static_cast<int32_t>(max_width);
+                int32_t used = 0;
+                int32_t glyph_count = 0;
+                size_t last_glyph_tok = SIZE_MAX;
+                size_t seg_end = pos;
+                size_t k = pos;
+
+                for (; k < chunk_end; k++) {
+                    const Tok &ct = tokens[k];
+
+                    if (ct.kind == TokKind::MARK) {
+                        seg_end = k + 1;
+                        continue;
+                    }
+
+                    const int32_t w = ct.advance;
+
+                    if (used + w > limit) {
+                        if (glyph_count == 0 && !line_has_glyph) {
+                            used += w;
+                            glyph_count++;
+                            last_glyph_tok = k;
+                            seg_end = k + 1;
+                            k++;
+                        }
+                        break;
+                    }
+
+                    used += w;
+                    glyph_count++;
+                    last_glyph_tok = k;
+                    seg_end = k + 1;
+                }
+
+                if (glyph_count == 0) {
+                    if (line_has_glyph) {
+                        start_new_line();
+                        continue;
+                    }
+
+                    seg_end = pos + 1;
+                }
+
+                if (k < chunk_end && last_glyph_tok != SIZE_MAX) {
+                    size_t next_glyph_tok = k;
+
+                    while (next_glyph_tok < chunk_end
+                           && tokens[next_glyph_tok].kind == TokKind::MARK) {
+                        next_glyph_tok++;
+                    }
+
+                    if (next_glyph_tok < chunk_end
+                        && tokens[next_glyph_tok].kind == TokKind::GLYPH
+                        && tokens[last_glyph_tok].kind == TokKind::GLYPH
+                        && is_digit_cp(tokens[last_glyph_tok].cp)
+                        && is_digit_cp(tokens[next_glyph_tok].cp)) {
+                        size_t run_start = last_glyph_tok;
+
+                        while (run_start > pos) {
+                            size_t prev = run_start - 1;
+
+                            while (prev > pos && tokens[prev].kind == TokKind::MARK) {
+                                prev--;
+                            }
+
+                            if (tokens[prev].kind == TokKind::GLYPH
+                                && is_digit_cp(tokens[prev].cp)) {
+                                run_start = prev;
+
+                                if (prev == pos) {
+                                    break;
+                                }
+                            } else {
+                                break;
+                            }
+                        }
+
+                        bool has_earlier_glyph = false;
+
+                        for (size_t q = pos; q < run_start; q++) {
+                            if (tokens[q].kind == TokKind::GLYPH) {
+                                has_earlier_glyph = true;
+                                break;
+                            }
+                        }
+
+                        if (has_earlier_glyph) {
+                            seg_end = run_start;
+                        }
+                    }
+                }
+
+                for (size_t q = pos; q < seg_end; q++) {
+                    const Tok &pt = tokens[q];
+
+                    if (pt.kind == TokKind::MARK) {
+                        flush_word();
+                        assign_advances(pt);
+                        continue;
+                    }
+
+                    if (word_active && w_last == pt.idx && w_font == pt.font
+                        && w_color == pt.color) {
+                        w_last = pt.idx + pt.count;
+                    } else {
+                        flush_word();
+                        word_active = true;
+                        w_first = pt.idx;
+                        w_last = pt.idx + pt.count;
+                        w_font = pt.font;
+                        w_color = pt.color;
+                    }
+
+                    for (size_t z = 0; z < pt.count && pt.idx + z < advances.size(); z++) {
+                        advances[pt.idx + z] = ax;
+                    }
+
+                    ax = static_cast<int16_t>(ax + pt.advance);
+
+                    if (width < ax) {
+                        width = ax;
+                    }
+
+                    line_has_glyph = true;
+                }
+
+                pos = seg_end;
+
+                if (pos < chunk_end) {
+                    start_new_line();
+                }
+            }
+
+            t = chunk_end;
+        }
+
+        flush_word();
+
+        Text::Layout::Line last_line;
+        last_line.words = current_words;
+        last_line.position = Point<int16_t>(make_line_x(), ay);
+        out_lines.push_back(std::move(last_line));
+
+        advances[length] = ax;
+
+        return Text::Layout(out_lines, advances, width, ay, ax, endy);
     }
 
     namespace {

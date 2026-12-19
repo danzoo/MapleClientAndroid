@@ -29,6 +29,12 @@ private:
     void show_status(Color::Name color, const std::string &message) const;
 };
 
+// Update quest marker state after a quest info update
+// Opcode: UPDATE_QUEST_INFO(211)
+class UpdateQuestInfoHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
 // Show a server message
 // Opcode: SERVER_MESSAGE(68)
 class ServerMessageHandler : public PacketHandler {

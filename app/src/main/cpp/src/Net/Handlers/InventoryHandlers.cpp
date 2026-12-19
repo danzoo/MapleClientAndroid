@@ -16,6 +16,7 @@
 #include "InventoryHandlers.h"
 
 #include "../Character/Inventory/Inventory.h"
+#include "../Character/QuestMarkers.h"
 #include "../Gameplay/Stage.h"
 #include "../IO/Messages.h"
 #include "../IO/UI.h"
@@ -231,6 +232,7 @@ void ModifyInventoryHandler::handle(InPacket &recv) const {
     if (equipment_changed || projectile_changed) {
         player.recalc_stats(true);
     }
+    QuestMarkers::invalidate();
     UI::get().enable();
 }
 }  // namespace ms

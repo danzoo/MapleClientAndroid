@@ -39,6 +39,7 @@ add_library(OpenMapleClient SHARED
         src/Character/Player.cpp
         src/Character/PlayerStates.cpp
         src/Character/QuestLog.cpp
+        src/Character/QuestMarkers.cpp
         src/Character/SkillBook.cpp
         src/Character/TeleportRock.cpp
         src/Character/Inventory/Equip.cpp

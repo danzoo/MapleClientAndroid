@@ -20,7 +20,9 @@
 #include <cmath>
 #include <ctime>
 #include <sstream>
+#include <tuple>
 #include <utility>
+#include <vector>
 
 #include "../Character/Player.h"
 #include "../Configuration.h"
@@ -28,7 +30,9 @@
 #include "../Gameplay/Stage.h"
 #include "../Graphics/GraphicsGL.h"
 #include "../Graphics/VectorPainter.h"
+#include "../Net/Packets/PlayerPackets.h"
 #include "Gamepad.h"
+#include "KeyConfig.h"
 #include "NativeChat.h"
 #include "QuickSlots.h"
 #include "UI.h"
@@ -37,6 +41,81 @@
 
 namespace ms {
     namespace {
+        // Row markers for the pad's own keymap ids (160-197). Not real key types; the server only
+        // treats type 1 as a skill and stores anything else verbatim.
+        constexpr uint8_t kLayoutRowType = 10;
+        constexpr uint8_t kStyleRowType = 11;
+
+        // Per-character layout/style settings pack "characterid:value|characterid:value|...".
+        std::string character_setting_get(const std::string &stored, int32_t cid) {
+            const std::string key = std::to_string(cid);
+
+            size_t start = 0;
+
+            while (start < stored.size()) {
+                size_t end = stored.find('|', start);
+
+                if (end == std::string::npos) {
+                    end = stored.size();
+                }
+
+                const std::string block = stored.substr(start, end - start);
+                const size_t colon = block.find(':');
+
+                if (colon != std::string::npos
+                    && block.substr(0, colon) == key) {
+                    return block.substr(colon + 1);
+                }
+
+                start = end + 1;
+            }
+
+            return {};
+        }
+
+        std::string character_setting_set(const std::string &stored,
+                                          int32_t cid,
+                                          const std::string &value) {
+            const std::string key = std::to_string(cid);
+            std::string out;
+            bool replaced = false;
+            size_t start = 0;
+
+            while (start < stored.size()) {
+                size_t end = stored.find('|', start);
+
+                if (end == std::string::npos) {
+                    end = stored.size();
+                }
+
+                const std::string block = stored.substr(start, end - start);
+                const size_t colon = block.find(':');
+
+                if (colon != std::string::npos
+                    && block.substr(0, colon) == key) {
+                    if (!value.empty()) {
+                        out += key + ':' + value + '|';
+                    }
+
+                    replaced = true;
+                } else if (!block.empty()) {
+                    out += block + '|';
+                }
+
+                start = end + 1;
+            }
+
+            if (!replaced && !value.empty()) {
+                out += key + ':' + value + '|';
+            }
+
+            if (!out.empty() && out.back() == '|') {
+                out.pop_back();
+            }
+
+            return out;
+        }
+
         // The status bar's art is 120 tall in interface units and wears the quick-slot strip along
         // its bottom; every control stays above this line.
         constexpr int16_t kStatusBarHeight = 120;
@@ -386,11 +465,10 @@ namespace ms {
                                   Text::Alignment::CENTER,
                                   Color::Name::ENDEAVOUR,
                                   "时钟背景 50%");
-        opacity_.fill(1.0f);
-        opacity_[CONTROL_CLOCK] = kDefaultClockOpacity;
+        reset_style();
         refresh_clock();
-        load_layout();
-        load_style();
+        load_layout(Setting<VirtualGamepadLayout>::get().load());
+        load_style(Setting<VirtualGamepadStyle>::get().load());
         update_clock_alpha_text();
     }
 
@@ -717,8 +795,229 @@ namespace ms {
             + "%");
     }
 
-    void VirtualGamepad::load_style() {
-        const std::string stored = Setting<VirtualGamepadStyle>::get().load();
+    void VirtualGamepad::reset_layout() {
+        offsets_.fill(Point<int16_t>(0, 0));
+    }
+
+    void VirtualGamepad::reset_style() {
+        hidden_.fill(false);
+        opacity_.fill(1.0f);
+        opacity_[CONTROL_CLOCK] = kDefaultClockOpacity;
+    }
+
+    void VirtualGamepad::select_character(int32_t cid) {
+        if (cid == character_id_) {
+            return;
+        }
+
+        character_id_ = cid;
+        server_rows_ = 0;
+        reset_layout();
+        reset_style();
+        update_clock_alpha_text();
+    }
+
+    void VirtualGamepad::assign_key(int32_t key, uint8_t type, int32_t action) {
+        if (key >= LAYOUT_FIRST_KEY && key < STYLE_FIRST_KEY) {
+            if (key == LAYOUT_FIRST_KEY) {
+                server_rows_ = 0;
+            }
+
+            const int control = key - LAYOUT_FIRST_KEY;
+
+            if (control < 0 || control >= CONTROL_COUNT) {
+                return;
+            }
+
+            if (type == 0) {
+                offsets_[control] = Point<int16_t>(0, 0);
+                return;
+            }
+
+            ++server_rows_;
+            const uint32_t bits = static_cast<uint32_t>(action);
+            offsets_[control] = Point<int16_t>(
+                static_cast<int16_t>(bits & 0xFFFFu),
+                static_cast<int16_t>((bits >> 16) & 0xFFFFu));
+            return;
+        }
+
+        if (key >= STYLE_FIRST_KEY && key < KEYMAP_END) {
+            const int control = key - STYLE_FIRST_KEY;
+
+            if (control < 0 || control >= CONTROL_COUNT) {
+                return;
+            }
+
+            if (type == 0) {
+                if (control == CONTROL_CLOCK) {
+                    opacity_[CONTROL_CLOCK] = kDefaultClockOpacity;
+                    update_clock_alpha_text();
+                } else {
+                    hidden_[control] = false;
+                    opacity_[control] = 1.0f;
+                }
+                return;
+            }
+
+            ++server_rows_;
+            const uint32_t bits = static_cast<uint32_t>(action);
+            const bool hidden = (bits & 1u) != 0;
+            const int percent = static_cast<int>(std::min<uint32_t>(bits >> 1, 100u));
+            const float alpha = static_cast<float>(percent) / 100.0f;
+
+            if (control == CONTROL_CLOCK) {
+                opacity_[CONTROL_CLOCK] = std::clamp(alpha, 0.0f, 1.0f);
+                update_clock_alpha_text();
+            } else {
+                hidden_[control] = hidden;
+                opacity_[control] = std::clamp(alpha, kMinOpacity, 1.0f);
+            }
+        }
+    }
+
+    void VirtualGamepad::finish_keymap() {
+        if (character_id_ == 0) {
+            return;
+        }
+
+        const std::string layouts = Setting<VirtualGamepadLayouts>::get().load();
+        const std::string styles = Setting<VirtualGamepadStyles>::get().load();
+        const std::string local_layout = character_setting_get(layouts, character_id_);
+        const std::string local_style = character_setting_get(styles, character_id_);
+
+        // A character the server has no rows for adopts whatever the pre-server build saved on
+        // this device once, uploads it, and the local copy is then retired so a reset made on
+        // another device cannot be undone by a stale cache here.
+        bool legacy_cleared = false;
+
+        if (server_rows_ == 0) {
+            std::string seed_layout;
+            std::string seed_style;
+            bool clear_legacy = false;
+
+            if (!local_layout.empty() || !local_style.empty()) {
+                seed_layout = local_layout;
+                seed_style = local_style;
+            } else {
+                const std::string legacy_layout =
+                    Setting<VirtualGamepadLayout>::get().load();
+                const std::string legacy_style =
+                    Setting<VirtualGamepadStyle>::get().load();
+
+                if (!legacy_layout.empty() || !legacy_style.empty()) {
+                    seed_layout = legacy_layout;
+                    seed_style = legacy_style;
+                    clear_legacy = true;
+                }
+            }
+
+            if (!seed_layout.empty() || !seed_style.empty()) {
+                reset_layout();
+                reset_style();
+                load_layout(seed_layout);
+                load_style(seed_style);
+                update_clock_alpha_text();
+                send_layout();
+                send_style();
+            }
+
+            if (clear_legacy) {
+                Setting<VirtualGamepadLayout>::get().save("");
+                Setting<VirtualGamepadStyle>::get().save("");
+                legacy_cleared = true;
+            }
+        }
+
+        const std::string new_layouts =
+            character_setting_set(layouts, character_id_, "");
+        const std::string new_styles = character_setting_set(styles, character_id_, "");
+
+        if (new_layouts != layouts) {
+            Setting<VirtualGamepadLayouts>::get().save(new_layouts);
+        }
+
+        if (new_styles != styles) {
+            Setting<VirtualGamepadStyles>::get().save(new_styles);
+        }
+
+        if (legacy_cleared || new_layouts != layouts || new_styles != styles) {
+            Configuration::get().save();
+        }
+    }
+
+    void VirtualGamepad::send_layout() const {
+        if (character_id_ == 0) {
+            return;
+        }
+
+        std::vector<std::tuple<KeyConfig::Key, KeyType::Id, int32_t>> rows;
+        rows.reserve(CONTROL_COUNT);
+
+        for (uint8_t control = 0; control < CONTROL_COUNT; ++control) {
+            const Point<int16_t> &offset = offsets_[control];
+            const int32_t key = LAYOUT_FIRST_KEY + control;
+
+            if (offset.x() == 0 && offset.y() == 0) {
+                rows.emplace_back(KeyConfig::actionbyid(key), KeyType::Id::NONE, 0);
+                continue;
+            }
+
+            const uint32_t bits = static_cast<uint16_t>(offset.x())
+                                  | (static_cast<uint32_t>(
+                                         static_cast<uint16_t>(offset.y()))
+                                     << 16);
+            rows.emplace_back(KeyConfig::actionbyid(key),
+                              static_cast<KeyType::Id>(kLayoutRowType),
+                              static_cast<int32_t>(bits));
+        }
+
+        ChangeKeyMapPacket(rows).dispatch();
+    }
+
+    void VirtualGamepad::send_style() const {
+        if (character_id_ == 0) {
+            return;
+        }
+
+        std::vector<std::tuple<KeyConfig::Key, KeyType::Id, int32_t>> rows;
+        rows.reserve(CONTROL_COUNT);
+
+        for (uint8_t control = 0; control < CONTROL_COUNT; ++control) {
+            const int percent =
+                static_cast<int>(std::lround(opacity_[control] * 100.0f));
+            const int32_t key = STYLE_FIRST_KEY + control;
+
+            if (control == CONTROL_CLOCK) {
+                if (percent
+                    == static_cast<int>(std::lround(kDefaultClockOpacity * 100.0f))) {
+                    rows.emplace_back(KeyConfig::actionbyid(key), KeyType::Id::NONE, 0);
+                    continue;
+                }
+
+                const uint32_t bits = static_cast<uint32_t>(percent) << 1;
+                rows.emplace_back(KeyConfig::actionbyid(key),
+                                  static_cast<KeyType::Id>(kStyleRowType),
+                                  static_cast<int32_t>(bits));
+                continue;
+            }
+
+            if (!hidden_[control] && percent >= 100) {
+                rows.emplace_back(KeyConfig::actionbyid(key), KeyType::Id::NONE, 0);
+                continue;
+            }
+
+            const uint32_t bits = (hidden_[control] ? 1u : 0u)
+                                  | (static_cast<uint32_t>(percent) << 1);
+            rows.emplace_back(KeyConfig::actionbyid(key),
+                              static_cast<KeyType::Id>(kStyleRowType),
+                              static_cast<int32_t>(bits));
+        }
+
+        ChangeKeyMapPacket(rows).dispatch();
+    }
+
+    void VirtualGamepad::load_style(const std::string &stored) {
         std::istringstream stream(stored);
         std::string entry;
 
@@ -762,32 +1061,7 @@ namespace ms {
     }
 
     void VirtualGamepad::save_style() const {
-        std::string stored;
-
-        for (int control = 0; control <= CONTROL_CLOCK; ++control) {
-            const int percent =
-                static_cast<int>(std::lround(opacity_[control] * 100.0f));
-
-            if (control == CONTROL_CLOCK) {
-                if (percent
-                    == static_cast<int>(std::lround(kDefaultClockOpacity * 100.0f))) {
-                    continue;
-                }
-
-                stored += std::to_string(control) + "=0," + std::to_string(percent) + ';';
-                continue;
-            }
-
-            if (!hidden_[control] && percent >= 100) {
-                continue;
-            }
-
-            stored += std::to_string(control) + '=' + (hidden_[control] ? '1' : '0') + ','
-                      + std::to_string(percent) + ';';
-        }
-
-        Setting<VirtualGamepadStyle>::get().save(stored);
-        Configuration::get().save();
+        send_style();
     }
 
     void VirtualGamepad::update() {
@@ -1360,6 +1634,8 @@ namespace ms {
         clock_long_fired_ = false;
         clock_touch_ = -1;
         popup_control_ = -1;
+        character_id_ = 0;
+        server_rows_ = 0;
 
         for (auto &entry : touches_) {
             entry.second.kind = TouchKind::IGNORE;
@@ -1495,8 +1771,7 @@ namespace ms {
         }
     }
 
-    void VirtualGamepad::load_layout() {
-        const std::string stored = Setting<VirtualGamepadLayout>::get().load();
+    void VirtualGamepad::load_layout(const std::string &stored) {
         std::istringstream stream(stored);
         std::string entry;
 
@@ -1535,21 +1810,7 @@ namespace ms {
     }
 
     void VirtualGamepad::save_layout() const {
-        std::string stored;
-
-        for (uint8_t control = 0; control < CONTROL_COUNT; ++control) {
-            const Point<int16_t> &offset = offsets_[control];
-
-            if (offset.x() == 0 && offset.y() == 0) {
-                continue;
-            }
-
-            stored += std::to_string(control) + '=' + std::to_string(offset.x()) + ','
-                      + std::to_string(offset.y()) + ';';
-        }
-
-        Setting<VirtualGamepadLayout>::get().save(stored);
-        Configuration::get().save();
+        send_layout();
     }
 
     void VirtualGamepad::press_button(uint8_t index) {

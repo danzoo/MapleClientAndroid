@@ -24,7 +24,7 @@ class NameTag {
 public:
     NameTag(const img::node &src, Text::Font font, const std::string &name);
 
-    void draw(Point<int16_t> position) const;
+    void draw(Point<int16_t> position, float opacity = 1.0f) const;
 
     void set_selected(bool selected);
 

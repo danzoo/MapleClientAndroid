@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <vector>
 
 #include "../Components/Slider.h"
 #include "../Graphics/Text.h"
@@ -45,6 +46,25 @@ public:
     };
 
     struct NPCTalkContent {
+        struct RichPiece {
+            bool icon_ = false;
+            Texture texture_;
+            Text text_;
+            Point<int16_t> offset_;
+            int16_t width_ = 0;
+            int16_t height_ = 0;
+            int16_t left_ = 0;
+            size_t cp_start_ = 0;
+            size_t cp_len_ = 0;
+            size_t cp_show_after_ = 0;
+        };
+
+        struct RichRow {
+            std::vector<RichPiece> pieces_;
+            int16_t width_ = 0;
+            int16_t height_ = 0;
+        };
+
         // One line of what is being said, read out of the whole of it before any of it is put on the
         // screen: where it stands in the conversation's words, whether it offers an answer, and in
         // what colour.
@@ -56,6 +76,8 @@ public:
             // layout, so the column's breaks are the ones the finished line will have and no word
             // already on the screen moves when the next one arrives.
             Text whole_;
+            bool rich_ = false;
+            std::vector<RichRow> rich_rows_;
         };
 
         // One line as it stands on the screen - cut short at whatever the character has said of it so
@@ -65,6 +87,10 @@ public:
         // front of the reader and jumped from above the answers to below them.
         struct Row {
             Text text_;
+            bool rich_ = false;
+            std::vector<RichPiece> pieces_;
+            int16_t width_ = 0;
+            int16_t height_ = 0;
             int16_t option_ = -1;
             // Where it stands inside the frame, before the view is taken down the words.
             Point<int16_t> position_;
@@ -122,6 +148,10 @@ private:
     // spoken or answered and in what colour it is read. Reading it off the part said so far instead is
     // what let a line change its mind in front of the reader.
     std::vector<NPCTalkContent::Line> line_plan(const std::string &text);
+
+    std::vector<NPCTalkContent::RichRow> layout_rich_line(
+        const std::string &line,
+        Color::Name base_color);
 
     // The dialog as it stands once the reader has been shown this many bytes of the words: every line
     // begun is a line of its own, cut short where the showing stopped, in the order they are read.

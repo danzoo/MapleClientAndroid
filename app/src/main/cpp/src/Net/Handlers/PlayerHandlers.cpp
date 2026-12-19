@@ -16,10 +16,12 @@
 #include "PlayerHandlers.h"
 
 #include "../../Constants.h"
+#include "../../Character/QuestMarkers.h"
 #include "../../Data/SkillData.h"
 #include "../../Character/SkillId.h"
 #include "../../Gameplay/Stage.h"
 #include "../../IO/UI.h"
+#include "../../IO/VirtualGamepad.h"
 #include "../../IO/UITypes/UIBuffList.h"
 #include "../../IO/UITypes/UINpcTalk.h"
 #include "../../IO/UITypes/UISkillBook.h"
@@ -90,8 +92,12 @@ bool ChangeStatsHandler::handle_stat(MapleStat::Id stat, InPacket &recv) const {
             break;
         case MapleStat::Id::LEVEL:
             player.change_level(recv.read_ubyte());
+            QuestMarkers::invalidate();
             break;
-        case MapleStat::Id::JOB: player.change_job(recv.read_ushort()); break;
+        case MapleStat::Id::JOB:
+            player.change_job(recv.read_ushort());
+            QuestMarkers::invalidate();
+            break;
         case MapleStat::Id::HP: {
             int16_t current_hp = recv.read_short();
             player.get_stats().set_stat(stat, current_hp);
@@ -368,14 +374,22 @@ void AddCooldownHandler::handle(InPacket &recv) const {
 void KeymapHandler::handle(InPacket &recv) const {
     recv.skip(1);
 
-    // 160, not the original 90: ids 100-131 are the quick-slot bar's 32 virtual cells and ids
-    // 132-155 are the controller's 24 slots, both of which the server stores per character. The
-    // packet is positional, so this has to reach as far as the server's getKeymap loop.
-    for (int i = 0; i < 160; i++) {
+    // 198, not the original 90: ids 100-131 are the quick-slot bar's 32 virtual cells, ids 132-155
+    // are the controller's 24 slots and ids 160-197 the on-screen pad's 19 layout and 19 style
+    // rows; all of them are stored per character. The packet is positional, so this has to reach
+    // as far as the server's getKeymap loop. Reading by remaining length keeps an older server's
+    // shorter packet working too.
+    int rows = 0;
+
+    for (; rows < VirtualGamepad::KEYMAP_END && recv.length() >= 5; rows++) {
         uint8_t type = recv.read_ubyte();
         int32_t action = recv.read_int();
 
-        UI::get().add_keymapping(i, type, action);
+        UI::get().add_keymapping(static_cast<uint8_t>(rows), type, action);
+    }
+
+    if (rows == VirtualGamepad::KEYMAP_END) {
+        VirtualGamepad::get().finish_keymap();
     }
 }
 }  // namespace ms

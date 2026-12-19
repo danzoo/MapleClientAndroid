@@ -75,6 +75,12 @@ UIMiniMap::UIMiniMap(const CharStats &stats) :
             ? img::wz::ui["UIWindow2.img"]["MiniMapSimpleMode"]["DefaultHelper"]
             : img::wz::mapLatest["MapHelper.img"]["minimap"];
 
+    img::node minimap_helper = img::wz::mapLatest["MapHelper.img"]["minimap"];
+    npc_quest_start_ = minimap_helper["startnpc"];
+    npc_quest_end_ = minimap_helper["endnpc"];
+    has_npc_quest_start_ = static_cast<bool>(npc_quest_start_);
+    has_npc_quest_end_ = static_cast<bool>(npc_quest_end_);
+
     player_marker_ = Animation(marker_["user"]);
     selected_marker_ = Animation(mini_map_["iconNpc"]);
 }
@@ -733,13 +739,36 @@ void UIMiniMap::draw_movable_markers(Point<int16_t> init_pos,
     marker_sprite = Animation(marker_["npc"]);
     sprite_offset = marker_sprite.get_dimensions() / Point<int16_t>(2, 0);
 
+    Animation quest_start_marker(npc_quest_start_);
+    Animation quest_end_marker(npc_quest_end_);
+    const Point<int16_t> npc_marker_dims = marker_sprite.get_dimensions();
+    const int16_t quest_marker_shift_y =
+        has_npc_quest_start_
+            ? -static_cast<int16_t>(
+                  quest_start_marker.get_dimensions().y() - npc_marker_dims.y())
+            : 0;
+
     for (auto npc = npcs->begin(); npc != npcs->end(); ++npc) {
         Point<int16_t> npc_pos = npc->second->get_position();
-        marker_sprite.draw(
-            (npc_pos + center_offset_) / scale_ - sprite_offset
-                + Point<int16_t>(map_draw_origin_x_, map_draw_origin_y_)
-                + init_pos,
-            alpha);
+        Npc *n = static_cast<Npc *>(npc->second.get());
+        const QuestMarkers::State state = n->get_quest_state();
+        const Point<int16_t> base =
+            (npc_pos + center_offset_) / scale_ + Point<int16_t>(map_draw_origin_x_, map_draw_origin_y_)
+            + init_pos;
+
+        if (state == QuestMarkers::State::COMPLETABLE && has_npc_quest_end_) {
+            const Point<int16_t> offset =
+                quest_end_marker.get_dimensions() / Point<int16_t>(2, 0);
+            quest_end_marker.draw(
+                base - offset + Point<int16_t>(0, quest_marker_shift_y), alpha);
+        } else if (state == QuestMarkers::State::AVAILABLE && has_npc_quest_start_) {
+            const Point<int16_t> offset =
+                quest_start_marker.get_dimensions() / Point<int16_t>(2, 0);
+            quest_start_marker.draw(
+                base - offset + Point<int16_t>(0, quest_marker_shift_y), alpha);
+        } else {
+            marker_sprite.draw(base - sprite_offset, alpha);
+        }
     }
 
     /// Other characters

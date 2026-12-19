@@ -97,6 +97,10 @@ private:
     img::node map_;
     img::node mini_map_;
     img::node marker_;
+    img::node npc_quest_start_;
+    img::node npc_quest_end_;
+    bool has_npc_quest_start_ = false;
+    bool has_npc_quest_end_ = false;
     Texture map_sprite_;
     Animation player_marker_;
     int16_t combined_text_width_;
