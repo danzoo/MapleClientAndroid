@@ -42,6 +42,7 @@
 #include <jni.h>
 
 #include "Gamepad.h"
+#include "VirtualGamepad.h"
 
 namespace ms {
     Window::Window() :
@@ -163,6 +164,16 @@ namespace ms {
 
     bool mousekey_callback(GLFMDisplay *display, int touch, GLFMTouchPhase phase,
                            double x, double y) {
+        // The on-screen gamepad reads touches in the interface's own space and takes a finger
+        // whole, so a thumb on the stick or a button never also moves the cursor or taps a slot.
+        const Point<double_t> ui_pos = Window::get().to_ui(x, y);
+        const Point<int16_t> ui_point(static_cast<int16_t>(std::lround(ui_pos.x())),
+                                      static_cast<int16_t>(std::lround(ui_pos.y())));
+
+        if (VirtualGamepad::get().on_touch(touch, phase, ui_point)) {
+            return true;
+        }
+
         // While a scroll gesture owns the finger the cursor is frozen where scrolling began.
         // send_scroll routes to the window under the cursor, so freezing it keeps that same window
         // scrolling no matter where the finger drifts; the frozen position is also what the release

@@ -56,6 +56,8 @@ public:
 
     bool cursor_in_drag_area(Point<int16_t> pos) override;
 
+    bool claims_touch(Point<int16_t> pos) override;
+
     void send_scroll(double yoffset) override;
 
     void send_close() override;

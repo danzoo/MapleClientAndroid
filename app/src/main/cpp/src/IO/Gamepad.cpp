@@ -147,7 +147,7 @@ namespace ms {
     }
 
     GamepadConfig::Slot Gamepad::stick_slot(int stick, Direction direction) {
-        const bool left = stick == 0;
+        const bool left = stick == 0 || stick == 2;
 
         switch (direction) {
             case Direction::LEFT:
@@ -319,6 +319,7 @@ namespace ms {
 
         stick_dirs_[0] = NONE;
         stick_dirs_[1] = NONE;
+        stick_dirs_[2] = NONE;
     }
 
     bool Gamepad::movement_held() const {
@@ -341,7 +342,8 @@ namespace ms {
         // A stick held to a constant reading reports nothing more, so silence while something is
         // still engaged isn't taken for the controller having gone away.
         if (now > connect_expiry_) {
-            if (state_ == 0 && stick_dirs_[0] == NONE && stick_dirs_[1] == NONE) {
+            if (state_ == 0 && stick_dirs_[0] == NONE && stick_dirs_[1] == NONE
+                && stick_dirs_[2] == NONE) {
                 disconnect();
                 return;
             }
@@ -513,6 +515,10 @@ namespace ms {
 
     void Gamepad::set_right_stick(double x, double y) {
         apply_stick(1, x, y);
+    }
+
+    void Gamepad::set_virtual_stick(double x, double y) {
+        apply_stick(2, x, y);
     }
 
     void Gamepad::disconnect() {

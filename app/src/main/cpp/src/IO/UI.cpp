@@ -43,6 +43,7 @@
 #include "UITypes/UIStatusBar.h"
 #include "UITypes/UIWorldMap.h"
 #include "UIWorldSelect.h"
+#include "VirtualGamepad.h"
 #include "Window.h"
 
 namespace ms {
@@ -87,6 +88,7 @@ namespace ms {
                 // again. Coming back here is what marks a new login; a warp rebuilds the interface
                 // without passing through this state.
                 first_open_claimed_.clear();
+                VirtualGamepad::get().reset();
 
                 // Every login screen lays itself out inside 800x600, so make that the picture the
                 // screen is scaled from instead of leaving it in the corner of the game resolution.
@@ -208,6 +210,10 @@ namespace ms {
 
     bool UI::cursor_in_drag_area() {
         return state_->cursor_in_drag_area(cursor_.get_position());
+    }
+
+    bool UI::claims_touch(Point<int16_t> pos) {
+        return state_->claims_touch(pos);
     }
 
     void UI::rightclick() {

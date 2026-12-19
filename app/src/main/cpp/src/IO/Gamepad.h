@@ -48,6 +48,10 @@ namespace ms {
 
         void set_right_stick(double x, double y);
 
+        // The on-screen joystick's reading, kept apart from the physical left stick so a finger on
+        // the screen and a controller can both ask for a direction without letting go of the other.
+        void set_virtual_stick(double x, double y);
+
         // Repeat held actions and forget a controller that went quiet. Call once per frame.
         void update();
 
@@ -115,7 +119,8 @@ namespace ms {
 
         // Indexed by the Direction bit, which runs from 1 to 8.
         DirectionState directions_[9] = {};
-        uint8_t stick_dirs_[2] = {NONE, NONE};
+        // Physical left stick, physical right stick and the on-screen joystick.
+        uint8_t stick_dirs_[3] = {NONE, NONE, NONE};
 
         clock::time_point connect_expiry_ = clock::now();
         clock::time_point attack_repeat_ = clock::now();

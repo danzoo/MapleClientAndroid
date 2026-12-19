@@ -20,6 +20,7 @@
 
 #include "OptionalCreator.h"
 #include "UI.h"
+#include "VirtualGamepad.h"
 #include "Window.h"
 #include "NativeChat.h"
 #include "NativeNpcTalk.h"
@@ -118,6 +119,7 @@ namespace ms {
         emplace<UIMiniMap>(stats_);
         emplace<UIBuffList>();
         emplace<UIShop>(look, inventory, Stage::get().get_player().get_skills());
+        VirtualGamepad::get();
 
         // The elements below place themselves against the interface's own screen, so that is the
         // size to remember and to hand out when it changes.
@@ -129,6 +131,7 @@ namespace ms {
     }
 
     UIStateGame::~UIStateGame() {
+        VirtualGamepad::get().release();
         NativeChat::deactivate();
         NativeTooltip::deactivate();
         NativeNpcTalk::dismiss();
@@ -165,6 +168,9 @@ namespace ms {
             NativeTooltip::show(NativeTooltip::List());
             native_shown_ = false;
         }
+
+        // Under every window: a window opened over the pad keeps its own touches.
+        VirtualGamepad::get().draw();
 
         for (const auto &type: element_order_) {
             const auto &element = elements_[type];
@@ -203,6 +209,7 @@ namespace ms {
 
     void UIStateGame::update() {
         NativeChat::update();
+        VirtualGamepad::get().update();
 
         bool update_screen = false;
         int16_t new_width = Constants::Constants::get().get_ui_viewwidth();
@@ -654,6 +661,17 @@ namespace ms {
         }
 
         return false;
+    }
+
+    bool UIStateGame::claims_touch(Point<int16_t> pos) {
+        const UIElement *notice = get(UIElement::Type::NOTICE);
+        const bool aside = notice && notice->is_active();
+
+        if (tooltip_ && !aside && tooltip_->get().action_at(pos)) {
+            return true;
+        }
+
+        return get_front(pos) != nullptr;
     }
 
     void UIStateGame::send_scroll(double yoffset) {

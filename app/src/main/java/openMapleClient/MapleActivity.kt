@@ -8,6 +8,8 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MapleActivity : NativeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,15 +64,63 @@ class MapleActivity : NativeActivity() {
         File(getExternalFilesDir(null), "data.zip").delete()
     }
 
-    // The native connection code always reads hostip.txt from the external files dir. Seed it from
-    // the APK on first release install, but never overwrite an address the user configured there.
+    // The native connection code always reads hostip.txt from the external files dir. On release,
+    // every launch refreshes it from the address published on the CDN; if that fails the existing
+    // file is left alone, and a first install falls back to the copy bundled in the APK.
     private fun releaseHostIp() {
         val target = File(getExternalFilesDir(null), "hostip.txt")
+        if (fetchHostIp(target)) return
         if (target.exists()) return
         assets.open("hostip.txt").use { input ->
             FileOutputStream(target).use { out -> input.copyTo(out) }
         }
         android.util.Log.i("MapleActivity", "hostip.txt released to ${target.absolutePath}")
+    }
+
+    // Runs on a worker thread with short timeouts because onCreate() waits for it before the
+    // native side reads the file; an unreachable CDN must not hang startup.
+    private fun fetchHostIp(target: File): Boolean {
+        val url = "https://cdn.jsdelivr.net/gh/danzoo/MapleClientAndroid/ServerAddr"
+        var address: String? = null
+        val worker = Thread({
+            var conn: HttpURLConnection? = null
+            try {
+                conn = URL(url).openConnection() as HttpURLConnection
+                conn.connectTimeout = 2500
+                conn.readTimeout = 2500
+                if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                    // The native reader copies the file into a 256-byte buffer.
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
+                    if (body.isNotEmpty() && body.length <= 255 &&
+                        body.matches(Regex("^[A-Za-z0-9._:\\[\\]%-]+$"))) {
+                        address = body
+                    } else {
+                        android.util.Log.w("MapleActivity", "hostip.txt rejected CDN content")
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("MapleActivity", "hostip.txt fetch failed: $e")
+            } finally {
+                conn?.disconnect()
+            }
+        }, "hostip-fetch")
+        worker.start()
+        worker.join(4000)
+        val addr = address ?: return false
+        try {
+            val tmp = File(target.parentFile, "hostip.txt.tmp")
+            tmp.writeText(addr)
+            if (!tmp.renameTo(target)) {
+                tmp.delete()
+                android.util.Log.w("MapleActivity", "hostip.txt update rename failed")
+                return false
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("MapleActivity", "hostip.txt write failed: $e")
+            return false
+        }
+        android.util.Log.i("MapleActivity", "hostip.txt updated: $addr")
+        return true
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

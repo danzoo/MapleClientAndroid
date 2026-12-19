@@ -2178,8 +2178,15 @@ namespace ms {
                               int16_t layout_height,
                               int16_t target_width,
                               int16_t target_height) {
+        // Circles are the backdrop of the controls that draw them (the on-screen gamepad's rings
+        // and thumb), so they go down before every picture and lettering of the interface.
+        // Bundling them with the first run of textured quads painted them over that run's icons.
+        if (!circles.empty()) {
+            submit(nullptr, 0, circles, layout_width, layout_height);
+        }
+
+        static const std::vector<Circle> no_circles;
         size_t first = 0;
-        bool circles_sent = circles.empty();
 
         while (first < quads.size()) {
             const bool text = quads[first].text;
@@ -2189,23 +2196,13 @@ namespace ms {
                 ++last;
             }
 
-            const bool with_circles = !text && !circles_sent;
-            circles_sent = circles_sent || with_circles;
-
-            static const std::vector<Circle> no_circles;
-
             submit(quads.data() + first,
                    last - first,
-                   with_circles ? circles : no_circles,
+                   no_circles,
                    text ? target_width : layout_width,
                    text ? target_height : layout_height);
 
             first = last;
-        }
-
-        if (!circles_sent) {
-            // A pass with nothing but lettering in it still has to draw its circles somewhere.
-            submit(nullptr, 0, circles, layout_width, layout_height);
         }
     }
 
@@ -2249,15 +2246,26 @@ namespace ms {
         glEnableVertexAttribArray(attribute_coord_);
         glEnableVertexAttribArray(attribute_color_);
 
-        glBindBuffer(GL_ARRAY_BUFFER, VBO_);
-        glBufferData(GL_ARRAY_BUFFER, triangles.size() * sizeof(Quad::Vertex),
-                     triangles.data(), GL_STREAM_DRAW);
-        glDrawArrays(GL_TRIANGLES, 0, triangles.size());
+        if (!triangles.empty()) {
+            glBindBuffer(GL_ARRAY_BUFFER, VBO_);
+            glBufferData(GL_ARRAY_BUFFER, triangles.size() * sizeof(Quad::Vertex),
+                         triangles.data(), GL_STREAM_DRAW);
+            glDrawArrays(GL_TRIANGLES, 0, triangles.size());
+        }
 
-        glBindBuffer(GL_ARRAY_BUFFER, VBO_);
-        glBufferData(GL_ARRAY_BUFFER, circle_vertices.size() * sizeof(Circle::Vertex),
-                     circle_vertices.data(), GL_STREAM_DRAW);
-        glDrawArrays(GL_TRIANGLE_FAN, 0, circle_vertices.size());
+        if (!circle_vertices.empty()) {
+            glBindBuffer(GL_ARRAY_BUFFER, VBO_);
+            glBufferData(GL_ARRAY_BUFFER, circle_vertices.size() * sizeof(Circle::Vertex),
+                         circle_vertices.data(), GL_STREAM_DRAW);
+
+            // One fan per circle. A single fan over every circle's vertices would join the last
+            // vertex of each circle to the next and fan across the screen between them.
+            for (size_t i = 0; i < circles.size(); ++i) {
+                glDrawArrays(GL_TRIANGLE_FAN,
+                             static_cast<GLint>(i * Circle::NUM_SEGMENTS),
+                             Circle::NUM_SEGMENTS);
+            }
+        }
 
         glDisableVertexAttribArray(attribute_coord_);
         glDisableVertexAttribArray(attribute_color_);
