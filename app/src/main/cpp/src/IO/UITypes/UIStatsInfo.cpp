@@ -106,10 +106,11 @@ UIStatsInfo::UIStatsInfo(const CharStats &st) :
 
     for (size_t i = DetailLabel::PHYSICAL_ATTACK; i < DetailLabel::NUM_DETAIL_LABELS;
          i++) {
-        detail_captions_[i] = OutlinedText(Text::Font::A11M,
-                                           Text::Alignment::LEFT,
-                                           Color::Name::WHITE,
-                                           Color::Name::BLACK);
+        detail_captions_[i] = StrokeOutlinedText(Text::Font::A11M,
+                                                 Text::Font::A11M_OUTLINE,
+                                                 Text::Alignment::LEFT,
+                                                 Color::Name::WHITE,
+                                                 Color::Name::BLACK);
         detail_captions_[i].change_text(DETAIL_CAPTIONS[i]);
 
         detail_values_[i] = Text(Text::Font::A11M,

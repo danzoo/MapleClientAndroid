@@ -76,8 +76,6 @@ auto fn_give_fame = []<typename... T>(T && ...args) {
 UICharInfo::UICharInfo(int32_t cid) :
     UIDragElement<PosCHARINFO>(),
     cid_(cid),
-    is_loading_(true),
-    timestep_(Constants::TIMESTEP),
     personality_enabled_(false),
     collect_enabled_(false),
     damage_enabled_(false),
@@ -134,29 +132,6 @@ UICharInfo::UICharInfo(int32_t cid) :
     // TODO: Check if player has a mount or pet, disable if they don't
     buttons_[Buttons::BT_PET]->set_state(Button::State::DISABLED);
     buttons_[Buttons::BT_RIDE]->set_state(Button::State::DISABLED);
-
-    /// Farm
-    img::node farm = UserInfo["farm"];
-    img::node farm_backgrnd = farm["backgrnd"];
-
-    loading_ = farm["loading"];
-
-    farm_dim_ = Texture(farm_backgrnd).get_dimensions();
-    farm_adj_ = Point<int16_t>(-farm_dim_.x(), 0);
-
-    sprites_.emplace_back(farm_backgrnd, farm_adj_);
-    sprites_.emplace_back(farm["backgrnd2"], farm_adj_);
-    sprites_.emplace_back(farm["default"], farm_adj_);
-    sprites_.emplace_back(farm["cover"], farm_adj_);
-
-    buttons_[Buttons::BT_FRIEND] =
-        std::make_unique<MapleButton>(farm["btFriend"], farm_adj_);
-    buttons_[Buttons::BT_VISIT] =
-        std::make_unique<MapleButton>(farm["btVisit"], farm_adj_);
-
-    farm_name_ =
-        Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::SUPERNOVA);
-    farm_level_ = Charset(farm["number"], Charset::Alignment::LEFT);
 
 #pragma region BottomWindow
     bottom_window_adj_ = Point<int16_t>(0, backgrnd_dim.y() + 1);
@@ -296,16 +271,6 @@ void UICharInfo::draw(float inter) const {
                 + Point<int16_t>(0, 1));
     alliance_.draw(text_pos + Point<int16_t>(0, row_height * 4));
 
-    /// Farm
-    Point<int16_t> farm_pos = position_ + farm_adj_;
-
-    if (is_loading_) {
-        loading_.draw(farm_pos, inter);
-    }
-
-    farm_name_.draw(farm_pos + Point<int16_t>(136, 51));
-    farm_level_.draw(farm_level_text_, farm_pos + Point<int16_t>(126, 34));
-
     /// Personality
     if (personality_enabled_) {
         for (const Sprite &sprite : personality_sprites_) {
@@ -395,17 +360,6 @@ void UICharInfo::draw(float inter) const {
 }
 
 void UICharInfo::update() {
-    // The spinner used to be held for two hundred and fifty five updates; that is two thousand and
-    // forty milliseconds of the eight millisecond tick it was written against.
-    // The spinner is held for Constants::CHAR_INFO_LOADING_MS before the fetched information is
-    // shown, whatever the timestep counts that out in.
-    if (timestep_ >= Constants::CHAR_INFO_LOADING_MS) {
-        is_loading_ = false;
-    } else {
-        loading_.update();
-        timestep_ += Constants::TIMESTEP;
-    }
-
     // The worn-pieces list mirrors what the character wears on the map. Rebuild it when the
     // look changes so equipping or unequipping shows without closing and reopening the card.
     if (target_character_) {
@@ -455,8 +409,6 @@ Button::State UICharInfo::button_pressed(uint16_t buttonid) {
                          GiveFamePacket::mode::INCREASE);
             break;
         case Buttons::BT_TRADE: fn_trade_request(cid_); break;
-        case Buttons::BT_FRIEND:
-        case Buttons::BT_VISIT:
         default: break;
     }
 
@@ -466,10 +418,6 @@ Button::State UICharInfo::button_pressed(uint16_t buttonid) {
 bool UICharInfo::is_in_range(Point<int16_t> cursorpos) const {
     Rectangle<int16_t> bounds =
         Rectangle<int16_t>(position_, position_ + dimension_);
-
-    Rectangle<int16_t> farm_bounds =
-        Rectangle<int16_t>(position_, position_ + farm_dim_);
-    farm_bounds.shift(farm_adj_);
 
     Rectangle<int16_t> bottom_bounds =
         Rectangle<int16_t>(Point<int16_t>(0, 0), Point<int16_t>(0, 0));
@@ -500,7 +448,7 @@ bool UICharInfo::is_in_range(Point<int16_t> cursorpos) const {
         right_bounds.shift(right_window_adj_);
     }
 
-    return bounds.contains(cursorpos) || farm_bounds.contains(cursorpos)
+    return bounds.contains(cursorpos)
            || bottom_bounds.contains(cursorpos)
            || right_bounds.contains(cursorpos);
 }
@@ -532,7 +480,6 @@ void UICharInfo::update_stats(int32_t character_id,
     buttons_[Buttons::BT_TRADE]->set_state(bt_state);
     buttons_[Buttons::BT_POP_DOWN]->set_state(bt_state);
     buttons_[Buttons::BT_POP_UP]->set_state(bt_state);
-    buttons_[Buttons::BT_FRIEND]->set_state(bt_state);
 
     Job character_job = Job(job_id);
 
@@ -546,9 +493,6 @@ void UICharInfo::update_stats(int32_t character_id,
 
     clear_item_tooltip();
     load_equips();
-
-    farm_name_.change_text("");
-    farm_level_text_ = "1";
 }
 
 void UICharInfo::show_bottom_window(uint16_t buttonid) {

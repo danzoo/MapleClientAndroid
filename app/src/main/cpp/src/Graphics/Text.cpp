@@ -76,6 +76,10 @@ void Text::metrics(Font id, float &px, bool &bold) {
             px = 34.0f;
             bold = true;
             break;
+        case Text::Font::A11M_OUTLINE:
+            px = 11.0f;
+            bold = false;
+            break;
         case Text::Font::A13B_OUTLINE:
             px = 13.0f;
             bold = true;
@@ -93,7 +97,8 @@ void Text::metrics(Font id, float &px, bool &bold) {
 }
 
 bool Text::is_outline(Font id) {
-    return id == Font::A13B_OUTLINE || id == Font::A15B_OUTLINE;
+    return id == Font::A11M_OUTLINE || id == Font::A13B_OUTLINE
+           || id == Font::A15B_OUTLINE;
 }
 
 Text::FontFamily Text::font_family(Font id) {

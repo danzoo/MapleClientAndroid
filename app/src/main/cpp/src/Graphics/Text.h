@@ -38,6 +38,7 @@ public:
         A22B,
         A28B,
         A34B,
+        A11M_OUTLINE,
         A13B_OUTLINE,
         A15B_OUTLINE,
         NUM_FONTS

@@ -329,9 +329,7 @@ constexpr int16_t SHOOT_LINE_Y = -26;
 constexpr double CHAIN_LIGHTNING_JUMP_DISTANCE = 200.0;
 constexpr double CHAIN_LIGHTNING_MAX_CAST_DISTANCE = 600.0;
 
-// How long the character-info window plays its loading picture before showing what it fetched (255
-// updates), and how long the login wait holds before deciding the server is not going to answer.
-constexpr uint16_t CHAR_INFO_LOADING_MS = 2040;
+// How long the login wait holds before deciding the server is not going to answer.
 constexpr uint32_t LOGIN_WAIT_TIMEOUT_MS = 30000;
 
 // How long one connection attempt gets in full: the name, the dial, and the handshake key that

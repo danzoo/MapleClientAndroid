@@ -16,6 +16,7 @@ rem --- JDK 17 (must match the client build) ---
 set "JAVA_HOME=D:\AndroidDependency\.jdks\jbr-17.0.14"
 if not exist "%JAVA_HOME%\bin\java.exe" (
     echo [ERROR] JDK 17 not found: %JAVA_HOME%
+    pause
     exit /b 1
 )
 set "PATH=%JAVA_HOME%\bin;%PATH%"
@@ -34,6 +35,7 @@ if errorlevel 1 (
     call gradlew.bat assembleRelease %*
     if errorlevel 1 (
         echo [FAIL] Release build did not succeed.
+        pause
         exit /b 1
     )
 )

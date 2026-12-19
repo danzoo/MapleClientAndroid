@@ -19,7 +19,6 @@
 #include "../../Graphics/Text.h"
 #include "../../Template/BoolPair.h"
 #include "../../Template/EnumMap.h"
-#include "../Components/Charset.h"
 #include "../Components/Icon.h"
 #include "../Components/Slider.h"
 #include "../UIDragElement.h"
@@ -76,8 +75,6 @@ private:
         BT_POP_UP,
         BT_RIDE,
         BT_TRADE,
-        BT_FRIEND,
-        BT_VISIT,
         BT_ARRAY_GET,
         BT_ARRAY_NAME,
         BT_FAQ,
@@ -98,16 +95,6 @@ private:
     /// Sub Windows
     Point<int16_t> bottom_window_adj_;
     Point<int16_t> right_window_adj_;
-
-    /// Farm
-    Text farm_name_;
-    Sprite loading_;
-    bool is_loading_;
-    uint16_t timestep_;
-    Charset farm_level_;
-    Point<int16_t> farm_dim_;
-    Point<int16_t> farm_adj_;
-    std::string farm_level_text_;
 
     /// Personality
     bool personality_enabled_;

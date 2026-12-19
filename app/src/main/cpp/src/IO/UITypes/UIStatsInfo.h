@@ -118,7 +118,7 @@ private:
     std::array<Text, MainLabel::NUM_MAIN_LABELS> main_values_;
     std::array<Point<int16_t>, MainLabel::NUM_MAIN_LABELS> main_offsets_;
 
-    std::array<OutlinedText, DetailLabel::NUM_DETAIL_LABELS> detail_captions_;
+    std::array<StrokeOutlinedText, DetailLabel::NUM_DETAIL_LABELS> detail_captions_;
     std::array<Text, DetailLabel::NUM_DETAIL_LABELS> detail_values_;
     std::array<Point<int16_t>, DetailLabel::NUM_DETAIL_LABELS> detail_offsets_;
 };

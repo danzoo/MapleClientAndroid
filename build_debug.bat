@@ -19,6 +19,7 @@ set "RC=%ERRORLEVEL%"
 
 if not "%RC%"=="0" (
     echo [build_debug] 构建失败，Gradle 退出码 %RC%
+    pause
     endlocal
     exit /b %RC%
 )
