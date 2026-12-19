@@ -28,10 +28,10 @@ Afterimage::Afterimage(int32_t skill_id,
                        int16_t level) {
     img::node src;
     bool skill_specific = false;
-    // Power Knockback swings the equipped bow/crossbow itself. Its skill img only carries a
-    // blank placeholder box, so resolve the weapon's own afterimage (frames and lt/rb) and
-    // draw it like a plain melee swing.
-    const bool weapon_swing = SkillId::bow_melee(skill_id);
+    // Skills that swing the equipped weapon itself (Power Knockback, Power Strike, Slash
+    // Blast) resolve the weapon's own afterimage (frames and lt/rb) and draw it like a plain
+    // melee swing, even when their skill img has no afterimage subtree.
+    const bool weapon_swing = SkillId::draws_weapon_afterimage(skill_id);
 
     if (skill_id > 0 && !weapon_swing) {
         std::string strid = skill_lookup::string_id(skill_id);
@@ -69,9 +69,9 @@ Afterimage::Afterimage(int32_t skill_id,
     // A swing authored in the skill's own afterimage subtree is the skill's own visual and is
     // drawn. The generic weapon blur belongs to plain attacks only: on a skill cast its late
     // stance frame reads as a delayed slash, so only its range and timing are kept - except
-    // Power Knockback, which swings the weapon itself and draws the weapon's afterimage.
-    // Deriving that here keeps the policy with the sprite instead of leaving every caller to
-    // repeat it.
+    // skills that swing the weapon itself (SkillId::draws_weapon_afterimage), which draw the
+    // weapon's afterimage too. Deriving that here keeps the policy with the sprite instead of
+    // leaving every caller to repeat it.
     visible_ = skill_id == 0 || skill_specific || weapon_swing;
 
     for (const img::node &sub : src) {

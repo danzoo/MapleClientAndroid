@@ -158,12 +158,12 @@ public:
     // Use the same animation bounds for rectangular and tapered attacks.
     bool is_in_range(const AttackHitbox &range) const;
 
+    // Read the exact world collision bounds.
+    Rectangle<int16_t> get_hit_bounds() const;
+
 #ifdef MS_DEBUG_HITBOXES
     // Draw the current collision bounds, without sprite mirroring/interpolation.
     void draw_debug_hitbox(double viewx, double viewy) const;
-
-    // Read the exact world collision bounds for a target-selection snapshot.
-    Rectangle<int16_t> get_debug_hit_bounds() const { return get_hit_bounds(); }
 #endif
 
     // Check if this mob is still alive.
@@ -283,8 +283,6 @@ public:
     bool has_buff() const;
 
 private:
-    Rectangle<int16_t> get_hit_bounds() const;
-
     // True while a fire skill's burn (the poison status it applies) is ticking on this mob.
     bool is_burning() const;
 

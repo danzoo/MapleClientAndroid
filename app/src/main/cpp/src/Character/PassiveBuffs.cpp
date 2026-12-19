@@ -52,9 +52,52 @@ bool WeaponMasteryBuff<W...>::is_applicable(CharStats &stats,
 
 template<Weapon::Type... W>
 void WeaponMasteryBuff<W...>::apply_to(CharStats &stats, img::node level) const {
-    float mastery = static_cast<float>(level["mastery"]) / 100;
+    // The WZ mastery node uses a compact scale: 1..10 maps to the tooltip's
+    // 15%..60%, and the expert skills' 11..16 continues to 65%..90%.
+    float mastery = (static_cast<float>(level["mastery"]) + 2.0f) * 0.05f;
     stats.set_mastery(mastery);
     stats.add_value(EquipStat::Id::ACC, level["x"]);
+}
+
+template<Weapon::Type... W>
+bool WeaponMasteryExpertBuff<W...>::is_applicable(CharStats &stats,
+                                                  img::node level) const {
+    return f_is_applicable<W...>(stats, level);
+}
+
+template<Weapon::Type... W>
+void WeaponMasteryExpertBuff<W...>::apply_to(CharStats &stats,
+                                             img::node level) const {
+    float mastery = (static_cast<float>(level["mastery"]) + 2.0f) * 0.05f;
+    stats.set_mastery(mastery);
+    stats.add_value(EquipStat::Id::WATK, level["x"]);
+}
+
+void WindWalkBuff::apply_to(CharStats &stats, img::node level) const {
+    stats.add_value(EquipStat::Id::SPEED, level["speed"]);
+}
+
+void AccuracyBuff::apply_to(CharStats &stats, img::node level) const {
+    stats.add_value(EquipStat::Id::ACC, level["x"]);
+}
+
+void AccuracyAvoidBuff::apply_to(CharStats &stats, img::node level) const {
+    stats.add_value(EquipStat::Id::ACC, level["x"]);
+    stats.add_value(EquipStat::Id::AVOID, level["y"]);
+}
+
+void CriticalShotBuff::apply_to(CharStats &stats, img::node level) const {
+    // 强力箭's WZ damage is the final crit multiplier (105%..200%), unlike
+    // 强力投掷 whose value is the bonus on top of the base multiplier.
+    stats.add_critical(static_cast<float>(level["prop"]) / 100);
+    stats.set_critdamage(static_cast<float>(level["damage"]) / 100);
+}
+
+void ShieldMasteryBuff::apply_to(CharStats &stats, img::node level) const {
+    // x is 105..200: the shield's own defense is boosted by (x - 100)%.
+    int32_t percent = static_cast<int32_t>(level["x"]);
+    stats.add_value(EquipStat::Id::WDEF,
+                    stats.get_shield_wdef() * (percent - 100) / 100);
 }
 
 void AchillesBuff::apply_to(CharStats &stats, img::node level) const {
@@ -94,6 +137,7 @@ PassiveBuffs::PassiveBuffs() {
         WeaponMasteryBuff<Weapon::Type::AXE_1H, Weapon::Type::AXE_2H>>();
 
     // Crusader
+    buffs_[SkillId::Id::SHIELD_MASTERY] = std::make_unique<ShieldMasteryBuff>();
 
     // Hero
     buffs_[SkillId::Id::ACHILLES_HERO] = std::make_unique<AchillesBuff>();
@@ -121,13 +165,27 @@ PassiveBuffs::PassiveBuffs() {
     buffs_[SkillId::Id::ACHILLES_DK] = std::make_unique<AchillesBuff>();
     buffs_[SkillId::Id::BERSERK] = std::make_unique<BerserkBuff>();
 
+    // Bowman
+    buffs_[SkillId::Id::BLESSING_OF_AMAZON] =
+        std::make_unique<AccuracyBuff>();
+    buffs_[SkillId::Id::CRITICAL_SHOT] =
+        std::make_unique<CriticalShotBuff>();
+    buffs_[SkillId::Id::WIND_WALK] = std::make_unique<WindWalkBuff>();
+
     // Hunter
     buffs_[SkillId::Id::BOW_MASTERY] =
         std::make_unique<WeaponMasteryBuff<Weapon::Type::BOW>>();
+    buffs_[SkillId::Id::BOW_EXPERT] =
+        std::make_unique<WeaponMasteryExpertBuff<Weapon::Type::BOW>>();
 
     // Crossbowman
     buffs_[SkillId::Id::CROSSBOW_MASTERY] =
         std::make_unique<WeaponMasteryBuff<Weapon::Type::CROSSBOW>>();
+    buffs_[SkillId::Id::MARKSMAN_BOOST] =
+        std::make_unique<WeaponMasteryExpertBuff<Weapon::Type::CROSSBOW>>();
+
+    // Rogue
+    buffs_[SkillId::Id::NIMBLE_BODY] = std::make_unique<AccuracyAvoidBuff>();
 
     // Assassin
     buffs_[SkillId::Id::CLAW_MASTERY] =
@@ -139,7 +197,12 @@ PassiveBuffs::PassiveBuffs() {
     buffs_[SkillId::Id::DAGGER_MASTERY] =
         std::make_unique<WeaponMasteryBuff<Weapon::Type::DAGGER>>();
 
+    // Chief Bandit
+    buffs_[SkillId::Id::SHIELD_MASTERY_BANDIT] =
+        std::make_unique<ShieldMasteryBuff>();
+
     // Pirate
+    buffs_[SkillId::Id::QUICK_MOTION] = std::make_unique<AccuracyAvoidBuff>();
     buffs_[SkillId::Id::KNUCKLE_MASTERY] =
         std::make_unique<WeaponMasteryBuff<Weapon::Type::KNUCKLE>>();
     buffs_[SkillId::Id::GUN_MASTERY] =

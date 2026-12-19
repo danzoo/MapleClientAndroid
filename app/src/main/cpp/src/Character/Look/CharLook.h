@@ -176,6 +176,12 @@ private:
     const BodyAction *action_;
     std::string actionstr_;
     uint8_t actframe_;
+    // The current action frame's pose is picked through `stance_`/`st_frame_` with the frame's
+    // threshold, so its offset and rotation must follow the same before/now split; reading them
+    // straight from `action_` would draw the previous pose with the next frame's transform for
+    // part of the transition tick and make the flip flicker.
+    Nominal<Point<int16_t>> action_move_;
+    Nominal<int16_t> action_rotate_;
 
     Sound attack_sound_;
     uint8_t attack_sound_frame_;

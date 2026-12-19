@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <cmath>
+
 #include "../Template/Rectangle.h"
 #include "Color.h"
 
@@ -146,29 +148,45 @@ public:
 
     constexpr float get_angle() const { return angle_; }
 
+    // Rotate this argument's textures as one rigid figure around `center_` instead of each
+    // texture turning about its own rect center.
+    constexpr DrawArgument with_rotation_about_center(float angle) const {
+        DrawArgument out = *this;
+        out.angle_ += angle;
+        out.rotate_about_center_ = true;
+        return out;
+    }
+
     constexpr DrawArgument operator+(Point<int16_t> argpos) const {
-        return { pos_ + argpos, center_ + argpos, stretch_, xscale_,
-                 yscale_,       color_,           angle_ };
+        DrawArgument out(pos_ + argpos, center_ + argpos, stretch_, xscale_,
+                         yscale_, color_, angle_);
+        out.rotate_about_center_ = rotate_about_center_;
+        return out;
     }
 
     constexpr DrawArgument operator+(float argopc) const {
-        return { pos_,    center_, stretch_,
-                 xscale_, yscale_, color_.a() * argopc,
-                 angle_ };
+        DrawArgument out(pos_, center_, stretch_, xscale_, yscale_,
+                         color_.a() * argopc, angle_);
+        out.rotate_about_center_ = rotate_about_center_;
+        return out;
     }
 
     constexpr DrawArgument operator+(const DrawArgument &o) const {
-        return { pos_ + o.pos_,         center_ + o.center_,
-                 stretch_ + o.stretch_, xscale_ * o.xscale_,
-                 yscale_ * o.yscale_,   color_ * o.color_,
-                 angle_ + o.angle_ };
+        DrawArgument out(pos_ + o.pos_, center_ + o.center_,
+                         stretch_ + o.stretch_, xscale_ * o.xscale_,
+                         yscale_ * o.yscale_, color_ * o.color_,
+                         angle_ + o.angle_);
+        out.rotate_about_center_ = rotate_about_center_ || o.rotate_about_center_;
+        return out;
     }
 
     constexpr DrawArgument operator-(const DrawArgument &o) const {
-        return { pos_ - o.pos_,         center_ - o.center_,
-                 stretch_ - o.stretch_, xscale_ / o.xscale_,
-                 yscale_ / o.yscale_,   color_ / o.color_,
-                 angle_ - o.angle_ };
+        DrawArgument out(pos_ - o.pos_, center_ - o.center_,
+                         stretch_ - o.stretch_, xscale_ / o.xscale_,
+                         yscale_ / o.yscale_, color_ / o.color_,
+                         angle_ - o.angle_);
+        out.rotate_about_center_ = rotate_about_center_ || o.rotate_about_center_;
+        return out;
     }
 
     Rectangle<int16_t> get_rectangle(Point<int16_t> origin,
@@ -193,10 +211,32 @@ public:
         int16_t cx = center_.x();
         int16_t cy = center_.y();
 
-        return { static_cast<int16_t>(cx + static_cast<int16_t>(xscale_ * rl)),
-                 static_cast<int16_t>(cx + static_cast<int16_t>(xscale_ * rr)),
-                 static_cast<int16_t>(cy + static_cast<int16_t>(yscale_ * rt)),
-                 static_cast<int16_t>(cy + static_cast<int16_t>(yscale_ * rb)) };
+        int16_t left = static_cast<int16_t>(cx + static_cast<int16_t>(xscale_ * rl));
+        int16_t right = static_cast<int16_t>(cx + static_cast<int16_t>(xscale_ * rr));
+        int16_t top = static_cast<int16_t>(cy + static_cast<int16_t>(yscale_ * rt));
+        int16_t bottom = static_cast<int16_t>(cy + static_cast<int16_t>(yscale_ * rb));
+
+        if (rotate_about_center_ && angle_ != 0.0f) {
+            // The GL quad turns each texture about its own rect center. Moving the rect's
+            // center by the rotation about `center_` and letting the quad turn it by the
+            // same angle there is equivalent to rotating the original rect about center_.
+            const float cos_angle = std::cos(angle_);
+            const float sin_angle = std::sin(angle_);
+            const float rcx =
+                (static_cast<float>(left) + static_cast<float>(right)) * 0.5f - cx;
+            const float rcy =
+                (static_cast<float>(top) + static_cast<float>(bottom)) * 0.5f - cy;
+            const int16_t dx = static_cast<int16_t>(std::lround(
+                rcx * (cos_angle - 1.0f) - rcy * sin_angle));
+            const int16_t dy = static_cast<int16_t>(std::lround(
+                rcx * sin_angle + rcy * (cos_angle - 1.0f)));
+            left = static_cast<int16_t>(left + dx);
+            right = static_cast<int16_t>(right + dx);
+            top = static_cast<int16_t>(top + dy);
+            bottom = static_cast<int16_t>(bottom + dy);
+        }
+
+        return { left, right, top, bottom };
     }
 
 private:
@@ -206,7 +246,8 @@ private:
     float xscale_;
     float yscale_;
     float angle_;
-    int16_t radius_;
+    int16_t radius_ = 0;
+    bool rotate_about_center_ = false;
     Color color_;
 };
 }  // namespace ms

@@ -275,7 +275,10 @@ void SpawnCharHandler::handle(InPacket &recv) const {
 
     recv.read_int();  // buffmask 2
 
-    recv.skip(43);
+    // Foreign buffs open with Energy Charge: 1 means the spawned player has a full
+    // charge (the server only sends the full flag on spawn, not partial progress).
+    const int32_t energy_full = recv.read_int();
+    recv.skip(39);  // rest of the foreign buff block
 
     const int32_t mount_itemid = recv.read_int();  // 'mount' (0 when not riding)
 
@@ -322,6 +325,7 @@ void SpawnCharHandler::handle(InPacket &recv) const {
 
     CharSpawn spawn(cid, look, level, job, name, stance, position);
     spawn.set_pets(std::move(pets));
+    spawn.set_energy_full(energy_full == 1);
     if (mount_itemid > 0) {
         spawn.set_mount(mount_itemid);
     }
@@ -546,6 +550,13 @@ void GiveForeignBuffHandler::handle_buff(InPacket &recv,
         if (auto character = Stage::get().get_character(cid)) {
             character->get().show_magnet_effect();
         }
+    } else if (stat == Buffstat::Id::ENERGY_CHARGE) {
+        int16_t value = recv.read_short();
+
+        if (auto character = Stage::get().get_character(cid)) {
+            character->get().set_energy_charge(value);
+        }
+        return;
     } else if (stat == Buffstat::Id::MONSTER_RIDING) {
         // showMonsterRiding: value short, mount item id, riding skill id, tick, short, byte.
         recv.read_short();  // value
@@ -588,6 +599,10 @@ void CancelForeignBuffHandler::handle_buff(InPacket &recv,
                                            int32_t cid,
                                            Buffstat::Id stat) const {
     if (auto chr = Stage::get().get_character(cid)) {
+        if (stat == Buffstat::Id::ENERGY_CHARGE) {
+            chr->get().clear_energy_charge();
+            return;
+        }
         if (stat == Buffstat::Id::MESO_MAGNET) {
             chr->get().remove_magnet_effect();
         } else if (stat == Buffstat::Id::SHADOWPARTNER) {

@@ -251,6 +251,9 @@ std::unique_ptr<MapObject> CharSpawn::instantiate() const {
     if (mount_itemid_ > 0) {
         character->set_mount(mount_itemid_);
     }
+    if (energy_full_) {
+        character->set_energy_charge(EnergyCharge::FULL);
+    }
     return character;
 }
 }  // namespace ms

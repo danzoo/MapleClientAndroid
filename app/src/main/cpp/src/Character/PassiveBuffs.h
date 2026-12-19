@@ -52,6 +52,45 @@ public:
     void apply_to(CharStats &stats, img::node level) const override;
 };
 
+// Buff for 疾风步
+class WindWalkBuff : public ConditionlessBuff {
+public:
+    void apply_to(CharStats &stats, img::node level) const override;
+};
+
+// Buff for 精准箭
+class AccuracyBuff : public ConditionlessBuff {
+public:
+    void apply_to(CharStats &stats, img::node level) const override;
+};
+
+// Buff for 集中术 / 快动作
+class AccuracyAvoidBuff : public ConditionlessBuff {
+public:
+    void apply_to(CharStats &stats, img::node level) const override;
+};
+
+// Buff for 强力箭
+class CriticalShotBuff : public ConditionlessBuff {
+public:
+    void apply_to(CharStats &stats, img::node level) const override;
+};
+
+// Buff for 盾防精通 / 强化盾
+class ShieldMasteryBuff : public ConditionlessBuff {
+public:
+    void apply_to(CharStats &stats, img::node level) const override;
+};
+
+template<Weapon::Type... W>
+// Buff for Bow Expert / Marksman Boost.
+class WeaponMasteryExpertBuff : public PassiveBuff {
+public:
+    bool is_applicable(CharStats &stats, img::node level) const override;
+
+    void apply_to(CharStats &stats, img::node level) const override;
+};
+
 // Buff for Achilles
 class AchillesBuff : public ConditionlessBuff {
 public:

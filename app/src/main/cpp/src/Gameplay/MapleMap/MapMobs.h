@@ -85,6 +85,24 @@ public:
                            const SpecialMove &move,
                            const HitFlash &flash = {});
 
+    // Applies only the mob's damage reaction (flinch, knockback, hit voice) without the
+    // skill's hit sprite or impact sample, for hits whose reaction waits for the hit
+    // animation's `hitAfter` frame.
+    void apply_damage_only(int32_t oid,
+                           int32_t damage,
+                           bool toleft,
+                           uint8_t knockback = 0,
+                           int16_t push_target_x = 0,
+                           uint64_t attack_id = 0,
+                           uint8_t knockback_chance = 0);
+
+    // Shows the skill's hit sprite alone on a mob (no sound, no damage), starting the
+    // animation whose `hitAfter` frame will bring the reaction and numbers later.
+    void show_hit_animation(int32_t oid,
+                            const AttackUser &user,
+                            const SpecialMove &move,
+                            const HitFlash &flash = {});
+
     // Reveal a stun that was waiting for its Arrow Bomb blast on this mob.
     void reveal_stun(int32_t oid);
 

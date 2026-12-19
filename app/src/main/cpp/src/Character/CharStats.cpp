@@ -54,6 +54,7 @@ void CharStats::init_totalstats() {
     honor_ = 0;
     attack_speed_ = 0;
     projectile_range_ = 400;
+    shield_wdef_ = 0;
     mastery_ = 0.0f;
     critical_ = 0.05f;
     crit_damage_ = 1.5f;
@@ -189,7 +190,7 @@ void CharStats::set_portal(uint8_t p) {
 }
 
 void CharStats::set_mastery(float m) {
-    mastery_ = 0.5f + m;
+    mastery_ = m;
 }
 
 void CharStats::set_damagepercent(float d) {
@@ -206,6 +207,18 @@ void CharStats::add_critical(float critical) {
 
 void CharStats::add_critdamage(float critdamage) {
     crit_damage_ += critdamage;
+}
+
+void CharStats::set_critdamage(float critdamage) {
+    crit_damage_ = critdamage;
+}
+
+void CharStats::set_shield_wdef(int32_t wdef) {
+    shield_wdef_ = wdef;
+}
+
+int32_t CharStats::get_shield_wdef() const {
+    return shield_wdef_;
 }
 
 void CharStats::change_job(uint16_t id) {

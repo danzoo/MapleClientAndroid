@@ -164,6 +164,18 @@ public:
                                   Mob &target,
                                   const HitFlash &flash = {}) const = 0;
 
+    // Milliseconds after the hit effect starts until its WZ `hitAfter` impact frame, where
+    // the damage number and the monster's hit reaction belong (5121001's dragon head);
+    // 0 when the hit lands on the first frame.
+    virtual int32_t get_hit_delay(const AttackUser &) const { return 0; }
+
+    // The hit sprite alone, without the impact sample: for skills with a positive
+    // get_hit_delay() the sprite starts on the hit frame while the sound, the flinch and
+    // the damage numbers wait for the `hitAfter` frame.
+    virtual void apply_hit_animation(const AttackUser &,
+                                     Mob &,
+                                     const HitFlash & = {}) const {}
+
     virtual void apply_affected_effects(Char &user) const = 0;
 
     // The projectile sprite this move fires: the skill's own WZ `ball` (or per-level
@@ -204,6 +216,14 @@ public:
     // per bullet, e.g. 双弹射击 / 三连射杀). Empty when the effect is not such a sequence.
     virtual const std::vector<uint16_t> &get_muzzle_times() const {
         static const std::vector<uint16_t> empty;
+        return empty;
+    }
+
+    // One-shot cast effects that stay on the map where the cast happened instead of
+    // riding the caster (5111006 碎石乱击's shockwave trails). Combat plays them itself at
+    // the cast position; every other move leaves this empty and uses apply_useeffects.
+    virtual const std::vector<Animation> &get_anchored_use_effects() const {
+        static const std::vector<Animation> empty;
         return empty;
     }
 

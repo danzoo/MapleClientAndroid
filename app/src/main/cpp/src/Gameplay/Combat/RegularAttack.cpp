@@ -15,6 +15,9 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "RegularAttack.h"
 
+#include "../../Character/EnergyCharge.h"
+#include "../../Graphics/EffectLayer.h"
+
 namespace ms {
 void RegularAttack::apply_useeffects(Char &) const {}
 
@@ -40,7 +43,24 @@ void RegularAttack::apply_stats(const Char &user, Attack &attack) const {
     }
 }
 
-void RegularAttack::apply_hiteffects(const AttackUser &, Mob &, const HitFlash &) const {}
+void RegularAttack::apply_hiteffects(const AttackUser &user,
+                                     Mob &target,
+                                     const HitFlash &) const {
+    if (!user.energy_charged) {
+        return;
+    }
+
+    // Full 能量获得 (5110001): every plain swing lands a blue energy burst on the
+    // victim's body. The flash is centered, so place it on the body centre rather
+    // than the hand-height line used by weapon skills.
+    const Point<int16_t> body = target.get_body_position();
+    const Point<int16_t> feet = target.get_position();
+    const Point<int16_t> shift(static_cast<int16_t>(body.x() - feet.x()),
+                               static_cast<int16_t>(body.y() - feet.y()));
+
+    target.show_effect(EnergyCharge::hit_animation(), shift, 0, user.flip,
+                       EFFECT_KEY_HIT);
+}
 
 bool RegularAttack::is_attack() const {
     return true;

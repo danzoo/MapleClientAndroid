@@ -24,6 +24,7 @@
 #include "../Graphics/EffectLayer.h"
 #include "../IO/Components/ChatBalloon.h"
 #include "CharEffect.h"
+#include "EnergyCharge.h"
 #include "../Graphics/RecurringEffect.h"
 #include "Inventory/Weapon.h"
 #include "Look/Afterimage.h"
@@ -148,6 +149,19 @@ public:
 
     // Whether the 影分身 silhouette is currently active for this character.
     bool has_shadow_partner() const;
+
+    // 能量获得 (5110001): charge amount shown by the overhead gauge. 10000 (and
+    // the server's internal 15000) means fully charged; 0 hides gauge and aura.
+    void set_energy_charge(int16_t value);
+    void clear_energy_charge();
+    int16_t get_energy_charge() const;
+    bool has_full_energy() const;
+    // Draw the status-bar energy gauge at the given top-left (HUD pass).
+    void draw_energy_bar(Point<int16_t> top_left, float alpha) const;
+    // The +N gain hint currently displayed beside the energy gauge (0 when idle).
+    int32_t get_energy_gain_hint() const;
+    float get_energy_gain_alpha() const;
+    float get_energy_bar_alpha() const;
 
     // Display the spinning coin while the meso magnet buff is active.
     void show_magnet_effect();
@@ -308,8 +322,14 @@ protected:
     int16_t morph_start_frame_ = 0;
     bool morph_paused_ = false;
     int16_t morph_offset_y_ = 0;
-    std::string morph_stance_;
+    std::string morph_track_;
     Animation morph_anim_;
+    // Remaining morph crossfade time: normal look fades out while the morph fades in.
+    uint16_t morph_fade_ms_ = 0;
+    // Morph art kept on screen while it fades out after the buff ends.
+    Animation morph_fade_out_anim_;
+    int16_t morph_fade_out_offset_y_ = 0;
+    bool morph_fading_out_ = false;
     uint16_t mount_fade_ms_ = 0;
     // Battleship dismissal: effect pair is playing and the mount waits for effect frame 5.
     uint16_t mount_dismiss_ms_ = 0;
@@ -330,6 +350,7 @@ private:
     // paces touch damage, so a dodge shows only the MISS glyph.
     TimedBool hit_reaction_;
     TimedBool iron_body_;
+    EnergyCharge energy_charge_;
     std::list<DamageNumber> damage_numbers_;
 
     static EnumMap<CharEffect::Id, Animation> char_effects_;

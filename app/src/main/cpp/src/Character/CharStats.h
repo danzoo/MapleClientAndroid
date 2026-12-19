@@ -56,6 +56,12 @@ public:
 
     void add_critdamage(float critdamage);
 
+    void set_critdamage(float critdamage);
+
+    void set_shield_wdef(int32_t wdef);
+
+    int32_t get_shield_wdef() const;
+
     void change_job(uint16_t id);
 
     int32_t calculate_damage(int32_t mobatk) const;
@@ -144,6 +150,7 @@ private:
     uint16_t honor_;
     int8_t attack_speed_;
     int16_t projectile_range_;
+    int32_t shield_wdef_;
     Weapon::Type weapon_type_;
     float mastery_;
     float critical_;

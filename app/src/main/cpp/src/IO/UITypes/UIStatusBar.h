@@ -157,10 +157,14 @@ private:
     std::array<Texture, 3> menu_background_;
     OutlinedText name_label_;
     Text job_label_;
+    OutlinedText energy_gain_label_;
+    int32_t energy_gain_shown_ = 0;
     std::vector<Sprite> hpmp_sprites_;
 
     Point<int16_t> exp_pos_;
     Point<int16_t> hpmp_pos_;
+    Point<int16_t> energy_bar_pos_;
+    Point<int16_t> energy_gain_pos_;
     Point<int16_t> hpset_pos_;
     Point<int16_t> mpset_pos_;
     Point<int16_t> statset_pos_;

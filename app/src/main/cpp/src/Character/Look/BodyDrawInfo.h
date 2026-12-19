@@ -31,6 +31,7 @@ public:
         stance_ = Stance::by_string(src["action"]);
         frame_ = src["frame"];
         move_ = src["move"];
+        rotate_ = src["rotate"];
 
         int16_t sgndelay = src["delay"];
 
@@ -57,6 +58,8 @@ public:
 
     Point<int16_t> get_move() const { return move_; }
 
+    int16_t get_rotate() const { return rotate_; }
+
     Stance::Id get_stance() const { return stance_; }
 
 private:
@@ -64,6 +67,7 @@ private:
     uint8_t frame_;
     uint16_t delay_;
     Point<int16_t> move_;
+    int16_t rotate_ = 0;
     bool attack_frame_;
 };
 

@@ -34,6 +34,8 @@ constexpr int16_t ITEM_ICON_X = 12;
 // Icon shifts the WZ origin 32px down, which turns the draw anchor into the TOP-left of the
 // 32px cell (ink lands at 32-origin.y inside it). 26 is the well's own top: cell = well.
 constexpr int16_t ITEM_ICON_Y = 26;
+// Icons sit 2px below the cell top; text and hit boxes stay anchored to the row plate.
+constexpr int16_t ITEM_ICON_DY = 2;
 constexpr int16_t ITEM_NAME_X = 52;
 constexpr int16_t ITEM_NAME_DY = -2;
 constexpr int16_t ITEM_LV_X = 85;
@@ -375,7 +377,7 @@ void UICharInfo::draw(float inter) const {
 
             const auto &icon = item_icons_[slot];
             if (icon && icon->get_texture().is_valid()) {
-                icon->draw(rowpos);
+                icon->draw(rowpos + Point<int16_t>(0, ITEM_ICON_DY));
             }
 
             // Name in the band above the dashed line; level digits beside the plate's own
@@ -725,8 +727,8 @@ Cursor::State UICharInfo::send_cursor(bool pressed, Point<int16_t> cursorpos) {
                 break;
             }
         }
-        const Point<int16_t> centre =
-            position_ + item_row_pos(row) + Point<int16_t>(16, 16);
+        const Point<int16_t> centre = position_ + item_row_pos(row)
+                                      + Point<int16_t>(16, 16 + ITEM_ICON_DY);
 
         UI::get().show_goods(Tooltip::Parent::CHAR_INFO,
                              equips.get_equip(slot),

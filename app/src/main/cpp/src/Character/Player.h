@@ -127,6 +127,10 @@ public:
     // Execute a rush movement
     void rush(double targetx);
 
+    // 回马 (5101002): the backward recoil on the strike frame. Covers the whole distance
+    // in one tick opposite the facing direction, stopping at platform edges and walls.
+    void backstep(int32_t distance_px);
+
     // 二段跳 (4111006): a second leap that only exists in the air, once per take-off.
     // Distance is the skill's WZ `x`: the ground the leap covers from a cast at the top
     // of a jump, growing with level. Combat draws its Flying ring at the cast spot.
@@ -151,6 +155,15 @@ public:
 
     // Return whether the buff is active.
     bool has_buff(Buffstat::Id stat) const;
+
+    // Whether the 超人变形 buff (Transformation / Super Transformation) is active.
+    bool is_transformed() const;
+
+    // Whether the 超级变身 (Super Transformation) form is the active morph.
+    bool is_super_transformed() const;
+
+    // Whether the regular 超人变身 (Transformation) form is the active morph.
+    bool is_normal_transformed() const;
 
     // Whether the battleship mount is currently out (ride buff active).
     bool is_riding_battleship() const;
@@ -363,6 +376,10 @@ private:
 
     // 二段跳 has been spent since the last take-off; landing hands it back.
     bool flash_jump_used_ = false;
+
+    // 回马 (5101002): the one-tick backward displacement still needs its speed cleared
+    // once this update's physics has carried it, or the body keeps sliding with it.
+    bool backstep_after_move_ = false;
 
     // Placement prone (投弹攻击): how much longer the cast keeps the character lying down,
     // and whether the prone state currently on screen is this forced one.

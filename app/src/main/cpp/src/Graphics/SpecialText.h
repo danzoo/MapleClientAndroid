@@ -38,11 +38,18 @@ struct OutlinedText {
     OutlinedText() = default;
 
     void draw(Point<int16_t> parentpos) const {
-        l.draw(parentpos + Point<int16_t>(-1, 0));
-        r.draw(parentpos + Point<int16_t>(1, 0));
-        t.draw(parentpos + Point<int16_t>(0, -1));
-        b.draw(parentpos + Point<int16_t>(0, 1));
-        inner.draw(parentpos);
+        draw(parentpos, 1.0f);
+    }
+
+    void draw(Point<int16_t> parentpos, float opacity) const {
+        if (opacity <= 0.0f) {
+            return;
+        }
+        l.draw(DrawArgument(parentpos + Point<int16_t>(-1, 0), opacity));
+        r.draw(DrawArgument(parentpos + Point<int16_t>(1, 0), opacity));
+        t.draw(DrawArgument(parentpos + Point<int16_t>(0, -1), opacity));
+        b.draw(DrawArgument(parentpos + Point<int16_t>(0, 1), opacity));
+        inner.draw(DrawArgument(parentpos, opacity));
     }
 
     void change_text(const std::string &text) {

@@ -46,6 +46,12 @@ public:
                           Mob &target,
                           const HitFlash &flash) const override;
 
+    int32_t get_hit_delay(const AttackUser &user) const override;
+
+    void apply_hit_animation(const AttackUser &user,
+                             Mob &target,
+                             const HitFlash &flash) const override;
+
     void apply_affected_effects(Char &user) const override;
 
     std::vector<Animation> get_chain_bullets(const Char &user) const override;
@@ -61,6 +67,8 @@ public:
     int32_t get_shake_delay() const override;
 
     const std::vector<uint16_t> &get_muzzle_times() const override;
+
+    const std::vector<Animation> &get_anchored_use_effects() const override;
 
     void play_impact_sound() const override;
 
@@ -122,6 +130,10 @@ private:
     // WZ-time offsets of each muzzle-flash frame when the cast effect is a
     // [blank, (flash, residual)*, blank] sequence; one shot leaves on each flash.
     std::vector<uint16_t> muzzle_times_;
+
+    // Skill `effect`/`effect0…` animations that are spawned on the map at the cast position
+    // instead of attached to the caster (5111006 碎石乱击).
+    std::vector<Animation> anchored_use_effects_;
 
     // WZ-time offset from the cast until the skill's delayed impact visuals start; 0 when
     // the skill shakes on its action's hit frame instead.

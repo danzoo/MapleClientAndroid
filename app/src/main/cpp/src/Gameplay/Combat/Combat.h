@@ -135,6 +135,9 @@ private:
         HitFlash flash;
         // Percent chance to force knockback past the victim's `pushed` threshold.
         uint8_t knockback_chance = 0;
+        // Second stage of a hit whose animation has a `hitAfter` impact frame: the hit
+        // sprite already started, and this pass lands the reaction, sound and number.
+        bool reaction_only = false;
     };
 
     struct Explosion {
@@ -147,6 +150,9 @@ private:
         // matters while that wait is still running.
         int32_t delay = 0;
         int32_t elapsed = 0;
+        // Playback rate for the animation timeline (the caster's attack speed for anchored
+        // cast effects); 1.0 for blasts.
+        float speed = 1.0f;
     };
 
     // One meteor from an img-driven barrage. The rock glides down along its own
@@ -327,6 +333,10 @@ private:
                     int32_t charge_ms = 0,
                     bool channel_shot = false);
 
+    // Spawn the move's map-anchored cast effects (5111006 碎石乱击's shockwave trails) at
+    // the caster's current position, so they stay put after the action releases him.
+    void spawn_anchored_use_effects(const SpecialMove &move, const Char &user);
+
     // Minimum shooting range is checked before choosing an action, against live mobs in the
     // weapon's own melee band; shared by the bow/crossbow, claw and gun close-range fallbacks.
     bool has_close_ranged_target() const;
@@ -445,6 +455,8 @@ private:
     TimedQueue<BulletEffect> bullet_effects_;
     TimedQueue<DamageEffect> damage_effects_;
     TimedQueue<DelayedAttackSound> delayed_attack_sounds_;
+    // 回马 (5101002): backward slide distance in pixels, fired on the strike frame.
+    TimedQueue<int32_t> backsteps_;
 
     std::list<BulletEffect> bullets_;
     std::list<DamageNumber> damage_numbers_;

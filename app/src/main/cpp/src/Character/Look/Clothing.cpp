@@ -21,6 +21,53 @@
 #include "../../Data/WeaponData.h"
 
 namespace ms {
+namespace {
+const std::vector<Stance::Id> &fallback_stances(Stance::Id stance) {
+    static const std::vector<Stance::Id> none;
+    static const std::vector<Stance::Id> swing_tf {
+        Stance::Id::STABTF, Stance::Id::SWINGT1, Stance::Id::SWINGOF
+    };
+    static const std::vector<Stance::Id> swing_t {
+        Stance::Id::SWINGT1, Stance::Id::SWINGT2, Stance::Id::SWINGT3,
+        Stance::Id::SWINGOF
+    };
+    static const std::vector<Stance::Id> swing_o {
+        Stance::Id::SWINGO1, Stance::Id::SWINGO2, Stance::Id::SWINGO3,
+        Stance::Id::SWINGOF
+    };
+    static const std::vector<Stance::Id> swing_p {
+        Stance::Id::SWINGP1, Stance::Id::SWINGP2, Stance::Id::SWINGPF
+    };
+    static const std::vector<Stance::Id> stab_o {
+        Stance::Id::STABO1, Stance::Id::STABO2, Stance::Id::STABOF
+    };
+    static const std::vector<Stance::Id> stab_t {
+        Stance::Id::STABT1, Stance::Id::STABT2, Stance::Id::STABTF
+    };
+
+    switch (stance) {
+        case Stance::Id::SWINGTF: return swing_tf;
+        case Stance::Id::SWINGT1:
+        case Stance::Id::SWINGT2:
+        case Stance::Id::SWINGT3: return swing_t;
+        case Stance::Id::SWINGO1:
+        case Stance::Id::SWINGO2:
+        case Stance::Id::SWINGO3:
+        case Stance::Id::SWINGOF: return swing_o;
+        case Stance::Id::SWINGP1:
+        case Stance::Id::SWINGP2:
+        case Stance::Id::SWINGPF: return swing_p;
+        case Stance::Id::STABO1:
+        case Stance::Id::STABO2:
+        case Stance::Id::STABOF: return stab_o;
+        case Stance::Id::STABT1:
+        case Stance::Id::STABT2:
+        case Stance::Id::STABTF: return stab_t;
+        default: return none;
+    }
+}
+}  // namespace
+
 Clothing::Clothing(int32_t id, const BodyDrawInfo &drawinfo) : item_id_(id) {
     const EquipData &equipdata = EquipData::get(item_id_);
 
@@ -198,11 +245,79 @@ Clothing::Clothing(int32_t id, const BodyDrawInfo &drawinfo) : item_id_(id) {
     transparent_ = transparents.count(item_id_) > 0;
 }
 
+bool Clothing::has_stance(Stance::Id stance) const {
+    for (const auto &layer : stances_[stance]) {
+        if (!layer.second.empty()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Clothing::has_frame(Stance::Id stance, uint8_t frame) const {
+    for (const auto &layer : stances_[stance]) {
+        if (layer.second.find(frame) != layer.second.end()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+uint8_t Clothing::nearest_frame(Stance::Id stance, uint8_t frame) const {
+    int32_t nearest = -1;
+    int32_t nearest_distance = 0x7FFFFFFF;
+
+    for (const auto &layer : stances_[stance]) {
+        for (const auto &entry : layer.second) {
+            const int32_t distance = entry.first > frame ? entry.first - frame
+                                                         : frame - entry.first;
+
+            if (distance < nearest_distance
+                || (distance == nearest_distance
+                    && (nearest < 0 || entry.first < nearest))) {
+                nearest = entry.first;
+                nearest_distance = distance;
+            }
+        }
+    }
+
+    return static_cast<uint8_t>(nearest < 0 ? frame : nearest);
+}
+
 void Clothing::draw(Stance::Id stance,
                     Layer layer,
                     uint8_t frame,
                     const DrawArgument &args) const {
-    auto range = stances_[stance][layer].equal_range(frame);
+    Stance::Id resolved = stance;
+
+    if (!has_stance(resolved)
+        && (eq_slot_ == EquipSlot::Id::WEAPON || eq_slot_ == EquipSlot::Id::GLOVES)) {
+        // Body actions can borrow a stance this older item never authored (e.g.
+        // 光速拳's `fist` uses swingOF 1/2 and swingTF 1, which legacy knuckles and gloves
+        // lack). Use a related swing stance so the hand-held piece does not blink off.
+        for (Stance::Id fallback : fallback_stances(stance)) {
+            if (has_stance(fallback)) {
+                resolved = fallback;
+                break;
+            }
+        }
+    }
+
+    const auto &frames = stances_[resolved][layer];
+
+    if (frames.empty()) {
+        return;
+    }
+
+    // A stance that authors this frame is drawn exactly as authored: fill nothing from
+    // another frame or stance, or its pre-shifted sprites land at a different pose's
+    // hand position (the knuckle trailing behind 回马's swing frames).
+    const uint8_t source_frame =
+        resolved == stance && has_frame(resolved, frame)
+            ? frame
+            : nearest_frame(resolved, frame);
+
+    auto range = frames.equal_range(source_frame);
 
     for (auto iter = range.first; iter != range.second; ++iter) {
         iter->second.draw(args);

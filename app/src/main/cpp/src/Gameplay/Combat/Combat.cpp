@@ -146,6 +146,12 @@ Combat::Combat(Player &player,
         [&](const DamageEffect &effect) { apply_damage_effect(effect); }),
     delayed_attack_sounds_([&](const DelayedAttackSound &) {
         player_.replay_attack_sound();
+    }),
+    backsteps_([&](const int32_t &distance) {
+        // A cast cancelled by death or a map change must not slide afterwards.
+        if (player_.is_attacking()) {
+            player_.backstep(distance);
+        }
     }) {}
 
 void Combat::clear() {
@@ -155,6 +161,7 @@ void Combat::clear() {
     bullet_effects_.clear();
     damage_effects_.clear();
     delayed_attack_sounds_.clear();
+    backsteps_.clear();
     bullets_.clear();
     damage_numbers_.clear();
     explosions_.clear();
@@ -604,6 +611,7 @@ void Combat::update() {
     bullet_effects_.update();
     damage_effects_.update();
     delayed_attack_sounds_.update();
+    backsteps_.update();
     teleport_.update();
 
     bullets_.remove_if([&](BulletEffect &mb) {
@@ -701,6 +709,12 @@ void Combat::update() {
             return false;
         }
 
+        if (explosion.speed != 1.0f) {
+            const auto step = static_cast<uint16_t>(std::max<int32_t>(
+                1, static_cast<int32_t>(Constants::TIMESTEP * explosion.speed)));
+            return explosion.animation.update(step);
+        }
+
         return explosion.animation.update();
     });
     falling_effects_.remove_if([](FallingEffect &fx) {
@@ -715,8 +729,7 @@ void Combat::update() {
 }
 
 void Combat::use_move(int32_t move_id) {
-    if (player_.has_buff(Buffstat::Id::DARKSIGHT)
-        && !SkillId::is_stealth_skill(move_id)) {
+    if (player_.has_buff(Buffstat::Id::DARKSIGHT)) {
         return;
     }
 
@@ -943,8 +956,7 @@ void Combat::end_channel(bool play_end) {
 }
 
 void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
-    if (player_.has_buff(Buffstat::Id::DARKSIGHT)
-        && !SkillId::is_stealth_skill(move_id)) {
+    if (player_.has_buff(Buffstat::Id::DARKSIGHT)) {
         return;
     }
 
@@ -1192,6 +1204,7 @@ void Combat::apply_move(const SpecialMove &move,
 
         if (!channel_shot) {
             move.apply_useeffects(player_);
+            spawn_anchored_use_effects(move, player_);
             move.apply_actions(player_, attack.type);
 
             player_.set_afterimage(move.get_id());
@@ -1486,7 +1499,7 @@ void Combat::apply_move(const SpecialMove &move,
             if (!mob) {
                 continue;
             }
-            const auto bounds = mob->get_debug_hit_bounds();
+            const auto bounds = mob->get_hit_bounds();
             if (!hitbox.overlaps(bounds)) {
                 continue;
             }
@@ -1682,6 +1695,28 @@ void Combat::apply_move(const SpecialMove &move,
     }
 }
 
+void Combat::spawn_anchored_use_effects(const SpecialMove &move,
+                                        const Char &user) {
+    const std::vector<Animation> &effects = move.get_anchored_use_effects();
+
+    if (effects.empty()) {
+        return;
+    }
+
+    const Point<int16_t> position = user.get_position();
+    const bool flip = user.getflip();
+    const float speed = user.get_real_attackspeed();
+
+    for (const Animation &animation : effects) {
+        Explosion effect;
+        effect.animation = animation;
+        effect.position = position;
+        effect.flip = flip;
+        effect.speed = speed;
+        explosions_.push_back(std::move(effect));
+    }
+}
+
 void Combat::schedule_extra_attack_sounds(const SpecialMove &move,
                                           const Char &user) {
     if (!SkillId::repeats_attack_sound_per_projectile(move.get_id())) {
@@ -1776,6 +1811,16 @@ void Combat::apply_use_movement(const SpecialMove &move) {
             player_.flash_jump(distance);
             break;
         }
+        case SkillId::Id::BACK_SPIN_BLOW: {
+            // 回马 (5101002): the character slides backwards on the strike frame, when the
+            // effect's thrust appears. The level's `x` is the backward distance in pixels.
+            const int32_t level = player_.get_skilllevel(moveid);
+            const int32_t distance = SkillData::get(moveid).get_stats(level).x;
+            if (distance > 0) {
+                backsteps_.push(player_.get_attackdelay(0), distance);
+            }
+            break;
+        }
         default: break;
     }
 }
@@ -1839,12 +1884,37 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
         return;
     }
 
+    const SpecialMove &move = get_move(effect.move_id);
+
+    // Skills whose hit animation builds up to a later impact frame (WZ `hitAfter`, e.g.
+    // 5121001's dragon head): start the hit sprite on the mob now, and hold the whole
+    // reaction - flinch, knockback, hit sound and damage number - until that frame arrives.
+    if (!effect.reaction_only) {
+        const int32_t hit_delay = move.get_hit_delay(effect.user);
+
+        if (hit_delay > 0) {
+            if (effect.move_id != SkillId::TAUNT) {
+                mobs_.show_hit_animation(effect.target_oid, effect.user, move,
+                                         effect.flash);
+            }
+
+            // Keep the reserved token alive across the wait so a pre-arrived death packet
+            // still waits for this blow instead of retiring it as stale.
+            mobs_.expect_hit(effect.target_oid, static_cast<uint16_t>(
+                std::min<int32_t>(hit_delay + 2 * Constants::TIMESTEP, 0x7FFF)));
+
+            DamageEffect deferred = effect;
+            deferred.reaction_only = true;
+            damage_effects_.push(hit_delay, deferred);
+            return;
+        }
+    }
+
     // WZ `hitOnMob` skills play their hit/0 on each mob in apply_hiteffects();
     // their explosion stages are only used to time the single arrow's hits, so
     // no world-anchored blast animation should be spawned here.
     if (effect.explosion_stage != 0
         && !SkillData::get(effect.move_id).is_hit_on_mob()) {
-        const SpecialMove &move = get_move(effect.move_id);
         explosions_.push_back(
             { move.get_explosion(effect.explosion_stage),
               effect.explosion_position, !effect.toleft, effect.explosion_scale });
@@ -1886,10 +1956,21 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
     // 挑衅's show card waits for the same frame, so it never appears before the throw.
     mobs_.reveal_showdown(effect.target_oid);
 
-    const SpecialMove &move = get_move(effect.move_id);
     if (marker_only) {
         // 挑衅 keeps the skill's hit sprite and sound, but never damages or staggers.
         mobs_.apply_hit_effects(effect.target_oid, effect.user, move, effect.flash);
+    } else if (effect.reaction_only) {
+        // The hit sprite and its buildup already started on the hit frame; this is the
+        // `hitAfter` frame where the impact lands, so the mob reacts and the impact sample
+        // plays now together with the damage number.
+        mobs_.apply_damage_only(effect.target_oid,
+                                effect.damage,
+                                effect.toleft,
+                                effect.knockback,
+                                effect.push_target_x,
+                                effect.attack_id,
+                                effect.knockback_chance);
+        move.play_impact_sound();
     } else {
         mobs_.apply_damage(effect.target_oid,
                            effect.damage,
@@ -2038,7 +2119,8 @@ void Combat::explode_bomb(const PlacedBomb &bomb) {
     // fire on the same frame. One blast drowning out itself in six copies is what made
     // the multi-target hit sound so loud.
     AttackUser user { level, player_.get_level(), player_.is_twohanded(),
-                      !bomb.toleft, player_.get_position() };
+                      !bomb.toleft, player_.get_position(),
+                      player_.has_full_energy() };
     const uint64_t attack_id = next_hit_token();
 
     std::vector<std::pair<uint16_t, int32_t>> victims;
@@ -2138,6 +2220,7 @@ void Combat::apply_attack(const QueuedAttack &queued) {
 
         const SpecialMove &move = get_move(attack.skill);
         move.apply_useeffects(user);
+        spawn_anchored_use_effects(move, user);
 
         if (Stance::Id stance = Stance::by_id(attack.stance)) {
             user.attack(stance);
@@ -2444,7 +2527,7 @@ void Combat::queue_tile_barrage(const FallingEffectData &data,
 
         // A flying mob can have any floor far below its feet; only take that floor when it
         // is the surface the mob is standing on (or just under its collision box).
-        const Rectangle<int16_t> bounds = mob->get().get_debug_hit_bounds();
+        const Rectangle<int16_t> bounds = mob->get().get_hit_bounds();
         if (y > bounds.bottom() + 1) {
             continue;
         }
@@ -2518,7 +2601,8 @@ void Combat::extract_effects(const Char &user,
                                user.get_level(),
                                user.is_twohanded(),
                                !result.toleft,
-                               user.get_position() };
+                               user.get_position(),
+                               user.has_full_energy() };
     // Every damage line of this cast shares one id, so a multi-hit skill flinches and
     // knocks its victim back on the first blow only.
     const uint64_t attack_id = next_hit_token();

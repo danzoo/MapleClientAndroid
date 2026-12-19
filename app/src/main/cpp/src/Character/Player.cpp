@@ -193,6 +193,7 @@ void Player::respawn(Point<int16_t> pos,
     leap_exclusion_ = nullptr;
     wings_airborne_ = false;
     wings_finish_playing_ = false;
+    backstep_after_move_ = false;
 
     if (wings_loop_channel_ != 0) {
         Sound::stop_channel(wings_loop_channel_);
@@ -228,6 +229,12 @@ void Player::recalc_stats(bool equipchanged) {
         stats_.add_value(stat, inventory_total);
     }
 
+    if (auto shield = inventory_.get_equip(
+            InventoryType::Id::EQUIPPED,
+            static_cast<int16_t>(EquipSlot::Id::SHIELD))) {
+        stats_.set_shield_wdef(shield->get().get_stat(EquipStat::Id::WDEF));
+    }
+
     auto passive_skills = skill_book_.collect_passives();
 
     for (auto &[skill_id, skill_level] : passive_skills) {
@@ -236,6 +243,30 @@ void Player::recalc_stats(bool equipchanged) {
 
     for (const Buff &buff : buffs_.values()) {
         active_buffs_.apply_buff(stats_, buff.stat, buff.value);
+    }
+
+    // 能量获得: while the gauge is full the level's damage/pad/acc/eva/knockback
+    // resistance are active. The server sends only the charge value in the buff, so
+    // the stats come from the skill image's level node.
+    if (has_full_energy()) {
+        const int32_t level = skill_book_.get_level(SkillId::ENERGY_CHARGE);
+
+        if (level > 0) {
+            img::node src =
+                img::wz::skill["511.img"]["skill"]["5110001"]["level"][std::to_string(level)];
+
+            if (src.size() > 0) {
+                stats_.add_buff(EquipStat::Id::WATK, src["pad"].get_integer(0));
+                stats_.add_buff(EquipStat::Id::ACC, src["acc"].get_integer(0));
+                stats_.add_buff(EquipStat::Id::AVOID, src["eva"].get_integer(0));
+                stats_.set_damagepercent(
+                    static_cast<float>(src["damage"].get_integer(0)) / 100.0f);
+                stats_.set_stance(std::min(
+                    1.0f,
+                    stats_.get_stance()
+                        + static_cast<float>(src["prop"].get_integer(0)) / 100.0f));
+            }
+        }
     }
 
     stats_.close_totalstats();
@@ -371,6 +402,13 @@ int8_t Player::update(const Physics &physics) {
                 : 0.0;
 
         physics.move_object(phobj_);
+
+        if (backstep_after_move_) {
+            backstep_after_move_ = false;
+            // The whole recoil distance is covered in this one update; the speed that
+            // carried it must not keep the body sliding in the ticks that follow.
+            phobj_.hspeed = 0.0;
+        }
 
         // 二段跳 hands its one airborne reuse back once the feet are down again.
         if (phobj_.onground) {
@@ -591,6 +629,24 @@ SpecialMove::ForbidReason Player::can_use(const SpecialMove &move, bool ignore_p
         if (is_riding_battleship() && !SkillId::battleship_allows(move_id)) {
             return SpecialMove::ForbidReason::FBR_OTHER;
         }
+        if (SkillId::requires_transformation(move_id) && !is_transformed()) {
+            return SpecialMove::ForbidReason::FBR_OTHER;
+        }
+        if (SkillId::requires_super_transformation(move_id) && !is_super_transformed()) {
+            return SpecialMove::ForbidReason::FBR_OTHER;
+        }
+        if (SkillId::forbidden_during_transformation(move_id) && is_normal_transformed()) {
+            return SpecialMove::ForbidReason::FBR_OTHER;
+        }
+        if ((move_id == SkillId::TRANSFORMATION && is_super_transformed())
+            || (move_id == SkillId::SUPER_TRANSFORMATION && is_normal_transformed())) {
+            // 超人变身 (5111005) and 超级变身 (5121003) cannot be cast while the other
+            // form is active.
+            return SpecialMove::ForbidReason::FBR_OTHER;
+        }
+        if (SkillId::requires_energy_charge(move_id) && !has_full_energy()) {
+            return SpecialMove::ForbidReason::FBR_OTHER;
+        }
     }
 
     if (move.is_skill() && SkillId::mage_requires_ground(move.get_id())
@@ -738,6 +794,27 @@ void Player::rush(double targetx) {
         phobj_.movexuntil(targetx, delay);
         phobj_.set_flag(PhysicsObject::Flag::TURN_AT_EDGES);
     }
+}
+
+void Player::backstep(int32_t distance_px) {
+    if (distance_px <= 0) {
+        return;
+    }
+
+    // One tick carries the whole distance, matching the single-frame backward step of the
+    // reference client. movexuntil feeds the ground integrator, so walls stop the body and
+    // TURN_AT_EDGES keeps it on its platform instead of sliding off the end.
+    const double targetx = phobj_.crnt_x()
+        + (facing_right_ ? -distance_px : distance_px);
+    phobj_.movexuntil(targetx, Constants::TIMESTEP);
+
+    if (phobj_.onground) {
+        phobj_.set_flag(PhysicsObject::Flag::TURN_AT_EDGES);
+    }
+
+    // movexuntil only sets the speed for this tick; clear it after the move so the body
+    // stops at the destination instead of sliding on with the same velocity.
+    backstep_after_move_ = true;
 }
 
 bool Player::can_flash_jump() const {
@@ -888,6 +965,11 @@ MobAttackResult Player::damage(const MobAttack &attack) {
 void Player::give_buff(Buff buff) {
     buffs_[buff.stat] = buff;
 
+    if (buff.stat == Buffstat::Id::ENERGY_CHARGE) {
+        set_energy_charge(buff.value);
+        return;
+    }
+
     if (buff.stat == Buffstat::Id::MONSTER_RIDING) {
         if (buff.skillid == SkillId::BATTLE_SHIP_ITEM
             && battleship_board_delay_ > 0) {
@@ -926,6 +1008,11 @@ void Player::give_buff(Buff buff) {
 int32_t Player::cancel_buff(Buffstat::Id stat) {
     const int32_t skillid = buffs_[stat].skillid;
     buffs_[stat] = {};
+
+    if (stat == Buffstat::Id::ENERGY_CHARGE) {
+        clear_energy_charge();
+        return skillid;
+    }
 
     if (stat == Buffstat::Id::MONSTER_RIDING) {
         battleship_board_delay_ = 0;
@@ -985,6 +1072,23 @@ void Player::clear_buffs() {
 
 bool Player::has_buff(Buffstat::Id stat) const {
     return buffs_[stat].value > 0;
+}
+
+bool Player::is_transformed() const {
+    const Buff &morph = buffs_[Buffstat::Id::MORPH];
+    return morph.value > 0
+           && (morph.skillid == SkillId::TRANSFORMATION
+               || morph.skillid == SkillId::SUPER_TRANSFORMATION);
+}
+
+bool Player::is_super_transformed() const {
+    const Buff &morph = buffs_[Buffstat::Id::MORPH];
+    return morph.value > 0 && morph.skillid == SkillId::SUPER_TRANSFORMATION;
+}
+
+bool Player::is_normal_transformed() const {
+    const Buff &morph = buffs_[Buffstat::Id::MORPH];
+    return morph.value > 0 && morph.skillid == SkillId::TRANSFORMATION;
 }
 
 bool Player::is_riding_battleship() const {

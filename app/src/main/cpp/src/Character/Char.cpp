@@ -28,6 +28,9 @@
 
 namespace ms {
 namespace {
+// 能量获得's ground ring plays once at the feet when the gauge reaches full.
+constexpr uint32_t ENERGY_CHARGE_RING_KEY = 0x51100001;
+
 // Coin-specific tuning; the shared controller does not depend on its sprite or buff.
 constexpr CompanionFollow::Config MAGNET_FOLLOW_CONFIG {
     40.0,                      // initial horizontal offset
@@ -89,6 +92,33 @@ const char *morph_stance_name(Stance::Id stance) {
         case Stance::ROPE: return "rope";
         default: return "stand";
     }
+}
+
+bool morph_is_superman(int32_t morph_id) {
+    std::string stem = std::to_string(morph_id);
+    while (stem.size() < 4) {
+        stem.insert(stem.begin(), '0');
+    }
+
+    return img::wz::morph[stem + ".img"]["info"]["superman"].get_bool();
+}
+
+bool morph_has_animation(int32_t morph_id, const std::string &track) {    static std::unordered_map<std::string, bool> cache;
+
+    const std::string key = std::to_string(morph_id) + "/" + track;
+    auto iter = cache.find(key);
+    if (iter != cache.end()) {
+        return iter->second;
+    }
+
+    std::string stem = std::to_string(morph_id);
+    while (stem.size() < 4) {
+        stem.insert(stem.begin(), '0');
+    }
+
+    const bool exists = img::wz::morph[stem + ".img"][track].size() > 0;
+    cache.emplace(key, exists);
+    return exists;
 }
 
 const Animation &morph_animation_source(int32_t morph_id,
@@ -231,10 +261,35 @@ void Char::draw(double viewx, double viewy, float alpha) const {
     }
 
     const bool morphed = morph_id_ != 0;
+    const float morph_progress =
+        morph_fade_ms_ > 0
+            ? 1.0f - static_cast<float>(morph_fade_ms_)
+                         / static_cast<float>(Constants::MORPH_FADE_MS)
+            : 1.0f;
+
     if (morphed) {
         Point<int16_t> mpos = lookpos;
         mpos.set_y(static_cast<int16_t>(mpos.y() + morph_offset_y_));
-        morph_anim_.draw(DrawArgument(mpos, facing_right_), alpha);
+
+        if (morph_fade_ms_ > 0) {
+            const Color old_color(color.r(), color.g(), color.b(),
+                                  color.a() * (1.0f - morph_progress));
+            look_.draw(DrawArgument(lookpos, old_color), alpha);
+            morph_anim_.draw(DrawArgument(mpos, facing_right_) + morph_progress,
+                             alpha);
+        } else {
+            morph_anim_.draw(DrawArgument(mpos, facing_right_), alpha);
+        }
+    } else if (morph_fading_out_ && morph_fade_ms_ > 0) {
+        const Color restored_color(color.r(), color.g(), color.b(),
+                                   color.a() * morph_progress);
+        look_.draw(DrawArgument(lookpos, restored_color), alpha);
+
+        Point<int16_t> mpos = lookpos;
+        mpos.set_y(static_cast<int16_t>(mpos.y() + morph_fade_out_offset_y_));
+        morph_fade_out_anim_.draw(
+            DrawArgument(mpos, facing_right_) + (1.0f - morph_progress),
+            alpha);
     } else {
         look_.draw(DrawArgument(lookpos, color), alpha);
     }
@@ -256,6 +311,8 @@ void Char::draw(double viewx, double viewy, float alpha) const {
             look_.draw(DrawArgument(lookpos, scale, scale, opacity), alpha);
         }
     }
+
+    energy_charge_.draw_aura(lookpos, facing_right_, alpha);
 
     for (const auto &pet : pets_) {
         if (pet.get_itemid()) {
@@ -338,6 +395,7 @@ bool Char::update(const Physics &physics, float speed) {
 
     effects_.update();
     recurring_effects_.update();
+    energy_charge_.update();
 
     if (chair_itemid_ != 0) {
         chair_anim_.update();
@@ -383,16 +441,12 @@ bool Char::update(const Physics &physics, float speed) {
                                : std::max(stealth_target, stealth_opacity_ - step);
     }
 
-    if (morph_id_ != 0) {
-        const char *stance = morph_stance_name(look_.get_stance());
-        if (morph_stance_ != stance) {
-            morph_stance_ = stance;
-            morph_anim_ = morph_animation_source(morph_id_, morph_stance_);
-            if (morph_start_frame_ != 0) {
-                morph_anim_.reset(morph_start_frame_);
-            }
-        } else if (!morph_paused_) {
-            morph_anim_.update();
+    if (morph_fade_ms_ > 0) {
+        morph_fade_ms_ = morph_fade_ms_ > Constants::TIMESTEP
+                             ? static_cast<uint16_t>(morph_fade_ms_ - Constants::TIMESTEP)
+                             : 0;
+        if (morph_fade_ms_ == 0) {
+            morph_fading_out_ = false;
         }
     }
 
@@ -469,6 +523,28 @@ bool Char::update(const Physics &physics, float speed) {
             : look_.get_stance();
 
     mount_.update(stride, look_.get_action(), stancespeed);
+
+    if (morph_id_ != 0) {
+        // Superman-form morph art ships its own clip for skills with a body action (shockwave,
+        // doubleupper, dragonstrike, ...); those replace the stance loop while the cast runs.
+        const std::string &action = look_.get_action();
+        const bool action_track =
+            !action.empty() && morph_has_animation(morph_id_, action);
+        const std::string track =
+            action_track ? action : std::string(morph_stance_name(look_.get_stance()));
+
+        if (morph_track_ != track) {
+            morph_track_ = track;
+            morph_anim_ = morph_animation_source(morph_id_, morph_track_);
+            if (morph_start_frame_ != 0 && !action_track) {
+                morph_anim_.reset(morph_start_frame_);
+            }
+        } else if (!morph_paused_) {
+            morph_anim_.update(action_track ? look_speed : Constants::TIMESTEP);
+        }
+    } else if (morph_fading_out_ && !morph_paused_) {
+        morph_fade_out_anim_.update();
+    }
 
     return aniend;
 }
@@ -619,12 +695,33 @@ void Char::set_stealth(bool on, bool animate) {
 }
 
 void Char::set_morph(int32_t morph_id, int16_t start_frame) {
+    const bool entering = morph_id != 0 && morph_id_ == 0;
+    const bool leaving = morph_id == 0 && morph_id_ != 0;
+    const bool transforming =
+        (entering && morph_is_superman(morph_id))
+        || (leaving && morph_is_superman(morph_id_));
+
+    if (entering) {
+        morph_fade_ms_ = Constants::MORPH_FADE_MS;
+        morph_fading_out_ = false;
+    } else if (leaving) {
+        morph_fade_out_anim_ = morph_anim_;
+        morph_fade_out_offset_y_ = morph_offset_y_;
+        morph_fade_ms_ = Constants::MORPH_FADE_MS;
+        morph_fading_out_ = true;
+    }
+
     morph_id_ = morph_id;
     morph_start_frame_ = morph_id != 0 ? start_frame : 0;
     morph_paused_ = false;
     morph_offset_y_ = 0;
-    morph_stance_.clear();
+    morph_track_.clear();
     morph_anim_ = Animation();
+
+    if (transforming) {
+        show_effect_id(is_climbing() ? CharEffect::Id::TRANSFORM_ON_LADDER
+                                     : CharEffect::Id::TRANSFORM);
+    }
 }
 
 void Char::set_morph_paused(bool paused) {
@@ -664,6 +761,47 @@ CompanionFollowLayout &Char::get_companion_layout() {
 
 void Char::show_iron_body() {
     iron_body_.set_for(500);
+}
+
+void Char::set_energy_charge(int16_t value) {
+    const bool was_full = energy_charge_.is_full();
+
+    energy_charge_.set_value(value);
+
+    if (energy_charge_.is_full() && !was_full) {
+        effects_.add_restarting(ENERGY_CHARGE_RING_KEY,
+                                EnergyCharge::ring_animation(),
+                                DrawArgument(facing_right_),
+                                -1);
+    }
+}
+
+void Char::clear_energy_charge() {
+    set_energy_charge(0);
+}
+
+int16_t Char::get_energy_charge() const {
+    return energy_charge_.get_value();
+}
+
+bool Char::has_full_energy() const {
+    return energy_charge_.is_full();
+}
+
+void Char::draw_energy_bar(Point<int16_t> top_left, float alpha) const {
+    energy_charge_.draw_bar(top_left, alpha);
+}
+
+int32_t Char::get_energy_gain_hint() const {
+    return energy_charge_.get_gain_hint();
+}
+
+float Char::get_energy_gain_alpha() const {
+    return energy_charge_.get_gain_hint_alpha();
+}
+
+float Char::get_energy_bar_alpha() const {
+    return energy_charge_.get_bar_alpha();
 }
 
 void Char::show_damage(int32_t damage) {
@@ -1092,6 +1230,8 @@ void Char::collect_char_effect_textures(std::vector<const Texture *> &textures) 
     for (const auto &effect : char_effects_.values()) {
         effect.collect_textures(textures);
     }
+
+    EnergyCharge::collect_textures(textures);
 }
 
 EnumMap<CharEffect::Id, Animation> Char::char_effects_;

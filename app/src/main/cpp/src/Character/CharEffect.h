@@ -27,6 +27,8 @@ enum Id {
     MONSTER_CARD,
     TELEPORT,
     FLASH_JUMP,
+    TRANSFORM,
+    TRANSFORM_ON_LADDER,
     LENGTH
 };
 

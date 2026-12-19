@@ -182,8 +182,13 @@ enum Id : uint32_t {
     GENESIS = 2321008,
 
     // Bowman
+    BLESSING_OF_AMAZON = 3000000,
+    CRITICAL_SHOT = 3000001,
+    WIND_WALK = 30000,
     BOW_MASTERY = 3100000,
+    BOW_EXPERT = 3120005,
     CROSSBOW_MASTERY = 3200000,
+    MARKSMAN_BOOST = 3220004,
     EYE_OF_AMAZON = 3000002,
     ARROW_BLOW = 3001004,
     DOUBLE_SHOT = 3001005,
@@ -216,6 +221,7 @@ enum Id : uint32_t {
     BLIND = 3221006,
 
     // Rogue
+    NIMBLE_BODY = 4000000,
     KEEN_EYES = 4000001,
     DOUBLE_THROW = 4001344,
     DARK_SIGHT = 4001003,
@@ -251,11 +257,13 @@ enum Id : uint32_t {
     MESO_GUARD = 4211005,
 
     // Chief Bandit
+    SHIELD_MASTERY_BANDIT = 4210000,
     ASSASSINATE = 4221001,
     SMOKE_SCREEN = 4221006,
     BOOMERANG_STEP = 4221007,
 
     // Pirate
+    QUICK_MOTION = 5000000,
     KNUCKLE_MASTERY = 5100001,
     GUN_MASTERY = 5200000,
     DASH = 5001005,
@@ -271,6 +279,7 @@ enum Id : uint32_t {
     OAK_BARREL = 5101007,
 
     // Marauder
+    ENERGY_CHARGE = 5110001,
     ENERGY_BLAST = 5111002,
     ENERGY_DRAIN = 5111004,
     TRANSFORMATION = 5111005,
@@ -344,11 +353,6 @@ constexpr bool is_teleport_skill(int32_t id) {
     }
 }
 
-// Stealth skills share the DARKSIGHT buff on both sides; the caster may still recast them.
-constexpr bool is_stealth_skill(int32_t id) {
-    return id == DARK_SIGHT || id == OAK_BARREL;
-}
-
 // Booster skills: each accepts a specific weapon family (1H and 2H where applicable).
 // The WZ `weapon` field is absent for these, so the mapping lives here to gate use
 // in both the client can_use check and the server SpecialMoveHandler.
@@ -386,6 +390,8 @@ constexpr bool repeats_attack_sound_per_projectile(int32_t id) {
 // Add further skills here when play testing shows they need the same treatment.
 constexpr bool keeps_weapon_swing_with_cast_sound(int32_t id) {
     switch (id) {
+        case POWER_STRIKE:  // 1001004 强力攻击, swings the equipped weapon itself
+        case SLASH_BLAST:   // 1001005 群体攻击, swings the equipped weapon itself
         case DOUBLE_THROW:  // 4001344 双飞斩, two stars, one "fu" per star
             return true;
         default:
@@ -396,6 +402,12 @@ constexpr bool keeps_weapon_swing_with_cast_sound(int32_t id) {
 // Legacy bow/crossbow action rules are not encoded in Skill.wz's jump stat (a buff bonus).
 constexpr bool bow_melee(int32_t id) {
     return id == POWER_KNOCKBACK_BOW || id == POWER_KNOCKBACK_CROSSBOW;
+}
+
+// Skills that swing the equipped weapon even though their Skill.wz entry carries no
+// afterimage subtree of its own. They draw the weapon's own afterimage instead of hiding it.
+constexpr bool draws_weapon_afterimage(int32_t id) {
+    return bow_melee(id) || id == POWER_STRIKE || id == SLASH_BLAST;
 }
 
 constexpr bool bow_requires_ground(int32_t id) {
@@ -533,6 +545,49 @@ constexpr int32_t buff_icon_source(int32_t sourceid) {
 // 急速射 (5221007) and 重量炮击 (5221008) only exist while riding the battleship.
 constexpr bool requires_battleship(int32_t id) {
     return id == BATTLESHIP_CANNON || id == BATTLESHIP_TORPEDO;
+}
+
+// 碎石乱击 (5111006) is only usable while 超人变形 (Transformation / Super Transformation)
+// is active.
+constexpr bool requires_transformation(int32_t id) {
+    return id == SHOCKWAVE;
+}
+
+// 金手指 (5121004) and 索命 (5121005) only exist during 超级变身 (Super Transformation),
+// not the regular 超人变身.
+constexpr bool requires_super_transformation(int32_t id) {
+    switch (id) {
+        case DEMOLITION:
+        case SNATCH:
+            return true;
+        default: return false;
+    }
+}
+
+// Locked out while the regular 超人变身 (Transformation) is active. 三连射杀 is included
+// because 双弹射击 (5001003) casts through its node once learnt.
+constexpr bool forbidden_during_transformation(int32_t id) {
+    switch (id) {
+        case DOUBLE_SHOT_PIRATE:
+        case BURST_FIRE:
+        case OAK_BARREL:
+        case DEMOLITION:
+        case SNATCH:
+            return true;
+        default: return false;
+    }
+}
+
+// 能量爆破 (5111002), 能量耗转 (5111004) and 超能量 (5121002) only exist while
+// 能量获得 (5110001) is fully charged.
+constexpr bool requires_energy_charge(int32_t id) {
+    switch (id) {
+        case ENERGY_BLAST:
+        case ENERGY_DRAIN:
+        case ENERGY_ORB:
+            return true;
+        default: return false;
+    }
 }
 
 // Skills usable while the battleship is out, matching the 武装 skill description:

@@ -244,10 +244,13 @@ void ApplyBuffHandler::handle_buff(InPacket &recv, Buffstat::Id bs) const {
 
         Stage::get().get_player().give_buff({ bs, value, skillid, duration });
 
-        if (auto bufflist = UI::get().get_element<UIBuffList>()) {
-            bufflist->get().add_buff(SkillId::buff_icon_source(skillid),
-                                     duration,
-                                     total);
+        // 能量获得 is drawn by the overhead energy gauge, not the buff icon row.
+        if (bs != Buffstat::Id::ENERGY_CHARGE) {
+            if (auto bufflist = UI::get().get_element<UIBuffList>()) {
+                bufflist->get().add_buff(SkillId::buff_icon_source(skillid),
+                                         duration,
+                                         total);
+            }
         }
     }
 }
@@ -258,6 +261,10 @@ void CancelBuffHandler::handle_buff(InPacket &, Buffstat::Id bs) const {
     }
 
     const int32_t skillid = Stage::get().get_player().cancel_buff(bs);
+
+    if (bs == Buffstat::Id::ENERGY_CHARGE) {
+        return;
+    }
 
     if (skillid > 0) {
         const int32_t icon_id = SkillId::buff_icon_source(skillid);

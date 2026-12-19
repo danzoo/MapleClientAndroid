@@ -31,6 +31,11 @@ public:
                        Mob &target,
                        const HitFlash &flash = {}) const = 0;
 
+    // WZ `hitAfter` of the hit animation that applies to this user: milliseconds from the hit
+    // effect start until its impact frame (5121001's dragon head) where the damage number
+    // belongs. 0 when the skill data has no such offset.
+    virtual int32_t get_hit_delay(const AttackUser &) const { return 0; }
+
     virtual void collect_textures(std::vector<const Texture *> &textures) const {}
 
 protected:
@@ -40,7 +45,10 @@ protected:
             animation_ = src;
             pos_ = src["pos"];
             z_ = src["z"];
+            hit_after_ = src["hitAfter"];
         }
+
+        int32_t get_hit_delay() const { return hit_after_; }
 
         void apply(const AttackUser &user,
                    Mob &target,
@@ -101,6 +109,7 @@ protected:
         Animation animation_;
         int8_t pos_;
         int8_t z_;
+        int32_t hit_after_ = 0;
     };
 };
 
@@ -119,6 +128,10 @@ public:
                Mob &target,
                const HitFlash &flash) const override;
 
+    int32_t get_hit_delay(const AttackUser &) const override {
+        return effect_.get_hit_delay();
+    }
+
     void collect_textures(std::vector<const Texture *> &textures) const override;
 
 private:
@@ -133,6 +146,10 @@ public:
     void apply(const AttackUser &user,
                Mob &target,
                const HitFlash &flash) const override;
+
+    int32_t get_hit_delay(const AttackUser &user) const override {
+        return effects_[user.second_weapon].get_hit_delay();
+    }
 
     void collect_textures(std::vector<const Texture *> &textures) const override;
 
@@ -149,6 +166,22 @@ public:
                Mob &target,
                const HitFlash &flash) const override;
 
+    int32_t get_hit_delay(const AttackUser &user) const override {
+        if (effects_.empty()) {
+            return 0;
+        }
+
+        auto iter = effects_.begin();
+        for (; iter != effects_.end() && user.level > iter->first; ++iter) {
+        }
+
+        if (iter != effects_.begin()) {
+            iter--;
+        }
+
+        return iter->second.get_hit_delay();
+    }
+
     void collect_textures(std::vector<const Texture *> &textures) const override;
 
 private:
@@ -164,6 +197,22 @@ public:
                Mob &target,
                const HitFlash &flash) const override;
 
+    int32_t get_hit_delay(const AttackUser &user) const override {
+        if (effects_.empty()) {
+            return 0;
+        }
+
+        auto iter = effects_.begin();
+        for (; iter != effects_.end() && user.level > iter->first; ++iter) {
+        }
+
+        if (iter != effects_.begin()) {
+            iter--;
+        }
+
+        return iter->second[user.second_weapon].get_hit_delay();
+    }
+
     void collect_textures(std::vector<const Texture *> &textures) const override;
 
 private:
@@ -178,6 +227,11 @@ public:
     void apply(const AttackUser &user,
                Mob &target,
                const HitFlash &flash) const override;
+
+    int32_t get_hit_delay(const AttackUser &user) const override {
+        auto iter = effects_.find(user.skill_level);
+        return iter != effects_.end() ? iter->second.get_hit_delay() : 0;
+    }
 
     void collect_textures(std::vector<const Texture *> &textures) const override;
 

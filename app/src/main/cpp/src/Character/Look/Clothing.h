@@ -112,6 +112,10 @@ public:
     const std::string &get_vslot() const;
 
 private:
+    bool has_stance(Stance::Id stance) const;
+    bool has_frame(Stance::Id stance, uint8_t frame) const;
+    uint8_t nearest_frame(Stance::Id stance, uint8_t frame) const;
+
     EnumMap<Stance::Id,
             EnumMap<Layer,
                     std::unordered_multimap<uint8_t, Texture>,

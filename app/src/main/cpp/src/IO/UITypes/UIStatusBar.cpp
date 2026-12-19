@@ -17,8 +17,11 @@
 
 #include <imgwz/wz.hpp>
 
+#include "../../Character/EnergyCharge.h"
 #include "../../Character/ExpTable.h"
 #include "../../Character/Job.h"
+#include "../../Character/Player.h"
+#include "../../Character/SkillId.h"
 #include "../../Gameplay/Stage.h"
 #include "../../Net/Packets/GameplayPackets.h"
 #include "../Components/MapleButton.h"
@@ -175,6 +178,19 @@ UIStatusBar::UIStatusBar(const CharStats &st, uint8_t channel_count) :
         character_pos_ += Point<int16_t>(272, 0);
         event_pos_ += Point<int16_t>(272, 0);
     }
+
+    // 能量获得 (5110001) gauge sits directly above the HP/MP frame, left edges
+    // aligned: the 204px/174px cover art's top-left is hpmp_pos_ - (2, 0).
+    energy_bar_pos_ = Point<int16_t>(
+        static_cast<int16_t>(hpmp_pos_.x() - 2),
+        static_cast<int16_t>(hpmp_pos_.y() - 12));
+    energy_gain_pos_ = Point<int16_t>(
+        static_cast<int16_t>(energy_bar_pos_.x() + 82 + 5),
+        static_cast<int16_t>(energy_bar_pos_.y() - 8));
+    energy_gain_label_ = OutlinedText(Text::Font::A11B,
+                                      Text::Alignment::LEFT,
+                                      Color::Name::MALIBU,
+                                      Color::Name::BLACK);
 
     hpmp_sprites_.emplace_back(status["backgrnd"],
                                hpmp_pos_ - Point<int16_t>(1, 0));
@@ -465,6 +481,16 @@ void UIStatusBar::draw(float alpha) const {
     hpmp_sprites_[1].draw(position_, alpha);
     hpmp_sprites_[2].draw(position_, alpha);
 
+    const Player &player = Stage::get().get_player();
+
+    if (player.get_energy_bar_alpha() > 0.0f) {
+        player.draw_energy_bar(position_ + energy_bar_pos_, alpha);
+    }
+    if (energy_gain_shown_ > 0) {
+        energy_gain_label_.draw(position_ + energy_gain_pos_,
+                                player.get_energy_gain_alpha());
+    }
+
     int16_t level = stats_.get_stat(MapleStat::Id::LEVEL);
     int16_t hp = stats_.get_stat(MapleStat::Id::HP);
     int16_t mp = stats_.get_stat(MapleStat::Id::MP);
@@ -576,6 +602,15 @@ void UIStatusBar::draw(float alpha) const {
 
 void UIStatusBar::update() {
     UIElement::update();
+
+    const int32_t energy_gain =
+        Stage::get().get_player().get_energy_gain_hint();
+    if (energy_gain != energy_gain_shown_) {
+        energy_gain_shown_ = energy_gain;
+        if (energy_gain > 0) {
+            energy_gain_label_.change_text("+" + std::to_string(energy_gain));
+        }
+    }
 
     for (auto sprite : hpmp_sprites_) {
         sprite.update();

@@ -350,6 +350,20 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
 
     muzzle_times_ = muzzle_flash_times(src["effect"]);
 
+    if (skill_id_ == SkillId::SHOCKWAVE) {
+        // The five MultiUseEffect trails outlive the shockwave action by about a second:
+        // once the action releases the caster they used to be drawn with the character and
+        // follow any step he takes. Spawn them on the map at the cast position instead.
+        img::node anchored = src["effect"];
+
+        for (int32_t no = 0; anchored; ++no) {
+            anchored_use_effects_.emplace_back(anchored);
+            anchored = src["effect" + std::to_string(no)];
+        }
+
+        use_effect_ = std::make_unique<NoUseEffect>();
+    }
+
     if (SkillId::is_aerial_strike(skill_id_)) {
         // The bombing run's `effect1` leads with a blank frame while the ship makes its pass;
         // the blasts start on the next frame. Remember that WZ-time offset so Combat's screen
@@ -637,6 +651,16 @@ void Skill::apply_hiteffects(const AttackUser &user,
     sound_->play_hit();
 }
 
+int32_t Skill::get_hit_delay(const AttackUser &user) const {
+    return hit_effect_->get_hit_delay(user);
+}
+
+void Skill::apply_hit_animation(const AttackUser &user,
+                                Mob &target,
+                                const HitFlash &flash) const {
+    hit_effect_->apply(user, target, flash);
+}
+
 void Skill::apply_affected_effects(Char &user) const {
     affected_effects_->apply(user);
 }
@@ -667,6 +691,10 @@ int32_t Skill::get_shake_delay() const {
 
 const std::vector<uint16_t> &Skill::get_muzzle_times() const {
     return muzzle_times_;
+}
+
+const std::vector<Animation> &Skill::get_anchored_use_effects() const {
+    return anchored_use_effects_;
 }
 
 BombData Skill::get_bomb() const {
@@ -706,6 +734,9 @@ void Skill::collect_textures(std::vector<const Texture *> &textures) const {
             channel_.keydown0.collect_textures(textures);
         }
         channel_.keydownend.collect_textures(textures);
+    }
+    for (const auto &effect : anchored_use_effects_) {
+        effect.collect_textures(textures);
     }
     if (falling_effect_.valid() || falling_effect_.has_tile_barrage()
         || falling_effect_.is_burst()) {

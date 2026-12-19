@@ -51,6 +51,8 @@ namespace ms {
         actionstr_ = "";
         actframe_ = 0;
         loop_action_ = false;
+        action_move_.set(Point<int16_t>());
+        action_rotate_.set(0);
 
         attack_sound_ = Sound();
         attack_sound_frame_ = 0;
@@ -545,18 +547,35 @@ namespace ms {
         }
 
         Point<int16_t> acmove;
+        float action_angle = 0.0f;
 
         if (action_ && !pose_pinned_) {
-            acmove = action_->get_move();
+            acmove = action_move_.get(alpha);
 
             // Body-action `move` is authored in the unflipped (left-facing) art frame;
             // mirror it with the pose so recoil/lunge keeps its authored direction.
             if (flip_) {
                 acmove.set_x(static_cast<int16_t>(-acmove.x()));
             }
+
+            // Body-action `rotate` turns the whole figure about the character anchor, which is
+            // how skill actions like Somersault Kick's backflip tumble. Mirroring the pose
+            // flips the visual direction the same way it does for `move`.
+            const int16_t rotate = action_rotate_.get(alpha);
+            if (rotate != 0) {
+                constexpr float DEG_TO_RAD = 3.14159265358979323846f / 180.0f;
+                action_angle = static_cast<float>(rotate) * DEG_TO_RAD;
+                if (flip_) {
+                    action_angle = -action_angle;
+                }
+            }
         }
 
         DrawArgument relargs = {acmove, flip_};
+        DrawArgument lookargs = relargs + args;
+        if (action_angle != 0.0f) {
+            lookargs = lookargs.with_rotation_about_center(action_angle);
+        }
 
         Stance::Id interstance = pose_pinned_
                                      ? Stance::Id::STAND1
@@ -582,7 +601,7 @@ namespace ms {
                 break;
         }
 
-        draw(relargs + args,
+        draw(lookargs,
              interstance,
              interexpression,
              interframe,
@@ -631,6 +650,8 @@ namespace ms {
         if (timestep == 0) {
             stance_.normalize();
             st_frame_.normalize();
+            action_move_.normalize();
+            action_rotate_.normalize();
             expression_.normalize();
             exp_frame_.normalize();
             return false;
@@ -689,10 +710,14 @@ namespace ms {
                         actframe_ = 0;
                         stance_.set(action_->get_stance());
                         st_frame_.set(action_->get_frame());
+                        action_move_.set(action_->get_move());
+                        action_rotate_.set(action_->get_rotate());
                     } else {
                         aniend = true;
                         loop_action_ = false;
                         actionstr_ = "";
+                        action_move_.set(Point<int16_t>());
+                        action_rotate_.set(0);
                         set_stance(Stance::Id::STAND1);
                     }
                 } else if (actframe_ > 0) {
@@ -701,15 +726,21 @@ namespace ms {
                     float threshold = static_cast<float>(delta) / timestep;
                     stance_.next(action_->get_stance(), threshold);
                     st_frame_.next(action_->get_frame(), threshold);
+                    action_move_.next(action_->get_move(), threshold);
+                    action_rotate_.next(action_->get_rotate(), threshold);
                 } else {
                     aniend = true;
                     action_ = nullptr;
                     actionstr_ = "";
+                    action_move_.set(Point<int16_t>());
+                    action_rotate_.set(0);
                     set_stance(Stance::Id::STAND1);
                 }
             } else {
                 stance_.normalize();
                 st_frame_.normalize();
+                action_move_.normalize();
+                action_rotate_.normalize();
 
                 st_elapsed_ += timestep;
             }
@@ -912,7 +943,8 @@ namespace ms {
          // at random among the throw's slashes and the jab stabs.
          {Stance::Id::STABO1, Stance::Id::STABO2,
           Stance::Id::SWINGO1, Stance::Id::SWINGO2},
-         {Stance::Id::NONE},
+         // Knuckle plain swings use the two stab frames its afterimage is authored for.
+         {Stance::Id::STABO1, Stance::Id::STABO2},
          // A gun's afterimage has no polearm/sword stances, only the two-handed swing
          // frames authored for its melee butt-strike.
          {Stance::Id::SWINGT1, Stance::Id::SWINGT2, Stance::Id::SWINGT3}}};
@@ -993,6 +1025,7 @@ namespace ms {
             S2A2M2 = 5,
             WAND = 6,
             CLAW = 7,
+            KNUCKLE = 8,
             GUN = 9,
             NUM_ATTACKS
         };
@@ -1014,7 +1047,7 @@ namespace ms {
                                     Stance::Id::SWINGT3},
                                    {Stance::Id::SWINGO1, Stance::Id::SWINGO2},
                                    {Stance::Id::SWINGO1, Stance::Id::SWINGO2},
-                                   {Stance::Id::NONE},
+                                   {Stance::Id::STABO1, Stance::Id::STABO2},
                                    {Stance::Id::SHOT}}};
 
         if (attack <= Attack::NONE || attack >= Attack::NUM_ATTACKS) {
@@ -1083,6 +1116,8 @@ namespace ms {
 
                 stance_.set(action_->get_stance());
                 st_frame_.set(action_->get_frame());
+                action_move_.set(action_->get_move());
+                action_rotate_.set(action_->get_rotate());
             }
         }
     }
@@ -1105,6 +1140,8 @@ namespace ms {
         action_ = nullptr;
         actionstr_ = "";
         actframe_ = 0;
+        action_move_.set(Point<int16_t>());
+        action_rotate_.set(0);
         set_stance(Stance::Id::STAND1);
         st_frame_.set(0);
         st_elapsed_ = 0;

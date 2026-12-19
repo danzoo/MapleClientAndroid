@@ -217,6 +217,30 @@ void MapMobs::apply_hit_effects(int32_t oid,
     }
 }
 
+void MapMobs::apply_damage_only(int32_t oid,
+                                int32_t damage,
+                                bool toleft,
+                                uint8_t knockback,
+                                int16_t push_target_x,
+                                uint64_t attack_id,
+                                uint8_t knockback_chance) {
+    flush_spawn_events();
+    if (auto mob = mobs_.get<Mob>(oid); mob && mob->get().can_receive_hit()) {
+        mob->get().apply_damage(damage, toleft, knockback, push_target_x,
+                                attack_id, knockback_chance);
+    }
+}
+
+void MapMobs::show_hit_animation(int32_t oid,
+                                 const AttackUser &user,
+                                 const SpecialMove &move,
+                                 const HitFlash &flash) {
+    flush_spawn_events();
+    if (auto mob = mobs_.get<Mob>(oid); mob && mob->get().can_receive_hit()) {
+        move.apply_hit_animation(user, *mob, flash);
+    }
+}
+
 void MapMobs::reveal_stun(int32_t oid) {
     flush_spawn_events();
     if (auto mob = mobs_.get<Mob>(oid); mob) {

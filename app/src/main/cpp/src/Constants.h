@@ -154,6 +154,10 @@ constexpr uint16_t BATTLESHIP_MOUNT_FADE_MS = 400;
 constexpr uint16_t STEALTH_FADE_MS = 400;
 constexpr float STEALTH_OPACITY = 0.5f;
 
+// 变身 (5111005 Transformation / 5121003 Super Transformation): the normal look fades out
+// while the morph form fades in over this long instead of swapping on a single frame.
+constexpr uint16_t MORPH_FADE_MS = 400;
+
 // How long a body that has just leapt off a rope or ladder is kept from grabbing that same one back.
 // A leap leaves along the rope rather than past an end of it, and the key is still held, so without
 // this the next frame undoes the jump. Other ropes stay grabbable during the cooldown so a mid-air

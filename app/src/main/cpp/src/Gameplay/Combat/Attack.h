@@ -216,5 +216,8 @@ struct AttackUser {
     // The attacker's feet when the attack was extracted. The hit flash rides on the
     // hand-height line above this point, the same line aimed projectiles fly on.
     Point<int16_t> origin;
+    // The attacker had a full Energy Charge (5110001) gauge when the blow was drawn;
+    // a plain swing then carries the skill's `hit` impact flash on each victim.
+    bool energy_charged;
 };
 }  // namespace ms
