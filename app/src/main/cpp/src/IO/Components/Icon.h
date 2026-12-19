@@ -135,7 +135,7 @@ public:
 
     IconType get_type();
 
-    void draw(Point<int16_t> position) const;
+    void draw(Point<int16_t> position, float alpha = 1.0f) const;
 
     void dragdraw(Point<int16_t> cursorpos) const;
 

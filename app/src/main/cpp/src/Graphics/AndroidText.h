@@ -53,6 +53,16 @@ public:
                           int font_family,
                           GlyphBitmap &out);
 
+    // Rasterize the same glyph as a white outline of the given stroke width (in pixels, extending
+    // half that far outside the glyph) with round joins, for drawing a smooth border behind the
+    // fill glyph at the same position.
+    static bool rasterize_outline(uint32_t codepoint,
+                                  float px_size,
+                                  bool bold,
+                                  int font_family,
+                                  float stroke_width,
+                                  GlyphBitmap &out);
+
     // The advance the platform renderer gives a code point at the given pixel size and font family,
     // without drawing it. Returns false if the bridge is unavailable.
     static bool measure(uint32_t codepoint,

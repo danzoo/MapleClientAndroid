@@ -15,16 +15,19 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "VirtualGamepad.h"
 
-#include <imgwz/wz.hpp>
-
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <ctime>
+#include <sstream>
 #include <utility>
 
 #include "../Character/Player.h"
+#include "../Configuration.h"
 #include "../Constants.h"
 #include "../Gameplay/Stage.h"
-#include "../Graphics/Geometry.h"
+#include "../Graphics/GraphicsGL.h"
+#include "../Graphics/VectorPainter.h"
 #include "Gamepad.h"
 #include "NativeChat.h"
 #include "QuickSlots.h"
@@ -38,20 +41,30 @@ namespace ms {
         // its bottom; every control stays above this line.
         constexpr int16_t kStatusBarHeight = 120;
 
-        constexpr int16_t kGearTop = 66;
-        constexpr int16_t kGearInset = 8;
-        constexpr int16_t kGearFallbackWidth = 34;
-        constexpr int16_t kGearFallbackHeight = 37;
+        constexpr int16_t kClockTop = 60;
+        constexpr int16_t kClockInset = 8;
+        constexpr int16_t kClockWidth = 108;
+        constexpr int16_t kClockHeight = 46;
 
         constexpr int16_t kStickFromLeft = 100;
         // The native chat window is 174 units tall against the lower-left corner, so the whole
         // stick (ring plus hit padding) has to sit above that band or the chat claims the touch.
         constexpr int16_t kStickAboveBar = 130;
         constexpr int16_t kStickRadius = 62;
-        constexpr int16_t kThumbRadius = 26;
+        constexpr int16_t kRightStickFromLeft = 650;
+        constexpr int16_t kRightStickAboveBar = 69;
+        constexpr int16_t kRightStickRadius = 48;
+        constexpr float kStickKnob = 0.45f;
         constexpr float kStickReach = 0.55f;
 
         constexpr int16_t kHitPadding = 6;
+        constexpr int kClockLongPressMs = 500;
+        constexpr int kClockDragThreshold = 8;
+        constexpr int kEditDragThreshold = 8;
+        constexpr float kPopupWidth = 176.0f;
+        constexpr float kPopupHeight = 108.0f;
+        constexpr float kMinOpacity = 0.2f;
+        constexpr float kDefaultClockOpacity = 0.5f;
 
         struct ButtonLayout {
             int16_t x;
@@ -63,10 +76,10 @@ namespace ms {
         // D-pad, L1/L2, R1/R2, then the face cluster X, Y, A, B, Select. Everything sits above the
         // status bar and clear of the quick-slot strip, the minimap and the chat band.
         constexpr ButtonLayout kButtonLayouts[VirtualGamepad::BUTTON_COUNT] = {
-            {275, 164, 21, false},  // D-Pad Up
-            {305, 134, 21, false},  // D-Pad Right
-            {275, 104, 21, false},  // D-Pad Down
-            {245, 134, 21, false},  // D-Pad Left
+            {275, 168, 23, false},  // D-Pad Up
+            {309, 134, 23, false},  // D-Pad Right
+            {275, 100, 23, false},  // D-Pad Down
+            {241, 134, 23, false},  // D-Pad Left
             {392, 186, 26, false},  // L1
             {392, 116, 26, false},  // L2
             {105, 269, 26, true},   // R1
@@ -76,6 +89,9 @@ namespace ms {
             {105, 72, 32, true},    // A
             {39, 129, 28, true},    // B
             {39, 191, 24, true},    // Select
+            {165, 351, 22, true},   // Start
+            {392, 243, 23, false},  // L3
+            {650, 154, 23, false},  // R3
         };
 
         constexpr GamepadConfig::Slot kButtonSlots[VirtualGamepad::BUTTON_COUNT] = {
@@ -92,6 +108,9 @@ namespace ms {
             GamepadConfig::Slot::A,
             GamepadConfig::Slot::B,
             GamepadConfig::Slot::SELECT,
+            GamepadConfig::Slot::START,
+            GamepadConfig::Slot::LS_PRESS,
+            GamepadConfig::Slot::RS_PRESS,
         };
 
         constexpr int32_t kButtonCodes[VirtualGamepad::BUTTON_COUNT] = {
@@ -108,11 +127,65 @@ namespace ms {
             GLFMKeyCodeGamepadA,
             GLFMKeyCodeGamepadB,
             GLFMKeyCodeGamepadSelect,
+            GLFMKeyCodeGamepadStart,
+            GLFMKeyCodeGamepadLeftStick,
+            GLFMKeyCodeGamepadRightStick,
         };
 
         const char *const kButtonLabels[VirtualGamepad::BUTTON_COUNT] = {
-            "^", ">", "v", "<", "L1", "L2", "R1", "R2", "X", "Y", "A", "B", "S",
+            "^", ">", "v", "<", "L1", "L2", "R1", "R2", "X", "Y", "A", "B", "S", "", "L3", "R3",
         };
+
+        const Text::Font kLabelFonts[VirtualGamepad::BUTTON_COUNT] = {
+            Text::Font::A22B,  // D-Pad Up
+            Text::Font::A22B,  // D-Pad Right
+            Text::Font::A22B,  // D-Pad Down
+            Text::Font::A22B,  // D-Pad Left
+            Text::Font::A22B,  // L1
+            Text::Font::A22B,  // L2
+            Text::Font::A22B,  // R1
+            Text::Font::A22B,  // R2
+            Text::Font::A34B,  // X
+            Text::Font::A28B,  // Y
+            Text::Font::A28B,  // A
+            Text::Font::A28B,  // B
+            Text::Font::A22B,  // Select
+            Text::Font::A22B,  // Start (drawn as bars)
+            Text::Font::A22B,  // L3
+            Text::Font::A22B,  // R3
+        };
+
+        constexpr float kPi = 3.14159265358979323846f;
+
+        constexpr Color rgba(uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) {
+            return Color(r, g, b, a);
+        }
+
+        // The login form's blue-and-white palette (NativeLogin.java): porcelain faces with a
+        // slate-blue frame, white rules, and blue ink that turns white when pressed.
+        const Color kRim = rgba(29, 111, 166);           // #1D6FA6, primary edge
+        const Color kRule = rgba(234, 244, 251);         // #EAF4FB, ice white
+        const Color kFace = rgba(243, 246, 249);         // #F3F6F9, porcelain
+        const Color kPressedFace = rgba(46, 143, 208);   // #2E8FD0, primary blue
+        const Color kGlow = rgba(158, 216, 255);         // #9ED8FF, pressed glow
+        const Color kGlyph = rgba(0, 102, 171);          // #0066AB, Color::ENDEAVOUR ink
+        const Color kStickFill = rgba(29, 78, 115);      // #1D4E73, deep blue well
+        const Color kHintPlate = rgba(29, 79, 115, 200); // #1D4F73, hint backing
+        const Color kTrack = rgba(201, 211, 220);        // #C9D3DC, slider track
+        const Color kSky = rgba(99, 190, 242);           // #63BEF2, slider fill
+
+        void fill_rect(float left, float top, float right, float bottom, const Color &color) {
+            if (right <= left || bottom <= top || color.a() <= 0.0f) {
+                return;
+            }
+
+            GraphicsGL::get().draw_rectangle(
+                static_cast<int16_t>(std::lround(left)),
+                static_cast<int16_t>(std::lround(top)),
+                static_cast<int16_t>(std::lround(right - left)),
+                static_cast<int16_t>(std::lround(bottom - top)),
+                color.r(), color.g(), color.b(), color.a());
+        }
 
         bool inside_circle(Point<int16_t> pos, Point<int16_t> center, int32_t radius) {
             const int32_t dx = static_cast<int32_t>(pos.x()) - center.x();
@@ -125,37 +198,245 @@ namespace ms {
             return UI::get().get_state_type() == typeid(UIStateGame)
                    && !Window::get().is_loading();
         }
+
+        void fill_diamond(float cx, float cy, float dx, float dy, const Color &color) {
+            const VectorPainter::Vec2 corners[4] = {
+                { cx, cy - dy },
+                { cx + dx, cy },
+                { cx, cy + dy },
+                { cx - dx, cy },
+            };
+            VectorPainter::polygon(corners, 4, color);
+        }
+
+        // A blue-and-white disc: a slate-blue rim with a white rule and four studs, a porcelain
+        // face that turns sky blue while pressed, and a light blue glow around it.
+        void draw_disc(float cx, float cy, float r, bool pressed, float opacity = 1.0f) {
+            VectorPainter::circle(cx, cy, r, VectorPainter::fade(kRim, opacity));
+            VectorPainter::ring(cx, cy, r * 0.91f, r * 0.06f,
+                                VectorPainter::fade(kRule, opacity));
+            VectorPainter::circle(cx,
+                                  cy,
+                                  r * 0.84f,
+                                  VectorPainter::fade(pressed ? kPressedFace : kFace,
+                                                      opacity));
+
+            for (int i = 0; i < 4; ++i) {
+                const float angle = kPi * 0.25f + static_cast<float>(i) * kPi * 0.5f;
+                fill_diamond(cx + std::cos(angle) * r * 0.955f,
+                             cy + std::sin(angle) * r * 0.955f,
+                             r * 0.07f,
+                             r * 0.07f,
+                             VectorPainter::fade(kRule, opacity));
+            }
+
+            if (pressed) {
+                VectorPainter::ring(cx, cy, r * 1.10f, r * 0.08f,
+                                    VectorPainter::fade(kGlow, 0.70f * opacity));
+                VectorPainter::ring(cx, cy, r * 1.20f, r * 0.06f,
+                                    VectorPainter::fade(kGlow, 0.25f * opacity));
+            }
+        }
+
+        void draw_dpad_arrow(float cx, float cy, int direction, float r, const Color &color) {
+            static constexpr float kDirections[4][2] = {
+                { 0.0f, -1.0f },  // up
+                { 1.0f, 0.0f },   // right
+                { 0.0f, 1.0f },   // down
+                { -1.0f, 0.0f },  // left
+            };
+            const float dx = kDirections[direction][0];
+            const float dy = kDirections[direction][1];
+            const float px = -dy;
+            const float py = dx;
+            const float size = r * 0.5f;
+            const VectorPainter::Vec2 points[3] = {
+                { cx + dx * size, cy + dy * size },
+                { cx - dx * size * 0.55f + px * size * 0.8f,
+                  cy - dy * size * 0.55f + py * size * 0.8f },
+                { cx - dx * size * 0.55f - px * size * 0.8f,
+                  cy - dy * size * 0.55f - py * size * 0.8f },
+            };
+            VectorPainter::polygon(points, 3, color);
+        }
+
+        void draw_clock_panel(float cx,
+                              float cy,
+                              float half_w,
+                              float half_h,
+                              bool lit,
+                              float opacity) {
+            if (opacity <= 0.0f) {
+                return;
+            }
+
+            const float left = cx - half_w;
+            const float top = cy - half_h;
+            const float right = cx + half_w;
+            const float bottom = cy + half_h;
+
+            VectorPainter::rect(left, top, right, bottom,
+                                VectorPainter::fade(kRim, opacity));
+            VectorPainter::rect(left + 1.5f,
+                                top + 1.5f,
+                                right - 1.5f,
+                                bottom - 1.5f,
+                                VectorPainter::fade(lit ? kGlow : kRule, opacity));
+            VectorPainter::rect(left + 3.5f,
+                                top + 3.5f,
+                                right - 3.5f,
+                                bottom - 3.5f,
+                                VectorPainter::fade(kFace, opacity));
+        }
+
+        void draw_menu_icon(float cx, float cy, float r, const Color &color) {
+            const float width = r * 0.52f;
+            const float height = r * 0.17f;
+
+            for (int i = -1; i <= 1; ++i) {
+                const float y = cy + static_cast<float>(i) * r * 0.34f;
+                VectorPainter::rect(cx - width, y - height * 0.5f, cx + width,
+                                    y + height * 0.5f, color);
+            }
+        }
+
+        void draw_stick(Point<int16_t> base,
+                        Point<int16_t> knob,
+                        float r,
+                        bool held,
+                        float opacity = 1.0f) {
+            const float bx = static_cast<float>(base.x());
+            const float by = static_cast<float>(base.y());
+
+            VectorPainter::circle(bx,
+                                  by,
+                                  r,
+                                  VectorPainter::fade(kStickFill,
+                                                      (held ? 0.45f : 0.28f) * opacity));
+            VectorPainter::ring(bx, by, r, r * 0.07f, VectorPainter::fade(kRim, opacity));
+            VectorPainter::ring(bx, by, r * 0.955f, r * 0.025f,
+                                VectorPainter::fade(kRule, 0.90f * opacity));
+
+            for (int i = 0; i < 8; ++i) {
+                const float angle = static_cast<float>(i) * kPi * 0.25f;
+                const float ux = std::cos(angle);
+                const float uy = std::sin(angle);
+                const float ox = bx + ux * r * 0.82f;
+                const float oy = by + uy * r * 0.82f;
+                const float d = r * ((i % 2) ? 0.035f : 0.06f);
+                const VectorPainter::Vec2 notch[4] = {
+                    { ox + ux * d * 1.6f, oy + uy * d * 1.6f },
+                    { ox - uy * d, oy + ux * d },
+                    { ox - ux * d * 1.6f, oy - uy * d * 1.6f },
+                    { ox + uy * d, oy - ux * d },
+                };
+                VectorPainter::polygon(notch, 4,
+                                       VectorPainter::fade(kRule, 0.85f * opacity));
+            }
+
+            const float kx = static_cast<float>(knob.x());
+            const float ky = static_cast<float>(knob.y());
+            const float kr = r * kStickKnob;
+
+            draw_disc(kx, ky, kr, held, opacity);
+            fill_diamond(kx, ky, kr * 0.32f, kr * 0.32f,
+                         VectorPainter::fade(held ? kRule : kRim, opacity));
+        }
     }  // namespace
 
     VirtualGamepad::VirtualGamepad() {
-        img::node setting =
-            img::wz::ui["StatusBar3.img"]["mainBar"]["menu"]["button:Setting"];
-        gear_normal_ = setting["normal"]["0"];
-        // mouseOver in this sheet is a "Settings" text plate; the pressed state is the same gear
-        // art lit up, which is what an open pad should show.
-        gear_open_ = setting["pressed"]["0"];
-
         for (size_t i = 0; i < BUTTON_COUNT; ++i) {
-            button_labels_[i] = Text(Text::Font::A13B,
-                                     Text::Alignment::CENTER,
-                                     Color::Name::WHITE,
-                                     kButtonLabels[i]);
+            label_normal_[i] = Text(kLabelFonts[i],
+                                    Text::Alignment::CENTER,
+                                    Color::Name::ENDEAVOUR,
+                                    kButtonLabels[i]);
+            label_hot_[i] = Text(kLabelFonts[i],
+                                 Text::Alignment::CENTER,
+                                 Color::Name::WHITE,
+                                 kButtonLabels[i]);
+        }
+
+        edit_hint_ = Text(Text::Font::A15B,
+                          Text::Alignment::CENTER,
+                          Color::Name::WHITE,
+                          "拖拽摆放位置，点按钮选项，点时钟退出");
+        clock_date_ = StrokeOutlinedText(Text::Font::A13B,
+                                         Text::Font::A13B_OUTLINE,
+                                         Text::Alignment::CENTER,
+                                         Color::Name::TUNA,
+                                         Color::Name::WHITE);
+        clock_time_ = StrokeOutlinedText(Text::Font::A15B,
+                                         Text::Font::A15B_OUTLINE,
+                                         Text::Alignment::CENTER,
+                                         Color::Name::ENDEAVOUR,
+                                         Color::Name::WHITE);
+        popup_title_ = Text(Text::Font::A13B,
+                            Text::Alignment::LEFT,
+                            Color::Name::ENDEAVOUR,
+                            "按钮设置");
+        popup_toggle_ = Text(Text::Font::A13B,
+                             Text::Alignment::CENTER,
+                             Color::Name::ENDEAVOUR,
+                             "显示中，点击隐藏");
+        popup_opacity_ = Text(Text::Font::A13B,
+                              Text::Alignment::LEFT,
+                              Color::Name::TUNA,
+                              "透明度 100%");
+        clock_alpha_label_ = Text(Text::Font::A11B,
+                                  Text::Alignment::CENTER,
+                                  Color::Name::ENDEAVOUR,
+                                  "时钟背景 50%");
+        opacity_.fill(1.0f);
+        opacity_[CONTROL_CLOCK] = kDefaultClockOpacity;
+        refresh_clock();
+        load_layout();
+        load_style();
+        update_clock_alpha_text();
+    }
+
+    void VirtualGamepad::refresh_clock() {
+        const std::time_t now = std::time(nullptr);
+
+        if (now == clock_last_tick_) {
+            return;
+        }
+
+        clock_last_tick_ = now;
+
+        std::tm local{};
+        localtime_r(&now, &local);
+
+        char date[16];
+        char time[16];
+        std::strftime(date, sizeof date, "%Y-%m-%d", &local);
+        std::strftime(time, sizeof time, "%H:%M:%S", &local);
+
+        if (clock_date_text_ != date) {
+            clock_date_text_ = date;
+            clock_date_.change_text(clock_date_text_);
+        }
+
+        if (clock_time_text_ != time) {
+            clock_time_text_ = time;
+            clock_time_.change_text(clock_time_text_);
         }
     }
 
-    VirtualGamepad::Geometry VirtualGamepad::geometry() const {
+    VirtualGamepad::Geometry VirtualGamepad::base_geometry() const {
         const int16_t width = Constants::Constants::get().get_ui_viewwidth();
         const int16_t height = Constants::Constants::get().get_ui_viewheight();
         const int16_t bar_top = static_cast<int16_t>(height - kStatusBarHeight);
-        const int16_t gear_width =
-            gear_normal_.is_valid() ? gear_normal_.width() : kGearFallbackWidth;
 
         Geometry g;
-        g.gear = Point<int16_t>(static_cast<int16_t>(width - gear_width - kGearInset),
-                                kGearTop);
+        g.clock = Point<int16_t>(
+            static_cast<int16_t>(width - kClockInset - kClockWidth / 2),
+            static_cast<int16_t>(kClockTop + kClockHeight / 2));
         g.stick = Point<int16_t>(kStickFromLeft,
                                  static_cast<int16_t>(bar_top - kStickAboveBar));
         g.stick_radius = kStickRadius;
+        g.right_stick = Point<int16_t>(kRightStickFromLeft,
+                                       static_cast<int16_t>(bar_top - kRightStickAboveBar));
+        g.right_stick_radius = kRightStickRadius;
 
         for (size_t i = 0; i < BUTTON_COUNT; ++i) {
             const int16_t x = kButtonLayouts[i].from_right
@@ -169,7 +450,358 @@ namespace ms {
         return g;
     }
 
+    Point<int16_t> VirtualGamepad::clamp_center(Point<int16_t> center, int16_t radius) const {
+        const int16_t width = Constants::Constants::get().get_ui_viewwidth();
+        const int16_t height = Constants::Constants::get().get_ui_viewheight();
+        const int16_t min_x = std::min(radius, static_cast<int16_t>(width / 2));
+        const int16_t min_y = std::min(radius, static_cast<int16_t>(height / 2));
+        const int16_t max_x = std::max(min_x, static_cast<int16_t>(width - radius));
+        const int16_t max_y = std::max(min_y, static_cast<int16_t>(height - radius));
+
+        center.set_x(std::clamp(center.x(), min_x, max_x));
+        center.set_y(std::clamp(center.y(), min_y, max_y));
+
+        return center;
+    }
+
+    Point<int16_t> VirtualGamepad::clamp_box(Point<int16_t> center,
+                                             int16_t half_width,
+                                             int16_t half_height) const {
+        const int16_t width = Constants::Constants::get().get_ui_viewwidth();
+        const int16_t height = Constants::Constants::get().get_ui_viewheight();
+        const int16_t min_x = std::min(half_width, static_cast<int16_t>(width / 2));
+        const int16_t min_y = std::min(half_height, static_cast<int16_t>(height / 2));
+        const int16_t max_x = std::max(min_x, static_cast<int16_t>(width - half_width));
+        const int16_t max_y = std::max(min_y, static_cast<int16_t>(height - half_height));
+
+        center.set_x(std::clamp(center.x(), min_x, max_x));
+        center.set_y(std::clamp(center.y(), min_y, max_y));
+
+        return center;
+    }
+
+    VirtualGamepad::Geometry VirtualGamepad::geometry() const {
+        const Geometry base = base_geometry();
+
+        Geometry g = base;
+        g.clock = clamp_box(base.clock + offsets_[CONTROL_CLOCK],
+                            kClockWidth / 2,
+                            kClockHeight / 2);
+        g.stick = clamp_center(base.stick + offsets_[CONTROL_LEFT_STICK], kStickRadius);
+        g.right_stick = clamp_center(base.right_stick + offsets_[CONTROL_RIGHT_STICK],
+                                     kRightStickRadius);
+
+        for (size_t i = 0; i < BUTTON_COUNT; ++i) {
+            const uint8_t control = layout_control(static_cast<ButtonIndex>(i));
+            g.buttons[i].center = clamp_center(base.buttons[i].center + offsets_[control],
+                                               kButtonLayouts[i].radius);
+        }
+
+        return g;
+    }
+
+    uint8_t VirtualGamepad::layout_control(ButtonIndex button) {
+        switch (button) {
+            case BTN_START:
+                return CONTROL_START;
+            case BTN_L3:
+                return CONTROL_L3;
+            case BTN_R3:
+                return CONTROL_R3;
+            default:
+                return static_cast<uint8_t>(button);
+        }
+    }
+
+    int VirtualGamepad::button_for_control(int control) {
+        switch (control) {
+            case CONTROL_START:
+                return BTN_START;
+            case CONTROL_L3:
+                return BTN_L3;
+            case CONTROL_R3:
+                return BTN_R3;
+            default:
+                return control >= 0 && control < static_cast<int>(BTN_SELECT) + 1
+                           ? control
+                           : -1;
+        }
+    }
+
+    const char *VirtualGamepad::control_name(int control) {
+        static const char *const kNames[CONTROL_COUNT] = {
+            "十字键 上", "十字键 右", "十字键 下", "十字键 左",
+            "L1",       "L2",       "R1",       "R2",
+            "X",        "Y",        "A",        "B",
+            "选择键",
+            "左摇杆",   // CONTROL_LEFT_STICK
+            "开始键",   // CONTROL_START
+            "L3",       // CONTROL_L3
+            "R3",       // CONTROL_R3
+            "右摇杆",   // CONTROL_RIGHT_STICK
+            "",         // CONTROL_CLOCK
+        };
+
+        return control >= 0 && control < CONTROL_COUNT ? kNames[control] : "";
+    }
+
+    Point<int16_t> VirtualGamepad::control_center(const Geometry &g, int control) const {
+        if (control == CONTROL_LEFT_STICK) {
+            return g.stick;
+        }
+
+        if (control == CONTROL_RIGHT_STICK) {
+            return g.right_stick;
+        }
+
+        if (control == CONTROL_CLOCK) {
+            return g.clock;
+        }
+
+        const int button = button_for_control(control);
+
+        return button >= 0 ? g.buttons[button].center : g.clock;
+    }
+
+    int16_t VirtualGamepad::control_radius(int control) const {
+        if (control == CONTROL_LEFT_STICK) {
+            return kStickRadius;
+        }
+
+        if (control == CONTROL_RIGHT_STICK) {
+            return kRightStickRadius;
+        }
+
+        const int button = button_for_control(control);
+
+        return button >= 0 ? kButtonLayouts[button].radius : 0;
+    }
+
+    VirtualGamepad::PopupLayout VirtualGamepad::popup_layout(const Geometry &g) const {
+        const int16_t width = Constants::Constants::get().get_ui_viewwidth();
+        const int16_t height = Constants::Constants::get().get_ui_viewheight();
+        const Point<int16_t> anchor = control_center(g, popup_control_);
+        const float radius = static_cast<float>(control_radius(popup_control_));
+
+        float left = static_cast<float>(anchor.x()) + radius + 14.0f;
+
+        if (left + kPopupWidth > static_cast<float>(width) - 4.0f) {
+            left = static_cast<float>(anchor.x()) - radius - 14.0f - kPopupWidth;
+        }
+
+        if (left < 4.0f) {
+            left = std::clamp(static_cast<float>(anchor.x()) - kPopupWidth * 0.5f,
+                              4.0f,
+                              static_cast<float>(width) - kPopupWidth - 4.0f);
+        }
+
+        const float top = std::clamp(static_cast<float>(anchor.y()) - kPopupHeight * 0.5f,
+                                     4.0f,
+                                     static_cast<float>(height) - kPopupHeight - 4.0f);
+
+        PopupLayout p{};
+        p.left = left;
+        p.top = top;
+        p.width = kPopupWidth;
+        p.height = kPopupHeight;
+        p.toggle_left = left + 12.0f;
+        p.toggle_right = left + kPopupWidth - 12.0f;
+        p.toggle_top = top + 34.0f;
+        p.toggle_bottom = top + 58.0f;
+        p.slider_left = left + 16.0f;
+        p.slider_right = left + kPopupWidth - 16.0f;
+        p.slider_top = top + 84.0f;
+        p.slider_bottom = top + 94.0f;
+
+        return p;
+    }
+
+    VirtualGamepad::ClockAlphaLayout VirtualGamepad::clock_alpha_layout(
+        const Geometry &g) const {
+        const int16_t width = Constants::Constants::get().get_ui_viewwidth();
+        const int16_t height = Constants::Constants::get().get_ui_viewheight();
+        const float bar_width = 120.0f;
+        const float bar_height = 38.0f;
+        const float clock_half_h = static_cast<float>(kClockHeight) * 0.5f;
+
+        ClockAlphaLayout layout{};
+        layout.width = bar_width;
+        layout.height = bar_height;
+        layout.left = std::clamp(static_cast<float>(g.clock.x()) - bar_width * 0.5f,
+                                 4.0f,
+                                 static_cast<float>(width) - bar_width - 4.0f);
+        layout.top = static_cast<float>(g.clock.y()) + clock_half_h + 8.0f;
+
+        if (layout.top + bar_height > static_cast<float>(height) - 4.0f) {
+            layout.top = static_cast<float>(g.clock.y()) - clock_half_h - 8.0f - bar_height;
+        }
+
+        layout.top = std::clamp(layout.top,
+                                4.0f,
+                                static_cast<float>(height) - bar_height - 4.0f);
+        layout.track_left = layout.left + 12.0f;
+        layout.track_right = layout.left + bar_width - 12.0f;
+        layout.track_top = layout.top + 22.0f;
+        layout.track_bottom = layout.top + 30.0f;
+
+        return layout;
+    }
+
+    void VirtualGamepad::select_control(int control) {
+        if (control < 0 || control >= CONTROL_CLOCK) {
+            popup_control_ = -1;
+            return;
+        }
+
+        popup_control_ = control;
+        update_popup_texts();
+    }
+
+    void VirtualGamepad::close_popup() {
+        popup_control_ = -1;
+    }
+
+    void VirtualGamepad::toggle_popup_hidden() {
+        if (popup_control_ < 0 || popup_control_ >= CONTROL_CLOCK) {
+            return;
+        }
+
+        hidden_[popup_control_] = !hidden_[popup_control_];
+        update_popup_texts();
+        save_style();
+    }
+
+    void VirtualGamepad::set_popup_opacity(const PopupLayout &layout, float x) {
+        if (popup_control_ < 0 || popup_control_ >= CONTROL_CLOCK) {
+            return;
+        }
+
+        const float span = layout.slider_right - layout.slider_left;
+        const float t = span > 0.0f
+                            ? std::clamp((x - layout.slider_left) / span, 0.0f, 1.0f)
+                            : 0.0f;
+        opacity_[popup_control_] = kMinOpacity + t * (1.0f - kMinOpacity);
+        update_popup_texts();
+    }
+
+    void VirtualGamepad::set_clock_opacity(const ClockAlphaLayout &layout, float x) {
+        const float span = layout.track_right - layout.track_left;
+        const float t = span > 0.0f
+                            ? std::clamp((x - layout.track_left) / span, 0.0f, 1.0f)
+                            : 0.0f;
+        opacity_[CONTROL_CLOCK] = t;
+        update_clock_alpha_text();
+    }
+
+    void VirtualGamepad::update_clock_alpha_text() {
+        clock_alpha_label_.change_text(
+            "时钟背景 "
+            + std::to_string(
+                static_cast<int>(std::lround(opacity_[CONTROL_CLOCK] * 100.0f)))
+            + "%");
+    }
+
+    void VirtualGamepad::update_popup_texts() {
+        if (popup_control_ < 0 || popup_control_ >= CONTROL_CLOCK) {
+            return;
+        }
+
+        popup_title_.change_text(std::string(control_name(popup_control_)) + " 设置");
+
+        const bool hidden = hidden_[popup_control_];
+        popup_toggle_.change_text(hidden ? "已隐藏，点击显示" : "显示中，点击隐藏");
+        popup_toggle_.change_color(hidden ? Color::Name::WHITE : Color::Name::ENDEAVOUR);
+        popup_opacity_.change_text(
+            "透明度 "
+            + std::to_string(static_cast<int>(std::lround(opacity_[popup_control_] * 100.0f)))
+            + "%");
+    }
+
+    void VirtualGamepad::load_style() {
+        const std::string stored = Setting<VirtualGamepadStyle>::get().load();
+        std::istringstream stream(stored);
+        std::string entry;
+
+        while (std::getline(stream, entry, ';')) {
+            const size_t equals = entry.find('=');
+
+            if (equals == std::string::npos) {
+                continue;
+            }
+
+            std::istringstream head(entry.substr(0, equals));
+            int control = -1;
+
+            if (!(head >> control) || control < 0 || control > CONTROL_CLOCK) {
+                continue;
+            }
+
+            std::istringstream body(entry.substr(equals + 1));
+            int hidden = 0;
+            int percent = 100;
+
+            if (!(body >> hidden)) {
+                continue;
+            }
+
+            body.ignore(1);
+
+            if (!(body >> percent)) {
+                continue;
+            }
+
+            if (control == CONTROL_CLOCK) {
+                opacity_[CONTROL_CLOCK] =
+                    std::clamp(static_cast<float>(percent) / 100.0f, 0.0f, 1.0f);
+            } else {
+                hidden_[control] = hidden != 0;
+                opacity_[control] =
+                    std::clamp(static_cast<float>(percent) / 100.0f, kMinOpacity, 1.0f);
+            }
+        }
+    }
+
+    void VirtualGamepad::save_style() const {
+        std::string stored;
+
+        for (int control = 0; control <= CONTROL_CLOCK; ++control) {
+            const int percent =
+                static_cast<int>(std::lround(opacity_[control] * 100.0f));
+
+            if (control == CONTROL_CLOCK) {
+                if (percent
+                    == static_cast<int>(std::lround(kDefaultClockOpacity * 100.0f))) {
+                    continue;
+                }
+
+                stored += std::to_string(control) + "=0," + std::to_string(percent) + ';';
+                continue;
+            }
+
+            if (!hidden_[control] && percent >= 100) {
+                continue;
+            }
+
+            stored += std::to_string(control) + '=' + (hidden_[control] ? '1' : '0') + ','
+                      + std::to_string(percent) + ';';
+        }
+
+        Setting<VirtualGamepadStyle>::get().save(stored);
+        Configuration::get().save();
+    }
+
     void VirtualGamepad::update() {
+        refresh_clock();
+
+        if (clock_touch_ >= 0 && !editing_ && !clock_long_fired_) {
+            const auto held = std::chrono::steady_clock::now() - clock_press_time_;
+
+            if (held >= std::chrono::milliseconds(kClockLongPressMs)) {
+                clock_long_fired_ = true;
+                enter_edit_mode();
+            }
+        }
+
         if (!visible_) {
             return;
         }
@@ -204,62 +836,292 @@ namespace ms {
     void VirtualGamepad::draw() const {
         const Geometry g = geometry();
 
-        const Texture &gear = (visible_ || gear_held_) ? gear_open_ : gear_normal_;
+        auto dragging = [this](uint8_t control) {
+            for (const auto &entry : touches_) {
+                if (entry.second.kind == TouchKind::DRAG
+                    && entry.second.button == control) {
+                    return true;
+                }
+            }
 
-        if (gear.is_valid()) {
-            gear.draw(DrawArgument(g.gear + gear.get_origin()));
+            return false;
+        };
+
+        if (!label_offsets_ready_) {
+            for (size_t i = BTN_L1; i < BUTTON_COUNT; ++i) {
+                const Text::VerticalInk ink = label_normal_[i].ink_vertical();
+                label_offsets_[i] = static_cast<int16_t>(-(ink.top + ink.bottom) / 2);
+            }
+
+            const Text::VerticalInk hint_ink = edit_hint_.ink_vertical();
+            edit_hint_offset_ = static_cast<int16_t>(-(hint_ink.top + hint_ink.bottom) / 2);
+            const Text::VerticalInk date_ink = clock_date_.inner.ink_vertical();
+            clock_date_offset_ = static_cast<int16_t>(-(date_ink.top + date_ink.bottom) / 2);
+            const Text::VerticalInk time_ink = clock_time_.inner.ink_vertical();
+            clock_time_offset_ = static_cast<int16_t>(-(time_ink.top + time_ink.bottom) / 2);
+            const Text::VerticalInk title_ink = popup_title_.ink_vertical();
+            popup_title_offset_ = static_cast<int16_t>(-(title_ink.top + title_ink.bottom) / 2);
+            const Text::VerticalInk toggle_ink = popup_toggle_.ink_vertical();
+            popup_toggle_offset_ = static_cast<int16_t>(-(toggle_ink.top + toggle_ink.bottom) / 2);
+            const Text::VerticalInk opacity_ink = popup_opacity_.ink_vertical();
+            popup_opacity_offset_ =
+                static_cast<int16_t>(-(opacity_ink.top + opacity_ink.bottom) / 2);
+            const Text::VerticalInk clock_alpha_ink = clock_alpha_label_.ink_vertical();
+            clock_alpha_offset_ =
+                static_cast<int16_t>(-(clock_alpha_ink.top + clock_alpha_ink.bottom) / 2);
+            label_offsets_ready_ = true;
+        }
+
+        {
+            const float clock_cx = static_cast<float>(g.clock.x());
+            const float clock_cy = static_cast<float>(g.clock.y());
+            const float half_w = static_cast<float>(kClockWidth) * 0.5f;
+            const float half_h = static_cast<float>(kClockHeight) * 0.5f;
+
+            draw_clock_panel(clock_cx,
+                             clock_cy,
+                             half_w,
+                             half_h,
+                             visible_ || clock_held_,
+                             opacity_[CONTROL_CLOCK]);
+
+            const bool clock_dragging = dragging(CONTROL_CLOCK);
+
+            if (editing_ || clock_dragging) {
+                const float pad = 3.0f;
+                const float thickness = 1.3f;
+                const float left = clock_cx - half_w - pad;
+                const float right = clock_cx + half_w + pad;
+                const float top = clock_cy - half_h - pad;
+                const float bottom = clock_cy + half_h + pad;
+                const Color outline =
+                    clock_dragging ? kGlow : VectorPainter::fade(kRule, 0.85f);
+
+                VectorPainter::rect(left, top, right, top + thickness, outline);
+                VectorPainter::rect(left, bottom - thickness, right, bottom, outline);
+                VectorPainter::rect(left, top, left + thickness, bottom, outline);
+                VectorPainter::rect(right - thickness, top, right, bottom, outline);
+            }
+
+            clock_date_.draw(Point<int16_t>(
+                g.clock.x(),
+                static_cast<int16_t>(g.clock.y() - 9 + clock_date_offset_)));
+            clock_time_.draw(Point<int16_t>(
+                g.clock.x(),
+                static_cast<int16_t>(g.clock.y() + 9 + clock_time_offset_)));
         }
 
         if (!visible_) {
             return;
         }
 
-        ColorCircle stick_ring(0, 0, g.stick_radius, Color::Name::WHITE, 0.30f);
-        stick_ring.draw(g.stick);
-        ColorCircle stick_fill(0,
-                               0,
-                               static_cast<int16_t>(g.stick_radius - 2),
-                               Color::Name::BLACK,
-                               0.35f);
-        stick_fill.draw(g.stick);
+        const float left_stick_alpha =
+            editing_ && hidden_[CONTROL_LEFT_STICK] ? 0.30f : opacity_[CONTROL_LEFT_STICK];
+        const float right_stick_alpha =
+            editing_ && hidden_[CONTROL_RIGHT_STICK] ? 0.30f : opacity_[CONTROL_RIGHT_STICK];
 
-        const Point<int16_t> thumb = g.stick + thumb_offset_;
-        ColorCircle knob(0,
-                         0,
-                         kThumbRadius,
-                         Color::Name::WHITE,
-                         stick_held_ ? 0.75f : 0.55f);
-        knob.draw(thumb);
-        ColorCircle knob_inner(0,
-                               0,
-                               static_cast<int16_t>(kThumbRadius - 6),
-                               Color::Name::BLACK,
-                               0.18f);
-        knob_inner.draw(thumb);
+        if (editing_ || !hidden_[CONTROL_LEFT_STICK]) {
+            draw_stick(g.stick,
+                       g.stick + thumb_offset_,
+                       static_cast<float>(g.stick_radius),
+                       stick_held_,
+                       left_stick_alpha);
+        }
+
+        if (editing_ || !hidden_[CONTROL_RIGHT_STICK]) {
+            draw_stick(g.right_stick,
+                       g.right_stick + right_thumb_offset_,
+                       static_cast<float>(g.right_stick_radius),
+                       right_stick_held_,
+                       right_stick_alpha);
+        }
+
+        auto highlight = [this, &dragging](uint8_t control) {
+            return dragging(control) || popup_control_ == control
+                       ? kGlow
+                       : VectorPainter::fade(kRule, 0.85f);
+        };
+
+        if (editing_) {
+            VectorPainter::ring(static_cast<float>(g.stick.x()),
+                                static_cast<float>(g.stick.y()),
+                                static_cast<float>(g.stick_radius) + 4.0f,
+                                1.3f,
+                                highlight(CONTROL_LEFT_STICK));
+            VectorPainter::ring(static_cast<float>(g.right_stick.x()),
+                                static_cast<float>(g.right_stick.y()),
+                                static_cast<float>(g.right_stick_radius) + 4.0f,
+                                1.3f,
+                                highlight(CONTROL_RIGHT_STICK));
+        }
 
         for (size_t i = 0; i < BUTTON_COUNT; ++i) {
+            const uint8_t control = layout_control(static_cast<ButtonIndex>(i));
+
+            if (!editing_ && hidden_[control]) {
+                continue;
+            }
+
             const ButtonGeometry &button = g.buttons[i];
             const bool held = button_held_[i];
+            const float cx = static_cast<float>(button.center.x());
+            const float cy = static_cast<float>(button.center.y());
+            const float r = held ? static_cast<float>(button.radius) * 0.95f
+                                 : static_cast<float>(button.radius);
+            const float alpha =
+                editing_ && hidden_[control] ? 0.30f : opacity_[control];
 
-            ColorCircle ring(0,
-                             0,
-                             static_cast<int16_t>(button.radius + 2),
-                             Color::Name::WHITE,
-                             held ? 0.85f : 0.30f);
-            ring.draw(button.center);
-            ColorCircle fill(0,
-                             0,
-                             button.radius,
-                             held ? Color::Name::WHITE : Color::Name::BLACK,
-                             held ? 0.35f : 0.45f);
-            fill.draw(button.center);
+            draw_disc(cx, cy, r, held, alpha);
+
+            if (editing_) {
+                VectorPainter::ring(cx,
+                                    cy,
+                                    static_cast<float>(button.radius) + 4.0f,
+                                    1.3f,
+                                    highlight(control));
+            }
 
             if (const Icon *icon = button_icons_[i].get()) {
-                icon->draw(button.center - Point<int16_t>(16, 16));
+                icon->draw(button.center - Point<int16_t>(16, 16), alpha);
+            } else if (i <= BTN_DPAD_LEFT) {
+                draw_dpad_arrow(cx,
+                                cy,
+                                static_cast<int>(i),
+                                r,
+                                VectorPainter::fade(held ? kRule : kGlyph, alpha));
+            } else if (i == BTN_START) {
+                draw_menu_icon(cx,
+                               cy,
+                               r,
+                               VectorPainter::fade(held ? kRule : kGlyph, alpha));
             } else {
-                const Text &label = button_labels_[i];
-                label.draw(button.center + Point<int16_t>(0, -label.height() / 2));
+                const Text &label = held ? label_hot_[i] : label_normal_[i];
+                label.draw(DrawArgument(
+                    button.center + Point<int16_t>(0, label_offsets_[i]), alpha));
             }
+        }
+
+        if (editing_) {
+            const int16_t width = Constants::Constants::get().get_ui_viewwidth();
+            const int16_t text_width = edit_hint_.width();
+            const int16_t text_height = edit_hint_.height();
+            const float center_x = static_cast<float>(width) * 0.5f;
+            const float top = 10.0f;
+            const float bottom = top + static_cast<float>(text_height) + 6.0f;
+
+            VectorPainter::rect(center_x - static_cast<float>(text_width) * 0.5f - 10.0f,
+                                top,
+                                center_x + static_cast<float>(text_width) * 0.5f + 10.0f,
+                                bottom,
+                                kHintPlate);
+            edit_hint_.draw(Point<int16_t>(
+                static_cast<int16_t>(center_x),
+                static_cast<int16_t>((top + bottom) * 0.5f + edit_hint_offset_)));
+        }
+
+        if (editing_) {
+            const ClockAlphaLayout c = clock_alpha_layout(g);
+
+            fill_rect(c.left - 1.2f,
+                      c.top - 1.2f,
+                      c.left + c.width + 1.2f,
+                      c.top + c.height + 1.2f,
+                      kRim);
+            fill_rect(c.left,
+                      c.top,
+                      c.left + c.width,
+                      c.top + c.height,
+                      kFace);
+
+            clock_alpha_label_.draw(Point<int16_t>(
+                static_cast<int16_t>(c.left + c.width * 0.5f),
+                static_cast<int16_t>(c.top + 12.0f + clock_alpha_offset_)));
+
+            fill_rect(c.track_left - 1.0f,
+                      c.track_top - 1.0f,
+                      c.track_right + 1.0f,
+                      c.track_bottom + 1.0f,
+                      kRim);
+            fill_rect(c.track_left,
+                      c.track_top,
+                      c.track_right,
+                      c.track_bottom,
+                      kTrack);
+
+            const float knob_x =
+                c.track_left
+                + std::clamp(opacity_[CONTROL_CLOCK], 0.0f, 1.0f)
+                      * (c.track_right - c.track_left);
+            const float mid_y = (c.track_top + c.track_bottom) * 0.5f;
+
+            if (knob_x > c.track_left) {
+                fill_rect(c.track_left, c.track_top, knob_x, c.track_bottom, kSky);
+            }
+
+            fill_rect(knob_x - 4.2f, mid_y - 7.2f, knob_x + 4.2f, mid_y + 7.2f, kRim);
+            fill_rect(knob_x - 3.0f, mid_y - 6.0f, knob_x + 3.0f, mid_y + 6.0f, kFace);
+        }
+
+        if (editing_ && popup_control_ >= 0 && popup_control_ < CONTROL_CLOCK) {
+            const PopupLayout p = popup_layout(g);
+
+            fill_rect(p.left, p.top, p.left + p.width, p.top + p.height, kRim);
+            fill_rect(p.left + 1.5f,
+                      p.top + 1.5f,
+                      p.left + p.width - 1.5f,
+                      p.top + p.height - 1.5f,
+                      kFace);
+            fill_rect(p.left + 10.0f,
+                      p.top + 28.0f,
+                      p.left + p.width - 10.0f,
+                      p.top + 29.0f,
+                      kTrack);
+
+            popup_title_.draw(Point<int16_t>(
+                static_cast<int16_t>(p.left + 12.0f),
+                static_cast<int16_t>(p.top + 16.0f + popup_title_offset_)));
+
+            const bool hidden = hidden_[popup_control_];
+            fill_rect(p.toggle_left, p.toggle_top, p.toggle_right, p.toggle_bottom, kRim);
+            fill_rect(p.toggle_left + 1.2f,
+                      p.toggle_top + 1.2f,
+                      p.toggle_right - 1.2f,
+                      p.toggle_bottom - 1.2f,
+                      hidden ? kPressedFace : kRule);
+            popup_toggle_.draw(Point<int16_t>(
+                static_cast<int16_t>((p.toggle_left + p.toggle_right) * 0.5f),
+                static_cast<int16_t>(
+                    (p.toggle_top + p.toggle_bottom) * 0.5f + popup_toggle_offset_)));
+
+            popup_opacity_.draw(Point<int16_t>(
+                static_cast<int16_t>(p.left + 12.0f),
+                static_cast<int16_t>(p.top + 71.0f + popup_opacity_offset_)));
+
+            fill_rect(p.slider_left - 1.2f,
+                      p.slider_top - 1.2f,
+                      p.slider_right + 1.2f,
+                      p.slider_bottom + 1.2f,
+                      kRim);
+            fill_rect(p.slider_left,
+                      p.slider_top,
+                      p.slider_right,
+                      p.slider_bottom,
+                      kTrack);
+
+            const float span = p.slider_right - p.slider_left;
+            const float t = std::clamp(
+                (opacity_[popup_control_] - kMinOpacity) / (1.0f - kMinOpacity),
+                0.0f,
+                1.0f);
+            const float knob_x = p.slider_left + t * span;
+            const float mid_y = (p.slider_top + p.slider_bottom) * 0.5f;
+
+            if (knob_x > p.slider_left) {
+                fill_rect(p.slider_left, p.slider_top, knob_x, p.slider_bottom, kSky);
+            }
+
+            fill_rect(knob_x - 5.2f, mid_y - 9.2f, knob_x + 5.2f, mid_y + 9.2f, kRim);
+            fill_rect(knob_x - 4.0f, mid_y - 8.0f, knob_x + 4.0f, mid_y + 8.0f, kFace);
         }
     }
 
@@ -270,7 +1132,7 @@ namespace ms {
 
         // A gesture whose end was never delivered (or a new finger reusing its id) starts over.
         if (iter != touches_.end() && phase == GLFMTouchPhaseBegan) {
-            release_touch(iter->second);
+            release_touch(iter->second, true);
             touches_.erase(iter);
             iter = touches_.end();
         }
@@ -280,13 +1142,49 @@ namespace ms {
 
             switch (phase) {
                 case GLFMTouchPhaseMoved:
-                    if (touch.kind == TouchKind::STICK && visible_ && in_game()) {
+                    if (touch.kind == TouchKind::PENDING && editing_ && in_game()) {
+                        const int dx = position.x() - touch.origin_x;
+                        const int dy = position.y() - touch.origin_y;
+
+                        if (std::abs(dx) > kEditDragThreshold
+                            || std::abs(dy) > kEditDragThreshold) {
+                            touch.kind = TouchKind::DRAG;
+                            move_drag(touch, position);
+                        }
+                    } else if (touch.kind == TouchKind::SLIDER && editing_ && in_game()) {
+                        if (popup_control_ >= 0 && popup_control_ < CONTROL_CLOCK) {
+                            const PopupLayout p = popup_layout(geometry());
+                            set_popup_opacity(p, static_cast<float>(position.x()));
+                        }
+                    } else if (touch.kind == TouchKind::CLOCK_SLIDER && editing_
+                               && in_game()) {
+                        const ClockAlphaLayout c = clock_alpha_layout(geometry());
+                        set_clock_opacity(c, static_cast<float>(position.x()));
+                    } else if (touch.kind == TouchKind::CLOCK && in_game()) {
+                        const int dx = position.x() - touch.origin_x;
+                        const int dy = position.y() - touch.origin_y;
+
+                        if (std::abs(dx) > kClockDragThreshold
+                            || std::abs(dy) > kClockDragThreshold) {
+                            clock_touch_ = -1;
+                            clock_held_ = false;
+                            clock_long_fired_ = false;
+                            touch.kind = TouchKind::DRAG;
+                            touch.button = CONTROL_CLOCK;
+                            move_drag(touch, position);
+                        }
+                    } else if (touch.kind == TouchKind::DRAG && in_game()
+                               && (editing_ || touch.button == CONTROL_CLOCK)) {
+                        move_drag(touch, position);
+                    } else if (touch.kind == TouchKind::STICK && visible_ && in_game()) {
                         update_stick(geometry(), position);
+                    } else if (touch.kind == TouchKind::RSTICK && visible_ && in_game()) {
+                        update_right_stick(geometry(), position);
                     }
                     break;
                 case GLFMTouchPhaseEnded:
                 case GLFMTouchPhaseCancelled:
-                    release_touch(touch);
+                    release_touch(touch, phase != GLFMTouchPhaseEnded);
                     touches_.erase(iter);
                     break;
                 default:
@@ -312,16 +1210,98 @@ namespace ms {
 
         const Geometry g = geometry();
 
-        if (hit_gear(g, position)) {
-            if (gear_touch_ >= 0) {
+        if (editing_ && popup_control_ >= 0 && popup_control_ < CONTROL_CLOCK) {
+            const PopupLayout p = popup_layout(g);
+            const float px = static_cast<float>(position.x());
+            const float py = static_cast<float>(position.y());
+
+            if (px >= p.toggle_left && px <= p.toggle_right
+                && py >= p.toggle_top && py <= p.toggle_bottom) {
+                toggle_popup_hidden();
                 touches_[touch_id] = {TouchKind::IGNORE, 0};
-            } else {
-                gear_touch_ = touch_id;
-                gear_held_ = true;
-                touches_[touch_id] = {TouchKind::GEAR, 0};
-                toggle();
+                return true;
             }
 
+            if (px >= p.slider_left - 8.0f && px <= p.slider_right + 8.0f
+                && py >= p.slider_top - 10.0f && py <= p.slider_bottom + 10.0f) {
+                touches_[touch_id] = {TouchKind::SLIDER, 0};
+                set_popup_opacity(p, px);
+                return true;
+            }
+
+            if (px >= p.left && px <= p.left + p.width && py >= p.top
+                && py <= p.top + p.height) {
+                touches_[touch_id] = {TouchKind::IGNORE, 0};
+                return true;
+            }
+
+            close_popup();
+        }
+
+        if (editing_) {
+            const ClockAlphaLayout c = clock_alpha_layout(g);
+            const float px = static_cast<float>(position.x());
+            const float py = static_cast<float>(position.y());
+
+            if (px >= c.left - 1.2f && px <= c.left + c.width + 1.2f
+                && py >= c.top - 1.2f && py <= c.top + c.height + 1.2f) {
+                touches_[touch_id] = {TouchKind::CLOCK_SLIDER, 0};
+                set_clock_opacity(c, px);
+                return true;
+            }
+        }
+
+        if (hit_clock(g, position)) {
+            if (clock_touch_ >= 0) {
+                touches_[touch_id] = {TouchKind::IGNORE, 0};
+            } else {
+                clock_touch_ = touch_id;
+                clock_held_ = true;
+                clock_long_fired_ = false;
+                clock_press_time_ = std::chrono::steady_clock::now();
+                touches_[touch_id] = {
+                    TouchKind::CLOCK,
+                    0,
+                    static_cast<int16_t>(g.clock.x() - position.x()),
+                    static_cast<int16_t>(g.clock.y() - position.y()),
+                    static_cast<int16_t>(position.x()),
+                    static_cast<int16_t>(position.y())
+                };
+            }
+
+            return true;
+        }
+
+        if (editing_) {
+            const int control = hit_edit_control(g, position);
+
+            if (control >= 0) {
+                bool busy = false;
+
+                for (const auto &entry : touches_) {
+                    if ((entry.second.kind == TouchKind::DRAG
+                         || entry.second.kind == TouchKind::PENDING)
+                        && entry.second.button == control) {
+                        busy = true;
+                        break;
+                    }
+                }
+
+                if (!busy) {
+                    const Point<int16_t> center = control_center(g, control);
+                    touches_[touch_id] = {
+                        TouchKind::PENDING,
+                        static_cast<uint8_t>(control),
+                        static_cast<int16_t>(center.x() - position.x()),
+                        static_cast<int16_t>(center.y() - position.y()),
+                        static_cast<int16_t>(position.x()),
+                        static_cast<int16_t>(position.y())
+                    };
+                    return true;
+                }
+            }
+
+            touches_[touch_id] = {TouchKind::IGNORE, 0};
             return true;
         }
 
@@ -354,6 +1334,17 @@ namespace ms {
             return true;
         }
 
+        if (hit_right_stick(g, position)) {
+            if (right_stick_held_) {
+                touches_[touch_id] = {TouchKind::IGNORE, 0};
+            } else {
+                touches_[touch_id] = {TouchKind::RSTICK, 0};
+                update_right_stick(g, position);
+            }
+
+            return true;
+        }
+
         return false;
     }
 
@@ -364,37 +1355,72 @@ namespace ms {
     void VirtualGamepad::reset() {
         release_inputs();
         visible_ = false;
-        gear_held_ = false;
-        gear_touch_ = -1;
+        editing_ = false;
+        clock_held_ = false;
+        clock_long_fired_ = false;
+        clock_touch_ = -1;
+        popup_control_ = -1;
 
         for (auto &entry : touches_) {
             entry.second.kind = TouchKind::IGNORE;
         }
     }
 
-    bool VirtualGamepad::hit_gear(const Geometry &g, Point<int16_t> pos) const {
-        const int16_t width =
-            gear_normal_.is_valid() ? gear_normal_.width() : kGearFallbackWidth;
-        const int16_t height =
-            gear_normal_.is_valid() ? gear_normal_.height() : kGearFallbackHeight;
+    bool VirtualGamepad::hit_clock(const Geometry &g, Point<int16_t> pos) const {
+        const int16_t half_w = kClockWidth / 2 + kHitPadding;
+        const int16_t half_h = kClockHeight / 2 + kHitPadding;
 
-        return pos.x() >= g.gear.x() - kHitPadding
-               && pos.x() <= g.gear.x() + width + kHitPadding
-               && pos.y() >= g.gear.y() - kHitPadding
-               && pos.y() <= g.gear.y() + height + kHitPadding;
+        return std::abs(pos.x() - g.clock.x()) <= half_w
+               && std::abs(pos.y() - g.clock.y()) <= half_h;
     }
 
     bool VirtualGamepad::hit_stick(const Geometry &g, Point<int16_t> pos) const {
-        return inside_circle(pos, g.stick, g.stick_radius + kHitPadding);
+        return !hidden_[CONTROL_LEFT_STICK]
+               && inside_circle(pos, g.stick, g.stick_radius + kHitPadding);
+    }
+
+    bool VirtualGamepad::hit_right_stick(const Geometry &g, Point<int16_t> pos) const {
+        return !hidden_[CONTROL_RIGHT_STICK]
+               && inside_circle(pos, g.right_stick, g.right_stick_radius + kHitPadding);
     }
 
     int VirtualGamepad::hit_button(const Geometry &g, Point<int16_t> pos) const {
         for (size_t i = 0; i < BUTTON_COUNT; ++i) {
+            if (hidden_[layout_control(static_cast<ButtonIndex>(i))]) {
+                continue;
+            }
+
             if (inside_circle(pos,
                               g.buttons[i].center,
                               g.buttons[i].radius + kHitPadding)) {
                 return static_cast<int>(i);
             }
+        }
+
+        return -1;
+    }
+
+    int VirtualGamepad::hit_edit_control(const Geometry &g, Point<int16_t> pos) const {
+        for (size_t i = BUTTON_COUNT; i-- > 0;) {
+            if (inside_circle(pos,
+                              g.buttons[i].center,
+                              g.buttons[i].radius + kHitPadding)) {
+                return static_cast<int>(layout_control(static_cast<ButtonIndex>(i)));
+            }
+        }
+
+        // Hidden controls keep a ghost in edit mode so they can be selected and shown again,
+        // so the gameplay visibility checks in hit_stick/hit_right_stick must not apply here.
+        if (inside_circle(pos, g.stick, g.stick_radius + kHitPadding)) {
+            return CONTROL_LEFT_STICK;
+        }
+
+        if (inside_circle(pos, g.right_stick, g.right_stick_radius + kHitPadding)) {
+            return CONTROL_RIGHT_STICK;
+        }
+
+        if (hit_clock(g, pos)) {
+            return CONTROL_CLOCK;
         }
 
         return -1;
@@ -408,6 +1434,122 @@ namespace ms {
         } else {
             update();
         }
+    }
+
+    void VirtualGamepad::enter_edit_mode() {
+        editing_ = true;
+        visible_ = true;
+        release_inputs();
+    }
+
+    void VirtualGamepad::exit_edit_mode() {
+        if (!editing_) {
+            return;
+        }
+
+        editing_ = false;
+        clock_long_fired_ = false;
+        popup_control_ = -1;
+
+        for (auto &entry : touches_) {
+            if (entry.second.kind == TouchKind::DRAG
+                || entry.second.kind == TouchKind::PENDING
+                || entry.second.kind == TouchKind::SLIDER
+                || entry.second.kind == TouchKind::CLOCK_SLIDER) {
+                entry.second.kind = TouchKind::IGNORE;
+            }
+        }
+
+        save_layout();
+        save_style();
+    }
+
+    void VirtualGamepad::move_drag(const TouchState &touch, Point<int16_t> position) {
+        const Geometry base = base_geometry();
+        const Point<int16_t> target(
+            static_cast<int16_t>(position.x() + touch.grab_x),
+            static_cast<int16_t>(position.y() + touch.grab_y));
+
+        if (touch.button == CONTROL_CLOCK) {
+            const Point<int16_t> clamped =
+                clamp_box(target, kClockWidth / 2, kClockHeight / 2);
+            offsets_[CONTROL_CLOCK] = clamped - base.clock;
+        } else if (touch.button == CONTROL_LEFT_STICK) {
+            const Point<int16_t> clamped = clamp_center(target, kStickRadius);
+            offsets_[CONTROL_LEFT_STICK] = clamped - base.stick;
+            thumb_offset_ = Point<int16_t>(0, 0);
+        } else if (touch.button == CONTROL_RIGHT_STICK) {
+            const Point<int16_t> clamped = clamp_center(target, kRightStickRadius);
+            offsets_[CONTROL_RIGHT_STICK] = clamped - base.right_stick;
+            right_thumb_offset_ = Point<int16_t>(0, 0);
+        } else {
+            const int button = button_for_control(touch.button);
+
+            if (button < 0) {
+                return;
+            }
+
+            const Point<int16_t> clamped =
+                clamp_center(target, kButtonLayouts[button].radius);
+            offsets_[touch.button] = clamped - base.buttons[button].center;
+        }
+    }
+
+    void VirtualGamepad::load_layout() {
+        const std::string stored = Setting<VirtualGamepadLayout>::get().load();
+        std::istringstream stream(stored);
+        std::string entry;
+
+        while (std::getline(stream, entry, ';')) {
+            const size_t equals = entry.find('=');
+
+            if (equals == std::string::npos) {
+                continue;
+            }
+
+            std::istringstream head(entry.substr(0, equals));
+            int control = -1;
+
+            if (!(head >> control) || control < 0 || control >= CONTROL_COUNT) {
+                continue;
+            }
+
+            std::istringstream body(entry.substr(equals + 1));
+            int dx = 0;
+            int dy = 0;
+
+            if (!(body >> dx)) {
+                continue;
+            }
+
+            body.ignore(1);
+
+            if (!(body >> dy)) {
+                continue;
+            }
+
+            offsets_[control] = Point<int16_t>(
+                static_cast<int16_t>(std::clamp(dx, -32000, 32000)),
+                static_cast<int16_t>(std::clamp(dy, -32000, 32000)));
+        }
+    }
+
+    void VirtualGamepad::save_layout() const {
+        std::string stored;
+
+        for (uint8_t control = 0; control < CONTROL_COUNT; ++control) {
+            const Point<int16_t> &offset = offsets_[control];
+
+            if (offset.x() == 0 && offset.y() == 0) {
+                continue;
+            }
+
+            stored += std::to_string(control) + '=' + std::to_string(offset.x()) + ','
+                      + std::to_string(offset.y()) + ';';
+        }
+
+        Setting<VirtualGamepadLayout>::get().save(stored);
+        Configuration::get().save();
     }
 
     void VirtualGamepad::press_button(uint8_t index) {
@@ -453,6 +1595,41 @@ namespace ms {
         Gamepad::get().set_virtual_stick(axis_x, axis_y);
     }
 
+    void VirtualGamepad::update_right_stick(const Geometry &g, Point<int16_t> pos) {
+        float dx = static_cast<float>(pos.x() - g.right_stick.x());
+        float dy = static_cast<float>(pos.y() - g.right_stick.y());
+        const float distance = std::hypot(dx, dy);
+
+        if (distance > static_cast<float>(g.right_stick_radius)) {
+            const float scale = static_cast<float>(g.right_stick_radius) / distance;
+            dx *= scale;
+            dy *= scale;
+        }
+
+        right_thumb_offset_ = Point<int16_t>(static_cast<int16_t>(std::lround(dx)),
+                                             static_cast<int16_t>(std::lround(dy)));
+
+        const double reach = static_cast<double>(g.right_stick_radius) * kStickReach;
+        const double axis_x = std::clamp(static_cast<double>(dx) / reach, -1.0, 1.0);
+        const double axis_y = std::clamp(static_cast<double>(dy) / reach, -1.0, 1.0);
+
+        if (!right_stick_held_ && std::hypot(axis_x, axis_y) > Constants::STICK_DEADZONE) {
+            NativeChat::sink();
+        }
+
+        right_stick_held_ = true;
+        Gamepad::get().set_right_stick(axis_x, axis_y);
+    }
+
+    void VirtualGamepad::reset_right_stick() {
+        right_thumb_offset_ = Point<int16_t>(0, 0);
+
+        if (right_stick_held_) {
+            right_stick_held_ = false;
+            Gamepad::get().set_right_stick(0.0, 0.0);
+        }
+    }
+
     void VirtualGamepad::reset_stick() {
         thumb_offset_ = Point<int16_t>(0, 0);
 
@@ -464,6 +1641,7 @@ namespace ms {
 
     void VirtualGamepad::release_inputs() {
         reset_stick();
+        reset_right_stick();
 
         for (uint8_t i = 0; i < BUTTON_COUNT; ++i) {
             release_button(i);
@@ -471,23 +1649,56 @@ namespace ms {
 
         for (auto &entry : touches_) {
             if (entry.second.kind == TouchKind::STICK
-                || entry.second.kind == TouchKind::BUTTON) {
+                || entry.second.kind == TouchKind::RSTICK
+                || entry.second.kind == TouchKind::BUTTON
+                || entry.second.kind == TouchKind::PENDING
+                || entry.second.kind == TouchKind::SLIDER
+                || entry.second.kind == TouchKind::CLOCK_SLIDER
+                || entry.second.kind == TouchKind::DRAG) {
                 entry.second.kind = TouchKind::IGNORE;
             }
         }
     }
 
-    void VirtualGamepad::release_touch(const TouchState &touch) {
+    void VirtualGamepad::release_touch(const TouchState &touch, bool cancelled) {
         switch (touch.kind) {
-            case TouchKind::GEAR:
-                gear_held_ = false;
-                gear_touch_ = -1;
+            case TouchKind::PENDING:
+                if (!cancelled) {
+                    select_control(touch.button);
+                }
                 break;
+            case TouchKind::SLIDER:
+            case TouchKind::CLOCK_SLIDER:
+                save_style();
+                break;
+            case TouchKind::CLOCK: {
+                clock_held_ = false;
+                clock_touch_ = -1;
+                const bool was_long = clock_long_fired_;
+                clock_long_fired_ = false;
+
+                if (cancelled || was_long) {
+                    break;
+                }
+
+                if (editing_) {
+                    exit_edit_mode();
+                } else {
+                    toggle();
+                }
+                break;
+            }
             case TouchKind::STICK:
                 reset_stick();
                 break;
+            case TouchKind::RSTICK:
+                reset_right_stick();
+                break;
             case TouchKind::BUTTON:
                 release_button(touch.button);
+                break;
+            case TouchKind::DRAG:
+                save_layout();
                 break;
             default:
                 break;

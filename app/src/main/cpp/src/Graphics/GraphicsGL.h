@@ -35,6 +35,13 @@ namespace ms {
         friend class PanelRenderer;
 
     public:
+        // A triangle vertex for solid-colour vector shapes. texpos stays zero so the shader takes
+        // the plain colour path; coordinates are in the active pass's layout space.
+        struct MeshVertex {
+            float coord[4];
+            Color color;
+        };
+
         GraphicsGL();
 
         // Initialize all resources
@@ -130,6 +137,18 @@ namespace ms {
                             float green,
                             float blue,
                             float alpha);
+
+        // Draw a triangle filled with per-vertex colors. The shapes queued this way are submitted
+        // before the pass's textured quads, so pictures and lettering stay on top of them.
+        void draw_mesh_triangle(float ax,
+                                float ay,
+                                const Color &ca,
+                                float bx,
+                                float by,
+                                const Color &cb,
+                                float cx,
+                                float cy,
+                                const Color &cc);
 
 #ifdef MS_DEBUG_HITBOXES
         // Draw a two-logical-pixel hitbox edge in view-space coordinates.
@@ -523,6 +542,8 @@ namespace ms {
 
         std::vector<Quad>& batch_text_quads();
 
+        std::vector<MeshVertex>& batch_mesh();
+
         // Submit one batch, mapping its coordinates onto a screen of the given size.
         void flush_batch(const std::vector<Quad> &quads,
                          const std::vector<Circle> &circles,
@@ -541,10 +562,17 @@ namespace ms {
         // with the first geometry run.
         void flush_ui(const std::vector<Quad> &quads,
                       const std::vector<Circle> &circles,
+                      const std::vector<MeshVertex> &mesh,
                       int16_t layout_width,
                       int16_t layout_height,
                       int16_t target_width,
                       int16_t target_height);
+
+        // Submit one triangle mesh with its own vertex layout, then restore the Quad layout the
+        // rest of the batch expects.
+        void submit_mesh(const std::vector<MeshVertex> &mesh,
+                         int16_t screen_width,
+                         int16_t screen_height);
 
         // One glDrawArrays of quads, with the vertices held in a vector rather than a batch, so a run
         // of a mixed batch can be submitted on its own.
@@ -563,6 +591,7 @@ namespace ms {
 
         std::vector<Quad> quads_;
         std::vector<Circle> circles_;
+        std::vector<MeshVertex> mesh_;
 
         // Text is batched apart from everything else. Its vertices are in the target's own device
         // pixels while every other quad is in the pass's logical pixels, so the two need a different

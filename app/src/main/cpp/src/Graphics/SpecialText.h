@@ -65,6 +65,43 @@ struct OutlinedText {
     int16_t width() const { return inner.width(); }
 };
 
+struct StrokeOutlinedText {
+    Text outline;
+    Text inner;
+
+    StrokeOutlinedText(Text::Font inner_font,
+                       Text::Font outline_font,
+                       Text::Alignment alignment,
+                       Color::Name innerColor,
+                       Color::Name outerColor) :
+        outline(Text(outline_font, alignment, outerColor)),
+        inner(Text(inner_font, alignment, innerColor)) {}
+
+    StrokeOutlinedText() = default;
+
+    void draw(Point<int16_t> parentpos) const {
+        draw(parentpos, 1.0f);
+    }
+
+    void draw(Point<int16_t> parentpos, float opacity) const {
+        if (opacity <= 0.0f) {
+            return;
+        }
+
+        outline.draw(DrawArgument(parentpos, opacity));
+        inner.draw(DrawArgument(parentpos, opacity));
+    }
+
+    void change_text(const std::string &text) {
+        outline.change_text(text);
+        inner.change_text(text);
+    }
+
+    void change_color(Color::Name color) { inner.change_color(color); }
+
+    int16_t width() const { return inner.width(); }
+};
+
 struct ShadowText {
     Text top;
     Text shadow;

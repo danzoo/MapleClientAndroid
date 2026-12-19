@@ -16,28 +16,32 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <cstdint>
+#include <ctime>
 #include <memory>
+#include <string>
 #include <unordered_map>
 
 #include "glfm.h"
 
+#include "../Graphics/SpecialText.h"
 #include "../Graphics/Text.h"
-#include "../Graphics/Texture.h"
 #include "../Template/Point.h"
 #include "../Template/Singleton.h"
 #include "Components/Icon.h"
 #include "GamepadConfig.h"
 
 namespace ms {
-    // The on-screen controller. A small gear in the top-right corner toggles a thumbstick at the
-    // lower left and the face buttons plus Select over the right side, kept clear of the status
-    // bar and the quick-slot strip along its bottom. Every control feeds the same Gamepad slots a
-    // physical controller does, so the player's bindings and the held-input and dialog behaviour
-    // come along with it.
+    // The on-screen controller. A small clock box in the top-right corner toggles a left thumbstick
+    // at the lower left, a right thumbstick in the open middle-right, the d-pad, the face buttons,
+    // the shoulders and Start/Select/L3/R3, kept clear of the status bar and the quick-slot strip
+    // along its bottom. Every control feeds the same Gamepad slots a physical controller does (the
+    // right stick feeds the RS directions), so the player's bindings and the held-input and dialog
+    // behaviour come along with it.
     class VirtualGamepad : public Singleton<VirtualGamepad> {
     public:
-        static constexpr size_t BUTTON_COUNT = 13;
+        static constexpr size_t BUTTON_COUNT = 16;
 
         VirtualGamepad();
 
@@ -56,6 +60,9 @@ namespace ms {
         // Back to closed and idle, as when the login screen comes back.
         void reset();
 
+        // True while the layout editor is open (a long press on the clock box enters it).
+        bool editing() const { return editing_; }
+
     private:
         enum ButtonIndex : uint8_t {
             BTN_DPAD_UP,
@@ -71,7 +78,20 @@ namespace ms {
             BTN_A,
             BTN_B,
             BTN_SELECT,
+            BTN_START,
+            BTN_L3,
+            BTN_R3,
         };
+
+        // Control ids of the saved layout. The original buttons keep their indices and the left
+        // stick stays at 13 as it was before the later buttons arrived.
+        static constexpr uint8_t CONTROL_LEFT_STICK = 13;
+        static constexpr uint8_t CONTROL_START = 14;
+        static constexpr uint8_t CONTROL_L3 = 15;
+        static constexpr uint8_t CONTROL_R3 = 16;
+        static constexpr uint8_t CONTROL_RIGHT_STICK = 17;
+        static constexpr uint8_t CONTROL_CLOCK = 18;
+        static constexpr uint8_t CONTROL_COUNT = 19;
 
         struct ButtonGeometry {
             Point<int16_t> center;
@@ -79,45 +99,147 @@ namespace ms {
         };
 
         struct Geometry {
-            Point<int16_t> gear;
+            Point<int16_t> clock;
             Point<int16_t> stick;
             int16_t stick_radius;
+            Point<int16_t> right_stick;
+            int16_t right_stick_radius;
             std::array<ButtonGeometry, BUTTON_COUNT> buttons;
         };
 
-        enum class TouchKind : uint8_t { NONE, IGNORE, GEAR, STICK, BUTTON };
+        enum class TouchKind : uint8_t {
+            NONE,
+            IGNORE,
+            CLOCK,
+            STICK,
+            RSTICK,
+            BUTTON,
+            PENDING,
+            DRAG,
+            SLIDER,
+            CLOCK_SLIDER
+        };
 
         struct TouchState {
             TouchKind kind = TouchKind::NONE;
             uint8_t button = 0;
+            int16_t grab_x = 0;
+            int16_t grab_y = 0;
+            int16_t origin_x = 0;
+            int16_t origin_y = 0;
+        };
+
+        struct PopupLayout {
+            float left;
+            float top;
+            float width;
+            float height;
+            float toggle_left;
+            float toggle_top;
+            float toggle_right;
+            float toggle_bottom;
+            float slider_left;
+            float slider_right;
+            float slider_top;
+            float slider_bottom;
+        };
+
+        struct ClockAlphaLayout {
+            float left;
+            float top;
+            float width;
+            float height;
+            float track_left;
+            float track_right;
+            float track_top;
+            float track_bottom;
         };
 
         Geometry geometry() const;
+        Geometry base_geometry() const;
+        Point<int16_t> clamp_center(Point<int16_t> center, int16_t radius) const;
+        Point<int16_t> clamp_box(Point<int16_t> center,
+                                 int16_t half_width,
+                                 int16_t half_height) const;
 
-        bool hit_gear(const Geometry &g, Point<int16_t> pos) const;
+        bool hit_clock(const Geometry &g, Point<int16_t> pos) const;
         bool hit_stick(const Geometry &g, Point<int16_t> pos) const;
+        bool hit_right_stick(const Geometry &g, Point<int16_t> pos) const;
         int hit_button(const Geometry &g, Point<int16_t> pos) const;
+        int hit_edit_control(const Geometry &g, Point<int16_t> pos) const;
+
+        static uint8_t layout_control(ButtonIndex button);
+        static int button_for_control(int control);
+        static const char *control_name(int control);
+        Point<int16_t> control_center(const Geometry &g, int control) const;
+        int16_t control_radius(int control) const;
+        PopupLayout popup_layout(const Geometry &g) const;
+        ClockAlphaLayout clock_alpha_layout(const Geometry &g) const;
 
         void toggle();
+        void enter_edit_mode();
+        void exit_edit_mode();
+        void move_drag(const TouchState &touch, Point<int16_t> position);
+        void select_control(int control);
+        void close_popup();
+        void toggle_popup_hidden();
+        void set_popup_opacity(const PopupLayout &layout, float x);
+        void set_clock_opacity(const ClockAlphaLayout &layout, float x);
+        void update_popup_texts();
+        void update_clock_alpha_text();
+        void load_layout();
+        void save_layout() const;
+        void load_style();
+        void save_style() const;
+        void refresh_clock();
         void press_button(uint8_t index);
         void release_button(uint8_t index);
         void update_stick(const Geometry &g, Point<int16_t> pos);
+        void update_right_stick(const Geometry &g, Point<int16_t> pos);
         void reset_stick();
+        void reset_right_stick();
         void release_inputs();
-        void release_touch(const TouchState &touch);
+        void release_touch(const TouchState &touch, bool cancelled);
 
         bool visible_ = false;
-        bool gear_held_ = false;
+        bool clock_held_ = false;
+        bool clock_long_fired_ = false;
+        bool editing_ = false;
         bool stick_held_ = false;
-        int gear_touch_ = -1;
+        bool right_stick_held_ = false;
+        int clock_touch_ = -1;
+        std::chrono::steady_clock::time_point clock_press_time_{};
         std::array<bool, BUTTON_COUNT> button_held_ = {};
         Point<int16_t> thumb_offset_ = Point<int16_t>(0, 0);
+        Point<int16_t> right_thumb_offset_ = Point<int16_t>(0, 0);
+        std::array<Point<int16_t>, CONTROL_COUNT> offsets_ = {};
+        std::array<bool, CONTROL_COUNT> hidden_ = {};
+        std::array<float, CONTROL_COUNT> opacity_ = {};
+        int popup_control_ = -1;
 
         std::unordered_map<int, TouchState> touches_;
 
-        Texture gear_normal_;
-        Texture gear_open_;
-        std::array<Text, BUTTON_COUNT> button_labels_;
+        std::array<Text, BUTTON_COUNT> label_normal_;
+        std::array<Text, BUTTON_COUNT> label_hot_;
+        Text edit_hint_;
+        Text popup_title_;
+        Text popup_toggle_;
+        Text popup_opacity_;
+        Text clock_alpha_label_;
+        StrokeOutlinedText clock_date_;
+        StrokeOutlinedText clock_time_;
+        std::string clock_date_text_;
+        std::string clock_time_text_;
+        std::time_t clock_last_tick_ = 0;
+        mutable std::array<int16_t, BUTTON_COUNT> label_offsets_ = {};
+        mutable int16_t edit_hint_offset_ = 0;
+        mutable int16_t clock_date_offset_ = 0;
+        mutable int16_t clock_time_offset_ = 0;
+        mutable int16_t popup_title_offset_ = 0;
+        mutable int16_t popup_toggle_offset_ = 0;
+        mutable int16_t popup_opacity_offset_ = 0;
+        mutable int16_t clock_alpha_offset_ = 0;
+        mutable bool label_offsets_ready_ = false;
         std::array<Keyboard::Mapping, BUTTON_COUNT> button_mapping_;
         std::array<std::unique_ptr<Icon>, BUTTON_COUNT> button_icons_;
     };

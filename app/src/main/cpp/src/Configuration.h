@@ -431,6 +431,18 @@ struct GamepadBindings : public Configuration::StringEntry {
     GamepadBindings() : StringEntry("GamepadBindings", "") {}
 };
 
+// On-screen gamepad layout offsets from the default places, as "control=dx,dy;control=dx,dy".
+// Control indices follow the button order, with the movement stick last. Empty means defaults.
+struct VirtualGamepadLayout : public Configuration::StringEntry {
+    VirtualGamepadLayout() : StringEntry("VirtualGamepadLayout", "") {}
+};
+
+// On-screen gamepad control visibility and opacity: "control=hidden,percent;..." where hidden is
+// 1 or 0 and percent runs from 20 to 100. Empty means every control shown at full opacity.
+struct VirtualGamepadStyle : public Configuration::StringEntry {
+    VirtualGamepadStyle() : StringEntry("VirtualGamepadStyle", "") {}
+};
+
 // The default position of UIOptionMenu
 struct PosOPTIONMENU : public Configuration::PointEntry {
     PosOPTIONMENU() : PointEntry("PosUSERLIST", "(170, -1)") {}

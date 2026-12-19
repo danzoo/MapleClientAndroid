@@ -35,6 +35,11 @@ public:
         A18M,
         A11_PUHUI,
         A12_PUHUI,
+        A22B,
+        A28B,
+        A34B,
+        A13B_OUTLINE,
+        A15B_OUTLINE,
         NUM_FONTS
     };
 
@@ -48,6 +53,9 @@ public:
     // preview that is handed to the platform instead of being painted out of the glyph atlas carries
     // these with it, because the platform has to be told how big to letter the same words.
     static void metrics(Font id, float &px, bool &bold);
+
+    // Whether this font is painted as a platform-drawn outline (stroked glyphs) rather than fill.
+    static bool is_outline(Font id);
 
     // Family is independent of size and weight so both bubble layouts can share one font file.
     static FontFamily font_family(Font id);

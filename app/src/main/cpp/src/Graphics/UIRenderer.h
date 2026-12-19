@@ -45,6 +45,8 @@ public:
 
     std::vector<GraphicsGL::Circle> &circles() { return ui_circles_; }
 
+    std::vector<GraphicsGL::MeshVertex> &mesh() { return ui_mesh_; }
+
     // The size, in real surface pixels, of the letterboxed view box the interface is composited
     // over. Set every frame from Window::update_viewport. The interface target is built at this
     // size and its batch is mapped onto it from the UI_SCALE-smaller layout space, so the interface
@@ -60,7 +62,7 @@ public:
 
     // The composite step in GraphicsGL::end_scene reads these to blit the interface over the scene.
     bool empty() const {
-        return ui_quads_.empty() && ui_circles_.empty();
+        return ui_quads_.empty() && ui_circles_.empty() && ui_mesh_.empty();
     }
 
     GLuint texture() const { return ui_tex_; }
@@ -69,6 +71,7 @@ public:
     void clear() {
         ui_quads_.clear();
         ui_circles_.clear();
+        ui_mesh_.clear();
     }
 
 private:
@@ -78,6 +81,7 @@ private:
     // covers the text of a window opened earlier. GraphicsGL::flush_ui splits the run by Quad::text.
     std::vector<GraphicsGL::Quad> ui_quads_;
     std::vector<GraphicsGL::Circle> ui_circles_;
+    std::vector<GraphicsGL::MeshVertex> ui_mesh_;
 
     // Native surface size of the view box, fed in each frame; 0 until the first viewport update.
     int32_t native_width_ = 0;

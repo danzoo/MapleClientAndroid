@@ -27,6 +27,7 @@ namespace {
 JavaVM *g_vm = nullptr;
 jclass g_class = nullptr;          // global ref to openMapleClient/NativeText
 jmethodID g_rasterize = nullptr;   // static Bitmap rasterize(int, float, boolean, int, float[])
+jmethodID g_rasterize_outline = nullptr; // static Bitmap rasterizeOutlined(int, float, boolean, int, float, float[])
 jmethodID g_measure = nullptr;     // static float measure(int, float, boolean, int)
 
 JNIEnv *current_env() {
@@ -99,7 +100,7 @@ jclass load_helper_class(JNIEnv *env, ANativeActivity *activity) {
 }  // namespace
 
 bool AndroidText::init(GLFMDisplay *display) {
-    if (g_class && g_rasterize && g_measure) {
+    if (g_class && g_rasterize && g_rasterize_outline && g_measure) {
         return true;
     }
 
@@ -136,6 +137,15 @@ bool AndroidText::init(GLFMDisplay *display) {
         return false;
     }
 
+    g_rasterize_outline = env->GetStaticMethodID(g_class, "rasterizeOutlined",
+                                                 "(IFZIF[F)Landroid/graphics/Bitmap;");
+
+    if (!g_rasterize_outline) {
+        env->ExceptionClear();
+        __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, "rasterizeOutlined method not found");
+        return false;
+    }
+
     g_measure = env->GetStaticMethodID(g_class, "measure", "(IFZI)F");
 
     if (!g_measure) {
@@ -149,7 +159,8 @@ bool AndroidText::init(GLFMDisplay *display) {
 }
 
 bool AndroidText::available() {
-    return g_class != nullptr && g_rasterize != nullptr && g_measure != nullptr;
+    return g_class != nullptr && g_rasterize != nullptr && g_rasterize_outline != nullptr
+           && g_measure != nullptr;
 }
 
 bool AndroidText::measure(uint32_t codepoint,
@@ -258,6 +269,96 @@ bool AndroidText::rasterize(uint32_t codepoint,
 
     // The glyph is drawn white, so its coverage lives entirely in the alpha channel; read that and
     // drop the colour. stride guards against the bitmap being padded per row.
+    const uint8_t *base = static_cast<const uint8_t *>(pixels);
+
+    for (uint32_t y = 0; y < info.height; ++y) {
+        const uint32_t *row = reinterpret_cast<const uint32_t *>(base + y * info.stride);
+
+        for (uint32_t x = 0; x < info.width; ++x) {
+            out.alpha[static_cast<size_t>(y) * info.width + x] =
+                    static_cast<uint8_t>((row[x] >> 24) & 0xFF);
+        }
+    }
+
+    AndroidBitmap_unlockPixels(env, bitmap);
+    env->DeleteLocalRef(bitmap);
+
+    return true;
+}
+
+bool AndroidText::rasterize_outline(uint32_t codepoint,
+                                    float px_size,
+                                    bool bold,
+                                    int font_family,
+                                    float stroke_width,
+                                    GlyphBitmap &out) {
+    if (!available()) {
+        return false;
+    }
+
+    JNIEnv *env = current_env();
+
+    if (!env) {
+        return false;
+    }
+
+    jfloatArray metrics = env->NewFloatArray(6);
+
+    if (!metrics) {
+        env->ExceptionClear();
+        return false;
+    }
+
+    jobject bitmap = env->CallStaticObjectMethod(g_class,
+                                                 g_rasterize_outline,
+                                                 static_cast<jint>(codepoint),
+                                                 static_cast<jfloat>(px_size),
+                                                 static_cast<jboolean>(bold),
+                                                 static_cast<jint>(font_family),
+                                                 static_cast<jfloat>(stroke_width),
+                                                 metrics);
+
+    jfloat m[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    env->GetFloatArrayRegion(metrics, 0, 6, m);
+    env->DeleteLocalRef(metrics);
+
+    out.advance = m[0];
+    out.bearing_x = m[1];
+    out.bearing_y = m[2];
+    out.ascent = m[5];
+
+    if (!bitmap) {
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            return false;
+        }
+
+        out.width = 0;
+        out.height = 0;
+        out.alpha.clear();
+        return false;
+    }
+
+    AndroidBitmapInfo info;
+
+    if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS) {
+        env->DeleteLocalRef(bitmap);
+        return false;
+    }
+
+    void *pixels = nullptr;
+
+    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) {
+        env->DeleteLocalRef(bitmap);
+        return false;
+    }
+
+    out.width = static_cast<int32_t>(info.width);
+    out.height = static_cast<int32_t>(info.height);
+
+    const size_t count = static_cast<size_t>(info.width) * info.height;
+    out.alpha.resize(count);
+
     const uint8_t *base = static_cast<const uint8_t *>(pixels);
 
     for (uint32_t y = 0; y < info.height; ++y) {

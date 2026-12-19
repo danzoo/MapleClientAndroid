@@ -445,7 +445,15 @@ namespace ms {
         const float density = atlas.text_scale;
 
         GlyphBitmap bmp;
-        AndroidText::rasterize(codepoint, px * density, bold, font_family, bmp);
+
+        if (Text::is_outline(id)) {
+            // The stroke is centred on the glyph contour; 2 * density makes its outer half extend
+            // one layout pixel beyond the fill. Round joins are set on the platform side.
+            AndroidText::rasterize_outline(codepoint, px * density, bold, font_family,
+                                           2.0f * density, bmp);
+        } else {
+            AndroidText::rasterize(codepoint, px * density, bold, font_family, bmp);
+        }
 
         GlyphRaster raster;
 
@@ -1782,6 +1790,25 @@ namespace ms {
                                    0.0f);
     }
 
+    void GraphicsGL::draw_mesh_triangle(float ax,
+                                        float ay,
+                                        const Color &ca,
+                                        float bx,
+                                        float by,
+                                        const Color &cb,
+                                        float cx,
+                                        float cy,
+                                        const Color &cc) {
+        if (locked_) {
+            return;
+        }
+
+        std::vector<MeshVertex> &mesh = batch_mesh();
+        mesh.push_back({{ax, ay, 0.0f, 0.0f}, ca});
+        mesh.push_back({{bx, by, 0.0f, 0.0f}, cb});
+        mesh.push_back({{cx, cy, 0.0f, 0.0f}, cc});
+    }
+
 #ifdef MS_DEBUG_HITBOXES
     void GraphicsGL::draw_debug_line(Point<double> from, Point<double> to, const Color &color) {
         if (locked_ || color.invisible() || VWIDTH <= 0 || VHEIGHT <= 0) {
@@ -2141,6 +2168,18 @@ namespace ms {
         }
     }
 
+    std::vector<GraphicsGL::MeshVertex> &GraphicsGL::batch_mesh() {
+        switch (active_batch()) {
+            case Batch::PANEL:
+                return PanelRenderer::get().mesh();
+            case Batch::UI:
+                return UIRenderer::get().mesh();
+            case Batch::SCENE:
+            default:
+                return mesh_;
+        }
+    }
+
     std::vector<GraphicsGL::Quad> &GraphicsGL::batch_text_quads() {
         // The two magnified passes keep their lettering in the same ordered batch as their geometry,
         // so the two still cover each other the way they were drawn; the scene has to hold its
@@ -2174,6 +2213,7 @@ namespace ms {
 
     void GraphicsGL::flush_ui(const std::vector<Quad> &quads,
                               const std::vector<Circle> &circles,
+                              const std::vector<MeshVertex> &mesh,
                               int16_t layout_width,
                               int16_t layout_height,
                               int16_t target_width,
@@ -2183,6 +2223,12 @@ namespace ms {
         // Bundling them with the first run of textured quads painted them over that run's icons.
         if (!circles.empty()) {
             submit(nullptr, 0, circles, layout_width, layout_height);
+        }
+
+        // Vector shapes sit above the circles and below the pictures and lettering, which is the
+        // order the on-screen gamepad draws its discs and their icons in.
+        if (!mesh.empty()) {
+            submit_mesh(mesh, layout_width, layout_height);
         }
 
         static const std::vector<Circle> no_circles;
@@ -2272,6 +2318,38 @@ namespace ms {
         glBindBuffer(GL_ARRAY_BUFFER, 0);
     }
 
+    void GraphicsGL::submit_mesh(const std::vector<MeshVertex> &mesh,
+                                 int16_t screen_width,
+                                 int16_t screen_height) {
+        if (mesh.empty()) {
+            return;
+        }
+
+        glUseProgram(shader_program_);
+        glUniform2f(uniform_screen_size_, screen_width, screen_height);
+
+        glBindBuffer(GL_ARRAY_BUFFER, VBO_);
+        glBufferData(GL_ARRAY_BUFFER, mesh.size() * sizeof(MeshVertex), mesh.data(),
+                     GL_STREAM_DRAW);
+
+        glEnableVertexAttribArray(attribute_coord_);
+        glEnableVertexAttribArray(attribute_color_);
+        glVertexAttribPointer(attribute_coord_, 4, GL_FLOAT, GL_FALSE, sizeof(MeshVertex),
+                              reinterpret_cast<const void *>(offsetof(MeshVertex, coord)));
+        glVertexAttribPointer(attribute_color_, 4, GL_FLOAT, GL_FALSE, sizeof(MeshVertex),
+                              reinterpret_cast<const void *>(offsetof(MeshVertex, color)));
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(mesh.size()));
+        glDisableVertexAttribArray(attribute_coord_);
+        glDisableVertexAttribArray(attribute_color_);
+
+        // The other batches all use the Quad vertex layout, which shares this VBO.
+        glVertexAttribPointer(attribute_coord_, 4, GL_SHORT, GL_FALSE, sizeof(Quad::Vertex),
+                              nullptr);
+        glVertexAttribPointer(attribute_color_, 4, GL_FLOAT, GL_FALSE, sizeof(Quad::Vertex),
+                              reinterpret_cast<const void *>(offsetof(Quad::Vertex, color)));
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+    }
+
     void GraphicsGL::flush() {
         // The bars around the view are cleared separately from it, so they stay black.
         glDisable(GL_SCISSOR_TEST);
@@ -2283,6 +2361,7 @@ namespace ms {
 
         bind_atlas(scene_atlas_);
         flush_batch(quads_, circles_, VWIDTH, VHEIGHT);
+        submit_mesh(mesh_, VWIDTH, VHEIGHT);
         PanelRenderer::get().flush();
         UIRenderer::get().flush();
     }
@@ -2291,6 +2370,7 @@ namespace ms {
         if (!locked_) {
             quads_.clear();
             circles_.clear();
+            mesh_.clear();
             text_quads_.clear();
             PanelRenderer::get().clear();
             UIRenderer::get().clear();

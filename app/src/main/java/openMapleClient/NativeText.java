@@ -40,8 +40,17 @@ public final class NativeText {
     private static volatile Typeface boldFace = null;
     private static volatile Typeface chatBalloonFace = null;
 
+    // Outline pass for outlined text: strokes the same glyph outline with round joins and caps so
+    // the border bends smoothly around corners instead of being four shifted copies of the fill.
+    private static final Paint OUTLINE_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
+
     static {
         PAINT.setHinting(Paint.HINTING_ON);
+        OUTLINE_PAINT.setHinting(Paint.HINTING_ON);
+        OUTLINE_PAINT.setStyle(Paint.Style.STROKE);
+        OUTLINE_PAINT.setStrokeJoin(Paint.Join.ROUND);
+        OUTLINE_PAINT.setStrokeCap(Paint.Cap.ROUND);
+        OUTLINE_PAINT.setColor(Color.WHITE);
     }
 
     private NativeText() {
@@ -154,6 +163,68 @@ public final class NativeText {
         // PAD - BOUNDS.top and the ink starts at PAD - BOUNDS.left.
         canvas.drawText(s, PAD - BOUNDS.left, PAD - BOUNDS.top, PAINT);
 
+        return bmp;
+    }
+
+    /**
+     * Render the outline of one code point: the glyph's contours stroked in white with round joins
+     * and caps, so it forms a smooth border when the fill glyph is drawn over it at the same
+     * position.
+     *
+     * @param strokeWidth stroke width in bitmap pixels; it extends half that far outside the glyph.
+     * @param out the same metric layout as {@link #rasterize}, measured around the outlined ink.
+     * @return an ARGB_8888 bitmap with white ink and per-pixel alpha = stroke coverage, or null for
+     *         blank glyphs.
+     */
+    public static Bitmap rasterizeOutlined(int codePoint,
+                                          float pxSize,
+                                          boolean bold,
+                                          int fontFamily,
+                                          float strokeWidth,
+                                          float[] out) {
+        String s = new String(Character.toChars(codePoint));
+        Typeface face = selectFace(bold, fontFamily);
+
+        PAINT.setStyle(Paint.Style.FILL);
+        PAINT.setTextSize(pxSize);
+        PAINT.setTypeface(face != null ? face : (bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT));
+        PAINT.setColor(Color.WHITE);
+
+        float advance = PAINT.measureText(s);
+        Paint.FontMetrics fm = PAINT.getFontMetrics();
+        PAINT.getTextBounds(s, 0, s.length(), BOUNDS);
+
+        int expand = (int) Math.ceil(strokeWidth * 0.5f) + 1;
+        int left = BOUNDS.left - expand;
+        int top = BOUNDS.top - expand;
+        int right = BOUNDS.right + expand;
+        int bottom = BOUNDS.bottom + expand;
+        int w = (right - left) + 2 * PAD;
+        int h = (bottom - top) + 2 * PAD;
+
+        if (out != null && out.length >= 6) {
+            out[0] = advance;
+            out[1] = left - PAD;
+            out[2] = -top - PAD;
+            out[3] = w;
+            out[4] = h;
+            out[5] = -fm.ascent;
+        }
+
+        if (BOUNDS.width() <= 0 || BOUNDS.height() <= 0) {
+            return null;
+        }
+
+        Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        bmp.eraseColor(0);
+        Canvas canvas = new Canvas(bmp);
+
+        OUTLINE_PAINT.setTextSize(pxSize);
+        OUTLINE_PAINT.setTypeface(face != null ? face : (bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT));
+        OUTLINE_PAINT.setStrokeWidth(strokeWidth);
+        // Pen so the fill ink's top-left sits at (PAD + expand, PAD + expand), leaving room for the
+        // stroke and its antialiasing on every side.
+        canvas.drawText(s, PAD + expand - BOUNDS.left, PAD + expand - BOUNDS.top, OUTLINE_PAINT);
         return bmp;
     }
 }

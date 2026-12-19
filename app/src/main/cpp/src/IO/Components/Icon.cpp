@@ -15,6 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "Icon.h"
 
+#include <algorithm>
 #include <imgwz/wz.hpp>
 
 #include "../../Audio/Audio.h"
@@ -60,8 +61,8 @@ Icon::Icon(std::unique_ptr<Type> t, Texture tx, int16_t c) :
 
 Icon::Icon() : Icon(std::make_unique<NullType>(), {}, -1) {}
 
-void Icon::draw(Point<int16_t> position) const {
-    float opacity = dragged_ ? 0.5f : 1.0f;
+void Icon::draw(Point<int16_t> position, float alpha) const {
+    float opacity = (dragged_ ? 0.5f : 1.0f) * std::clamp(alpha, 0.0f, 1.0f);
     const Texture texture = get_texture();
     texture.draw(DrawArgument(position, opacity));
 
@@ -82,7 +83,8 @@ void Icon::draw(Point<int16_t> position) const {
         static const Charset countset =
             Charset(img::wz::ui["Basic.img"]["ItemNo"],
                     Charset::Alignment::LEFT);
-        countset.draw(std::to_string(count_), position + Point<int16_t>(0, 20));
+        countset.draw(std::to_string(count_),
+                      DrawArgument(position + Point<int16_t>(0, 20), opacity));
     }
 }
 

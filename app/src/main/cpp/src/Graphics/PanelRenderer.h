@@ -55,6 +55,8 @@ public:
 
     std::vector<GraphicsGL::Circle> &circles() { return panel_circles_; }
 
+    std::vector<GraphicsGL::MeshVertex> &mesh() { return panel_mesh_; }
+
     // The size, in real surface pixels, of the letterboxed view box the panels are composited over.
     // Set every frame from Window::update_viewport. The target is built at this size and the batch is
     // mapped onto it from the PANEL_SCALE-smaller layout space, so a panel is rasterised at native
@@ -71,7 +73,7 @@ public:
     // The composite step in GraphicsGL::end_scene reads these to blit the panels over the
     // interface.
     bool empty() const {
-        return panel_quads_.empty() && panel_circles_.empty();
+        return panel_quads_.empty() && panel_circles_.empty() && panel_mesh_.empty();
     }
 
     GLuint texture() const { return panel_tex_; }
@@ -80,6 +82,7 @@ public:
     void clear() {
         panel_quads_.clear();
         panel_circles_.clear();
+        panel_mesh_.clear();
     }
 
 private:
@@ -89,6 +92,7 @@ private:
     // covers the text of a panel opened earlier. GraphicsGL::flush_ui splits the run by Quad::text.
     std::vector<GraphicsGL::Quad> panel_quads_;
     std::vector<GraphicsGL::Circle> panel_circles_;
+    std::vector<GraphicsGL::MeshVertex> panel_mesh_;
 
     // Native surface size of the view box, fed in each frame; 0 until the first viewport update.
     int32_t native_width_ = 0;
