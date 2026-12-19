@@ -53,6 +53,26 @@ protected:
         void apply(const AttackUser &user,
                    Mob &target,
                    const HitFlash &flash) const {
+            // One keyed instance per mob: a fresh hit restarts the crystal
+            // instead of stacking a second copy at a different phase. All
+            // targets therefore play the same frames at the same rate.
+            target.show_effect(animation_, shift_for(user, target, flash), z_,
+                               user.flip, EFFECT_KEY_HIT);
+        }
+
+        // One layer of a multi-stage hit timeline: keyed per cast, played at the caster's
+        // attack speed so its frame delays line up with the body-action frames.
+        void apply_timed(const AttackUser &user,
+                         Mob &target,
+                         const HitFlash &flash,
+                         uint32_t key) const {
+            target.show_effect(animation_, shift_for(user, target, flash), z_,
+                               user.flip, key, user.attack_speed);
+        }
+
+        Point<int16_t> shift_for(const AttackUser &user,
+                                 Mob &target,
+                                 const HitFlash &flash) const {
             Point<int16_t> shift;
 
             switch (flash.mode) {
@@ -89,16 +109,23 @@ protected:
                                       static_cast<int16_t>(hit_y - feet.y()) };
                             break;
                         }
+                        case 4: {
+                            // WZ `pos` 4 (光速拳 / 攫取 close-range hits): the art is centred on
+                            // the anchor and belongs on the mob's torso. Effects are drawn from
+                            // the mob's feet origin, so without this shift they land on the floor.
+                            const Point<int16_t> body = target.get_body_position();
+                            const Point<int16_t> feet = target.get_position();
+                            shift = { static_cast<int16_t>(body.x() - feet.x()),
+                                      static_cast<int16_t>(body.y() - feet.y()) };
+                            break;
+                        }
                         default: break;
                     }
                     break;
                 }
             }
 
-            // One keyed instance per mob: a fresh hit restarts the crystal
-            // instead of stacking a second copy at a different phase. All
-            // targets therefore play the same frames at the same rate.
-            target.show_effect(animation_, shift, z_, user.flip, EFFECT_KEY_HIT);
+            return shift;
         }
 
         void collect_textures(std::vector<const Texture *> &textures) const {
@@ -117,6 +144,27 @@ protected:
 class NoHitEffect : public SkillHitEffect {
 public:
     void apply(const AttackUser &, Mob &, const HitFlash &) const override {}
+};
+
+// 光速拳 (5121007): its three hit nodes are one layered timeline measured from the first
+// punch — hit/0's 12 frames are the first four punches' bursts (3 frames each), hit0 starts
+// its big burst 1260 ms in (fifth punch), and hit1's 450 ms lead-in ends with the ring blast
+// on the finisher. Playing the first four as four separate bursts in one node only works if
+// the whole set is spawned once per cast, not restarted on every damage line.
+class BarrageHitEffect : public SkillHitEffect {
+public:
+    BarrageHitEffect(const img::node &src);
+
+    void apply(const AttackUser &user,
+               Mob &target,
+               const HitFlash &flash) const override;
+
+    void collect_textures(std::vector<const Texture *> &textures) const override;
+
+private:
+    Effect hit_;
+    Effect hit0_;
+    Effect hit1_;
 };
 
 // A single animation

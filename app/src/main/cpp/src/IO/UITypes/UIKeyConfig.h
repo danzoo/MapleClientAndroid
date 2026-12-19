@@ -161,8 +161,6 @@ private:
           Keyboard::Mapping(KeyType::Id::FACE, KeyAction::Id::FACE6) },
         { KeyConfig::Key::F8,
           Keyboard::Mapping(KeyType::Id::FACE, KeyAction::Id::FACE7) },
-        { KeyConfig::Key::GRAVE_ACCENT,
-          Keyboard::Mapping(KeyType::Id::MENU, KeyAction::Id::CASHSHOP) },
         { KeyConfig::Key::NUM1,
           Keyboard::Mapping(KeyType::Id::MENU, KeyAction::Id::SAY) },
         { KeyConfig::Key::NUM2,

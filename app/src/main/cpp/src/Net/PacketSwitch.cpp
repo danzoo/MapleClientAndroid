@@ -17,7 +17,6 @@
 
 #include "../Configuration.h"
 #include "Handlers/AttackHandlers.h"
-#include "Handlers/CashShopHandlers.h"
 #include "Handlers/InventoryHandlers.h"
 #include "Handlers/LoginHandlers.h"
 #include "Handlers/MapObjectHandlers.h"
@@ -592,9 +591,6 @@ PacketSwitch::PacketSwitch() {
     // Player Interaction
     emplace<CHAR_INFO, CharInfoHandler>();
     emplace<PLAYER_INTERACTION, PlayerInteractionHandler>();
-
-    // Cash Shop
-    emplace<SET_CASH_SHOP, SetCashShopHandler>();
 
     // TODO: New handlers, they need coded and moved to a proper file.
     emplace<CHECK_SPW_RESULT, CheckSpwResultHandler>();

@@ -20,7 +20,7 @@
 namespace ms {
 class Gauge {
 public:
-    enum Type : uint8_t { GAME, CASHSHOP };
+    enum Type : uint8_t { GAME };
 
     Gauge(Type type, Texture front, int16_t max, float percent);
     Gauge(Type type, Texture front, Texture mid, int16_t max, float percent);

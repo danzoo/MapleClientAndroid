@@ -364,12 +364,9 @@ void Char::draw_preview(Point<int16_t> position, float alpha) const {
     }
     // Force the right-facing (mirrored, net xscale -1) artwork regardless of which way the
     // map character faces; stance, frame and expression still come live from the look, so
-    // actions and faces stay in sync. The look's draw() multiplies its own flip_ into the
-    // scale passed here: pass the same sign as flip_ so the product is always -1. Read the
-    // look's flip_, not facing_right_ - Player::set_direction skips updates while attacking,
-    // so the two can differ. The map draw's own flip_ is not touched.
-    float xscale = look_.get_direction() ? 1.0f : -1.0f;
-    look_.draw(DrawArgument(position, position, xscale, 1.0f, 1.0f), alpha);
+    // actions and faces stay in sync. force_flip also suppresses per-frame action flips (e.g.
+    // 光速拳 frame 23) so the card does not blink mirrored for a single frame.
+    look_.draw(DrawArgument(position), alpha, true);
 }
 
 void Char::update_preview() {

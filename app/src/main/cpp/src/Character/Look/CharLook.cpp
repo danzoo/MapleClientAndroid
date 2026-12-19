@@ -53,6 +53,7 @@ namespace ms {
         loop_action_ = false;
         action_move_.set(Point<int16_t>());
         action_rotate_.set(0);
+        action_flip_.set(false);
 
         attack_sound_ = Sound();
         attack_sound_frame_ = 0;
@@ -541,21 +542,36 @@ namespace ms {
         }
     }
 
-    void CharLook::draw(const DrawArgument &args, float alpha) const {
+    void CharLook::draw(const DrawArgument &args,
+                        float alpha,
+                        bool force_flip) const {
         if (!body_ || !hair_ || !face_) {
             return;
         }
 
         Point<int16_t> acmove;
         float action_angle = 0.0f;
+        bool pose_flip = force_flip ? true : flip_;
 
         if (action_ && !pose_pinned_) {
             acmove = action_move_.get(alpha);
+            const bool action_flipped = action_flip_.get(alpha);
 
             // Body-action `move` is authored in the unflipped (left-facing) art frame;
-            // mirror it with the pose so recoil/lunge keeps its authored direction.
-            if (flip_) {
+            // mirror it with the pose so recoil/lunge keeps its authored direction. A
+            // fixed-orientation preview forces the pose right-facing even on flipped frames,
+            // so there the frame flip reverses whether `move` is mirrored.
+            const bool mirror_move =
+                force_flip ? !action_flipped : flip_;
+            if (mirror_move) {
                 acmove.set_x(static_cast<int16_t>(-acmove.x()));
+            }
+
+            // Frame-level `flip` mirrors just that pose (turnaround punches, alternating
+            // swing directions). It combines with the facing direction, not replaces it.
+            // A fixed-orientation preview keeps facing right instead of blinking mirrored.
+            if (!force_flip) {
+                pose_flip = flip_ ^ action_flipped;
             }
 
             // Body-action `rotate` turns the whole figure about the character anchor, which is
@@ -565,13 +581,13 @@ namespace ms {
             if (rotate != 0) {
                 constexpr float DEG_TO_RAD = 3.14159265358979323846f / 180.0f;
                 action_angle = static_cast<float>(rotate) * DEG_TO_RAD;
-                if (flip_) {
+                if (pose_flip) {
                     action_angle = -action_angle;
                 }
             }
         }
 
-        DrawArgument relargs = {acmove, flip_};
+        DrawArgument relargs = {acmove, pose_flip};
         DrawArgument lookargs = relargs + args;
         if (action_angle != 0.0f) {
             lookargs = lookargs.with_rotation_about_center(action_angle);
@@ -652,6 +668,7 @@ namespace ms {
             st_frame_.normalize();
             action_move_.normalize();
             action_rotate_.normalize();
+            action_flip_.normalize();
             expression_.normalize();
             exp_frame_.normalize();
             return false;
@@ -712,12 +729,14 @@ namespace ms {
                         st_frame_.set(action_->get_frame());
                         action_move_.set(action_->get_move());
                         action_rotate_.set(action_->get_rotate());
+                        action_flip_.set(action_->is_flipped());
                     } else {
                         aniend = true;
                         loop_action_ = false;
                         actionstr_ = "";
                         action_move_.set(Point<int16_t>());
                         action_rotate_.set(0);
+                        action_flip_.set(false);
                         set_stance(Stance::Id::STAND1);
                     }
                 } else if (actframe_ > 0) {
@@ -728,12 +747,14 @@ namespace ms {
                     st_frame_.next(action_->get_frame(), threshold);
                     action_move_.next(action_->get_move(), threshold);
                     action_rotate_.next(action_->get_rotate(), threshold);
+                    action_flip_.next(action_->is_flipped(), threshold);
                 } else {
                     aniend = true;
                     action_ = nullptr;
                     actionstr_ = "";
                     action_move_.set(Point<int16_t>());
                     action_rotate_.set(0);
+                    action_flip_.set(false);
                     set_stance(Stance::Id::STAND1);
                 }
             } else {
@@ -741,6 +762,7 @@ namespace ms {
                 st_frame_.normalize();
                 action_move_.normalize();
                 action_rotate_.normalize();
+                action_flip_.normalize();
 
                 st_elapsed_ += timestep;
             }
@@ -1118,6 +1140,7 @@ namespace ms {
                 st_frame_.set(action_->get_frame());
                 action_move_.set(action_->get_move());
                 action_rotate_.set(action_->get_rotate());
+                action_flip_.set(action_->is_flipped());
             }
         }
     }
@@ -1142,6 +1165,7 @@ namespace ms {
         actframe_ = 0;
         action_move_.set(Point<int16_t>());
         action_rotate_.set(0);
+        action_flip_.set(false);
         set_stance(Stance::Id::STAND1);
         st_frame_.set(0);
         st_elapsed_ = 0;

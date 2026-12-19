@@ -105,11 +105,9 @@ add_library(OpenMapleClient SHARED
         src/IO/NativeTooltip.cpp
         src/IO/UI.cpp
         src/IO/UIElement.cpp
-        src/IO/UIStateCashShop.cpp
         src/IO/UIStateGame.cpp
         src/IO/UIStateLogin.cpp
         src/IO/UITypes/UIBuffList.cpp
-        src/IO/UITypes/UICashShop.cpp
         src/IO/UITypes/UIChannel.cpp
         src/IO/UITypes/UICharInfo.cpp
         src/IO/UITypes/UIChat.cpp
@@ -220,7 +218,6 @@ add_library(OpenMapleClient SHARED
         src/Net/SocketAsio.cpp
         src/Net/SocketWinsock.cpp
         src/Net/Handlers/AttackHandlers.cpp
-        src/Net/Handlers/CashShopHandlers.cpp
         src/Net/Handlers/InventoryHandlers.cpp
         src/Net/Handlers/LoginHandlers.cpp
         src/Net/Handlers/MapObjectHandlers.cpp
@@ -230,7 +227,6 @@ add_library(OpenMapleClient SHARED
         src/Net/Handlers/PlayerInteractionHandlers.cpp
         src/Net/Handlers/SetFieldHandlers.cpp
         src/Net/Handlers/TestingHandlers.cpp
-        src/Net/Handlers/Helpers/CashShopParser.cpp
         src/Net/Handlers/Helpers/CharacterParser.cpp
         src/Net/Handlers/Helpers/ItemParser.cpp
         src/Net/Handlers/Helpers/LoginParser.cpp

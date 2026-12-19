@@ -50,13 +50,6 @@ public:
     }
 };
 
-// Opcode: ENTER_CASHSHOP(40)
-class EnterCashShopPacket : public OutPacket {
-public:
-    // Requests the server to warp the player into the cash shop
-    EnterCashShopPacket() : OutPacket(OutPacket::Opcode::ENTER_CASHSHOP) {}
-};
-
 // Opcode: MOVE_PLAYER(41)
 class MovePlayerPacket : public MovementPacket {
 public:

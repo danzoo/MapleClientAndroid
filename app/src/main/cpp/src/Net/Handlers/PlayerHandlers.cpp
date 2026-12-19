@@ -21,7 +21,6 @@
 #include "../../Gameplay/Stage.h"
 #include "../../IO/UI.h"
 #include "../../IO/UITypes/UIBuffList.h"
-#include "../../IO/UITypes/UICashShop.h"
 #include "../../IO/UITypes/UINpcTalk.h"
 #include "../../IO/UITypes/UISkillBook.h"
 #include "../../IO/UITypes/UIStatsInfo.h"
@@ -42,10 +41,6 @@ auto fn_player_login = []<typename... T>(T && ...args) {
 void ChangeChannelHandler::handle(InPacket &recv) const {
     auto [ip, port] = LoginParser::parse_login(recv);
     Player &player = Stage::get().get_player();
-
-    if (UI::get().get_element<UICashShop>()) {
-        UI::get().change_state(UI::State::GAME);
-    }
 
     UINpcTalk::dismiss();
     UI::get().disable();

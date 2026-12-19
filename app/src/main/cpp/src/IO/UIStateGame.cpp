@@ -18,7 +18,6 @@
 #include <functional>
 #include <optional>
 
-#include "../Net/Packets/GameplayPackets.h"
 #include "OptionalCreator.h"
 #include "UI.h"
 #include "Window.h"
@@ -45,10 +44,6 @@
 
 namespace ms {
     namespace {
-        auto fn_enter_cashshop = []<typename... T>(T &&...args) {
-            EnterCashShopPacket(std::forward<T>(args)...).dispatch();
-        };
-
         // Windows that must keep their own layout on the first open of a session: the HUD is laid
         // out at the edges from the moment the game state exists (and the minimap is draggable like
         // a window, so a blanket centering would move it), and a notice dialog already builds its
@@ -423,9 +418,6 @@ namespace ms {
                                 statusbar->get().toggle_qs();
                             }
 
-                            break;
-                        case KeyAction::Id::CASHSHOP:
-                            fn_enter_cashshop();
                             break;
                         case KeyAction::Id::SAY:
                         case KeyAction::Id::PARTY_CHAT:

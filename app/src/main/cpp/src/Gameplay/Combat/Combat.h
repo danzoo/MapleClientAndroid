@@ -418,9 +418,12 @@ private:
                                 bool toleft,
                                 float speed);
 
+    // pair_base > 0 (lines == 2 * pair_base) stacks each 影分身 copy directly above its
+    // source line instead of leaving all copies in a block past the originals.
     std::vector<DamageNumber> place_numbers(
         int32_t oid,
-        const std::vector<std::pair<int32_t, bool>> &damage_lines);
+        const std::vector<std::pair<int32_t, bool>> &damage_lines,
+        size_t pair_base = 0);
 
     const SpecialMove &get_move(int32_t move_id);
 

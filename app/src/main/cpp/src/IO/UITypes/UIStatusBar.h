@@ -96,14 +96,9 @@ private:
     int16_t quickslot_by_position(Point<int16_t> cursorpos) const;
     // Rebuilding only the icons whose binding has moved since they were last drawn.
     void refresh_quickslots();
-    // Whether a window that takes this kind of binding is on screen, which is what decides whether a
-    // tap on a slot picks its icon up or fires what the slot is bound to.
-    static bool takes_binding(Keyboard::Mapping mapping);
     Cursor::State grab_quickslot(int16_t slot, Point<int16_t> cursorpos);
 
     enum Buttons : uint16_t {
-        BT_CASHSHOP,
-        BT_MENU,
         BT_OPTIONS,
         BT_CHARACTER,
         BT_COMMUNITY,

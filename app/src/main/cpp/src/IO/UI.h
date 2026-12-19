@@ -34,7 +34,7 @@ namespace ms {
     class UI : public Singleton<UI> {
     public:
         enum State {
-            LOGIN, GAME, CASHSHOP
+            LOGIN, GAME
         };
 
         UI();

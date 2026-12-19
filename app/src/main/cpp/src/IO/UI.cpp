@@ -26,11 +26,11 @@
 #include "../../Configuration.h"
 #include "Cursor.h"
 #include "GamepadConfig.h"
+#include "KeyAction.h"
 #include "KeyType.h"
 #include "NativeChat.h"
 #include "OptionalCreator.h"
 #include "QuickSlots.h"
-#include "UIStateCashShop.h"
 #include "UIStateGame.h"
 #include "UIStateLogin.h"
 #include "UITypes/UIChannel.h"
@@ -110,9 +110,6 @@ namespace ms {
                                 .get_channel_count(
                                         Stage::get().get_player().get_world_id())
                         : 20);
-                break;
-            case State::CASHSHOP:
-                state_ = std::make_unique<UIStateCashShop>();
                 break;
         }
     }
@@ -469,6 +466,12 @@ namespace ms {
     }
 
     void UI::add_keymapping(uint8_t no, uint8_t type, int32_t action) {
+        // The cash shop is gone; a stored binding that still points at it is dropped rather than
+        // left to show up as an icon-less key in the editors.
+        if (action == KeyAction::Id::CASHSHOP) {
+            return;
+        }
+
         // The controller's 24 slots ride in the same positional packet, above every key Keytable
         // knows about, and their live table belongs to GamepadConfig rather than to the keyboard.
         if (no >= GamepadConfig::FIRST_KEY) {

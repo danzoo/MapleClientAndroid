@@ -23,7 +23,6 @@
 #include "../../Character/Player.h"
 #include "../../Character/SkillId.h"
 #include "../../Gameplay/Stage.h"
-#include "../../Net/Packets/GameplayPackets.h"
 #include "../Components/MapleButton.h"
 #include "../UI.h"
 #include "../Window.h"
@@ -45,11 +44,6 @@
 #include "UIWorldSelect.h"
 
 namespace ms {
-namespace {
-auto fn_enter_cashshop = []<typename... T>(T && ...args) {
-    EnterCashShopPacket(std::forward<T>(args)...).dispatch();
-};
-}  // namespace
 
 UIStatusBar::UIStatusBar(const CharStats &st, uint8_t channel_count) :
     stats_(st),
@@ -247,22 +241,20 @@ UIStatusBar::UIStatusBar(const CharStats &st, uint8_t channel_count) :
         buttonPos += Point<int16_t>(310, 0);
     }
 
-    buttons_[Buttons::BT_CASHSHOP] =
-        std::make_unique<MapleButton>(menu["button:CashShop"], buttonPos);
-    buttons_[Buttons::BT_MENU] =
-        std::make_unique<MapleButton>(menu["button:Menu"], buttonPos);
+    // Four buttons remain after the cash shop and menu entries were removed; keep the original
+    // 35px pitch and pack them left against where the row used to start.
+    const Point<int16_t> menuButtonPos = buttonPos + Point<int16_t>(-35, 0);
+
     buttons_[Buttons::BT_OPTIONS] =
-        std::make_unique<MapleButton>(menu["button:Setting"], buttonPos);
+        std::make_unique<MapleButton>(menu["button:Setting"], menuButtonPos);
     buttons_[Buttons::BT_CHARACTER] =
-        std::make_unique<MapleButton>(menu["button:Character"], buttonPos);
+        std::make_unique<MapleButton>(menu["button:Character"], menuButtonPos);
     buttons_[Buttons::BT_COMMUNITY] =
-        std::make_unique<MapleButton>(menu["button:Community"], buttonPos);
+        std::make_unique<MapleButton>(menu["button:Community"], menuButtonPos);
     buttons_[Buttons::BT_EVENT] =
-        std::make_unique<MapleButton>(menu["button:Event"], buttonPos);
+        std::make_unique<MapleButton>(menu["button:Event"], menuButtonPos);
 
     if (quickslot_active_ && VWIDTH_ > 800) {
-        buttons_[Buttons::BT_CASHSHOP]->set_active(false);
-        buttons_[Buttons::BT_MENU]->set_active(false);
         buttons_[Buttons::BT_OPTIONS]->set_active(false);
         buttons_[Buttons::BT_CHARACTER]->set_active(false);
         buttons_[Buttons::BT_COMMUNITY]->set_active(false);
@@ -683,8 +675,6 @@ void UIStatusBar::update() {
 
 Button::State UIStatusBar::button_pressed(uint16_t id) {
     switch (id) {
-        case Buttons::BT_CASHSHOP: fn_enter_cashshop(); break;
-        case Buttons::BT_MENU: toggle_menu(); break;
         case Buttons::BT_OPTIONS: toggle_setting(); break;
         case Buttons::BT_CHARACTER: toggle_character(); break;
         case Buttons::BT_COMMUNITY: toggle_community(); break;
@@ -954,8 +944,6 @@ void UIStatusBar::toggle_qs(bool quick_slot_active) {
     buttons_[Buttons::BT_EXTEND_QS]->set_active(!quickslot_active_);
 
     if (VWIDTH_ > 800) {
-        buttons_[Buttons::BT_CASHSHOP]->set_active(!quickslot_active_);
-        buttons_[Buttons::BT_MENU]->set_active(!quickslot_active_);
         buttons_[Buttons::BT_OPTIONS]->set_active(!quickslot_active_);
         buttons_[Buttons::BT_CHARACTER]->set_active(!quickslot_active_);
         buttons_[Buttons::BT_COMMUNITY]->set_active(!quickslot_active_);
@@ -1189,28 +1177,6 @@ void UIStatusBar::refresh_quickslots() {
     }
 }
 
-bool UIStatusBar::takes_binding(Keyboard::Mapping mapping) {
-    switch (mapping.type) {
-        case KeyType::Id::ITEM: {
-            const auto inventory = UI::get().get_element<UIItemInventory>();
-
-            return inventory && inventory->get().is_active();
-        }
-        case KeyType::Id::SKILL: {
-            const auto skillbook = UI::get().get_element<UISkillBook>();
-
-            return skillbook && skillbook->get().is_active();
-        }
-        default: {
-            const auto keyconfig = UI::get().get_element<UIKeyConfig>();
-            const auto gamepad = UI::get().get_element<UIGamepadConfig>();
-
-            return (keyconfig && keyconfig->get().is_active())
-                   || (gamepad && gamepad->get().is_active());
-        }
-    }
-}
-
 Cursor::State UIStatusBar::grab_quickslot(int16_t slot,
                                          Point<int16_t> cursorpos) {
     Icon *icon = quickslot_icons_[slot].get();
@@ -1258,30 +1224,22 @@ Cursor::State UIStatusBar::send_cursor(bool clicked,
         const Keyboard::Mapping mapping = QuickSlots::at(slot);
 
         if (mapping.type != KeyType::Id::NONE) {
-            const bool taken = takes_binding(mapping);
-
             if (!clicked) {
-                if (taken) {
-                    // Telling the touch layer that this can start a drag is what lets a finger that
-                    // never paused pick the icon up, instead of reading the move as a swipe of
-                    // whatever is behind the bar. Only while a window that takes the icon back is
-                    // open: with nothing to drop it into, a bar is no place for a fast drag and a
-                    // swipe there should keep scrolling the page behind it. A hold still picks it up.
-                    return Cursor::State::CAN_DRAG;
-                }
-
-                return UIElement::send_cursor(clicked, cursorpos);
+                // A filled slot is picked up by a hold only, whether or not a window that could
+                // take the icon is open. CAN_GRAB lets the touch layer catch a long press that
+                // stays completely still, without opting into the instant drag CAN_DRAG offers.
+                return Cursor::State::CAN_GRAB;
             }
 
-            if (taken || Window::get().is_hold_press()) {
+            if (Window::get().is_hold_press()) {
                 return grab_quickslot(slot, cursorpos);
             }
 
-            // A tap while nothing is open to take the icon: fire the slot's own key rather than the
-            // action behind it, which makes the tap mean exactly what the same binding pressed on a
-            // keyboard means - including the ones the game only recognises by key. The lift is sent
-            // in the same breath because a tap is all the touch layer reports; every action a quick
-            // slot can hold starts on the press and takes nothing from holding it.
+            // A tap always fires the slot's own key rather than grabbing the icon, which makes the
+            // tap mean exactly what the same binding pressed on a keyboard means - including the
+            // ones the game only recognises by key. The lift is sent in the same breath because a
+            // tap is all the touch layer reports; every action a quick slot can hold starts on the
+            // press and takes nothing from holding it.
             QuickSlots::press(slot, true);
             QuickSlots::press(slot, false);
 

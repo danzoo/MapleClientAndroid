@@ -278,7 +278,10 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
     bool has_hit0 = src["hit"]["0"].size() > 0;
     bool has_hit1 = src["hit"]["1"].size() > 0;
 
-    if (by_level_hit) {
+    if (skill_id_ == SkillId::BARRAGE && has_hit0
+        && src["hit0"]["0"].size() > 0 && src["hit1"]["0"].size() > 0) {
+        hit_effect_ = std::make_unique<BarrageHitEffect>(src);
+    } else if (by_level_hit) {
         if (has_hit0 && has_hit1) {
             hit_effect_ = std::make_unique<ByLevelTwoHandedHitEffect>(src);
         } else {
@@ -464,6 +467,13 @@ void Skill::apply_useeffects(Char &user) const {
     use_effect_->apply(user);
 
     sound_->play_use();
+
+    if (skill_id_ == SkillId::BARRAGE) {
+        // 5121007's Hit sample is the whole 2.9 s barrage track with a baked 1.16 s lead-in.
+        // Triggered once with the cast its impact lines up with the late punches; triggering
+        // it per punch made every blow play a second sound and overlap itself.
+        sound_->play_hit();
+    }
 }
 
 void Skill::apply_actions(Char &user, Attack::Type type) const {
@@ -648,7 +658,9 @@ void Skill::apply_hiteffects(const AttackUser &user,
                              const HitFlash &flash) const {
     hit_effect_->apply(user, target, flash);
 
-    sound_->play_hit();
+    if (skill_id_ != SkillId::BARRAGE) {
+        sound_->play_hit();
+    }
 }
 
 int32_t Skill::get_hit_delay(const AttackUser &user) const {

@@ -18,6 +18,30 @@
 #include "StringHandling.h"
 
 namespace ms {
+BarrageHitEffect::BarrageHitEffect(const img::node &src) :
+    hit_(src["hit"]["0"]),
+    hit0_(src["hit0"]["0"]),
+    hit1_(src["hit1"]["0"]) {}
+
+void BarrageHitEffect::apply(const AttackUser &user,
+                             Mob &target,
+                             const HitFlash &flash) const {
+    if (user.hit_index != 0) {
+        return;
+    }
+
+    hit_.apply_timed(user, target, flash, EFFECT_KEY_BARRAGE);
+    hit0_.apply_timed(user, target, flash, EFFECT_KEY_BARRAGE + 1);
+    hit1_.apply_timed(user, target, flash, EFFECT_KEY_BARRAGE + 2);
+}
+
+void BarrageHitEffect::collect_textures(
+    std::vector<const Texture *> &textures) const {
+    hit_.collect_textures(textures);
+    hit0_.collect_textures(textures);
+    hit1_.collect_textures(textures);
+}
+
 SingleHitEffect::SingleHitEffect(const img::node &src) :
     effect_(src["hit"]["0"]) {}
 

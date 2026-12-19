@@ -65,7 +65,6 @@ public:
         OPTION_MENU,
         QUIT,
         CHAR_INFO,
-        CASHSHOP,
         GAUGE_BOSS,
         NOTIFICATION,
         TRADE,

@@ -219,5 +219,9 @@ struct AttackUser {
     // The attacker had a full Energy Charge (5110001) gauge when the blow was drawn;
     // a plain swing then carries the skill's `hit` impact flash on each victim.
     bool energy_charged;
+    // Index of this damage line within the victim's list for the cast (0 = first blow).
+    uint8_t hit_index = 0;
+    // Caster's real attack speed, for scaling multi-hit hit-effect timelines to the action.
+    float attack_speed = 1.0f;
 };
 }  // namespace ms

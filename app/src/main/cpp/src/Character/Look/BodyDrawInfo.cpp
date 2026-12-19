@@ -21,6 +21,28 @@
 #include "../../Constants.h"
 
 namespace ms {
+namespace {
+// 光速拳's `fist` marks all 22 post-windup frames positive, but only six are actual strikes:
+// 3-4, 6-7, 9-10, 12-13 and 17-18 are the punch contact + hold pairs, and 24 is the finisher.
+// The remaining frames are recoveries, spin/jump windups. Counting every positive frame put
+// all six damage lines in frames 3-8.
+bool is_strike_frame(const std::string &action, int frame) {
+    if (action != "fist") {
+        return true;
+    }
+
+    switch (frame) {
+        case 3:
+        case 6:
+        case 9:
+        case 12:
+        case 17:
+        case 24: return true;
+        default: return false;
+    }
+}
+}  // namespace
+
 void BodyDrawInfo::init() {
     img::node bodynode = img::wz::character["00002000.img"];
     img::node headnode = img::wz::character["00012000.img"];
@@ -38,7 +60,7 @@ void BodyDrawInfo::init() {
                 BodyAction action = framenode;
                 body_actions_[ststr][frame] = action;
 
-                if (action.is_attack_frame()) {
+                if (action.is_attack_frame() && is_strike_frame(ststr, frame)) {
                     attack_delays_[ststr].push_back(attackdelay);
                 }
 

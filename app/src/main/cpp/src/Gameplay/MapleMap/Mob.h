@@ -120,7 +120,8 @@ public:
                      Point<int16_t> shift,
                      int8_t z,
                      bool flip,
-                     uint32_t key = 0);
+                     uint32_t key = 0,
+                     float speed = EFFECT_RATE_DEFAULT);
 
     // Calculate the damage to this mob with the specified attack.
     std::vector<std::pair<int32_t, bool>> calculate_damage(

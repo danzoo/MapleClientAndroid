@@ -258,9 +258,7 @@ void Stage::load_map(int32_t mapid) {
     std::string strid = string_format::extend_id(mapid, 9);
     std::string prefix = std::to_string(mapid / 100000000);
 
-    img::node src = mapid == -1
-                       ? img::wz::ui["CashShopPreview.img"]
-                       : img::wz::map["Map"]["Map" + prefix][strid + ".img"];
+    img::node src = img::wz::map["Map"]["Map" + prefix][strid + ".img"];
 
     tiles_objs_ = MapTilesObjs(src);
     backgrounds_ = MapBackgrounds(src["back"]);

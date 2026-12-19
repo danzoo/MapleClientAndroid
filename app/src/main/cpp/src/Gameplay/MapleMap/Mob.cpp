@@ -1630,10 +1630,14 @@ void Mob::show_effect(const Animation &animation,
 
     switch (pos) {
         case 0: shift = get_head_position(Point<int16_t>()); break;
+        case 4: {
+            const Point<int16_t> body = get_body_position();
+            shift = body - get_position();
+            break;
+        }
         case 1: break;
         case 2: break;
         case 3: break;
-        case 4: break;
     }
 
     show_effect(animation, shift, z, f, key);
@@ -1643,16 +1647,17 @@ void Mob::show_effect(const Animation &animation,
                       Point<int16_t> shift,
                       int8_t z,
                       bool f,
-                      uint32_t key) {
+                      uint32_t key,
+                      float speed) {
     if (!active_) {
         return;
     }
 
     if (key != 0) {
         effects_.add_restarting(key, animation, DrawArgument(shift, f), z,
-                                EFFECT_RATE_DEFAULT);
+                                speed);
     } else {
-        effects_.add(animation, DrawArgument(shift, f), z);
+        effects_.add(animation, DrawArgument(shift, f), z, speed);
     }
 }
 

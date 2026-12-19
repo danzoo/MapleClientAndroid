@@ -32,6 +32,7 @@ public:
         frame_ = src["frame"];
         move_ = src["move"];
         rotate_ = src["rotate"];
+        flip_ = src["flip"].get_integer(0) != 0;
 
         int16_t sgndelay = src["delay"];
 
@@ -60,6 +61,8 @@ public:
 
     int16_t get_rotate() const { return rotate_; }
 
+    bool is_flipped() const { return flip_; }
+
     Stance::Id get_stance() const { return stance_; }
 
 private:
@@ -68,6 +71,7 @@ private:
     uint16_t delay_;
     Point<int16_t> move_;
     int16_t rotate_ = 0;
+    bool flip_ = false;
     bool attack_frame_;
 };
 

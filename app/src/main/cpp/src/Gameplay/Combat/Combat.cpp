@@ -2603,6 +2603,7 @@ void Combat::extract_effects(const Char &user,
                                !result.toleft,
                                user.get_position(),
                                user.has_full_energy() };
+    attack_user.attack_speed = user.get_real_attackspeed();
     // Every damage line of this cast shares one id, so a multi-hit skill flinches and
     // knocks its victim back on the first blow only.
     const uint64_t attack_id = next_hit_token();
@@ -3243,17 +3244,38 @@ void Combat::extract_effects(const Char &user,
     } else {
         for (const auto &[oid, wait] : order) {
             const auto &vec = result.damage_lines.at(oid);
-            std::vector<DamageNumber> numbers = place_numbers(oid, vec);
+
+            // 影分身 (4111002) appends the clone's copy of each line after the originals.
+            // Time each copy on its source line's strike frame so every punch lands both
+            // blows together, instead of pushing the copies past the last strike frame.
+            size_t base_count = vec.size();
+            if (vec.size() > 1) {
+                size_t natural = 1;
+                if (result.skill != 0) {
+                    const SkillData::Stats &stats = SkillData::get(result.skill)
+                                                        .get_stats(attack_user.skill_level);
+                    natural = result.type == Attack::RANGED
+                                  ? static_cast<size_t>(stats.bulletcount)
+                                  : static_cast<size_t>(stats.attackcount);
+                }
+                if (natural > 0 && vec.size() == natural * 2) {
+                    base_count = natural;
+                }
+            }
+
+            std::vector<DamageNumber> numbers = place_numbers(
+                oid, vec, base_count < vec.size() ? base_count : 0);
 
             size_t i = 0;
 
             for (auto &number : numbers) {
+                const size_t strike = i < base_count ? i : i - base_count;
                 // Burst skills do not land on the swing frame: their victims take the
                 // blow when the first special blast erupts, so the damage numbers and
                 // the explosion appear on the same frame.
                 uint16_t hitdelay = static_cast<uint16_t>(
                     wait + (falling.is_burst() ? burst_hit_delay
-                                               : user.get_attackdelay(i)));
+                                               : user.get_attackdelay(strike)));
                 uint64_t token = reserve_hit(oid, i, hitdelay);
 
                 DamageEffect effect { attack_user,   number, vec[i].first,
@@ -3261,6 +3283,7 @@ void Combat::extract_effects(const Char &user,
                                       result.knockback, token };
                 effect.attack_id = attack_id;
                 effect.knockback_chance = result.knockback_chance;
+                effect.user.hit_index = static_cast<uint8_t>(i);
                 damage_effects_.emplace(hitdelay, std::move(effect));
 
                 i++;
@@ -3271,18 +3294,33 @@ void Combat::extract_effects(const Char &user,
 
 std::vector<DamageNumber> Combat::place_numbers(
     int32_t oid,
-    const std::vector<std::pair<int32_t, bool>> &damage_lines) {
+    const std::vector<std::pair<int32_t, bool>> &damage_lines,
+    size_t pair_base) {
     std::vector<DamageNumber> numbers;
     int16_t head = mobs_.get_mob_head_position(oid).y();
 
-    for (const auto &[amount, is_critical] : damage_lines) {
+    auto place = [&](size_t index) {
+        const auto &[amount, is_critical] = damage_lines[index];
         DamageNumber::Type type = is_critical ? DamageNumber::Type::CRITICAL
                                               : DamageNumber::Type::NORMAL;
-        numbers.emplace_back(type, amount, head);
-
+        DamageNumber number(type, amount, head);
         head -= DamageNumber::row_height(is_critical);
+        return number;
+    };
+
+    if (pair_base == 0 || damage_lines.size() != pair_base * 2) {
+        numbers.reserve(damage_lines.size());
+        for (size_t i = 0; i < damage_lines.size(); i++) {
+            numbers.emplace_back(place(i));
+        }
+        return numbers;
     }
 
+    numbers.resize(damage_lines.size());
+    for (size_t k = 0; k < pair_base; k++) {
+        numbers[k] = place(k);
+        numbers[pair_base + k] = place(pair_base + k);
+    }
     return numbers;
 }
 

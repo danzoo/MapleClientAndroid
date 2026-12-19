@@ -26,6 +26,8 @@ namespace ms {
 // effects use this so every damaged mob shows exactly one instance, advancing
 // on the same clock, regardless of how many hits land on it.
 constexpr uint32_t EFFECT_KEY_HIT = 1;
+// 光速拳's layered hit timeline (hit + hit0 + hit1) restarts as a set on recast.
+constexpr uint32_t EFFECT_KEY_BARRAGE = 2;
 
 // The rate used by one-shot overlays that do not supply their own speed. Every
 // mob overlay shares it, so no target can play its effect faster than another.

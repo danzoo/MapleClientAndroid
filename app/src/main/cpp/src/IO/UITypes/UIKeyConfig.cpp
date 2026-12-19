@@ -339,8 +339,6 @@ namespace ms {
         // (slot_width * 7), row_y + (slot_height * 2));
         unbound_actions_pos_[KeyAction::Id::MAPLE_NEWS] =
                 Point<int16_t>(row_x + (slot_width * 8), row_y + (slot_height * 2));
-        unbound_actions_pos_[KeyAction::Id::CASHSHOP] =
-                Point<int16_t>(row_x + (slot_width * 9), row_y + (slot_height * 2));
         unbound_actions_pos_[KeyAction::Id::MAIN_MENU] =
                 Point<int16_t>(row_x + (slot_width * 10), row_y + (slot_height * 2));
         unbound_actions_pos_[KeyAction::Id::PICTURE_MODE] =
@@ -546,9 +544,6 @@ namespace ms {
                 Keyboard::Mapping(get_keytype(KeyAction::Id::MAPLE_NEWS),
                                   KeyAction::Id::MAPLE_NEWS));
         action_mappings_.push_back(
-                Keyboard::Mapping(get_keytype(KeyAction::Id::CASHSHOP),
-                                  KeyAction::Id::CASHSHOP));
-        action_mappings_.push_back(
                 Keyboard::Mapping(get_keytype(KeyAction::Id::ALLIANCE_CHAT),
                                   KeyAction::Id::ALLIANCE_CHAT));
         action_mappings_.push_back(
@@ -744,10 +739,6 @@ namespace ms {
         action_icons_[KeyAction::Id::MAPLE_NEWS] = std::make_unique<Icon>(
                 std::make_unique<MappingIcon>(KeyAction::Id::MAPLE_NEWS),
                 icon_[21],
-                -1);
-        action_icons_[KeyAction::Id::CASHSHOP] = std::make_unique<Icon>(
-                std::make_unique<MappingIcon>(KeyAction::Id::CASHSHOP),
-                icon_[22],
                 -1);
         action_icons_[KeyAction::Id::ALLIANCE_CHAT] = std::make_unique<Icon>(
                 std::make_unique<MappingIcon>(KeyAction::Id::ALLIANCE_CHAT),

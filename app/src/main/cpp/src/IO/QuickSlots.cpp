@@ -66,7 +66,6 @@ namespace ms {
             {KeyAction::Id::GUILD_CHAT, "guildchat", 18},
             {KeyAction::Id::PARTY, "party", 19},
             {KeyAction::Id::NOTIFIER, "notifier", 20},
-            {KeyAction::Id::CASHSHOP, "cashshop", 22},
             {KeyAction::Id::ALLIANCE_CHAT, "alliancechat", 23},
             {KeyAction::Id::MEDALS, "medals", 26},
             {KeyAction::Id::BOSS_PARTY, "bossparty", 27},

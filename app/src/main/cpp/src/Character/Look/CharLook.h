@@ -37,7 +37,9 @@ public:
 
     void reset();
 
-    void draw(const DrawArgument &args, float alpha) const;
+    // force_flip fixes the figure facing right regardless of facing or per-frame action flip,
+    // used by fixed-orientation previews such as the character info card.
+    void draw(const DrawArgument &args, float alpha, bool force_flip = false) const;
 
     void draw(Point<int16_t> pos,
               bool flip,
@@ -182,6 +184,7 @@ private:
     // part of the transition tick and make the flip flicker.
     Nominal<Point<int16_t>> action_move_;
     Nominal<int16_t> action_rotate_;
+    Nominal<bool> action_flip_;
 
     Sound attack_sound_;
     uint8_t attack_sound_frame_;
