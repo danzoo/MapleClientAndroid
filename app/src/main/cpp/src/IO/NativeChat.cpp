@@ -349,11 +349,15 @@ namespace ms {
                                             ? g_online_members[NativeChat::FRIEND]
                                             : std::vector<int32_t>();
                                     MultiChatPacket(mode, recipients, text).dispatch();
-                                    NativeChat::send_line(
-                                            Stage::get().get_player().get_name()
-                                            + ": " + text,
+                                    const std::string sender_name =
+                                            Stage::get().get_player().get_name();
+                                    const std::string line = sender_name + ": " + text;
+                                    NativeChat::send_line(line,
                                             chat_color(category),
                                             category);
+                                    if (category == NativeChat::PARTY) {
+                                        Stage::get().get_player().speak(line, true);
+                                    }
                                     break;
                                 }
                                 case NativeChat::SPOUSE:

@@ -424,8 +424,8 @@ namespace ms {
                 // Same drift compensation as the preview window: the run's own width in our
                 // advances rides in the high half of the size field.
                 const int32_t word_width =
-                    content.layout().advance(clipped ? clip.second() : word.last)
-                    - content.layout().advance(clipped ? clip.first() : word.first);
+                    content.layout().advance(word.last)
+                    - content.layout().advance(word.first);
 
                 push(clipped ? TEXT_CLIPPED : TEXT,
                      static_cast<int32_t>(texts_.size()) - 1,

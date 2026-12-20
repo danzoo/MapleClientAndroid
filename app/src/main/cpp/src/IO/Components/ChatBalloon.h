@@ -31,9 +31,13 @@ public:
 
     void change_text(const std::string &text);
 
+    void set_party(bool party);
+
     void expire();
 
 private:
+    void apply_style();
+
     // How long a line stays on screen
     static constexpr int16_t DURATION = 4000;  // 4 seconds
 
@@ -41,6 +45,8 @@ private:
     Text text_label_;
     Texture arrow_;
     int16_t duration_;
+    int8_t type_;
+    bool party_;
 };
 
 class ChatBalloonHorizontal {

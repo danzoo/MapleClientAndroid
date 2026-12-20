@@ -68,6 +68,7 @@ public:
         GAUGE_BOSS,
         NOTIFICATION,
         TRADE,
+        PARTY_HP,
         NUM_TYPES
     };
 

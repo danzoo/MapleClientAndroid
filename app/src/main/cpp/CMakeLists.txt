@@ -128,6 +128,7 @@ add_library(OpenMapleClient SHARED
         src/IO/UITypes/UINotification.cpp
         src/IO/UITypes/UINpcTalk.cpp
         src/IO/UITypes/UIOptionMenu.cpp
+        src/IO/UITypes/UIPartyHP.cpp
         src/IO/UITypes/UIQuestLog.cpp
         src/IO/UITypes/UIQuit.cpp
         src/IO/UITypes/UIShop.cpp
@@ -149,6 +150,7 @@ add_library(OpenMapleClient SHARED
         src/IO/UITypes/Login/UIWorldSelect.cpp
         src/IO/Window.cpp
         src/Gameplay/Camera.cpp
+        src/Gameplay/Party.cpp
         src/Gameplay/Spawn.cpp
         src/Gameplay/Stage.cpp
         src/Gameplay/MapleMap/Drop.cpp

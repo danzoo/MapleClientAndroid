@@ -33,6 +33,7 @@
 #include "UITypes/UIGamepadConfig.h"
 #include "UITypes/UIItemInventory.h"
 #include "UITypes/UIMiniMap.h"
+#include "UITypes/UIPartyHP.h"
 #include "UITypes/UIQuestLog.h"
 #include "UITypes/UIQuit.h"
 #include "UITypes/UIShop.h"
@@ -56,6 +57,7 @@ namespace ms {
                 case UIElement::Type::MINI_MAP:
                 case UIElement::Type::BUFF_LIST:
                 case UIElement::Type::NOTICE:
+                case UIElement::Type::PARTY_HP:
                     return true;
                 default:
                     return false;
@@ -117,6 +119,7 @@ namespace ms {
         emplace<UIStatusMessenger>();
         emplace<UIStatusBar>(stats_, channel_count_);
         emplace<UIMiniMap>(stats_);
+        emplace<UIPartyHP>();
         emplace<UIBuffList>();
         emplace<UIShop>(look, inventory, Stage::get().get_player().get_skills());
         VirtualGamepad::get();
@@ -819,6 +822,7 @@ namespace ms {
             auto silent_types = {UIElement::Type::STATUS_MESSENGER,
                                  UIElement::Type::STATUS_BAR,
                                  UIElement::Type::MINI_MAP,
+                                 UIElement::Type::PARTY_HP,
                                  UIElement::Type::BUFF_LIST,
                                  UIElement::Type::NPC_TALK,
                                  UIElement::Type::SHOP};

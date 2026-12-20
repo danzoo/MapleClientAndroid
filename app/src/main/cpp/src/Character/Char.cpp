@@ -834,7 +834,8 @@ void Char::show_recovery(int32_t amount) {
                                  phobj_.get_x() - 10);
 }
 
-void Char::speak(const std::string &line) {
+void Char::speak(const std::string &line, bool party) {
+    chat_balloon_.set_party(party);
     chat_balloon_.change_text(line);
 }
 

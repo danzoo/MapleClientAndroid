@@ -145,6 +145,63 @@ namespace ms {
 
             text = std::move(folded);
         }
+
+        bool is_forbidden_line_start(uint32_t c) {
+            switch (c) {
+                case ',': case '.': case '!': case '?': case ':': case ';':
+                case ')': case ']': case '}': case '%':
+                case 0x00B7: case 0x2014: case 0x2019: case 0x201D: case 0x2026:
+                case 0x3001: case 0x3002: case 0x3009: case 0x300B: case 0x300D:
+                case 0x300F: case 0x3011: case 0x3015: case 0xFF01: case 0xFF05:
+                case 0xFF09: case 0xFF0C: case 0xFF0E: case 0xFF1A: case 0xFF1B:
+                case 0xFF1F: case 0xFF3D: case 0xFF5D: case 0xFF5E:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        bool is_forbidden_line_end(uint32_t c) {
+            switch (c) {
+                case '(': case '[': case '{':
+                case 0x2018: case 0x201C: case 0x3008: case 0x300A: case 0x300C:
+                case 0x300E: case 0x3010: case 0x3014: case 0xFF08: case 0xFF3B:
+                case 0xFF5B:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        uint32_t first_codepoint(const std::string &text) {
+            if (text.empty()) {
+                return 0;
+            }
+
+            const auto lead = static_cast<unsigned char>(text[0]);
+
+            if ((lead & 0x80) == 0) {
+                return lead;
+            }
+
+            size_t extra = 0;
+
+            if ((lead & 0xE0) == 0xC0) {
+                extra = 1;
+            } else if ((lead & 0xF0) == 0xE0) {
+                extra = 2;
+            } else if ((lead & 0xF8) == 0xF0) {
+                extra = 3;
+            }
+
+            uint32_t cp = lead & ((1u << (6 - extra)) - 1);
+
+            for (size_t i = 1; i <= extra && i < text.size(); i++) {
+                cp = (cp << 6) | (static_cast<unsigned char>(text[i]) & 0x3F);
+            }
+
+            return cp;
+        }
     }  // namespace
 
     UINpcTalk::Conversation UINpcTalk::conversation_;
@@ -1446,11 +1503,42 @@ namespace ms {
             }
 
             if (!current.atoms.empty() && current_width + gap + atom.width > MAX_WIDTH) {
-                flush_row();
-                gap = 0;
+                const bool atom_is_text = atom.kind == Atom::Kind::TEXT;
+                const uint32_t atom_cp = atom_is_text ? first_codepoint(atom.text) : 0;
 
-                if (atom.kind == Atom::Kind::SPACE) {
-                    continue;
+                if (!(atom_is_text && is_forbidden_line_start(atom_cp))) {
+                    Atom carried;
+                    bool has_carried = false;
+
+                    if (current.atoms.size() > 1
+                        && current.atoms.back().kind == Atom::Kind::TEXT
+                        && is_forbidden_line_end(
+                            first_codepoint(current.atoms.back().text))) {
+                        carried = current.atoms.back();
+                        current.atoms.pop_back();
+                        current_width -= carried.width;
+                        has_carried = true;
+                    }
+
+                    flush_row();
+                    gap = 0;
+
+                    if (atom.kind == Atom::Kind::SPACE) {
+                        if (has_carried) {
+                            current.atoms.push_back(carried);
+                            current_width += carried.width;
+                        }
+                        continue;
+                    }
+
+                    if (has_carried) {
+                        current.atoms.push_back(carried);
+                        current_width += carried.width;
+                        gap = (atom.kind == Atom::Kind::ICON
+                               || current.atoms.back().kind == Atom::Kind::ICON)
+                                  ? ICON_PAD
+                                  : 0;
+                    }
                 }
             }
 

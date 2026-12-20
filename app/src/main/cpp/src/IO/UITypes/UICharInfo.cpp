@@ -19,6 +19,7 @@
 
 #include "../../Data/ItemData.h"
 #include "../../Gameplay/Stage.h"
+#include "../../Net/Packets/GameplayPackets.h"
 #include "../../Net/Packets/PlayerInteractionPackets.h"
 #include "../Components/MapleButton.h"
 #include "../UI.h"
@@ -388,8 +389,12 @@ Button::State UICharInfo::button_pressed(uint16_t buttonid) {
             clear_item_tooltip();
             deactivate();
             return Button::State::NORMAL;
-        case Buttons::BT_FAMILY:
-        case Buttons::BT_PARTY: break;
+        case Buttons::BT_FAMILY: break;
+        case Buttons::BT_PARTY:
+            if (target_character_) {
+                InviteToPartyPacket(target_character_->get_name()).dispatch();
+            }
+            return Button::State::NORMAL;
         case Buttons::BT_ITEM:
             show_right_window(buttonid);
             return Button::State::NORMAL;

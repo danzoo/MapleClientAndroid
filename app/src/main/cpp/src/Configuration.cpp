@@ -55,6 +55,7 @@ Configuration::Configuration() {
     settings.emplace<PosMAP>();
     settings.emplace<PosUSERLIST>();
     settings.emplace<PosMINIMAP>();
+    settings.emplace<PosPARTYHP>();
     settings.emplace<PosSHOP>();
     settings.emplace<PosNOTICE>();
     settings.emplace<PosMAPLECHAT>();

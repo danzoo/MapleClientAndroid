@@ -183,7 +183,7 @@ public:
     void show_recovery(int32_t amount);
 
     // Display a chat bubble with the specified line in it.
-    void speak(const std::string &line);
+    void speak(const std::string &line, bool party = false);
 
     // Change a part of the character's look.
     void change_look(MapleStat::Id stat, int32_t id);

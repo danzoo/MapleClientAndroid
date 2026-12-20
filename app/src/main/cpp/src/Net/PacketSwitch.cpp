@@ -423,6 +423,7 @@ enum Opcode : uint16_t {
     SHOW_FOREIGN_EFFECT = 198,
     GIVE_FOREIGN_BUFF = 199,
     CANCEL_FOREIGN_BUFF = 200,
+    UPDATE_PARTYMEMBER_HP = 201,
     THROW_GRENADE = 204,
     SHOW_ITEM_GAIN_INCHAT = 206,  // TODO: Rename this (Terribly named)
 
@@ -567,6 +568,7 @@ PacketSwitch::PacketSwitch() {
     emplace<SHOW_STATUS_INFO, ShowStatusInfoHandler>();
     emplace<UPDATE_QUEST_INFO, UpdateQuestInfoHandler>();
     emplace<PARTY_OPERATION, PartyOperationHandler>();
+    emplace<UPDATE_PARTYMEMBER_HP, UpdatePartyMemberHPHandler>();
     emplace<BUDDYLIST, BuddylistHandler>();
     emplace<GUILD_OPERATION, GuildOperationHandler>();
     emplace<ALLIANCE_OPERATION, AllianceOperationHandler>();

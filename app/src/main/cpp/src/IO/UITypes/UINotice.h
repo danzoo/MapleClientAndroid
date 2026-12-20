@@ -26,7 +26,7 @@ public:
     static constexpr bool TOGGLED = false;
 
 protected:
-    enum NoticeType : uint8_t { YESNO, ENTER_NUMBER, OK };
+    enum NoticeType : uint8_t { YESNO, ENTER_NUMBER, ENTER_TEXT, OK };
 
     UINotice(const std::string &message,
              NoticeType type,
@@ -117,6 +117,36 @@ private:
     std::function<void(int32_t number)> numhandler;
     Textfield numfield;
     int32_t max;
+};
+
+class UIEnterString : public UINotice {
+public:
+    UIEnterString(std::string message,
+                  std::function<void(std::string text)> strhandler,
+                  size_t limit = 13);
+
+    void draw(float alpha) const override;
+
+    void update() override;
+
+    Cursor::State send_cursor(bool pressed, Point<int16_t> cursorpos) override;
+
+    void send_key(int32_t keycode, bool pressed, bool escape) override;
+
+    UIElement::Type get_type() const override;
+
+protected:
+    Button::State button_pressed(uint16_t buttonid) override;
+
+    bool in_control_range(Point<int16_t> cursorpos) const override;
+
+private:
+    void handlestring(const std::string &text);
+
+    enum Buttons : int16_t { OK, CANCEL };
+
+    std::function<void(std::string)> strhandler;
+    Textfield strfield;
 };
 
 class UIOk : public UINotice {

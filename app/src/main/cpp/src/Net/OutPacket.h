@@ -281,6 +281,7 @@ public:
         /// Gameplay 2
         PLAYER_INTERACTION = 123,
         PARTY_OPERATION = 124,
+        DENY_PARTY_REQUEST = 125,
         ADMIN_COMMAND = 128,
         MOVE_PET = 167,
         PET_LOOT = 170,

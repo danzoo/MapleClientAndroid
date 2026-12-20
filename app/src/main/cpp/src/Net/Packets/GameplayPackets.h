@@ -166,6 +166,16 @@ public:
     }
 };
 
+// Turns down a party invitation
+class DenyPartyRequestPacket : public OutPacket {
+public:
+    explicit DenyPartyRequestPacket(const std::string &name) :
+        OutPacket(OutPacket::Opcode::DENY_PARTY_REQUEST) {
+        write_byte(0);
+        write_string(name);
+    }
+};
+
 // Opcode: ADMIN_COMMAND(128)
 class AdminCommandPacket : public OutPacket {
 public:

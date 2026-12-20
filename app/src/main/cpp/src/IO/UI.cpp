@@ -19,6 +19,7 @@
 #include <utility>
 
 #include "../Constants.h"
+#include "../Gameplay/Party.h"
 #include "../Gameplay/Stage.h"
 #include "../Graphics/GraphicsGL.h"
 #include "../Graphics/UIRenderer.h"
@@ -88,6 +89,8 @@ namespace ms {
                 // again. Coming back here is what marks a new login; a warp rebuilds the interface
                 // without passing through this state.
                 first_open_claimed_.clear();
+                Party::get().reset();
+                NativeChat::set_online_members(NativeChat::PARTY, {});
                 VirtualGamepad::get().reset();
 
                 // Every login screen lays itself out inside 800x600, so make that the picture the

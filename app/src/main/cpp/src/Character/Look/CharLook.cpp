@@ -464,12 +464,12 @@ namespace ms {
             bool twohanded = is_twohanded(interstance);
 
             if (twohanded) {
+                body_->draw(interstance, Body::Layer::ARM, interframe, args);
                 equips_.draw(EquipSlot::Id::TOP,
                              interstance,
                              Clothing::Layer::MAILARM,
                              interframe,
                              args);
-                body_->draw(interstance, Body::Layer::ARM, interframe, args);
                 draw_weapon(Clothing::Layer::WEAPON);
             } else {
                 draw_weapon(Clothing::Layer::WEAPON);

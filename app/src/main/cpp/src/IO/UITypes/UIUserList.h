@@ -63,6 +63,8 @@ private:
 
     void change_blacklist_tab(uint8_t tabid);
 
+    void refresh_party();
+
     std::string get_cur_location();
 
     enum Buttons {
@@ -111,6 +113,11 @@ private:
     std::array<Texture, 5> party_mine_grid_;
     std::array<Texture, 3> party_search_grid_;
     Text party_mine_name_;
+    std::array<Text, 6> party_names_;
+    std::array<Text, 6> party_jobs_;
+    std::array<Text, 6> party_levels_;
+    Texture party_leader_icon_;
+    uint32_t party_revision_ = 0;
     Slider party_slider_;
 
     // Buddy tab

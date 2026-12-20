@@ -21,6 +21,7 @@
 #include "../Audio/Audio.h"
 #include "../Components/MapleButton.h"
 #include "../UI.h"
+#include "../Window.h"
 
 namespace ms {
 UINotice::UINotice(const std::string &message,
@@ -48,7 +49,8 @@ UINotice::UINotice(const std::string &message,
                          Color::Name::WHITE,
                          message,
                          200);
-    } else if (type_ == NoticeType::ENTER_NUMBER) {
+    } else if (type_ == NoticeType::ENTER_NUMBER
+               || type_ == NoticeType::ENTER_TEXT) {
         lift = -16;
         question_ = Text(Text::Font::A12M,
                          Text::Alignment::LEFT,
@@ -83,7 +85,8 @@ UINotice::UINotice(const std::string &message,
 
     drag_area_ = Point<int16_t>(dimension_.x(), 20);
 
-    if (type_ != NoticeType::ENTER_NUMBER) {
+    if (type_ != NoticeType::ENTER_NUMBER
+        && type_ != NoticeType::ENTER_TEXT) {
         Sound(Sound::Name::DLG_NOTICE).play();
     }
 }
@@ -345,6 +348,135 @@ void UIEnterNumber::handlestring(const std::string &numstr) {
     deactivate();
 
     buttons_[Buttons::OK]->set_state(Button::State::NORMAL);
+}
+
+UIEnterString::UIEnterString(std::string message,
+                             std::function<void(std::string)> sh,
+                             size_t limit) :
+    UINotice(std::move(message), NoticeType::ENTER_TEXT) {
+    strhandler = std::move(sh);
+
+    int16_t belowtext = box2offset(true) - 21;
+    int16_t pos_y = belowtext + 35;
+
+    img::node src = img::wz::ui["Basic.img"];
+
+    buttons_[Buttons::OK] =
+        std::make_unique<MapleButton>(src["BtOK4"], 156, pos_y);
+    buttons_[Buttons::CANCEL] =
+        std::make_unique<MapleButton>(src["BtCancel4"], 198, pos_y);
+
+    strfield = Textfield(Text::Font::A11M,
+                         Text::Alignment::LEFT,
+                         Color::Name::LIGHTGREY,
+                         Rectangle<int16_t>(24, 232, belowtext, belowtext + 20),
+                         limit);
+
+    strfield.set_enter_callback(
+        [this](std::string text) { handlestring(text); });
+
+    strfield.set_key_callback(KeyAction::Id::ESCAPE, [this]() {
+        strfield.set_state(Textfield::State::DISABLED);
+        deactivate();
+    });
+
+    strfield.set_state(Textfield::State::FOCUSED);
+
+    if (GLFMDisplay *display = Window::get().get_display()) {
+        glfmSetKeyboardVisible(display, true);
+    }
+}
+
+void UIEnterString::draw(float alpha) const {
+    UINotice::draw(true);
+    UIElement::draw(alpha);
+
+    strfield.draw(position_);
+}
+
+void UIEnterString::update() {
+    UIElement::update();
+
+    strfield.update(position_);
+}
+
+Cursor::State UIEnterString::send_cursor(bool clicked,
+                                         Point<int16_t> cursorpos) {
+    if (dragged_ || is_in_drag_range(cursorpos)) {
+        Cursor::State dstate = UIDragElement::send_cursor(clicked, cursorpos);
+
+        if (dragged_) {
+            return dstate;
+        }
+    }
+
+    if (strfield.get_state() != Textfield::State::DISABLED) {
+        Cursor::State nstate = strfield.send_cursor(cursorpos, clicked);
+
+        if (nstate != Cursor::State::IDLE) {
+            return nstate;
+        }
+    }
+
+    return UIElement::send_cursor(clicked, cursorpos);
+}
+
+void UIEnterString::send_key(int32_t keycode, bool pressed, bool escape) {
+    if (!pressed) {
+        return;
+    }
+
+    if (keycode == KeyAction::Id::RETURN) {
+        handlestring(strfield.get_text());
+    } else if (escape) {
+        strfield.set_state(Textfield::State::DISABLED);
+        deactivate();
+    }
+}
+
+UIElement::Type UIEnterString::get_type() const {
+    return TYPE;
+}
+
+Button::State UIEnterString::button_pressed(uint16_t buttonid) {
+    switch (buttonid) {
+        case Buttons::OK: handlestring(strfield.get_text()); break;
+        case Buttons::CANCEL:
+            strfield.set_state(Textfield::State::DISABLED);
+            deactivate();
+            break;
+    }
+
+    return Button::State::NORMAL;
+}
+
+bool UIEnterString::in_control_range(Point<int16_t> cursorpos) const {
+    Rectangle<int16_t> field = strfield.get_bounds();
+    field.shift(position_);
+
+    return field.contains(cursorpos);
+}
+
+void UIEnterString::handlestring(const std::string &text) {
+    const auto start = text.find_first_not_of(" \t\r\n");
+
+    if (start == std::string::npos) {
+        return;
+    }
+
+    const auto end = text.find_last_not_of(" \t\r\n");
+    std::string name = text.substr(start, end - start + 1);
+
+    if (name.empty()) {
+        return;
+    }
+
+    strfield.set_state(Textfield::State::DISABLED);
+    deactivate();
+
+    if (strhandler) {
+        strhandler(name);
+    }
 }
 
 UIOk::UIOk(std::string message, std::function<void(bool ok)> oh) :

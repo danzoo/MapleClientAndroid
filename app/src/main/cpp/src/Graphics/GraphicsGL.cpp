@@ -960,8 +960,98 @@ namespace ms {
 //         offset = last;
 //     }
 
-//     return builder.finish(first, offset);
-// }
+    namespace {
+        // Closing marks may not open a line; opening marks may not end one. Without this the layout
+        // breaks on width alone and Chinese text ends up with a line starting on "，" or "。".
+        bool is_forbidden_line_start(uint32_t c) {
+            switch (c) {
+                case ',': case '.': case '!': case '?': case ':': case ';':
+                case ')': case ']': case '}': case '%':
+                case 0x00B7:  // ·
+                case 0x2014:  // —
+                case 0x2019:  // ’
+                case 0x201D:  // ”
+                case 0x2026:  // …
+                case 0x3001:  // 、
+                case 0x3002:  // 。
+                case 0x3009:  // 〉
+                case 0x300B:  // 》
+                case 0x300D:  // 」
+                case 0x300F:  // 』
+                case 0x3011:  // 】
+                case 0x3015:  // 〕
+                case 0xFF01:  // ！
+                case 0xFF05:  // ％
+                case 0xFF09:  // ）
+                case 0xFF0C:  // ，
+                case 0xFF0E:  // ．
+                case 0xFF1A:  // ：
+                case 0xFF1B:  // ；
+                case 0xFF1F:  // ？
+                case 0xFF3D:  // ］
+                case 0xFF5D:  // ｝
+                case 0xFF5E:  // ～
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        bool is_forbidden_line_end(uint32_t c) {
+            switch (c) {
+                case '(': case '[': case '{':
+                case 0x2018:  // ‘
+                case 0x201C:  // “
+                case 0x3008:  // 〈
+                case 0x300A:  // 《
+                case 0x300C:  // 「
+                case 0x300E:  // 『
+                case 0x3010:  // 【
+                case 0x3014:  // 〔
+                case 0xFF08:  // （
+                case 0xFF3B:  // ［
+                case 0xFF5B:  // ｛
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        bool is_word_cp(uint32_t c) {
+            return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z')
+                   || (c >= 'a' && c <= 'z');
+        }
+
+        uint32_t first_codepoint(const std::string &text) {
+            if (text.empty()) {
+                return 0;
+            }
+
+            const auto lead = static_cast<unsigned char>(text[0]);
+
+            if ((lead & 0x80) == 0) {
+                return lead;
+            }
+
+            size_t extra = 0;
+
+            if ((lead & 0xE0) == 0xC0) {
+                extra = 1;
+            } else if ((lead & 0xF0) == 0xE0) {
+                extra = 2;
+            } else if ((lead & 0xF8) == 0xF0) {
+                extra = 3;
+            }
+
+            uint32_t cp = lead & ((1u << (6 - extra)) - 1);
+
+            for (size_t i = 1; i <= extra && i < text.size(); i++) {
+                cp = (cp << 6) | (static_cast<unsigned char>(text[i]) & 0x3F);
+            }
+
+            return cp;
+        }
+    }  // namespace
 
     Text::Layout GraphicsGL::create_layout(
             const std::vector<uint32_t> &text_as_values,
@@ -1213,8 +1303,19 @@ namespace ms {
                 chunk_end++;
             }
 
+            size_t first_glyph_tok = SIZE_MAX;
+
+            for (size_t q = chunk_begin; q < chunk_end; q++) {
+                if (tokens[q].kind == TokKind::GLYPH) {
+                    first_glyph_tok = q;
+                    break;
+                }
+            }
+
             if (line_has_glyph && static_cast<int32_t>(ax) + chunk_width > max_width
-                && chunk_width <= max_width) {
+                && chunk_width <= max_width
+                && !(first_glyph_tok != SIZE_MAX
+                     && is_forbidden_line_start(tokens[first_glyph_tok].cp))) {
                 start_new_line();
             }
 
@@ -1226,7 +1327,6 @@ namespace ms {
                                    : static_cast<int32_t>(max_width);
                 int32_t used = 0;
                 int32_t glyph_count = 0;
-                size_t last_glyph_tok = SIZE_MAX;
                 size_t seg_end = pos;
                 size_t k = pos;
 
@@ -1241,10 +1341,12 @@ namespace ms {
                     const int32_t w = ct.advance;
 
                     if (used + w > limit) {
-                        if (glyph_count == 0 && !line_has_glyph) {
+                        if (glyph_count == 0
+                            && (!line_has_glyph || is_forbidden_line_start(ct.cp))) {
+                            // A line always holds at least one glyph, and a closing mark that
+                            // would open the next line hangs on the end of this one instead.
                             used += w;
                             glyph_count++;
-                            last_glyph_tok = k;
                             seg_end = k + 1;
                             k++;
                         }
@@ -1253,7 +1355,6 @@ namespace ms {
 
                     used += w;
                     glyph_count++;
-                    last_glyph_tok = k;
                     seg_end = k + 1;
                 }
 
@@ -1266,53 +1367,104 @@ namespace ms {
                     seg_end = pos + 1;
                 }
 
-                if (k < chunk_end && last_glyph_tok != SIZE_MAX) {
-                    size_t next_glyph_tok = k;
+                if (k < chunk_end && glyph_count > 0) {
+                    size_t first_seg_glyph = SIZE_MAX;
 
-                    while (next_glyph_tok < chunk_end
-                           && tokens[next_glyph_tok].kind == TokKind::MARK) {
-                        next_glyph_tok++;
+                    for (size_t q = pos; q < k; q++) {
+                        if (tokens[q].kind == TokKind::GLYPH) {
+                            first_seg_glyph = q;
+                            break;
+                        }
                     }
 
-                    if (next_glyph_tok < chunk_end
-                        && tokens[next_glyph_tok].kind == TokKind::GLYPH
-                        && tokens[last_glyph_tok].kind == TokKind::GLYPH
-                        && is_digit_cp(tokens[last_glyph_tok].cp)
-                        && is_digit_cp(tokens[next_glyph_tok].cp)) {
-                        size_t run_start = last_glyph_tok;
+                    size_t split = k;
 
-                        while (run_start > pos) {
-                            size_t prev = run_start - 1;
+                    while (tokens[split].kind == TokKind::GLYPH) {
+                        size_t prev_glyph = SIZE_MAX;
 
-                            while (prev > pos && tokens[prev].kind == TokKind::MARK) {
-                                prev--;
+                        for (size_t q = split; q > pos;) {
+                            q--;
+                            if (tokens[q].kind == TokKind::GLYPH) {
+                                prev_glyph = q;
+                                break;
                             }
+                        }
 
-                            if (tokens[prev].kind == TokKind::GLYPH
-                                && is_digit_cp(tokens[prev].cp)) {
-                                run_start = prev;
+                        if (prev_glyph == SIZE_MAX
+                            || (!line_has_glyph && prev_glyph == first_seg_glyph)) {
+                            break;
+                        }
 
-                                if (prev == pos) {
+                        const uint32_t next_cp = tokens[split].cp;
+                        const uint32_t prev_cp = tokens[prev_glyph].cp;
+
+                        if (is_forbidden_line_start(next_cp)
+                            || is_forbidden_line_end(prev_cp)) {
+                            split = prev_glyph;
+                            continue;
+                        }
+
+                        if (!is_word_cp(prev_cp) || !is_word_cp(next_cp)) {
+                            break;
+                        }
+
+                        // Keep a run of letters or digits on one line when it fits on a line of
+                        // its own; a run wider than the column has to be broken somewhere.
+                        size_t run_start = prev_glyph;
+                        size_t run_end = split;
+
+                        while (true) {
+                            size_t before = SIZE_MAX;
+
+                            for (size_t q = run_start; q > pos;) {
+                                q--;
+                                if (tokens[q].kind == TokKind::GLYPH) {
+                                    before = q;
                                     break;
                                 }
-                            } else {
+                            }
+
+                            if (before == SIZE_MAX || !is_word_cp(tokens[before].cp)) {
                                 break;
                             }
+
+                            run_start = before;
                         }
 
-                        bool has_earlier_glyph = false;
+                        while (true) {
+                            size_t after = SIZE_MAX;
 
-                        for (size_t q = pos; q < run_start; q++) {
+                            for (size_t q = run_end + 1; q < chunk_end; q++) {
+                                if (tokens[q].kind == TokKind::GLYPH) {
+                                    after = q;
+                                    break;
+                                }
+                            }
+
+                            if (after == SIZE_MAX || !is_word_cp(tokens[after].cp)) {
+                                break;
+                            }
+
+                            run_end = after;
+                        }
+
+                        int32_t run_width = 0;
+
+                        for (size_t q = run_start; q <= run_end; q++) {
                             if (tokens[q].kind == TokKind::GLYPH) {
-                                has_earlier_glyph = true;
-                                break;
+                                run_width += tokens[q].advance;
                             }
                         }
 
-                        if (has_earlier_glyph) {
-                            seg_end = run_start;
+                        if (run_width > max_width
+                            || (!line_has_glyph && run_start == first_seg_glyph)) {
+                            break;
                         }
+
+                        split = run_start;
                     }
+
+                    seg_end = split;
                 }
 
                 for (size_t q = pos; q < seg_end; q++) {

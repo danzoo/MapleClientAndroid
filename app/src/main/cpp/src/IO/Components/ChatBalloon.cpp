@@ -23,20 +23,10 @@
 
 namespace ms {
 ChatBalloon::ChatBalloon(int8_t type) {
-    std::string typestr;
+    type_ = type;
+    party_ = false;
 
-    if (type < 0) {
-        switch (type) {
-            case -1: typestr = "dead"; break;
-        }
-    } else {
-        typestr = std::to_string(type);
-    }
-
-    img::node src = img::wz::ui["ChatBalloon.img"][typestr];
-
-    arrow_ = src["arrow"];
-    frame_ = src;
+    apply_style();
 
     text_label_ = Text(Text::Font::A11_PUHUI,
                        Text::Alignment::CENTER,
@@ -48,6 +38,38 @@ ChatBalloon::ChatBalloon(int8_t type) {
 }
 
 ChatBalloon::ChatBalloon() : ChatBalloon(0) {}
+
+void ChatBalloon::set_party(bool party) {
+    if (party_ != party) {
+        party_ = party;
+        apply_style();
+    }
+}
+
+void ChatBalloon::apply_style() {
+    if (party_) {
+        img::node src = img::wz::ui["ChatBalloon.img"]["party"]["0"];
+
+        arrow_ = src["arrow"];
+        frame_ = src;
+        return;
+    }
+
+    std::string typestr;
+
+    if (type_ < 0) {
+        switch (type_) {
+            case -1: typestr = "dead"; break;
+        }
+    } else {
+        typestr = std::to_string(type_);
+    }
+
+    img::node src = img::wz::ui["ChatBalloon.img"][typestr];
+
+    arrow_ = src["arrow"];
+    frame_ = src;
+}
 
 void ChatBalloon::change_text(const std::string &text) {
     const size_t separator = text.find(": ");

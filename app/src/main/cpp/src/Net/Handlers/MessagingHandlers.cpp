@@ -18,41 +18,148 @@
 #include <array>
 #include <vector>
 
+#include "../../Character/CharStats.h"
+#include "../../Character/Player.h"
 #include "../../Data/ItemData.h"
 #include "../../Character/QuestMarkers.h"
+#include "../../Gameplay/Party.h"
 #include "../../Gameplay/Stage.h"
 #include "../../IO/UI.h"
 #include "../../IO/NativeChat.h"
+#include "../../IO/UITypes/UINotice.h"
 #include "../../IO/UITypes/UIStatusMessenger.h"
+#include "../Packets/GameplayPackets.h"
 
 namespace ms {
 namespace {
-std::vector<int32_t> read_party_members(InPacket &recv) {
-    std::array<int32_t, 6> ids;
-    std::array<int32_t, 6> channels;
+void show_party_status(const std::string &message,
+                       Color::Name color = Color::Name::WHITE) {
+    if (auto messenger = UI::get().get_element<UIStatusMessenger>()) {
+        messenger->get().show_status(color, message);
+    } else {
+        NativeChat::send_line(message, NativeChat::LineType::YELLOW,
+                              NativeChat::NOTICE);
+    }
+}
+
+void parse_party_status(InPacket &recv) {
+    constexpr size_t STATUS_SIZE = 6 * sizeof(int32_t) + 6 * 13
+                                   + 6 * sizeof(int32_t)
+                                   + 6 * sizeof(int32_t)
+                                   + 6 * sizeof(int32_t) + sizeof(int32_t)
+                                   + 6 * sizeof(int32_t)
+                                   + 6 * 4 * sizeof(int32_t);
+
+    if (recv.length() < STATUS_SIZE) {
+        return;
+    }
+
+    std::array<int32_t, 6> ids {};
+    std::array<std::string, 6> names;
+    std::array<int32_t, 6> jobs {};
+    std::array<int32_t, 6> levels {};
+    std::array<int32_t, 6> channels {};
+    std::array<int32_t, 6> maps {};
 
     for (int32_t &id : ids) {
         id = recv.read_int();
     }
 
-    recv.skip(6 * 13 + 6 * sizeof(int32_t) + 6 * sizeof(int32_t));
+    for (std::string &name : names) {
+        name = recv.read_padded_string(13);
+    }
+
+    for (int32_t &job : jobs) {
+        job = recv.read_int();
+    }
+
+    for (int32_t &level : levels) {
+        level = recv.read_int();
+    }
 
     for (int32_t &channel : channels) {
         channel = recv.read_int();
     }
 
-    recv.skip(sizeof(int32_t) + 6 * sizeof(int32_t) + 6 * 4 * sizeof(int32_t));
+    const int32_t leader_id = recv.read_int();
 
-    std::vector<int32_t> online;
-    online.reserve(ids.size());
-
-    for (size_t i = 0; i < ids.size(); ++i) {
-        if (ids[i] != 0 && channels[i] >= 0) {
-            online.push_back(ids[i]);
-        }
+    for (int32_t &map : maps) {
+        map = recv.read_int();
     }
 
-    return online;
+    recv.skip(6 * 4 * sizeof(int32_t));
+
+    std::vector<PartyMember> members;
+    std::vector<int32_t> online;
+
+    for (size_t i = 0; i < ids.size(); ++i) {
+        if (ids[i] == 0) {
+            continue;
+        }
+
+        PartyMember member;
+        member.id = ids[i];
+        member.name = names[i];
+        member.job = jobs[i];
+        member.level = levels[i];
+        member.channel = channels[i];
+        member.online = channels[i] >= 0;
+        member.mapid = maps[i];
+
+        if (member.online) {
+            online.push_back(member.id);
+        }
+
+        members.push_back(std::move(member));
+    }
+
+    Party::get().set_status(std::move(members), leader_id);
+    NativeChat::set_online_members(NativeChat::PARTY, online);
+}
+
+bool is_party_status_message(uint8_t mode) {
+    switch (mode) {
+        case 1:
+        case 5:
+        case 6:
+        case 10:
+        case 11:
+        case 12:
+        case 13:
+        case 14:
+        case 16:
+        case 17:
+        case 19:
+        case 21:
+        case 22:
+        case 23:
+        case 25:
+        case 28:
+        case 29:
+        case 30:
+            return true;
+        default:
+            return false;
+    }
+}
+
+std::string party_status_text(uint8_t code, const std::string &name) {
+    switch (code) {
+        case 10: return "等级不足10级，无法创建队伍。";
+        case 12: return "队长已离开队伍。";
+        case 13: return "你还没有加入队伍。";
+        case 16: return "你已经加入了其他队伍。";
+        case 17: return "队伍人数已满（最多6人）。";
+        case 19: return "在当前频道找不到该角色。";
+        case 21: return "对方拒绝所有组队邀请。";
+        case 22: return name + " 正在处理其他邀请。";
+        case 23: return name + " 拒绝了你的组队邀请。";
+        case 25: return "无法请出不在同一地图的队员。";
+        case 28: return "只能将队长转给身边的队员。";
+        case 29: return "只能将队长转给附近的队员。";
+        case 30: return "只能向同一频道的队员转移队长。";
+        default: return "队伍操作未能完成，请稍后再试。";
+    }
 }
 
 std::vector<int32_t> read_guild_members(InPacket &recv) {
@@ -271,6 +378,9 @@ void ServerMessageHandler::handle(InPacket &recv) const {
         NativeChat::send_line("[Notice] " + message,
                               NativeChat::LineType::BLUE,
                               NativeChat::NOTICE);
+    } else if (type == 5) {
+        NativeChat::send_line(message, NativeChat::LineType::RED,
+                              NativeChat::BATTLE);
     } else if (type == 8) {
         // A notice this project defines for itself: the server's way of saying a thing the player
         // just tried didn't work, in the same red the interface uses for a skill that fell through.
@@ -338,33 +448,146 @@ void BuddylistHandler::handle(InPacket &recv) const {
 }
 
 void PartyOperationHandler::handle(InPacket &recv) const {
-    const int8_t mode = recv.read_byte();
+    const uint8_t mode = recv.read_ubyte();
 
-    if (mode == 0x1B) {
-        return;
-    }
+    switch (mode) {
+        case 4: {  // invite
+            const int32_t party_id = recv.read_int();
+            const std::string from = recv.read_string();
+            recv.read_ubyte();
 
-    recv.skip(sizeof(int32_t));
+            std::string sender = from;
+            std::string verb = " 邀请你加入队伍。";
 
-    if (mode == 0x0C) {
-        recv.skip(sizeof(int32_t));
-        const uint8_t disbanded = recv.read_ubyte();
+            if (sender.rfind("PS: ", 0) == 0) {
+                sender = sender.substr(4);
+                verb = " 通过组队搜索邀请你加入队伍。";
+            }
 
-        if (disbanded == 0) {
-            recv.skip(sizeof(int32_t));
-            NativeChat::set_online_members(NativeChat::PARTY, {});
+            const std::string question =
+                sender + verb + "\\n是否接受？";
+
+            UI::get().emplace<UIYesNo>(
+                question,
+                [party_id, from](bool yes) {
+                    if (yes) {
+                        JoinPartyPacket(party_id).dispatch();
+                    } else {
+                        DenyPartyRequestPacket(from).dispatch();
+                    }
+                });
             return;
         }
+        case 8: {  // created
+            recv.read_int();               // party id
+            recv.skip(4 * sizeof(int32_t));  // party door
 
-        recv.read_byte();
-        recv.read_string();
-    } else if (mode == 0x0F) {
-        recv.read_string();
-    } else if (mode != 0x07) {
-        return;
+            const Player &player = Stage::get().get_player();
+            const CharStats &stats = player.get_stats();
+
+            PartyMember self;
+            self.id = player.get_cid();
+            self.name = player.get_name();
+            self.job = stats.get_job().get_id();
+            self.level = player.get_level();
+            self.channel = player.get_channel_id();
+            self.mapid = stats.get_mapid();
+            self.hp = stats.get_stat(MapleStat::Id::HP);
+            self.maxhp = stats.get_stat(MapleStat::Id::MAXHP);
+            self.online = true;
+            self.hp_known = true;
+
+            Party::get().set_status({ self }, self.id);
+            NativeChat::set_online_members(NativeChat::PARTY, { self.id });
+            show_party_status("队伍已创建。");
+            return;
+        }
+        case 0x07: {  // silent update / log on-off
+            recv.read_int();
+            parse_party_status(recv);
+            return;
+        }
+        case 0x0F: {  // join
+            recv.read_int();
+            const std::string joined_name = recv.read_string();
+            parse_party_status(recv);
+
+            if (joined_name == Stage::get().get_player().get_name()) {
+                show_party_status("你加入了队伍。");
+            } else {
+                show_party_status(joined_name + " 加入了队伍。");
+            }
+            return;
+        }
+        case 0x0C: {  // leave / expel / disband
+            recv.read_int();  // party id
+            const int32_t target_id = recv.read_int();
+            const uint8_t has_members = recv.read_ubyte();
+            const int32_t self_cid = Stage::get().get_player().get_cid();
+
+            if (has_members == 0) {
+                recv.read_int();  // party id
+                Party::get().reset();
+                NativeChat::set_online_members(NativeChat::PARTY, {});
+                show_party_status("队伍已解散。");
+                return;
+            }
+
+            const uint8_t expelled = recv.read_ubyte();
+            const std::string target_name = recv.read_string();
+            parse_party_status(recv);
+
+            if (target_id == self_cid) {
+                Party::get().reset();
+                NativeChat::set_online_members(NativeChat::PARTY, {});
+                show_party_status(expelled ? "你被请出了队伍。"
+                                           : "你退出了队伍。");
+            } else {
+                show_party_status(
+                    target_name
+                    + (expelled ? " 被请出了队伍。" : " 退出了队伍。"));
+            }
+            return;
+        }
+        case 0x1B: {  // change leader
+            const int32_t new_leader = recv.read_int();
+
+            if (recv.length() > 0) {
+                recv.read_ubyte();
+            }
+
+            Party::get().set_leader(new_leader);
+
+            const int32_t self_cid = Stage::get().get_player().get_cid();
+
+            if (new_leader == self_cid) {
+                show_party_status("你成为了新队长。");
+            } else if (const PartyMember *member =
+                           Party::get().find_member(new_leader)) {
+                show_party_status(member->name + " 成为了新队长。");
+            }
+            return;
+        }
+        default: break;
     }
 
-    NativeChat::set_online_members(NativeChat::PARTY, read_party_members(recv));
+    if (is_party_status_message(mode)) {
+        std::string name;
+
+        if (mode == 22 || mode == 23) {
+            name = recv.read_string();
+        }
+
+        show_party_status(party_status_text(mode, name));
+    }
+}
+
+void UpdatePartyMemberHPHandler::handle(InPacket &recv) const {
+    const int32_t cid = recv.read_int();
+    const int32_t hp = recv.read_int();
+    const int32_t maxhp = recv.read_int();
+
+    Party::get().set_member_hp(cid, hp, maxhp);
 }
 
 void GuildOperationHandler::handle(InPacket &recv) const {
@@ -477,6 +700,17 @@ void MultiChatReceivedHandler::handle(InPacket &recv) const {
     }
 
     NativeChat::send_line(sender + ": " + message, type, category);
+
+    if (mode == 1) {
+        for (const PartyMember &member : Party::get().members()) {
+            if (member.name == sender) {
+                if (auto character = Stage::get().get_character(member.id)) {
+                    character->get().speak(sender + ": " + message, true);
+                }
+                break;
+            }
+        }
+    }
 }
 
 void SpouseChatReceivedHandler::handle(InPacket &recv) const {

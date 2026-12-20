@@ -55,6 +55,10 @@ class PartyOperationHandler : public PacketHandler {
     void handle(InPacket &recv) const override;
 };
 
+class UpdatePartyMemberHPHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
 class GuildOperationHandler : public PacketHandler {
     void handle(InPacket &recv) const override;
 };

@@ -17,8 +17,15 @@
 
 #include <imgwz/wz.hpp>
 
+#include "../../Character/Job.h"
+#include "../../Character/Player.h"
+#include "../../Gameplay/Party.h"
+#include "../../Gameplay/Stage.h"
+#include "../../Net/Packets/GameplayPackets.h"
 #include "../IO/Components/MapleButton.h"
 #include "../IO/Components/TwoSpriteButton.h"
+#include "../UI.h"
+#include "UINotice.h"
 
 namespace ms {
 UIUserList::UIUserList(uint16_t t) :
@@ -58,9 +65,29 @@ UIUserList::UIUserList(uint16_t t) :
 
     party_mine_name_ = Text(Text::Font::A12M,
                             Text::Alignment::LEFT,
-                            Color::Name::BLACK,
-                            "none",
+                            Color::Name::DARKGREY,
+                            "当前没有组队。",
                             0);
+
+    party_leader_icon_ = Party["icon0"]["0"];
+
+    for (size_t i = 0; i < party_names_.size(); i++) {
+        party_names_[i] = Text(Text::Font::A12M,
+                               Text::Alignment::LEFT,
+                               Color::Name::BLACK,
+                               "",
+                               0);
+        party_jobs_[i] = Text(Text::Font::A12M,
+                              Text::Alignment::LEFT,
+                              Color::Name::BLACK,
+                              "",
+                              0);
+        party_levels_[i] = Text(Text::Font::A12M,
+                                Text::Alignment::LEFT,
+                                Color::Name::BLACK,
+                                "",
+                                0);
+    }
 
     img::node party_taben = Party["Tab"]["enabled"];
     img::node party_tabdis = Party["Tab"]["disabled"];
@@ -253,6 +280,8 @@ UIUserList::UIUserList(uint16_t t) :
 
     change_tab(tab_);
 
+    refresh_party();
+
     dimension_ = Point<int16_t>(276, 390);
 }
 
@@ -266,8 +295,32 @@ void UIUserList::draw(float alpha) const {
 
         if (party_tab_ == Buttons::BT_TAB_PARTY_MINE) {
             party_mine_grid_[0].draw(position_ + Point<int16_t>(10, 115));
-            party_mine_grid_[4].draw(position_ + Point<int16_t>(10, 133));
-            party_mine_name_.draw(position_ + Point<int16_t>(27, 130));
+
+            const auto &members = Party::get().members();
+
+            if (members.empty()) {
+                party_mine_grid_[4].draw(position_ + Point<int16_t>(10, 133));
+                party_mine_name_.draw(position_ + Point<int16_t>(27, 130));
+            } else {
+                for (size_t i = 0; i < members.size() && i < party_names_.size();
+                     i++) {
+                    const int16_t row_y =
+                        static_cast<int16_t>(133 + i * 20);
+                    const Point<int16_t> row_pos =
+                        position_ + Point<int16_t>(10, row_y);
+
+                    party_mine_grid_[1 + (i % 4)].draw(row_pos);
+
+                    if (Party::get().is_leader(members[i].id)) {
+                        party_leader_icon_.draw(row_pos
+                                                + Point<int16_t>(-1, 2));
+                    }
+
+                    party_names_[i].draw(row_pos + Point<int16_t>(17, -3));
+                    party_jobs_[i].draw(row_pos + Point<int16_t>(130, -3));
+                    party_levels_[i].draw(row_pos + Point<int16_t>(202, -3));
+                }
+            }
         } else if (party_tab_ == Buttons::BT_TAB_PARTY_SEARCH) {
             party_search_grid_[0].draw(position_);
             party_search_grid_[1].draw(position_);
@@ -301,6 +354,10 @@ void UIUserList::draw(float alpha) const {
 
 void UIUserList::update() {
     UIElement::update();
+
+    if (tab_ == Buttons::BT_TAB_PARTY) {
+        refresh_party();
+    }
 
     if (tab_ == Buttons::BT_TAB_FRIEND) {
         for (auto sprite : friend_sprites_) {
@@ -350,6 +407,44 @@ Button::State UIUserList::button_pressed(uint16_t buttonid) {
         case Buttons::BT_TAB_PARTY_SEARCH:
             change_party_tab(buttonid);
             return Button::State::PRESSED;
+        case Buttons::BT_PARTY_CREATE:
+            if (!Party::get().in_party()) {
+                CreatePartyPacket().dispatch();
+            }
+            return Button::State::NORMAL;
+        case Buttons::BT_PARTY_INVITE: {
+            const Party &party = Party::get();
+
+            if (!party.in_party() || party.members().size() < 6) {
+                UI::get().emplace<UIEnterString>(
+                    "请输入要邀请的角色名：",
+                    [](std::string name) {
+                        if (!name.empty()) {
+                            InviteToPartyPacket(name).dispatch();
+                        }
+                    });
+            }
+            return Button::State::NORMAL;
+        }
+        case Buttons::BT_PARTY_LEAVE: {
+            const Party &party = Party::get();
+
+            if (party.in_party()) {
+                const bool leader =
+                    party.is_leader(Stage::get().get_player().get_cid());
+                const std::string question =
+                    leader
+                        ? "你是队长，退出队伍将解散整个队伍。\\n确定要退出吗？"
+                        : "确定要退出当前队伍吗？";
+
+                UI::get().emplace<UIYesNo>(question, [](bool yes) {
+                    if (yes) {
+                        LeavePartyPacket().dispatch();
+                    }
+                });
+            }
+            return Button::State::NORMAL;
+        }
         case Buttons::BT_TAB_FRIEND_ALL:
         case Buttons::BT_TAB_FRIEND_ONLINE:
             change_friend_tab(buttonid);
@@ -380,15 +475,16 @@ void UIUserList::change_tab(uint8_t tabid) {
     buttons_[Buttons::BT_TAB_FRIEND + tab_]->set_state(Button::State::PRESSED);
 
     if (tab_ == Buttons::BT_TAB_PARTY) {
-        buttons_[Buttons::BT_PARTY_CREATE]->set_active(true);
-        buttons_[Buttons::BT_PARTY_INVITE]->set_active(true);
         buttons_[Buttons::BT_TAB_PARTY_MINE]->set_active(true);
         buttons_[Buttons::BT_TAB_PARTY_SEARCH]->set_active(true);
 
         change_party_tab(Tab::PARTY_MINE);
+        refresh_party();
     } else {
         buttons_[Buttons::BT_PARTY_CREATE]->set_active(false);
         buttons_[Buttons::BT_PARTY_INVITE]->set_active(false);
+        buttons_[Buttons::BT_PARTY_LEAVE]->set_active(false);
+        buttons_[Buttons::BT_PARTY_SETTINGS]->set_active(false);
         buttons_[Buttons::BT_TAB_PARTY_MINE]->set_active(false);
         buttons_[Buttons::BT_TAB_PARTY_SEARCH]->set_active(false);
         buttons_[Buttons::BT_PARTY_SEARCH_LEVEL]->set_active(false);
@@ -505,5 +601,47 @@ void UIUserList::change_blacklist_tab(uint8_t tabid) {
 
 std::string UIUserList::get_cur_location() {
     return "Henesys Market";
+}
+
+void UIUserList::refresh_party() {
+    const Party &party = Party::get();
+    const bool in_party = party.in_party();
+
+    if (tab_ == Buttons::BT_TAB_PARTY) {
+        const bool full = party.members().size() >= 6;
+
+        buttons_[Buttons::BT_PARTY_CREATE]->set_active(!in_party);
+        buttons_[Buttons::BT_PARTY_LEAVE]->set_active(in_party);
+        buttons_[Buttons::BT_PARTY_INVITE]->set_active(!in_party || !full);
+        buttons_[Buttons::BT_PARTY_SETTINGS]->set_active(false);
+    }
+
+    if (party.revision() == party_revision_) {
+        return;
+    }
+
+    party_revision_ = party.revision();
+
+    const auto &members = party.members();
+
+    for (size_t i = 0; i < party_names_.size(); i++) {
+        if (i >= members.size()) {
+            continue;
+        }
+
+        const PartyMember &member = members[i];
+        const Color::Name color =
+            member.online ? Color::Name::BLACK : Color::Name::GRAY;
+
+        party_names_[i].change_text(member.name);
+        party_names_[i].change_color(color);
+
+        party_jobs_[i].change_text(
+            Job(static_cast<uint16_t>(member.job)).get_name());
+        party_jobs_[i].change_color(color);
+
+        party_levels_[i].change_text(std::to_string(member.level));
+        party_levels_[i].change_color(color);
+    }
 }
 }  // namespace ms

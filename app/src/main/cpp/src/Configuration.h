@@ -385,6 +385,11 @@ struct PosMINIMAP : public Configuration::PointEntry {
     PosMINIMAP() : PointEntry("PosMINIMAP", "(0, 0)") {}
 };
 
+// The default position of UIPartyHP
+struct PosPARTYHP : public Configuration::PointEntry {
+    PosPARTYHP() : PointEntry("PosPARTYHP", "(15, 260)") {}
+};
+
 // The default position of UIShop
 struct PosSHOP : public Configuration::PointEntry {
     PosSHOP() : PointEntry("PosSHOP", "(146, 48)") {}
