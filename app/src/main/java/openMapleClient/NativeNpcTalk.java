@@ -227,6 +227,11 @@ public final class NativeNpcTalk {
                 PixelFormat.TRANSLUCENT);
 
         params.gravity = Gravity.TOP | Gravity.START;
+        // The game surface draws into the display cutout (the activity allows short edges), so this
+        // panel has to as well: left on the default cutout mode the system insets it away from a
+        // notch, and the buttons land away from the game's hit boxes, which share the surface space.
+        params.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         params.x = 0;
         params.y = 0;
         // Held back until the first dialog is actually handed over, so the window costs nothing

@@ -199,6 +199,10 @@ public final class NativeTooltip {
                 PixelFormat.TRANSLUCENT);
 
         params.gravity = Gravity.TOP | Gravity.START;
+        // Match the activity's cutout mode: otherwise the system insets this panel away from a notch
+        // and the preview's actions land away from the game's hit boxes in surface coordinates.
+        params.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         params.x = 0;
         params.y = 0;
         // Held back until the first preview is actually handed over, so the window costs nothing

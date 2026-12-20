@@ -169,9 +169,6 @@ namespace ms {
             native_shown_ = false;
         }
 
-        // Under every window: a window opened over the pad keeps its own touches.
-        VirtualGamepad::get().draw();
-
         for (const auto &type: element_order_) {
             const auto &element = elements_[type];
 
@@ -205,6 +202,10 @@ namespace ms {
         if (dragged_icon_) {
             dragged_icon_->get().dragdraw(cursor);
         }
+
+        // Over every window: the pad's controls stay visible and tappable when a window is laid
+        // over them, and a touch on one of them is the pad's rather than the window's.
+        VirtualGamepad::get().draw();
     }
 
     void UIStateGame::update() {
@@ -661,17 +662,6 @@ namespace ms {
         }
 
         return false;
-    }
-
-    bool UIStateGame::claims_touch(Point<int16_t> pos) {
-        const UIElement *notice = get(UIElement::Type::NOTICE);
-        const bool aside = notice && notice->is_active();
-
-        if (tooltip_ && !aside && tooltip_->get().action_at(pos)) {
-            return true;
-        }
-
-        return get_front(pos) != nullptr;
     }
 
     void UIStateGame::send_scroll(double yoffset) {

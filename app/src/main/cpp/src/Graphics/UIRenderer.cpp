@@ -94,7 +94,7 @@ void UIRenderer::flush() {
     // between the runs instead of drawing all the text last - doing that was what let the status
     // bar's name and the chat line float over windows opened after them.
     graphics.bind_atlas(graphics.ui_atlas_);
-    graphics.flush_ui(ui_quads_, ui_circles_, ui_mesh_,
+    graphics.flush_ui(ui_quads_, ui_circles_, ui_mesh_, ui_mesh_runs_,
                       layout_width, layout_height, target_width, target_height);
 
     // Nothing else is expected to read this target while the frame is still open, so hand the scene

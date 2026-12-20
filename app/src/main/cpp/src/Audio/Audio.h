@@ -82,6 +82,9 @@ public:
     static void close();
     static bool set_sfxvolume(uint8_t volume);
 
+    static void pause();
+    static void resume();
+
 private:
     size_t id_;
 

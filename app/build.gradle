@@ -1,6 +1,8 @@
 apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 
+def noDataResources = project.hasProperty('noDataResources')
+
 android {
     compileSdk 31
     defaultConfig {
@@ -34,7 +36,7 @@ android {
             signingConfig signingConfigs.debug
             externalNativeBuild {
                 cmake {
-                    arguments "-DIMG_FROM_ZIP=1"
+                    arguments(noDataResources ? "-DNO_PACKAGED_DATA=1" : "-DIMG_FROM_ZIP=1")
                 }
             }
         }
@@ -74,93 +76,137 @@ dependencies {
 // The release APK carries the whole Data tree as one STORE-only zip: the native reader
 // mmaps entry payloads straight out of it, so compressing would only buy size the install
 // then has to undo. Debug never packages it and keeps reading the loose tree.
-tasks.register('zipReleaseData', Zip) {
-    entryCompression = ZipEntryCompression.STORED
-    from('../resources/Data')
-    includeEmptyDirs = false
-    archiveFileName = 'Data'
-    destinationDirectory = layout.buildDirectory.dir('dataZip')
-}
-
-tasks.whenTaskAdded { t ->
-    if (t.name == 'preReleaseBuild') {
-        t.dependsOn 'zipReleaseData'
+// -PnoDataResources skips the whole data packaging and lets release read the device's
+// existing Data (loose directory or previously released archive) like debug does.
+if (!noDataResources) {
+    tasks.register('zipReleaseData', Zip) {
+        entryCompression = ZipEntryCompression.STORED
+        from('../resources/Data')
+        includeEmptyDirs = false
+        archiveFileName = 'Data'
+        destinationDirectory = layout.buildDirectory.dir('dataZip')
     }
-    if (t.name == 'assembleRelease') {
-        t.dependsOn 'injectReleaseZip'
-    }
-}
 
-// AGP's compressReleaseAssets buffers whole assets in memory and overflows on a ~2GB zip,
-// so the zip bypasses the asset pipeline: after packageRelease it is streamed into the APK
-// as one STORED entry, then realigned and re-signed with the debug key (sideload installs).
-tasks.register('injectReleaseZip') {
-    dependsOn 'packageRelease', 'zipReleaseData'
-    doLast {
-        def apk = file("$buildDir/outputs/apk/release/app-release.apk")
-        def dataZip = file("$buildDir/dataZip/Data")
-        def injected = file("$buildDir/outputs/apk/release/app-release-injected.apk")
-        def aligned = file("$buildDir/outputs/apk/release/app-release-aligned.apk")
-        def crc = new java.util.zip.CRC32()
-        dataZip.withInputStream { s ->
-            byte[] buf = new byte[1 << 20]
-            int n
-            while ((n = s.read(buf)) > 0) crc.update(buf, 0, n)
+    tasks.whenTaskAdded { t ->
+        if (t.name == 'preReleaseBuild') {
+            t.dependsOn 'zipReleaseData'
         }
-        new java.util.zip.ZipFile(apk).withCloseable { src ->
-            new java.util.zip.ZipOutputStream(new java.io.BufferedOutputStream(
-                    new java.io.FileOutputStream(injected), 1 << 20)).withCloseable { out ->
-                def entries = src.entries()
-                while (entries.hasMoreElements()) {
-                    def e = entries.nextElement()
-                    // packageRelease may be up-to-date with an already-injected APK; the
-                    // fresh entry is appended below, so drop any stale one here.
-                    if (e.name == 'assets/Data' || e.name == 'assets/data.zip') {
-                        continue
+        if (t.name == 'assembleRelease') {
+            t.dependsOn 'injectReleaseZip'
+        }
+    }
+
+    // AGP's compressReleaseAssets buffers whole assets in memory and overflows on a ~2GB zip,
+    // so the zip bypasses the asset pipeline: after packageRelease it is streamed into the APK
+    // as one STORED entry, then realigned and re-signed with the debug key (sideload installs).
+    tasks.register('injectReleaseZip') {
+        dependsOn 'packageRelease', 'zipReleaseData'
+        doLast {
+            def apk = file("$buildDir/outputs/apk/release/app-release.apk")
+            def dataZip = file("$buildDir/dataZip/Data")
+            def injected = file("$buildDir/outputs/apk/release/app-release-injected.apk")
+            def aligned = file("$buildDir/outputs/apk/release/app-release-aligned.apk")
+            def crc = new java.util.zip.CRC32()
+            dataZip.withInputStream { s ->
+                byte[] buf = new byte[1 << 20]
+                int n
+                while ((n = s.read(buf)) > 0) crc.update(buf, 0, n)
+            }
+            new java.util.zip.ZipFile(apk).withCloseable { src ->
+                new java.util.zip.ZipOutputStream(new java.io.BufferedOutputStream(
+                        new java.io.FileOutputStream(injected), 1 << 20)).withCloseable { out ->
+                    def entries = src.entries()
+                    while (entries.hasMoreElements()) {
+                        def e = entries.nextElement()
+                        // packageRelease may be up-to-date with an already-injected APK; the
+                        // fresh entry is appended below, so drop any stale one here.
+                        if (e.name == 'assets/Data' || e.name == 'assets/data.zip') {
+                            continue
+                        }
+                        def ne = new java.util.zip.ZipEntry(e.name)
+                        ne.setMethod(e.method)
+                        ne.setTime(e.time)
+                        if (e.method == java.util.zip.ZipEntry.STORED) {
+                            ne.setSize(e.size)
+                            ne.setCompressedSize(e.compressedSize)
+                            ne.setCrc(e.crc)
+                        }
+                        out.putNextEntry(ne)
+                        src.getInputStream(e).withCloseable { it.transferTo(out) }
+                        out.closeEntry()
                     }
-                    def ne = new java.util.zip.ZipEntry(e.name)
-                    ne.setMethod(e.method)
-                    ne.setTime(e.time)
-                    if (e.method == java.util.zip.ZipEntry.STORED) {
-                        ne.setSize(e.size)
-                        ne.setCompressedSize(e.compressedSize)
-                        ne.setCrc(e.crc)
-                    }
-                    out.putNextEntry(ne)
-                    src.getInputStream(e).withCloseable { it.transferTo(out) }
+                    def ze = new java.util.zip.ZipEntry('assets/Data')
+                    ze.setMethod(java.util.zip.ZipEntry.STORED)
+                    ze.setSize(dataZip.length())
+                    ze.setCompressedSize(dataZip.length())
+                    ze.setCrc(crc.value)
+                    out.putNextEntry(ze)
+                    dataZip.withInputStream { it.transferTo(out) }
                     out.closeEntry()
                 }
-                def ze = new java.util.zip.ZipEntry('assets/Data')
-                ze.setMethod(java.util.zip.ZipEntry.STORED)
-                ze.setSize(dataZip.length())
-                ze.setCompressedSize(dataZip.length())
-                ze.setCrc(crc.value)
-                out.putNextEntry(ze)
-                dataZip.withInputStream { it.transferTo(out) }
-                out.closeEntry()
+            }
+            // zipalign 33 cannot open archives past 2GB; 36 handles the ~3GB data.zip APK.
+            def bt = new File(android.sdkDirectory, "build-tools/36.0.0")
+            exec {
+                commandLine new File(bt, 'zipalign.exe'), '-f', '-p', '4',
+                        injected.absolutePath, aligned.absolutePath
+            }
+            // AGP keeps the debug keystore in ANDROID_USER_HOME when set, else in the .android
+            // folder under ANDROID_SDK_HOME (or the user home).
+            def userHome = System.getenv('ANDROID_USER_HOME')
+            def ks = userHome ? new File(userHome, 'debug.keystore')
+                    : new File(System.getenv('ANDROID_SDK_HOME')
+                            ?: System.getProperty('user.home'), '.android/debug.keystore')
+            exec {
+                commandLine new File(bt, 'apksigner.bat'), 'sign',
+                        '--ks', ks.absolutePath, '--ks-pass', 'pass:android',
+                        '--ks-key-alias', 'androiddebugkey', '--key-pass', 'pass:android',
+                        aligned.absolutePath
+            }
+            java.nio.file.Files.move(aligned.toPath(), apk.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            injected.delete()
+            logger.lifecycle("injectReleaseZip: Data (${dataZip.length()} bytes) stored into ${apk.name}")
+        }
+    }
+} else {
+    // A previous full release leaves app-release.apk already carrying assets/Data. packageRelease
+    // would treat it as up-to-date and keep the stale entry, so drop the output before packaging.
+    tasks.register('deletePackagedReleaseApk', Delete) {
+        delete file("$buildDir/outputs/apk/release/app-release.apk")
+    }
+
+    // Keep the no-Data build apart from the full release so the two cannot be mistaken for
+    // each other; the stock release folder is emptied of the moved files.
+    tasks.register('publishReleaseNoResources') {
+        doLast {
+            def src = file("$buildDir/outputs/apk/release")
+            def dst = file("$buildDir/outputs/apk/release_no_resources")
+            dst.mkdirs()
+            new File(dst, 'app-release.apk').delete()
+            def pairs = [['app-release.apk', 'app-release-no-resources.apk'],
+                         ['output-metadata.json', 'output-metadata.json']]
+            pairs.each { fromName, toName ->
+                def from = new File(src, fromName)
+                if (from.exists()) {
+                    java.nio.file.Files.move(from.toPath(), new File(dst, toName).toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                }
+            }
+            def meta = new File(dst, 'output-metadata.json')
+            if (meta.exists()) {
+                meta.text = meta.text.replace('"outputFile": "app-release.apk"',
+                        '"outputFile": "app-release-no-resources.apk"')
             }
         }
-        // zipalign 33 cannot open archives past 2GB; 36 handles the ~3GB data.zip APK.
-        def bt = new File(android.sdkDirectory, "build-tools/36.0.0")
-        exec {
-            commandLine new File(bt, 'zipalign.exe'), '-f', '-p', '4',
-                    injected.absolutePath, aligned.absolutePath
+    }
+
+    tasks.whenTaskAdded { t ->
+        if (t.name == 'packageRelease') {
+            t.dependsOn 'deletePackagedReleaseApk'
         }
-        // AGP keeps the debug keystore in ANDROID_USER_HOME when set, else in the .android
-        // folder under ANDROID_SDK_HOME (or the user home).
-        def userHome = System.getenv('ANDROID_USER_HOME')
-        def ks = userHome ? new File(userHome, 'debug.keystore')
-                : new File(System.getenv('ANDROID_SDK_HOME')
-                        ?: System.getProperty('user.home'), '.android/debug.keystore')
-        exec {
-            commandLine new File(bt, 'apksigner.bat'), 'sign',
-                    '--ks', ks.absolutePath, '--ks-pass', 'pass:android',
-                    '--ks-key-alias', 'androiddebugkey', '--key-pass', 'pass:android',
-                    aligned.absolutePath
+        if (t.name == 'assembleRelease') {
+            t.finalizedBy 'publishReleaseNoResources'
         }
-        java.nio.file.Files.move(aligned.toPath(), apk.toPath(),
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-        injected.delete()
-        logger.lifecycle("injectReleaseZip: Data (${dataZip.length()} bytes) stored into ${apk.name}")
     }
 }

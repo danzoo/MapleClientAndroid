@@ -652,6 +652,18 @@ constexpr bool needs_no_ammo(int32_t id) {
     return id == TAUNT;
 }
 
+// The shell 蜗牛投掷术 (1000) throws at each skill level. The skill is a close-range attack
+// in the protocol, so the server's echo always carries projectile 0 and the receiving client
+// has to resolve the shell from the skill level, the same way the caster does.
+constexpr int32_t three_snails_bullet(int32_t level) {
+    switch (level) {
+        case 1: return 4000019;
+        case 2: return 4000000;
+        case 3: return 4000016;
+        default: return 0;
+    }
+}
+
 // Skills whose WZ lt/rb is a blast rectangle centred on the arrow's first victim rather
 // than a hit strip anchored on the player. Combat first picks the nearest mob in the normal
 // bow strip, anchors the lt/rb box at that mob's body centre, then adds every living mob

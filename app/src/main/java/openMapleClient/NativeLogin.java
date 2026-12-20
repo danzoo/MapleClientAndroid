@@ -261,6 +261,10 @@ public final class NativeLogin {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.START;
+        // Match the activity's cutout mode so the form's placement is measured in the same full-screen
+        // surface space the game computes it in.
+        params.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
         params.alpha = 1.0f;
         params.x = Math.max(0, centerX - w / 2);

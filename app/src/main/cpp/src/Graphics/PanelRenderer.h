@@ -57,6 +57,8 @@ public:
 
     std::vector<GraphicsGL::MeshVertex> &mesh() { return panel_mesh_; }
 
+    std::vector<GraphicsGL::MeshRun> &mesh_runs() { return panel_mesh_runs_; }
+
     // The size, in real surface pixels, of the letterboxed view box the panels are composited over.
     // Set every frame from Window::update_viewport. The target is built at this size and the batch is
     // mapped onto it from the PANEL_SCALE-smaller layout space, so a panel is rasterised at native
@@ -83,6 +85,7 @@ public:
         panel_quads_.clear();
         panel_circles_.clear();
         panel_mesh_.clear();
+        panel_mesh_runs_.clear();
     }
 
 private:
@@ -93,6 +96,7 @@ private:
     std::vector<GraphicsGL::Quad> panel_quads_;
     std::vector<GraphicsGL::Circle> panel_circles_;
     std::vector<GraphicsGL::MeshVertex> panel_mesh_;
+    std::vector<GraphicsGL::MeshRun> panel_mesh_runs_;
 
     // Native surface size of the view box, fed in each frame; 0 until the first viewport update.
     int32_t native_width_ = 0;

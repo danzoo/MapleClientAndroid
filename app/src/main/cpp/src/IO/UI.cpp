@@ -153,6 +153,8 @@ namespace ms {
 
     void UI::send_focus(bool focused) {
         if (focused) {
+            Sound::resume();
+
             // The window gained input focus
             uint8_t sfxvolume = Setting<SFXVolume>::get().load();
             Sound::set_sfxvolume(sfxvolume);
@@ -163,6 +165,7 @@ namespace ms {
             // The window lost input focus
             Sound::set_sfxvolume(0);
             Music::set_bgmvolume(0);
+            Sound::pause();
         }
     }
 
@@ -212,10 +215,6 @@ namespace ms {
 
     bool UI::cursor_in_drag_area() {
         return state_->cursor_in_drag_area(cursor_.get_position());
-    }
-
-    bool UI::claims_touch(Point<int16_t> pos) {
-        return state_->claims_touch(pos);
     }
 
     void UI::rightclick() {
@@ -483,7 +482,8 @@ namespace ms {
         // The controller's 24 slots ride in the same positional packet, above every key Keytable
         // knows about, and their live table belongs to GamepadConfig rather than to the keyboard.
         // The on-screen pad's own layout/style rows sit above those, owned by VirtualGamepad.
-        if (no >= VirtualGamepad::LAYOUT_FIRST_KEY && no < VirtualGamepad::KEYMAP_END) {
+        if ((no >= VirtualGamepad::LAYOUT_FIRST_KEY && no < VirtualGamepad::KEYMAP_END)
+            || no == VirtualGamepad::VISIBILITY_KEY) {
             VirtualGamepad::get().assign_key(no, type, action);
             return;
         }

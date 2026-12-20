@@ -38,6 +38,8 @@ auto fn_player_update = []<typename... T>(T && ...args) {
 void SetFieldHandler::transition(int32_t mapid, uint8_t portalid) const {
     // The map is changing, so a dialog still waiting on an answer must not stand over the new one.
     UINpcTalk::dismiss();
+    // The boss gauge belongs to the field being left; the destination resends it if it has one.
+    UI::get().remove(UIElement::Type::GAUGE_BOSS);
 
     Window::get().fadeout(Constants::SCREEN_FADE_MS, [mapid, portalid]() {
         GraphicsGL::get().clear();

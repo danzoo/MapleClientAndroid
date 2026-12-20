@@ -47,6 +47,8 @@ public:
 
     std::vector<GraphicsGL::MeshVertex> &mesh() { return ui_mesh_; }
 
+    std::vector<GraphicsGL::MeshRun> &mesh_runs() { return ui_mesh_runs_; }
+
     // The size, in real surface pixels, of the letterboxed view box the interface is composited
     // over. Set every frame from Window::update_viewport. The interface target is built at this
     // size and its batch is mapped onto it from the UI_SCALE-smaller layout space, so the interface
@@ -72,6 +74,7 @@ public:
         ui_quads_.clear();
         ui_circles_.clear();
         ui_mesh_.clear();
+        ui_mesh_runs_.clear();
     }
 
 private:
@@ -82,6 +85,7 @@ private:
     std::vector<GraphicsGL::Quad> ui_quads_;
     std::vector<GraphicsGL::Circle> ui_circles_;
     std::vector<GraphicsGL::MeshVertex> ui_mesh_;
+    std::vector<GraphicsGL::MeshRun> ui_mesh_runs_;
 
     // Native surface size of the view box, fed in each frame; 0 until the first viewport update.
     int32_t native_width_ = 0;

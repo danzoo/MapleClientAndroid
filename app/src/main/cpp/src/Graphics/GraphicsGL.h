@@ -138,8 +138,8 @@ namespace ms {
                             float blue,
                             float alpha);
 
-        // Draw a triangle filled with per-vertex colors. The shapes queued this way are submitted
-        // before the pass's textured quads, so pictures and lettering stay on top of them.
+        // Draw a triangle filled with per-vertex colors. Vector shapes share one order with the
+        // pass's pictures and lettering, so whichever was queued later is drawn on top.
         void draw_mesh_triangle(float ax,
                                 float ay,
                                 const Color &ca,
@@ -544,6 +544,15 @@ namespace ms {
 
         std::vector<MeshVertex>& batch_mesh();
 
+        // One run of vector-shape vertices and the place in the pass's quad stream it was queued
+        // at. A new run starts whenever triangles arrive after newer quads, which is what keeps a
+        // shape drawn later above pictures drawn earlier (the on-screen gamepad over a window).
+        struct MeshRun {
+            size_t quad_index;
+            size_t first_vertex;
+            size_t vertex_count;
+        };
+
         // Submit one batch, mapping its coordinates onto a screen of the given size.
         void flush_batch(const std::vector<Quad> &quads,
                          const std::vector<Circle> &circles,
@@ -563,6 +572,7 @@ namespace ms {
         void flush_ui(const std::vector<Quad> &quads,
                       const std::vector<Circle> &circles,
                       const std::vector<MeshVertex> &mesh,
+                      const std::vector<MeshRun> &mesh_runs,
                       int16_t layout_width,
                       int16_t layout_height,
                       int16_t target_width,
@@ -570,7 +580,8 @@ namespace ms {
 
         // Submit one triangle mesh with its own vertex layout, then restore the Quad layout the
         // rest of the batch expects.
-        void submit_mesh(const std::vector<MeshVertex> &mesh,
+        void submit_mesh(const MeshVertex *mesh,
+                         size_t count,
                          int16_t screen_width,
                          int16_t screen_height);
 

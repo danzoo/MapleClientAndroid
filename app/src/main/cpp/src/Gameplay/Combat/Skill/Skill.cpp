@@ -610,16 +610,7 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
     }
 
     if (projectile_ && !attack.bullet) {
-        switch (skill_id_) {
-            case SkillId::THREE_SNAILS:
-                switch (level) {
-                    case 1: attack.bullet = 4000019; break;
-                    case 2: attack.bullet = 4000000; break;
-                    case 3: attack.bullet = 4000016; break;
-                }
-                break;
-            default: attack.bullet = skill_id_; break;
-        }
+        attack.bullet = get_own_bullet(level);
     }
 
     if (SkillId::is_shotgun(skill_id_) || SkillId::is_stream_spray(skill_id_)
@@ -679,6 +670,16 @@ void Skill::apply_affected_effects(Char &user) const {
 
 std::vector<Animation> Skill::get_chain_bullets(const Char &) const {
     return chain_bullets_;
+}
+
+int32_t Skill::get_own_bullet(int32_t skill_level) const {
+    if (!projectile_) {
+        return 0;
+    }
+    if (skill_id_ == SkillId::THREE_SNAILS) {
+        return SkillId::three_snails_bullet(skill_level);
+    }
+    return skill_id_;
 }
 
 Animation Skill::get_explosion(uint8_t stage) const {

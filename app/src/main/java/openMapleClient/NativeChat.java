@@ -708,6 +708,9 @@ public final class NativeChat {
                 PixelFormat.TRANSLUCENT);
 
         params.gravity = Gravity.TOP | Gravity.START;
+        // Match the activity's cutout mode so the panel stays in the surface's full-screen coordinates.
+        params.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         params.x = positionX;
         params.y = positionY;
         style(params, shown);

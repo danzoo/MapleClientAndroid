@@ -56,6 +56,8 @@ public:
 
     std::vector<Animation> get_chain_bullets(const Char &user) const override;
 
+    int32_t get_own_bullet(int32_t skill_level) const override;
+
     Animation get_explosion(uint8_t stage) const override;
 
     FallingEffectData get_falling_effect() const override;

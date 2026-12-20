@@ -92,7 +92,7 @@ void PanelRenderer::flush() {
     // already measured in the target's own pixels - at this pass's density, which is why its atlas is
     // its own - so flush_ui walks the batch once and switches the screensize between the runs.
     graphics.bind_atlas(graphics.panel_atlas_);
-    graphics.flush_ui(panel_quads_, panel_circles_, panel_mesh_,
+    graphics.flush_ui(panel_quads_, panel_circles_, panel_mesh_, panel_mesh_runs_,
                       layout_width, layout_height, target_width, target_height);
 
     // Nothing else is expected to read this target while the frame is still open, so hand the scene

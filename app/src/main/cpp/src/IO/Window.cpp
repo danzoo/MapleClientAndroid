@@ -136,9 +136,12 @@ namespace ms {
     // so a swipe never leaves a list between two rows.
     constexpr double SCROLL_ROW_PX = 60.0;
 
-    // Surface pixels of vertical travel that commit an undecided finger to scrolling instead of
-    // waiting out the hold-to-drag timeout.
-    constexpr double SCROLL_SLOP_PX = 12.0;
+    // View units of travel that commit an undecided finger to scrolling instead of waiting out the
+    // hold-to-drag timeout. Scaled by the display so it stays roughly the same distance under the
+    // finger: a fixed 12 surface pixels was barely half a millimetre on a 1080p phone, so the natural
+    // roll of a thumb during a tap crossed it first, became a scroll, and swallowed the button click
+    // (the YES on an NPC dialog could not be answered at all).
+    constexpr double SCROLL_SLOP_UNITS = 16.0;
 
     // The sticks report as often as they are looked at, so only a stick that has actually been pushed
     // out of its resting place is the reader steering.
@@ -169,6 +172,8 @@ namespace ms {
         const Point<double_t> ui_pos = Window::get().to_ui(x, y);
         const Point<int16_t> ui_point(static_cast<int16_t>(std::lround(ui_pos.x())),
                                       static_cast<int16_t>(std::lround(ui_pos.y())));
+        const double scroll_slop =
+                std::max(12.0, SCROLL_SLOP_UNITS * Window::get().get_scale());
 
         if (VirtualGamepad::get().on_touch(touch, phase, ui_point)) {
             return true;
@@ -265,7 +270,7 @@ namespace ms {
                 double adx = dx < 0.0 ? -dx : dx;
                 double ady = dy < 0.0 ? -dy : dy;
 
-                if (touch_draggable && (adx > SCROLL_SLOP_PX || ady > SCROLL_SLOP_PX)) {
+                if (touch_draggable && (adx > scroll_slop || ady > scroll_slop)) {
                     // The finger landed on an icon a drag may start on, so it means that icon and
                     // not a scroll. The cursor has since travelled with the finger, so put it back
                     // where the touch began before pressing.
@@ -276,7 +281,7 @@ namespace ms {
                     break;
                 }
 
-                if (ady > SCROLL_SLOP_PX && ady > adx) {
+                if (ady > scroll_slop && ady > adx) {
                     touch_mode = 2;  // a vertical swipe scrolls
                     scroll_last_y = y;
                     scroll_acc = 0.0;
@@ -323,7 +328,7 @@ namespace ms {
                         std::chrono::steady_clock::now() - click_start_time).count();
                 double adx = std::fabs(x - touch_start_x);
                 double ady = std::fabs(y - touch_start_y);
-                bool stationary = (adx > ady ? adx : ady) <= SCROLL_SLOP_PX;
+                bool stationary = (adx > ady ? adx : ady) <= scroll_slop;
 
                 if (cancelled) {
                     // A drag the system stole mid-flight (a home gesture taking the touch stream)

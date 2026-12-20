@@ -17,6 +17,7 @@
 
 #include <bass.h>
 
+#include <android/log.h>
 #include <imgwz/audio.hpp>
 #include <imgwz/wz.hpp>
 #include <chrono>
@@ -214,6 +215,35 @@ Error Sound::init() {
 
 void Sound::close() {
     BASS_Free();
+}
+
+void Sound::pause() {
+    BASS_Pause();
+}
+
+void Sound::resume() {
+    if (BASS_Start()) {
+        return;
+    }
+
+    int error = BASS_ErrorGetCode();
+
+    // Android can take the output stream away while the app is in the background; BASS then
+    // pauses the device on its own and refuses to start again until it is reinitialized. The
+    // REINIT flag rebuilds the output while keeping every loaded sample and stream handle.
+    if (error == BASS_ERROR_REINIT) {
+        const int device = static_cast<int>(BASS_GetDevice());
+
+        if (device > 0
+            && BASS_Init(device, 44100, BASS_DEVICE_REINIT, nullptr, nullptr)
+            && BASS_Start()) {
+            return;
+        }
+
+        error = BASS_ErrorGetCode();
+    }
+
+    __android_log_print(ANDROID_LOG_WARN, "Audio", "BASS_Start failed: %d", error);
 }
 
 bool Sound::set_sfxvolume(uint8_t vol) {

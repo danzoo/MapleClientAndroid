@@ -75,6 +75,13 @@ namespace ms {
         static constexpr uint8_t LAYOUT_FIRST_KEY = 160;
         static constexpr uint8_t STYLE_FIRST_KEY = 179;
         static constexpr uint8_t KEYMAP_END = 198;
+        // Spare keymap id the server already stores and sends back, holding whether the whole pad
+        // is shown; 156-159 sit between the controller slots and LAYOUT_FIRST_KEY unused.
+        static constexpr uint8_t VISIBILITY_KEY = 156;
+
+        static_assert(VISIBILITY_KEY >= GamepadConfig::FIRST_KEY + GamepadConfig::Slot::LENGTH
+                          && VISIBILITY_KEY < LAYOUT_FIRST_KEY,
+                      "visibility row has to take a free keymap id");
 
         // True while the layout editor is open (a long press on the clock box enters it).
         bool editing() const { return editing_; }
@@ -137,6 +144,7 @@ namespace ms {
             PENDING,
             DRAG,
             SLIDER,
+            SIZE_SLIDER,
             CLOCK_SLIDER
         };
 
@@ -162,6 +170,10 @@ namespace ms {
             float slider_right;
             float slider_top;
             float slider_bottom;
+            float size_slider_left;
+            float size_slider_right;
+            float size_slider_top;
+            float size_slider_bottom;
         };
 
         struct ClockAlphaLayout {
@@ -192,6 +204,7 @@ namespace ms {
         static int button_for_control(int control);
         static const char *control_name(int control);
         Point<int16_t> control_center(const Geometry &g, int control) const;
+        int16_t base_control_radius(int control) const;
         int16_t control_radius(int control) const;
         PopupLayout popup_layout(const Geometry &g) const;
         ClockAlphaLayout clock_alpha_layout(const Geometry &g) const;
@@ -204,6 +217,7 @@ namespace ms {
         void close_popup();
         void toggle_popup_hidden();
         void set_popup_opacity(const PopupLayout &layout, float x);
+        void set_popup_size(const PopupLayout &layout, float x);
         void set_clock_opacity(const ClockAlphaLayout &layout, float x);
         void update_popup_texts();
         void update_clock_alpha_text();
@@ -241,6 +255,7 @@ namespace ms {
         std::array<Point<int16_t>, CONTROL_COUNT> offsets_ = {};
         std::array<bool, CONTROL_COUNT> hidden_ = {};
         std::array<float, CONTROL_COUNT> opacity_ = {};
+        std::array<float, CONTROL_COUNT> scale_ = {};
         int popup_control_ = -1;
 
         std::unordered_map<int, TouchState> touches_;
@@ -251,6 +266,7 @@ namespace ms {
         Text popup_title_;
         Text popup_toggle_;
         Text popup_opacity_;
+        Text popup_size_;
         Text clock_alpha_label_;
         StrokeOutlinedText clock_date_;
         StrokeOutlinedText clock_time_;
@@ -264,6 +280,7 @@ namespace ms {
         mutable int16_t popup_title_offset_ = 0;
         mutable int16_t popup_toggle_offset_ = 0;
         mutable int16_t popup_opacity_offset_ = 0;
+        mutable int16_t popup_size_offset_ = 0;
         mutable int16_t clock_alpha_offset_ = 0;
         mutable bool label_offsets_ready_ = false;
         std::array<Keyboard::Mapping, BUTTON_COUNT> button_mapping_;

@@ -54,12 +54,6 @@ public:
         return false;
     }
 
-    // Whether a window or a preview control owns the touch at this point, so an overlay drawn
-    // underneath the windows leaves it to the interface.
-    virtual bool claims_touch(Point<int16_t> pos) {
-        return false;
-    }
-
     virtual void send_scroll(double yoffset) = 0;
 
     virtual void send_close() = 0;

@@ -73,9 +73,6 @@ namespace ms {
         // the window instead of clicking.
         bool cursor_in_drag_area();
 
-        // Whether a window or preview control owns this point, so an overlay underneath yields.
-        bool claims_touch(Point<int16_t> pos);
-
         void send_focus(bool focused);
 
         void send_scroll(double yoffset);

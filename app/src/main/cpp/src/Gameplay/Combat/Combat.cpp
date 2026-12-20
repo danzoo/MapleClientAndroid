@@ -2230,7 +2230,15 @@ void Combat::apply_attack(const QueuedAttack &queued) {
 
         user.set_afterimage(attack.skill);
 
-        extract_effects(user, move, attack, &queued.hit_tokens);
+        // Close/magic echoes carry projectile 0; a skill with its own WZ `ball` still has
+        // to draw its shot, so resolve the bullet from the skill and packet level the same
+        // way the caster's apply_stats does.
+        AttackResult effective = attack;
+        if (effective.bullet == 0) {
+            effective.bullet = move.get_own_bullet(effective.level);
+        }
+
+        extract_effects(user, move, effective, &queued.hit_tokens);
     } else {
         // The attacker left during the display delay; none of its queued hits will run.
         for (const auto &[oid, tokens] : queued.hit_tokens) {

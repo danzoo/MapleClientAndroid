@@ -4,7 +4,10 @@ add_compile_definitions(NDK_DEBUG=1)
 # Debug accepts either a loose Data tree or a STORE-only archive named Data.
 # Release keeps the archive reader enabled by Gradle's IMG_FROM_ZIP argument,
 # but never receives the loose-tree permission. Both defines reach imgwz and the app.
+# NO_PACKAGED_DATA (release built without Data, -PnoDataResources) behaves like debug.
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    add_compile_definitions(IMG_FROM_ZIP IMG_ALLOW_LOOSE_DATA)
+elseif(NO_PACKAGED_DATA)
     add_compile_definitions(IMG_FROM_ZIP IMG_ALLOW_LOOSE_DATA)
 elseif(IMG_FROM_ZIP)
     add_compile_definitions(IMG_FROM_ZIP)

@@ -47,7 +47,15 @@ class MapleActivity : NativeActivity() {
             android.util.Log.w("MapleActivity", "loose Data directory present; skipping release")
             return
         }
-        val want = assets.openFd("Data").use { it.length }
+        val fd = try {
+            assets.openFd("Data")
+        } catch (e: java.io.IOException) {
+            // Release built without packaged Data (-PnoDataResources): keep whatever Data
+            // directory or archive the device already has.
+            android.util.Log.i("MapleActivity", "no packaged Data asset; using device resources")
+            return
+        }
+        val want = fd.use { it.length }
         if (target.exists() && target.length() == want) return
         val tmp = File(target.parentFile, "Data.tmp")
         val t0 = System.nanoTime()

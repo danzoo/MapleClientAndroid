@@ -2172,7 +2172,27 @@ namespace ms {
             return;
         }
 
+        const Batch batch = active_batch();
         std::vector<MeshVertex> &mesh = batch_mesh();
+        std::vector<MeshRun> *runs = nullptr;
+        size_t quads = 0;
+
+        if (batch == Batch::UI) {
+            runs = &UIRenderer::get().mesh_runs();
+            quads = UIRenderer::get().quads().size();
+        } else if (batch == Batch::PANEL) {
+            runs = &PanelRenderer::get().mesh_runs();
+            quads = PanelRenderer::get().quads().size();
+        }
+
+        if (runs) {
+            if (runs->empty() || runs->back().quad_index != quads) {
+                runs->push_back({ quads, mesh.size(), 0 });
+            }
+
+            runs->back().vertex_count += 3;
+        }
+
         mesh.push_back({{ax, ay, 0.0f, 0.0f}, ca});
         mesh.push_back({{bx, by, 0.0f, 0.0f}, cb});
         mesh.push_back({{cx, cy, 0.0f, 0.0f}, cc});
@@ -2583,42 +2603,55 @@ namespace ms {
     void GraphicsGL::flush_ui(const std::vector<Quad> &quads,
                               const std::vector<Circle> &circles,
                               const std::vector<MeshVertex> &mesh,
+                              const std::vector<MeshRun> &mesh_runs,
                               int16_t layout_width,
                               int16_t layout_height,
                               int16_t target_width,
                               int16_t target_height) {
-        // Circles are the backdrop of the controls that draw them (the on-screen gamepad's rings
-        // and thumb), so they go down before every picture and lettering of the interface.
-        // Bundling them with the first run of textured quads painted them over that run's icons.
+        // Circles are the backdrop of the controls that draw them, so they go down before every
+        // picture and lettering of the interface.
         if (!circles.empty()) {
             submit(nullptr, 0, circles, layout_width, layout_height);
-        }
-
-        // Vector shapes sit above the circles and below the pictures and lettering, which is the
-        // order the on-screen gamepad draws its discs and their icons in.
-        if (!mesh.empty()) {
-            submit_mesh(mesh, layout_width, layout_height);
         }
 
         static const std::vector<Circle> no_circles;
         size_t first = 0;
 
-        while (first < quads.size()) {
-            const bool text = quads[first].text;
-            size_t last = first + 1;
+        auto submit_quads = [&](size_t end) {
+            end = std::min(end, quads.size());
 
-            while (last < quads.size() && quads[last].text == text) {
-                ++last;
+            while (first < end) {
+                const bool text = quads[first].text;
+                size_t last = first + 1;
+
+                while (last < end && quads[last].text == text) {
+                    ++last;
+                }
+
+                submit(quads.data() + first,
+                       last - first,
+                       no_circles,
+                       text ? target_width : layout_width,
+                       text ? target_height : layout_height);
+
+                first = last;
             }
+        };
 
-            submit(quads.data() + first,
-                   last - first,
-                   no_circles,
-                   text ? target_width : layout_width,
-                   text ? target_height : layout_height);
+        // Vector shapes are submitted where they were queued among the pictures and lettering, so a
+        // shape drawn after a window covers it and one drawn before stays under its pictures.
+        for (const MeshRun &run : mesh_runs) {
+            submit_quads(run.quad_index);
 
-            first = last;
+            if (run.first_vertex + run.vertex_count <= mesh.size()) {
+                submit_mesh(mesh.data() + run.first_vertex,
+                            run.vertex_count,
+                            layout_width,
+                            layout_height);
+            }
         }
+
+        submit_quads(quads.size());
     }
 
     void GraphicsGL::submit(const Quad *quads,
@@ -2687,10 +2720,11 @@ namespace ms {
         glBindBuffer(GL_ARRAY_BUFFER, 0);
     }
 
-    void GraphicsGL::submit_mesh(const std::vector<MeshVertex> &mesh,
+    void GraphicsGL::submit_mesh(const MeshVertex *mesh,
+                                 size_t count,
                                  int16_t screen_width,
                                  int16_t screen_height) {
-        if (mesh.empty()) {
+        if (count == 0) {
             return;
         }
 
@@ -2698,7 +2732,7 @@ namespace ms {
         glUniform2f(uniform_screen_size_, screen_width, screen_height);
 
         glBindBuffer(GL_ARRAY_BUFFER, VBO_);
-        glBufferData(GL_ARRAY_BUFFER, mesh.size() * sizeof(MeshVertex), mesh.data(),
+        glBufferData(GL_ARRAY_BUFFER, count * sizeof(MeshVertex), mesh,
                      GL_STREAM_DRAW);
 
         glEnableVertexAttribArray(attribute_coord_);
@@ -2707,7 +2741,7 @@ namespace ms {
                               reinterpret_cast<const void *>(offsetof(MeshVertex, coord)));
         glVertexAttribPointer(attribute_color_, 4, GL_FLOAT, GL_FALSE, sizeof(MeshVertex),
                               reinterpret_cast<const void *>(offsetof(MeshVertex, color)));
-        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(mesh.size()));
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(count));
         glDisableVertexAttribArray(attribute_coord_);
         glDisableVertexAttribArray(attribute_color_);
 
@@ -2730,7 +2764,7 @@ namespace ms {
 
         bind_atlas(scene_atlas_);
         flush_batch(quads_, circles_, VWIDTH, VHEIGHT);
-        submit_mesh(mesh_, VWIDTH, VHEIGHT);
+        submit_mesh(mesh_.data(), mesh_.size(), VWIDTH, VHEIGHT);
         PanelRenderer::get().flush();
         UIRenderer::get().flush();
     }

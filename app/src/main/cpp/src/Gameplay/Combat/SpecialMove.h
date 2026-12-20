@@ -187,6 +187,11 @@ public:
         return bullet_sprite_.animation(user, bulletid);
     }
 
+    // Bullet id a receiving client should draw when the server echo carries projectile 0.
+    // Only skills shipping their own WZ `ball` resolve one here (from the skill and the
+    // skill level); plain swings and ammo-driven shots have none.
+    virtual int32_t get_own_bullet(int32_t) const { return 0; }
+
     // Chain Lightning draws one connected bolt made of the skill's WZ `ball` variants
     // laid end to end. Only the chain skill overrides this.
     virtual std::vector<Animation> get_chain_bullets(const Char &) const {

@@ -129,48 +129,51 @@ namespace ms {
         // The native chat window is 174 units tall against the lower-left corner, so the whole
         // stick (ring plus hit padding) has to sit above that band or the chat claims the touch.
         constexpr int16_t kStickAboveBar = 130;
-        constexpr int16_t kStickRadius = 62;
+        constexpr int16_t kStickRadius = 48;
         constexpr int16_t kRightStickFromLeft = 650;
         constexpr int16_t kRightStickAboveBar = 69;
-        constexpr int16_t kRightStickRadius = 48;
         constexpr float kStickKnob = 0.45f;
         constexpr float kStickReach = 0.55f;
 
         constexpr int16_t kHitPadding = 6;
+        constexpr int16_t kButtonRadius = 23;
+        constexpr float kMaxScale = 2.0f;
+        constexpr int kSizeMinPercent = 100;
+        constexpr int kSizeMaxPercent = 200;
         constexpr int kClockLongPressMs = 500;
         constexpr int kClockDragThreshold = 8;
         constexpr int kEditDragThreshold = 8;
         constexpr float kPopupWidth = 176.0f;
-        constexpr float kPopupHeight = 108.0f;
+        constexpr float kPopupHeight = 150.0f;
         constexpr float kMinOpacity = 0.2f;
         constexpr float kDefaultClockOpacity = 0.5f;
 
         struct ButtonLayout {
             int16_t x;
             int16_t above_bar;
-            int16_t radius;
             bool from_right;
         };
 
         // D-pad, L1/L2, R1/R2, then the face cluster X, Y, A, B, Select. Everything sits above the
-        // status bar and clear of the quick-slot strip, the minimap and the chat band.
+        // status bar and clear of the quick-slot strip, the minimap and the chat band. Every button
+        // shares the R3 disc radius; the popup's size slider scales individual controls up from it.
         constexpr ButtonLayout kButtonLayouts[VirtualGamepad::BUTTON_COUNT] = {
-            {275, 168, 23, false},  // D-Pad Up
-            {309, 134, 23, false},  // D-Pad Right
-            {275, 100, 23, false},  // D-Pad Down
-            {241, 134, 23, false},  // D-Pad Left
-            {392, 186, 26, false},  // L1
-            {392, 116, 26, false},  // L2
-            {105, 269, 26, true},   // R1
-            {39, 269, 26, true},    // R2
-            {187, 124, 36, true},   // X
-            {105, 184, 30, true},   // Y
-            {105, 72, 32, true},    // A
-            {39, 129, 28, true},    // B
-            {39, 191, 24, true},    // Select
-            {165, 351, 22, true},   // Start
-            {392, 243, 23, false},  // L3
-            {650, 154, 23, false},  // R3
+            {275, 168, false},  // D-Pad Up
+            {309, 134, false},  // D-Pad Right
+            {275, 100, false},  // D-Pad Down
+            {241, 134, false},  // D-Pad Left
+            {392, 186, false},  // L1
+            {392, 116, false},  // L2
+            {105, 269, true},   // R1
+            {39, 269, true},    // R2
+            {187, 124, true},   // X
+            {105, 184, true},   // Y
+            {105, 72, true},    // A
+            {39, 129, true},    // B
+            {39, 191, true},    // Select
+            {165, 351, true},   // Start
+            {392, 243, false},  // L3
+            {650, 154, false},  // R3
         };
 
         constexpr GamepadConfig::Slot kButtonSlots[VirtualGamepad::BUTTON_COUNT] = {
@@ -224,10 +227,10 @@ namespace ms {
             Text::Font::A22B,  // L2
             Text::Font::A22B,  // R1
             Text::Font::A22B,  // R2
-            Text::Font::A34B,  // X
-            Text::Font::A28B,  // Y
-            Text::Font::A28B,  // A
-            Text::Font::A28B,  // B
+            Text::Font::A22B,  // X
+            Text::Font::A22B,  // Y
+            Text::Font::A22B,  // A
+            Text::Font::A22B,  // B
             Text::Font::A22B,  // Select
             Text::Font::A22B,  // Start (drawn as bars)
             Text::Font::A22B,  // L3
@@ -461,6 +464,10 @@ namespace ms {
                               Text::Alignment::LEFT,
                               Color::Name::TUNA,
                               "透明度 100%");
+        popup_size_ = Text(Text::Font::A13B,
+                           Text::Alignment::LEFT,
+                           Color::Name::TUNA,
+                           "大小 100%");
         clock_alpha_label_ = Text(Text::Font::A11B,
                                   Text::Alignment::CENTER,
                                   Color::Name::ENDEAVOUR,
@@ -514,7 +521,7 @@ namespace ms {
         g.stick_radius = kStickRadius;
         g.right_stick = Point<int16_t>(kRightStickFromLeft,
                                        static_cast<int16_t>(bar_top - kRightStickAboveBar));
-        g.right_stick_radius = kRightStickRadius;
+        g.right_stick_radius = kStickRadius;
 
         for (size_t i = 0; i < BUTTON_COUNT; ++i) {
             const int16_t x = kButtonLayouts[i].from_right
@@ -522,7 +529,7 @@ namespace ms {
                                   : kButtonLayouts[i].x;
             g.buttons[i].center = Point<int16_t>(
                 x, static_cast<int16_t>(bar_top - kButtonLayouts[i].above_bar));
-            g.buttons[i].radius = kButtonLayouts[i].radius;
+            g.buttons[i].radius = kButtonRadius;
         }
 
         return g;
@@ -565,14 +572,17 @@ namespace ms {
         g.clock = clamp_box(base.clock + offsets_[CONTROL_CLOCK],
                             kClockWidth / 2,
                             kClockHeight / 2);
-        g.stick = clamp_center(base.stick + offsets_[CONTROL_LEFT_STICK], kStickRadius);
+        g.stick_radius = control_radius(CONTROL_LEFT_STICK);
+        g.right_stick_radius = control_radius(CONTROL_RIGHT_STICK);
+        g.stick = clamp_center(base.stick + offsets_[CONTROL_LEFT_STICK], g.stick_radius);
         g.right_stick = clamp_center(base.right_stick + offsets_[CONTROL_RIGHT_STICK],
-                                     kRightStickRadius);
+                                     g.right_stick_radius);
 
         for (size_t i = 0; i < BUTTON_COUNT; ++i) {
             const uint8_t control = layout_control(static_cast<ButtonIndex>(i));
+            g.buttons[i].radius = control_radius(control);
             g.buttons[i].center = clamp_center(base.buttons[i].center + offsets_[control],
-                                               kButtonLayouts[i].radius);
+                                               g.buttons[i].radius);
         }
 
         return g;
@@ -641,25 +651,34 @@ namespace ms {
         return button >= 0 ? g.buttons[button].center : g.clock;
     }
 
-    int16_t VirtualGamepad::control_radius(int control) const {
-        if (control == CONTROL_LEFT_STICK) {
+    int16_t VirtualGamepad::base_control_radius(int control) const {
+        if (control == CONTROL_LEFT_STICK || control == CONTROL_RIGHT_STICK) {
             return kStickRadius;
-        }
-
-        if (control == CONTROL_RIGHT_STICK) {
-            return kRightStickRadius;
         }
 
         const int button = button_for_control(control);
 
-        return button >= 0 ? kButtonLayouts[button].radius : 0;
+        return button >= 0 ? kButtonRadius : 0;
+    }
+
+    int16_t VirtualGamepad::control_radius(int control) const {
+        const int16_t base = base_control_radius(control);
+
+        if (base <= 0) {
+            return 0;
+        }
+
+        const float scale =
+            control >= 0 && control < CONTROL_COUNT ? scale_[control] : 1.0f;
+
+        return static_cast<int16_t>(std::lround(static_cast<float>(base) * scale));
     }
 
     VirtualGamepad::PopupLayout VirtualGamepad::popup_layout(const Geometry &g) const {
         const int16_t width = Constants::Constants::get().get_ui_viewwidth();
         const int16_t height = Constants::Constants::get().get_ui_viewheight();
         const Point<int16_t> anchor = control_center(g, popup_control_);
-        const float radius = static_cast<float>(control_radius(popup_control_));
+        const float radius = static_cast<float>(base_control_radius(popup_control_));
 
         float left = static_cast<float>(anchor.x()) + radius + 14.0f;
 
@@ -690,6 +709,10 @@ namespace ms {
         p.slider_right = left + kPopupWidth - 16.0f;
         p.slider_top = top + 84.0f;
         p.slider_bottom = top + 94.0f;
+        p.size_slider_left = left + 16.0f;
+        p.size_slider_right = left + kPopupWidth - 16.0f;
+        p.size_slider_top = top + 125.0f;
+        p.size_slider_bottom = top + 135.0f;
 
         return p;
     }
@@ -762,6 +785,19 @@ namespace ms {
         update_popup_texts();
     }
 
+    void VirtualGamepad::set_popup_size(const PopupLayout &layout, float x) {
+        if (popup_control_ < 0 || popup_control_ >= CONTROL_CLOCK) {
+            return;
+        }
+
+        const float span = layout.size_slider_right - layout.size_slider_left;
+        const float t = span > 0.0f
+                            ? std::clamp((x - layout.size_slider_left) / span, 0.0f, 1.0f)
+                            : 0.0f;
+        scale_[popup_control_] = 1.0f + t * (kMaxScale - 1.0f);
+        update_popup_texts();
+    }
+
     void VirtualGamepad::set_clock_opacity(const ClockAlphaLayout &layout, float x) {
         const float span = layout.track_right - layout.track_left;
         const float t = span > 0.0f
@@ -793,6 +829,10 @@ namespace ms {
             "透明度 "
             + std::to_string(static_cast<int>(std::lround(opacity_[popup_control_] * 100.0f)))
             + "%");
+        popup_size_.change_text(
+            "大小 "
+            + std::to_string(static_cast<int>(std::lround(scale_[popup_control_] * 100.0f)))
+            + "%");
     }
 
     void VirtualGamepad::reset_layout() {
@@ -802,6 +842,7 @@ namespace ms {
     void VirtualGamepad::reset_style() {
         hidden_.fill(false);
         opacity_.fill(1.0f);
+        scale_.fill(1.0f);
         opacity_[CONTROL_CLOCK] = kDefaultClockOpacity;
     }
 
@@ -812,12 +853,18 @@ namespace ms {
 
         character_id_ = cid;
         server_rows_ = 0;
+        visible_ = false;
         reset_layout();
         reset_style();
         update_clock_alpha_text();
     }
 
     void VirtualGamepad::assign_key(int32_t key, uint8_t type, int32_t action) {
+        if (key == VISIBILITY_KEY) {
+            visible_ = type != 0 && (action & 1) != 0;
+            return;
+        }
+
         if (key >= LAYOUT_FIRST_KEY && key < STYLE_FIRST_KEY) {
             if (key == LAYOUT_FIRST_KEY) {
                 server_rows_ = 0;
@@ -856,6 +903,7 @@ namespace ms {
                 } else {
                     hidden_[control] = false;
                     opacity_[control] = 1.0f;
+                    scale_[control] = 1.0f;
                 }
                 return;
             }
@@ -863,7 +911,15 @@ namespace ms {
             ++server_rows_;
             const uint32_t bits = static_cast<uint32_t>(action);
             const bool hidden = (bits & 1u) != 0;
-            const int percent = static_cast<int>(std::min<uint32_t>(bits >> 1, 100u));
+            // bit 0 hidden, bits 1-7 opacity percent, bits 8-15 size percent (0 keeps the
+            // pre-size rows at the minimum size).
+            const int percent =
+                static_cast<int>(std::min<uint32_t>((bits >> 1) & 0x7Fu, 100u));
+            const int size_raw = static_cast<int>((bits >> 8) & 0xFFu);
+            const int size_percent =
+                size_raw < kSizeMinPercent
+                    ? kSizeMinPercent
+                    : std::min(size_raw, kSizeMaxPercent);
             const float alpha = static_cast<float>(percent) / 100.0f;
 
             if (control == CONTROL_CLOCK) {
@@ -872,6 +928,7 @@ namespace ms {
             } else {
                 hidden_[control] = hidden;
                 opacity_[control] = std::clamp(alpha, kMinOpacity, 1.0f);
+                scale_[control] = static_cast<float>(size_percent) / 100.0f;
             }
         }
     }
@@ -981,7 +1038,7 @@ namespace ms {
         }
 
         std::vector<std::tuple<KeyConfig::Key, KeyType::Id, int32_t>> rows;
-        rows.reserve(CONTROL_COUNT);
+        rows.reserve(CONTROL_COUNT + 1);
 
         for (uint8_t control = 0; control < CONTROL_COUNT; ++control) {
             const int percent =
@@ -1002,16 +1059,31 @@ namespace ms {
                 continue;
             }
 
-            if (!hidden_[control] && percent >= 100) {
+            if (!hidden_[control] && percent >= 100
+                && static_cast<int>(std::lround(scale_[control] * 100.0f))
+                       <= kSizeMinPercent) {
                 rows.emplace_back(KeyConfig::actionbyid(key), KeyType::Id::NONE, 0);
                 continue;
             }
 
+            const int size_percent = std::clamp(
+                static_cast<int>(std::lround(scale_[control] * 100.0f)),
+                kSizeMinPercent,
+                kSizeMaxPercent);
+            const uint32_t size_bits =
+                size_percent > kSizeMinPercent ? static_cast<uint32_t>(size_percent) << 8 : 0u;
             const uint32_t bits = (hidden_[control] ? 1u : 0u)
-                                  | (static_cast<uint32_t>(percent) << 1);
+                                  | (static_cast<uint32_t>(percent) << 1) | size_bits;
             rows.emplace_back(KeyConfig::actionbyid(key),
                               static_cast<KeyType::Id>(kStyleRowType),
                               static_cast<int32_t>(bits));
+        }
+
+        if (visible_) {
+            rows.emplace_back(KeyConfig::actionbyid(VISIBILITY_KEY),
+                              static_cast<KeyType::Id>(kStyleRowType), 1);
+        } else {
+            rows.emplace_back(KeyConfig::actionbyid(VISIBILITY_KEY), KeyType::Id::NONE, 0);
         }
 
         ChangeKeyMapPacket(rows).dispatch();
@@ -1038,6 +1110,7 @@ namespace ms {
             std::istringstream body(entry.substr(equals + 1));
             int hidden = 0;
             int percent = 100;
+            int size = kSizeMinPercent;
 
             if (!(body >> hidden)) {
                 continue;
@@ -1049,6 +1122,14 @@ namespace ms {
                 continue;
             }
 
+            char size_sep = 0;
+
+            if (body >> size_sep) {
+                body >> size;
+            }
+
+            size = std::clamp(size, kSizeMinPercent, kSizeMaxPercent);
+
             if (control == CONTROL_CLOCK) {
                 opacity_[CONTROL_CLOCK] =
                     std::clamp(static_cast<float>(percent) / 100.0f, 0.0f, 1.0f);
@@ -1056,6 +1137,7 @@ namespace ms {
                 hidden_[control] = hidden != 0;
                 opacity_[control] =
                     std::clamp(static_cast<float>(percent) / 100.0f, kMinOpacity, 1.0f);
+                scale_[control] = static_cast<float>(size) / 100.0f;
             }
         }
     }
@@ -1140,6 +1222,9 @@ namespace ms {
             const Text::VerticalInk opacity_ink = popup_opacity_.ink_vertical();
             popup_opacity_offset_ =
                 static_cast<int16_t>(-(opacity_ink.top + opacity_ink.bottom) / 2);
+            const Text::VerticalInk size_ink = popup_size_.ink_vertical();
+            popup_size_offset_ =
+                static_cast<int16_t>(-(size_ink.top + size_ink.bottom) / 2);
             const Text::VerticalInk clock_alpha_ink = clock_alpha_label_.ink_vertical();
             clock_alpha_offset_ =
                 static_cast<int16_t>(-(clock_alpha_ink.top + clock_alpha_ink.bottom) / 2);
@@ -1371,31 +1456,44 @@ namespace ms {
                 static_cast<int16_t>(p.left + 12.0f),
                 static_cast<int16_t>(p.top + 71.0f + popup_opacity_offset_)));
 
-            fill_rect(p.slider_left - 1.2f,
-                      p.slider_top - 1.2f,
-                      p.slider_right + 1.2f,
-                      p.slider_bottom + 1.2f,
-                      kRim);
-            fill_rect(p.slider_left,
-                      p.slider_top,
-                      p.slider_right,
-                      p.slider_bottom,
-                      kTrack);
+            auto draw_slider = [](float left,
+                                  float top,
+                                  float right,
+                                  float bottom,
+                                  float t) {
+                fill_rect(left - 1.2f,
+                          top - 1.2f,
+                          right + 1.2f,
+                          bottom + 1.2f,
+                          kRim);
+                fill_rect(left, top, right, bottom, kTrack);
 
-            const float span = p.slider_right - p.slider_left;
-            const float t = std::clamp(
-                (opacity_[popup_control_] - kMinOpacity) / (1.0f - kMinOpacity),
-                0.0f,
-                1.0f);
-            const float knob_x = p.slider_left + t * span;
-            const float mid_y = (p.slider_top + p.slider_bottom) * 0.5f;
+                const float knob_x = left + std::clamp(t, 0.0f, 1.0f) * (right - left);
+                const float mid_y = (top + bottom) * 0.5f;
 
-            if (knob_x > p.slider_left) {
-                fill_rect(p.slider_left, p.slider_top, knob_x, p.slider_bottom, kSky);
-            }
+                if (knob_x > left) {
+                    fill_rect(left, top, knob_x, bottom, kSky);
+                }
 
-            fill_rect(knob_x - 5.2f, mid_y - 9.2f, knob_x + 5.2f, mid_y + 9.2f, kRim);
-            fill_rect(knob_x - 4.0f, mid_y - 8.0f, knob_x + 4.0f, mid_y + 8.0f, kFace);
+                fill_rect(knob_x - 5.2f, mid_y - 9.2f, knob_x + 5.2f, mid_y + 9.2f, kRim);
+                fill_rect(knob_x - 4.0f, mid_y - 8.0f, knob_x + 4.0f, mid_y + 8.0f, kFace);
+            };
+
+            draw_slider(p.slider_left,
+                        p.slider_top,
+                        p.slider_right,
+                        p.slider_bottom,
+                        (opacity_[popup_control_] - kMinOpacity) / (1.0f - kMinOpacity));
+
+            popup_size_.draw(Point<int16_t>(
+                static_cast<int16_t>(p.left + 12.0f),
+                static_cast<int16_t>(p.top + 112.0f + popup_size_offset_)));
+
+            draw_slider(p.size_slider_left,
+                        p.size_slider_top,
+                        p.size_slider_right,
+                        p.size_slider_bottom,
+                        (scale_[popup_control_] - 1.0f) / (kMaxScale - 1.0f));
         }
     }
 
@@ -1429,6 +1527,12 @@ namespace ms {
                         if (popup_control_ >= 0 && popup_control_ < CONTROL_CLOCK) {
                             const PopupLayout p = popup_layout(geometry());
                             set_popup_opacity(p, static_cast<float>(position.x()));
+                        }
+                    } else if (touch.kind == TouchKind::SIZE_SLIDER && editing_
+                               && in_game()) {
+                        if (popup_control_ >= 0 && popup_control_ < CONTROL_CLOCK) {
+                            const PopupLayout p = popup_layout(geometry());
+                            set_popup_size(p, static_cast<float>(position.x()));
                         }
                     } else if (touch.kind == TouchKind::CLOCK_SLIDER && editing_
                                && in_game()) {
@@ -1472,12 +1576,6 @@ namespace ms {
             return false;
         }
 
-        // A window or preview control standing over the pad keeps the touch; the pad is drawn
-        // under the interface for exactly this reason.
-        if (UI::get().claims_touch(position)) {
-            return false;
-        }
-
         if (NativeChat::covers(position.x(), position.y())) {
             return false;
         }
@@ -1500,6 +1598,13 @@ namespace ms {
                 && py >= p.slider_top - 10.0f && py <= p.slider_bottom + 10.0f) {
                 touches_[touch_id] = {TouchKind::SLIDER, 0};
                 set_popup_opacity(p, px);
+                return true;
+            }
+
+            if (px >= p.size_slider_left - 8.0f && px <= p.size_slider_right + 8.0f
+                && py >= p.size_slider_top - 10.0f && py <= p.size_slider_bottom + 10.0f) {
+                touches_[touch_id] = {TouchKind::SIZE_SLIDER, 0};
+                set_popup_size(p, px);
                 return true;
             }
 
@@ -1710,6 +1815,8 @@ namespace ms {
         } else {
             update();
         }
+
+        save_style();
     }
 
     void VirtualGamepad::enter_edit_mode() {
@@ -1731,6 +1838,7 @@ namespace ms {
             if (entry.second.kind == TouchKind::DRAG
                 || entry.second.kind == TouchKind::PENDING
                 || entry.second.kind == TouchKind::SLIDER
+                || entry.second.kind == TouchKind::SIZE_SLIDER
                 || entry.second.kind == TouchKind::CLOCK_SLIDER) {
                 entry.second.kind = TouchKind::IGNORE;
             }
@@ -1751,11 +1859,13 @@ namespace ms {
                 clamp_box(target, kClockWidth / 2, kClockHeight / 2);
             offsets_[CONTROL_CLOCK] = clamped - base.clock;
         } else if (touch.button == CONTROL_LEFT_STICK) {
-            const Point<int16_t> clamped = clamp_center(target, kStickRadius);
+            const Point<int16_t> clamped =
+                clamp_center(target, control_radius(CONTROL_LEFT_STICK));
             offsets_[CONTROL_LEFT_STICK] = clamped - base.stick;
             thumb_offset_ = Point<int16_t>(0, 0);
         } else if (touch.button == CONTROL_RIGHT_STICK) {
-            const Point<int16_t> clamped = clamp_center(target, kRightStickRadius);
+            const Point<int16_t> clamped =
+                clamp_center(target, control_radius(CONTROL_RIGHT_STICK));
             offsets_[CONTROL_RIGHT_STICK] = clamped - base.right_stick;
             right_thumb_offset_ = Point<int16_t>(0, 0);
         } else {
@@ -1766,7 +1876,7 @@ namespace ms {
             }
 
             const Point<int16_t> clamped =
-                clamp_center(target, kButtonLayouts[button].radius);
+                clamp_center(target, control_radius(touch.button));
             offsets_[touch.button] = clamped - base.buttons[button].center;
         }
     }
@@ -1914,6 +2024,7 @@ namespace ms {
                 || entry.second.kind == TouchKind::BUTTON
                 || entry.second.kind == TouchKind::PENDING
                 || entry.second.kind == TouchKind::SLIDER
+                || entry.second.kind == TouchKind::SIZE_SLIDER
                 || entry.second.kind == TouchKind::CLOCK_SLIDER
                 || entry.second.kind == TouchKind::DRAG) {
                 entry.second.kind = TouchKind::IGNORE;
@@ -1929,6 +2040,7 @@ namespace ms {
                 }
                 break;
             case TouchKind::SLIDER:
+            case TouchKind::SIZE_SLIDER:
             case TouchKind::CLOCK_SLIDER:
                 save_style();
                 break;
