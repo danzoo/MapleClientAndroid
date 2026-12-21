@@ -40,6 +40,7 @@
 #include "UIQuit.h"
 #include "UISkillBook.h"
 #include "UIStatsInfo.h"
+#include "UISystemButton.h"
 #include "UIUserList.h"
 #include "UIWorldSelect.h"
 
@@ -253,12 +254,15 @@ UIStatusBar::UIStatusBar(const CharStats &st, uint8_t channel_count) :
         std::make_unique<MapleButton>(menu["button:Community"], menuButtonPos);
     buttons_[Buttons::BT_EVENT] =
         std::make_unique<MapleButton>(menu["button:Event"], menuButtonPos);
+    buttons_[Buttons::BT_SYSTEM_BUTTONS] =
+        std::make_unique<MapleButton>(menu["button:Menu"], menuButtonPos);
 
     if (quickslot_active_ && VWIDTH_ > 800) {
         buttons_[Buttons::BT_OPTIONS]->set_active(false);
         buttons_[Buttons::BT_CHARACTER]->set_active(false);
         buttons_[Buttons::BT_COMMUNITY]->set_active(false);
         buttons_[Buttons::BT_EVENT]->set_active(false);
+        buttons_[Buttons::BT_SYSTEM_BUTTONS]->set_active(false);
     }
 
     std::string fold = "button:Fold";
@@ -460,7 +464,7 @@ UIStatusBar::UIStatusBar(const CharStats &st, uint8_t channel_count) :
 void UIStatusBar::draw(float alpha) const {
     UIElement::draw_sprites(alpha);
 
-    for (size_t i = 0; i <= Buttons::BT_EVENT; i++) {
+    for (size_t i = 0; i <= Buttons::BT_SYSTEM_BUTTONS; i++) {
         buttons_.at(i)->draw(position_);
     }
 
@@ -679,6 +683,11 @@ Button::State UIStatusBar::button_pressed(uint16_t id) {
         case Buttons::BT_CHARACTER: toggle_character(); break;
         case Buttons::BT_COMMUNITY: toggle_community(); break;
         case Buttons::BT_EVENT: toggle_event(); break;
+        case Buttons::BT_SYSTEM_BUTTONS:
+            UI::get().emplace<UISystemButton>();
+
+            remove_menus();
+            break;
         case Buttons::BT_FOLD_QS: toggle_qs(false); break;
         case Buttons::BT_EXTEND_QS: toggle_qs(true); break;
         case Buttons::BT_MENU_QUEST:
@@ -948,6 +957,7 @@ void UIStatusBar::toggle_qs(bool quick_slot_active) {
         buttons_[Buttons::BT_CHARACTER]->set_active(!quickslot_active_);
         buttons_[Buttons::BT_COMMUNITY]->set_active(!quickslot_active_);
         buttons_[Buttons::BT_EVENT]->set_active(!quickslot_active_);
+        buttons_[Buttons::BT_SYSTEM_BUTTONS]->set_active(!quickslot_active_);
     }
 }
 
@@ -1153,9 +1163,9 @@ void UIStatusBar::refresh_quickslots() {
             if (mapping.type == KeyType::Id::NONE) {
                 quickslot_icons_[slot].reset();
             } else {
-                quickslot_icons_[slot] = std::make_unique<Icon>(
-                    std::make_unique<Icon::Binding>(mapping, slot),
-                    QuickSlots::icon(mapping),
+                quickslot_icons_[slot] = QuickSlots::create_icon(
+                    mapping,
+                    slot,
                     mapping.type == KeyType::Id::ITEM
                         ? inventory.get_total_item_count(mapping.action)
                         : -1);

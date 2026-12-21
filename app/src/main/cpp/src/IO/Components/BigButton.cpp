@@ -83,41 +83,6 @@ void BigButton::update() {
     observed_state_ = state_;
 }
 
-bool BigButton::build(NativeNpcTalk::List &list,
-                      Point<int16_t> parentpos,
-                      const std::string &asset) const {
-    if (!active_) {
-        return true;
-    }
-
-    const Texture &frame = textures_[state_];
-
-    if (!frame.is_valid()) {
-        return false;
-    }
-
-    const char *key = "enable";
-
-    switch (state_) {
-        case Button::State::NORMAL:
-        case Button::State::SELECTED:
-            break;
-        case Button::State::DISABLED:
-            key = "disabled";
-            break;
-        case Button::State::PRESSED:
-            key = "pressed";
-            break;
-        default:
-            return false;
-    }
-
-    list.picture(frame, DrawArgument(position_ + parentpos),
-                 asset + "/" + key);
-
-    return true;
-}
-
 Rectangle<int16_t> BigButton::bounds(Point<int16_t> parentpos) const {
     Point<int16_t> lt = parentpos + position_ - textures_[state_].get_origin();
     Point<int16_t> rb = lt + textures_[state_].get_dimensions();

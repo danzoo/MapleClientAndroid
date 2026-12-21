@@ -103,6 +103,7 @@ private:
         BT_CHARACTER,
         BT_COMMUNITY,
         BT_EVENT,
+        BT_SYSTEM_BUTTONS,
         BT_FOLD_QS,
         BT_EXTEND_QS,
         BT_MENU_QUEST,

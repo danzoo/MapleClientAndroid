@@ -23,6 +23,8 @@
 #include "../Keyboard.h"
 
 namespace ms {
+class SystemButtonStyle;
+
 class Icon {
 public:
     enum IconType : uint8_t { NONE, SKILL, EQUIP, ITEM, KEY, GAMEPAD, NUM_TYPES };
@@ -111,9 +113,14 @@ public:
 
     Icon(std::unique_ptr<Type> type, Texture texture, int16_t count);
 
+    Icon(std::unique_ptr<Type> type,
+         Texture texture,
+         int16_t count,
+         std::unique_ptr<SystemButtonStyle> style);
+
     Icon();
 
-    virtual ~Icon() = default;
+    virtual ~Icon();
 
     void drop_on_stage() const;
     void drop_on_equips(EquipSlot::Id eqslot) const;
@@ -155,6 +162,7 @@ private:
     int16_t count_;
 
     Texture texture_;
+    std::unique_ptr<SystemButtonStyle> style_;
     bool dragged_;
     Point<int16_t> cursor_offset_;
 };

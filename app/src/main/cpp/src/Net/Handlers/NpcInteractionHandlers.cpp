@@ -44,13 +44,7 @@ void NpcDialogueHandler::handle(InPacket &recv) const {
         }
     }
 
-    UI::get().emplace<UINpcTalk>();
-    UI::get().enable();
-
-    if (auto npctalk = UI::get().get_element<UINpcTalk>()) {
-        npctalk->get()
-            .change_text(npcid, msgtype, style_b0, style_b1, speaker, text);
-    }
+    UINpcTalk::receive_page(npcid, msgtype, style_b0, style_b1, speaker, text);
 }
 
 void OpenNpcShopHandler::handle(InPacket &recv) const {

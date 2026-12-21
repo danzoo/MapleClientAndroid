@@ -5,7 +5,6 @@
 
 #include "../Graphics/Text.h"
 #include "../Graphics/Texture.h"
-#include "../NativeNpcTalk.h"
 #include "Button.h"
 
 namespace ms {
@@ -34,10 +33,6 @@ public:
     void draw(Point<int16_t> position) const override;
 
     void set_label(const std::string &text);
-
-    bool build(NativeNpcTalk::List &list,
-               Point<int16_t> parentpos,
-               const std::string &asset) const;
 
     void update() override;
 

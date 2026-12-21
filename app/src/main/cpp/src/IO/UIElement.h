@@ -69,6 +69,7 @@ public:
         NOTIFICATION,
         TRADE,
         PARTY_HP,
+        SYSTEM_BUTTON,
         NUM_TYPES
     };
 

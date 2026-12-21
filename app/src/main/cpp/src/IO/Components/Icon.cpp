@@ -23,6 +23,7 @@
 #include "../QuickSlots.h"
 #include "Charset.h"
 #include "IconCover.h"
+#include "SystemButtonStyle.h"
 
 namespace ms {
 // An icon picked up out of the persistent bar leaves that bar empty wherever it lands that isn't
@@ -51,24 +52,39 @@ void Icon::Binding::drop_on_bindings(Point<int16_t>, bool) const {
 }
 
 Icon::Icon(std::unique_ptr<Type> t, Texture tx, int16_t c) :
+    Icon(std::move(t), tx, c, nullptr) {}
+
+Icon::Icon(std::unique_ptr<Type> t,
+           Texture tx,
+           int16_t c,
+           std::unique_ptr<SystemButtonStyle> style) :
     type_(std::move(t)),
     show_count_(c > -1),
     count_(c),
     texture_(tx),
+    style_(std::move(style)),
     dragged_(false) {
     texture_.shift(Point<int16_t>(0, 32));
 }
 
 Icon::Icon() : Icon(std::make_unique<NullType>(), {}, -1) {}
 
+Icon::~Icon() = default;
+
 void Icon::draw(Point<int16_t> position, float alpha) const {
     float opacity = (dragged_ ? 0.5f : 1.0f) * std::clamp(alpha, 0.0f, 1.0f);
     const Texture texture = get_texture();
-    texture.draw(DrawArgument(position, opacity));
+
+    if (style_) {
+        style_->draw(position, opacity);
+    }
+    else {
+        texture.draw(DrawArgument(position, opacity));
+    }
 
     // Skillbook, quick slots and controller bindings all draw through here.
     // Query the binding, not IconType: a bound skill may be a KEY/GAMEPAD icon.
-    if (texture.is_valid()) {
+    if (!style_ && texture.is_valid()) {
         const auto mapping = binding();
         if (mapping && mapping->type == KeyType::Id::SKILL) {
             const float remaining = Stage::get().get_player().get_cooldown_scale(
@@ -89,7 +105,14 @@ void Icon::draw(Point<int16_t> position, float alpha) const {
 }
 
 void Icon::dragdraw(Point<int16_t> cursorpos) const {
-    if (dragged_ && texture_.is_valid()) {
+    if (!dragged_) {
+        return;
+    }
+
+    if (style_) {
+        style_->draw(cursorpos - cursor_offset_, 0.5f);
+    }
+    else if (texture_.is_valid()) {
         texture_.draw(DrawArgument(cursorpos - cursor_offset_, 0.5f));
     }
 }

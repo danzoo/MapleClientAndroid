@@ -147,6 +147,9 @@ namespace ms {
         // Send a menu action without going through a key mapping, used by the gamepad.
         void send_action(KeyAction::Id action);
 
+        // Run a binding on the press and release edges, for buttons that are not a keyboard slot.
+        void send_binding(const Keyboard::Mapping &mapping);
+
         // True while a dialog or menu owns the arrow and confirm keys.
         bool is_modal_active();
 

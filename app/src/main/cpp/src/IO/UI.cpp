@@ -392,6 +392,7 @@ namespace ms {
                     types.emplace_back(UIElement::Type::USER_LIST);
                     types.emplace_back(UIElement::Type::NPC_TALK);
                     types.emplace_back(UIElement::Type::CHAR_INFO);
+                    types.emplace_back(UIElement::Type::SYSTEM_BUTTON);
                 } else if (enter) {
                     // Login
                     types.emplace_back(UIElement::Type::SOFT_KEYBOARD);
@@ -591,6 +592,18 @@ namespace ms {
         if (!Window::get().is_loading()) {
             state_->send_key(KeyType::Id::MENU, action, true, false);
         }
+    }
+
+    void UI::send_binding(const Keyboard::Mapping &mapping) {
+        if (Window::get().is_loading() || mapping.type == KeyType::Id::NONE) {
+            return;
+        }
+
+        const bool escape = mapping.action == KeyAction::Id::MAIN_MENU
+                            || mapping.action == KeyAction::Id::ESCAPE;
+
+        state_->send_key(mapping.type, mapping.action, true, escape);
+        state_->send_key(mapping.type, mapping.action, false, escape);
     }
 
     bool UI::is_modal_active() {

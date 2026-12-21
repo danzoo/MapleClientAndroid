@@ -25,6 +25,8 @@
 #include "../Constants.h"
 #include "../Data/ItemData.h"
 #include "../Data/SkillData.h"
+#include "Components/Icon.h"
+#include "Components/SystemButtonStyle.h"
 #include "KeyConfig.h"
 #include "UI.h"
 
@@ -255,6 +257,21 @@ namespace ms {
             default:
                 return Texture();
         }
+    }
+
+    std::unique_ptr<Icon> QuickSlots::create_icon(Keyboard::Mapping mapping,
+                                                  int16_t slot,
+                                                  int16_t count) {
+        auto binding = std::make_unique<Icon::Binding>(mapping, slot);
+
+        if (auto style = SystemButtonStyle::create(mapping)) {
+            return std::make_unique<Icon>(std::move(binding),
+                                          Texture(),
+                                          count,
+                                          std::move(style));
+        }
+
+        return std::make_unique<Icon>(std::move(binding), icon(mapping), count);
     }
 
     KeyType::Id QuickSlots::function_key_type(KeyAction::Id action) {

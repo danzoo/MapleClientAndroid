@@ -16,6 +16,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "../Graphics/Texture.h"
@@ -23,6 +24,8 @@
 #include "Keyboard.h"
 
 namespace ms {
+    class Icon;
+
     // The slots the bar along the bottom of the screen shows, and the picture every window
     // draws a function with.
     //
@@ -97,6 +100,12 @@ namespace ms {
         // the function's. Every window that shows a bound slot draws it this way, so a binding looks
         // the same wherever it is read from.
         static Texture icon(Keyboard::Mapping mapping);
+
+        // The draggable icon a binding is shown and carried with. Functions that own a
+        // SystemButton look keep its plate and lettering after being bound to a bar slot.
+        static std::unique_ptr<Icon> create_icon(Keyboard::Mapping mapping,
+                                                 int16_t slot = -1,
+                                                 int16_t count = -1);
 
         // Which keytype a function has to be dispatched under, so a binding made by dragging behaves
         // exactly like the same one made in the keyboard editor.

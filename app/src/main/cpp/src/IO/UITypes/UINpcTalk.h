@@ -21,8 +21,8 @@
 #include <vector>
 
 #include "../Components/Slider.h"
+#include "../Graphics/Animation.h"
 #include "../Graphics/Text.h"
-#include "../NativeNpcTalk.h"
 #include "../UIElement.h"
 #include "TextButton.h"
 
@@ -115,6 +115,8 @@ public:
 
     void send_scroll(double yoffset) override;
 
+    bool in_drag_range(Point<int16_t> cursorpos) const override;
+
     void send_key(int32_t keycode, bool pressed, bool escape) override;
 
     UIElement::Type get_type() const override;
@@ -125,6 +127,17 @@ public:
                      uint8_t style_b1,
                      int8_t speaker,
                      const std::string &text);
+
+    // Receives one page of a server-driven conversation. A page that offers an automatic next is
+    // collected into a pending conversation and the next page is requested at once, so the whole
+    // conversation is known before the dialog is put up and its scroll bar is laid out for every
+    // page from the first frame.
+    static void receive_page(int32_t npcid,
+                             int8_t msgtype,
+                             uint8_t style_b0,
+                             uint8_t style_b1,
+                             int8_t speaker,
+                             const std::string &text);
 
     // Takes the dialog down because something else has taken the screen - a shop opened, the map
     // changed - so a dialog left waiting on an answer does not stand over what replaced it.
@@ -140,7 +153,16 @@ protected:
     Button::State button_pressed(uint16_t buttonid) override;
 
 private:
-    TalkType get_by_value(int8_t value, uint8_t style_b0, uint8_t style_b1);
+    static TalkType get_by_value(int8_t value, uint8_t style_b0, uint8_t style_b1);
+
+    // Puts up the dialog for a conversation whose whole text is known, starting its typewriter.
+    static void present_page(int32_t npcid,
+                             int8_t msgtype,
+                             uint8_t style_b0,
+                             uint8_t style_b1,
+                             int8_t speaker,
+                             const std::string &text,
+                             bool server_done);
 
     std::string format_text(const std::string &tx, const int32_t &npcid);
 
@@ -162,16 +184,9 @@ private:
 
     void reset_content_pos();
 
-    // The same dialog as a record of a native window's display list, in the order this pass would
-    // have painted it. Returns false for a dialog that cannot be handed over whole - a button whose
-    // plain art is an animation, a frame whose chrome did not load - and the caller then keeps
-    // painting it the way it always did.
-    bool build(NativeNpcTalk::List &list) const;
-
-    // Takes the words off the native window. Called wherever the dialog stops being drawn, because
-    // a panel is not skipped along with the pass: nothing reaches it once the game has let go of the
-    // dialog, so leaving it standing would keep a finished conversation on the screen.
-    void hide_native() const;
+    // Whether the pointer sits on the portrait column at the left of the frame, where the window can
+    // be dragged by.
+    bool is_in_drag_range(Point<int16_t> cursorpos) const;
 
     // Puts up as much of what is being said as the reader has been shown, and lets the view ride
     // along after it.
@@ -199,13 +214,17 @@ private:
     // of it.
     static constexpr int16_t SCROLL_ROW_ = 25;
 
+    // The left column of the frame, holding the speaker's portrait and name bar. It stops where the
+    // text column begins, so dragging never swallows a press on the answer lines.
+    static constexpr int16_t PORTRAIT_WIDTH_ = 162;
+
     // What the character is saying, and how far the reader has been shown of it.
     //
     // This belongs to the conversation rather than to the window, because the interface's slot for the
-    // dialog is replaced by the packet for every page: the object drawing the second page of what a
-    // character said is not the one that drew the first. The pages are added to the end of the same
-    // words instead of taking the place of the page before, which is what lets a conversation be read
-    // by scrolling.
+    // dialog is replaced by each new branch of the conversation: the object drawing the second branch
+    // of what a character said is not the one that drew the first. The automatic next pages are
+    // gathered into one conversation before the dialog is put up, so the words and the scroll bar are
+    // laid out for all of them at once.
     struct Conversation {
         void begin(int32_t npcid, std::string said);
 
@@ -221,20 +240,10 @@ private:
         // draws, so a mark between the words is never seen half of.
         size_t revealed_ = 0;
 
-        // Milliseconds kept: how long the next character has been owed, and how long this page has
-        // been finished being said for.
+        // Milliseconds kept: how long the next character has been owed.
         uint16_t typed_ = 0;
-        uint16_t held_ = 0;
 
-        // The page being read is one of several, so the next is asked for by itself once this one has
-        // been said, instead of waiting for a press of a button that is no longer there. Awaiting says
-        // the asking has happened, which is also what tells a page that was asked for from a
-        // conversation that is starting over.
-        bool paging_ = false;
-        bool awaiting_ = false;
-
-        // Where the frame was put for the first page, so that the words already on the screen do not
-        // move when a page is added underneath them.
+        // Where the frame was placed for this conversation.
         bool anchored_ = false;
         Point<int16_t> frame_;
 
@@ -242,6 +251,18 @@ private:
         // bar in hand is theirs until the character starts saying something new.
         int16_t scroll_ = 0;
         bool follow_ = true;
+    };
+
+    // What has been collected of a conversation whose remaining automatic pages are still being
+    // requested from the server.
+    struct PendingConversation {
+        bool active_ = false;
+        int32_t npcid_ = 0;
+        std::string text_;
+        int8_t msgtype_ = 0;
+        uint8_t style_b0_ = 0;
+        uint8_t style_b1_ = 0;
+        int8_t speaker_ = 0;
     };
 
     enum Buttons {
@@ -265,18 +286,7 @@ private:
     Texture fill_;
     Texture bottom_;
     Texture nametag_;
-    Texture speaker_;
-
-    // Where each of the dialog's buttons was read from. A native window is handed its chrome by name
-    // rather than by pixels, so the path has to be kept beside the button that was built from it -
-    // recorded at the same moment, or the two would come apart the first time one of them moved.
-    std::map<uint16_t, std::string> button_assets_;
-
-    // What was last handed to the native window, and whether it is what is on the screen. The dialog
-    // is rebuilt from scratch for every page a character turns to, so these belong to this object
-    // rather than to the window.
-    mutable bool native_shown_;
-    mutable bool native_dirty_;
+    Animation speaker_;
 
     // An answer has been sent and the next page has not come back yet. The dialog is kept up while the
     // answer is in flight so a conversation that continues is not blanked between the press and the
@@ -301,8 +311,12 @@ private:
     Slider slider_;
     TalkType type_;
 
-    // What is being said, kept between the packets that carry it a page at a time.
+    bool dragged_ = false;
+    Point<int16_t> cursor_offset_;
+
+    // What is being said, kept between the packets that carry it in pieces.
     static Conversation conversation_;
+    static PendingConversation pending_;
 
     std::function<void(bool)> onmoved_;
 };

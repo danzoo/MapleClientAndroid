@@ -79,6 +79,7 @@ public:
         SILVERCHALICE,
         GRAY,
         TORCHRED,
+        SYSTEM_LABEL_OUTLINE,
         NUM_COLORS
     };
 
@@ -118,7 +119,11 @@ public:
         { 0.80f, 1.00f, 0.00f },  // Electric Lime
         { 1.00f, 0.80f, 0.00f },  // Supernova
         { 0.47f, 1.00f, 0.00f },  // Chartreuse
-        { 0.47f, 0.80f, 1.00f }   // Malibu
+        { 0.47f, 0.80f, 1.00f },  // Malibu
+        { 0.00f, 0.00f, 0.00f },  // Silver Chalice (legacy unused slot)
+        { 0.00f, 0.00f, 0.00f },  // Gray (legacy unused slot)
+        { 0.00f, 0.00f, 0.00f },  // Torch Red (legacy unused slot)
+        { 0.76f, 0.38f, 0.04f }   // System label outline (deep orange)
     };
 
     // Create a color by an array of real numbers [0.0f, 1.0f]

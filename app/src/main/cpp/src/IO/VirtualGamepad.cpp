@@ -1177,10 +1177,7 @@ namespace ms {
                         mapping.type == KeyType::Id::ITEM
                             ? inventory.get_total_item_count(mapping.action)
                             : -1;
-                    button_icons_[i] = std::make_unique<Icon>(
-                        std::make_unique<Icon::Binding>(mapping),
-                        QuickSlots::icon(mapping),
-                        count);
+                    button_icons_[i] = QuickSlots::create_icon(mapping, -1, count);
                 }
             } else if (mapping.type == KeyType::Id::ITEM && button_icons_[i]) {
                 button_icons_[i]->set_count(

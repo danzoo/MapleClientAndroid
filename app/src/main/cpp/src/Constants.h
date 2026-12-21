@@ -682,11 +682,6 @@ constexpr int32_t NATIVE_CHAT_MAX_LINES = 200;
 // talks.
 constexpr uint16_t NPC_TALK_MS_PER_CHAR = 14;
 
-// How long the dialog sits with a page fully said before it asks the character for the next one. What
-// it sends is the same answer the button that used to turn the page sent; the wait is so that a page
-// the reader is still looking at is not walked past the moment its last character lands.
-constexpr uint16_t NPC_TALK_PAGE_MS = 600;
-
 // How long the dialog is kept up after an answer is sent, waiting for the next page to come back. A
 // conversation that continues replaces the words without a blank frame; one that is done sends no
 // more, so the wait running out is what takes the dialog down. Blanking on the press instead is what

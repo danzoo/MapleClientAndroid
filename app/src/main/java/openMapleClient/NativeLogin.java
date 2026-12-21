@@ -34,8 +34,8 @@ import android.widget.Toast;
 import java.util.ArrayDeque;
 
 /**
- * Android login form shown over the game surface, the same way as {@link NativeChat} and
- * {@link NativeNpcTalk}: C++ resolves these static methods through the activity's class loader and
+ * Android login form shown over the game surface, the same way as {@link NativeChat}: C++ resolves
+ * these static methods through the activity's class loader and
  * the window is a {@link WindowManager} panel above the surface. MapleActivity stays the launcher
  * and the game keeps owning the connection - this window only collects the credentials.
  */

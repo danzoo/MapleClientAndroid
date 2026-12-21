@@ -91,6 +91,7 @@ add_library(OpenMapleClient SHARED
         src/IO/Components/SkillTooltip.cpp
         src/IO/Components/Slider.cpp
         src/IO/Components/StatefulIcon.cpp
+        src/IO/Components/SystemButtonStyle.cpp
         src/IO/Components/TextButton.cpp
         src/IO/Components/Textfield.cpp
         src/IO/Components/TextTooltip.cpp
@@ -106,7 +107,6 @@ add_library(OpenMapleClient SHARED
         src/IO/Messages.cpp
         src/IO/NativeChat.cpp
         src/IO/NativeLogin.cpp
-        src/IO/NativeNpcTalk.cpp
         src/IO/NativeTooltip.cpp
         src/IO/UI.cpp
         src/IO/UIElement.cpp
@@ -136,6 +136,7 @@ add_library(OpenMapleClient SHARED
         src/IO/UITypes/UIStatsInfo.cpp
         src/IO/UITypes/UIStatusBar.cpp
         src/IO/UITypes/UIStatusMessenger.cpp
+        src/IO/UITypes/UISystemButton.cpp
         src/IO/UITypes/UITrade.cpp
         src/IO/UITypes/UIUserList.cpp
         src/IO/UITypes/UIWorldMap.cpp

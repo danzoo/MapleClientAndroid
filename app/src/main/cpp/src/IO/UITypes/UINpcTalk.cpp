@@ -27,7 +27,6 @@
 #include "../Util/StringHandling.h"
 #include "../Net/Packets/NpcInteractionPackets.h"
 #include "../UI.h"
-#include "../Window.h"
 #include "GameInfo.h"
 #include <string_view>
 #include <regex>
@@ -205,10 +204,9 @@ namespace ms {
     }  // namespace
 
     UINpcTalk::Conversation UINpcTalk::conversation_;
+    UINpcTalk::PendingConversation UINpcTalk::pending_;
 
     UINpcTalk::UINpcTalk() :
-            native_shown_(false),
-            native_dirty_(true),
             unit_rows_(1),
             row_max_(0),
             show_slider_(false) {
@@ -220,34 +218,36 @@ namespace ms {
         bottom_ = UtilDlgEx["s"];
         nametag_ = UtilDlgEx["bar"];
 
-        // A native window is handed its chrome by name rather than by pixels, so each button is
-        // recorded together with the path it was read from. Doing both in one call is the point: the
-        // name belongs to the button standing in that slot, and the two would come apart the first
-        // time one of them was moved.
-        auto button = [&](uint16_t id, const img::node &src, const char *asset) {
-            buttons_[id] = std::make_unique<MapleButton>(src);
-            button_assets_[id] = asset;
-        };
-
-        button(Buttons::ALL_LEVEL, UtilDlgEx["BtAllLevel"], "UtilDlgEx/BtAllLevel");
-        button(Buttons::CLOSE, UtilDlgEx["BtClose"], "UtilDlgEx/BtClose");
-        button(Buttons::MY_LEVEL, UtilDlgEx["BtMyLevel"], "UtilDlgEx/BtMyLevel");
+        buttons_[Buttons::ALL_LEVEL] =
+                std::make_unique<MapleButton>(UtilDlgEx["BtAllLevel"]);
+        buttons_[Buttons::CLOSE] =
+                std::make_unique<MapleButton>(UtilDlgEx["BtClose"]);
+        buttons_[Buttons::MY_LEVEL] =
+                std::make_unique<MapleButton>(UtilDlgEx["BtMyLevel"]);
 
         // TODO: Replace when _inlink is fixed
-        // button(Buttons::NO, UtilDlgEx["BtNo"], "UtilDlgEx/BtNo");
+        // buttons_[Buttons::NO] = std::make_unique<MapleButton>(UtilDlgEx["BtNo"]);
 
         img::node Quest = UIWindow2["Quest"];
 
-        button(Buttons::NO, Quest["BtNo"], "Quest/BtNo");
-        button(Buttons::OK, UtilDlgEx["BtOK"], "UtilDlgEx/BtOK");
-        button(Buttons::QAFTER, UtilDlgEx["BtQAfter"], "UtilDlgEx/BtQAfter");
-        button(Buttons::QCNO, UtilDlgEx["BtQCNo"], "UtilDlgEx/BtQCNo");
-        button(Buttons::QCYES, UtilDlgEx["BtQCYes"], "UtilDlgEx/BtQCYes");
-        button(Buttons::QGIVEUP, UtilDlgEx["BtQGiveup"], "UtilDlgEx/BtQGiveup");
-        button(Buttons::QNO, UtilDlgEx["BtQNo"], "UtilDlgEx/BtQNo");
-        button(Buttons::QSTART, UtilDlgEx["BtQStart"], "UtilDlgEx/BtQStart");
-        button(Buttons::QYES, UtilDlgEx["BtQYes"], "UtilDlgEx/BtQYes");
-        button(Buttons::YES, UtilDlgEx["BtYes"], "UtilDlgEx/BtYes");
+        buttons_[Buttons::NO] = std::make_unique<MapleButton>(Quest["BtNo"]);
+        buttons_[Buttons::OK] = std::make_unique<MapleButton>(UtilDlgEx["BtOK"]);
+        buttons_[Buttons::QAFTER] =
+                std::make_unique<MapleButton>(UtilDlgEx["BtQAfter"]);
+        buttons_[Buttons::QCNO] =
+                std::make_unique<MapleButton>(UtilDlgEx["BtQCNo"]);
+        buttons_[Buttons::QCYES] =
+                std::make_unique<MapleButton>(UtilDlgEx["BtQCYes"]);
+        buttons_[Buttons::QGIVEUP] =
+                std::make_unique<MapleButton>(UtilDlgEx["BtQGiveup"]);
+        buttons_[Buttons::QNO] =
+                std::make_unique<MapleButton>(UtilDlgEx["BtQNo"]);
+        buttons_[Buttons::QSTART] =
+                std::make_unique<MapleButton>(UtilDlgEx["BtQStart"]);
+        buttons_[Buttons::QYES] =
+                std::make_unique<MapleButton>(UtilDlgEx["BtQYes"]);
+        buttons_[Buttons::YES] =
+                std::make_unique<MapleButton>(UtilDlgEx["BtYes"]);
 
         name_ = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::WHITE);
 
@@ -263,9 +263,6 @@ namespace ms {
                 // have no claim on it until the character is spoken to again. The lines keep their
                 // places in the words; only where the words are looked at from moves.
                 conversation_.follow_ = false;
-
-                // Scrolling moves the words, and the words are what the window is showing.
-                native_dirty_ = true;
             }
         };
 
@@ -273,36 +270,6 @@ namespace ms {
     }
 
     void UINpcTalk::draw(float inter) const {
-        if (!Window::get().is_faded_in()) {
-            hide_native();
-            native_dirty_ = true;
-            return;
-        }
-        // Read once per change, not once per frame: the window is handed a whole dialog and keeps it,
-        // so rebuilding a list the screen already shows would only cost the crossing.
-        if (native_dirty_) {
-            NativeNpcTalk::List list;
-            const bool handed_over = NativeNpcTalk::available() && build(list);
-
-            // Only touch the window when there is something to put up, or when a dialog of ours is
-            // still standing there. A dialog that could not be handed over whole keeps being painted
-            // by this pass, so the records built before the piece that failed must not be left up
-            // behind it.
-            if (handed_over) {
-                NativeNpcTalk::show(list);
-            }
-            else if (native_shown_) {
-                NativeNpcTalk::show(NativeNpcTalk::List());
-            }
-
-            native_shown_ = handed_over;
-            native_dirty_ = false;
-        }
-
-        if (native_shown_) {
-            return;
-        }
-
         Point<int16_t> drawpos = position_;
         top_.draw(drawpos);
         drawpos.shift_y(top_.height());
@@ -318,7 +285,7 @@ namespace ms {
         Point<int16_t> center_pos =
                 speaker_pos + Point<int16_t>(nametag_.width() / 2, 0);
 
-        speaker_.draw(DrawArgument(center_pos, true));
+        speaker_.draw(DrawArgument(center_pos, true), inter);
         nametag_.draw(speaker_pos);
 
         // The bar is art with a fixed height, so the name has to be placed by where its ink
@@ -376,120 +343,95 @@ namespace ms {
         }
     }
 
-    bool UINpcTalk::build(NativeNpcTalk::List &list) const {
-        // The frame is three bands: a head, a body of whatever height the words need, and a foot. The
-        // body is one canvas pulled to that height rather than a row of them, which is why it is
-        // handed a stretch instead of a position.
-        Point<int16_t> body = position_;
-        list.picture(top_, DrawArgument(body), "UtilDlgEx/t");
-        body.shift_y(top_.height());
-        list.picture(fill_, DrawArgument(body, Point<int16_t>(0, height_)), "UtilDlgEx/c");
-        body.shift_y(height_);
-        list.picture(bottom_, DrawArgument(body), "UtilDlgEx/s");
+    void UINpcTalk::receive_page(int32_t npcid,
+                                 int8_t msgtype,
+                                 uint8_t style_b0,
+                                 uint8_t style_b1,
+                                 int8_t speaker,
+                                 const std::string &text) {
+        const TalkType page_type = get_by_value(msgtype, style_b0, style_b1);
+        const bool continuable = page_type == TalkType::SEND_NEXT
+                                 || page_type == TalkType::SEND_NEXT_PREV;
 
-        // The buttons are inside the frame's own box, so a panel that only carried the frame would
-        // cover them; they have to travel over with it.
-        for (const auto &entry: button_assets_) {
-            auto stored = buttons_.find(entry.first);
-
-            if (stored == buttons_.end() || !stored->second->is_active()) {
-                continue;
-            }
-
-            // Only an id this class put into the table is in the table, and every one of those was
-            // made here as a MapleButton.
-            const auto &frame = static_cast<const MapleButton &>(*stored->second);
-
-            if (!frame.build(list, position_, entry.second)) {
-                return false;
-            }
+        if (pending_.active_ && pending_.npcid_ != npcid) {
+            pending_ = PendingConversation();
         }
 
-        const int16_t speaker_y = (top_.height() + height_ + bottom_.height()) / 2;
-        const Point<int16_t> speaker_pos =
-                position_ + Point<int16_t>(22, 11 + speaker_y);
-        const Point<int16_t> center_pos =
-                speaker_pos + Point<int16_t>(nametag_.width() / 2, 0);
+        if (pending_.active_) {
+            pending_.text_ += '\n';
+            pending_.text_ += text;
+            pending_.msgtype_ = msgtype;
+            pending_.style_b0_ = style_b0;
+            pending_.style_b1_ = style_b1;
+            pending_.speaker_ = speaker;
 
-        // The character being spoken by is the one piece not shared by every dialog: it lives in an
-        // archive the platform cannot open, so it crosses as pixels. It is drawn facing its own
-        // words, which is the mirroring this pass asked for with a negative scale.
-        list.icon(speaker_, DrawArgument(center_pos, true));
-        list.picture(nametag_, DrawArgument(speaker_pos), "UtilDlgEx/bar");
-
-        // The name sits on the middle of the bar measured by where its ink actually lands, not by the
-        // line box - the same reason the pass needed the ink.
-        const Text::VerticalInk name_ink = name_.ink_vertical();
-        const int16_t bar_mid = speaker_pos.y() + nametag_.height() / 2;
-        const int16_t name_y = bar_mid - (name_ink.top + name_ink.bottom) / 2;
-
-        list.text(name_, Point<int16_t>(center_pos.x(), name_y));
-
-        // The lines travel in the order they are read, at the same places this pass would have put
-        // them - which is the same arithmetic the clicking uses, so the two cannot come apart.
-        const Point<int16_t> shift = scroll_shift();
-
-        if (show_slider_) {
-            const int16_t text_min_height = position_.y() + top_.height() - 1;
-            const Range<int16_t> band(text_min_height, text_min_height + height_);
-
-            for (const auto &row: content_.rows_) {
-                if (!row.rich_) {
-                    list.text(row.text_, position_ + row.position_ + shift, band);
-                    continue;
-                }
-
-                const Point<int16_t> origin = position_ + row.position_ + shift;
-
-                for (const auto &piece: row.pieces_) {
-                    if (piece.icon_) {
-                        list.icon(piece.texture_, DrawArgument(origin + piece.offset_));
-                    } else {
-                        list.text(piece.text_, origin + piece.offset_, band);
-                    }
-                }
+            if (continuable) {
+                fn_npc_talk_more(page_type, 1);
+                return;
             }
 
-            slider_.build(list, position_);
-
-            return true;
+            PendingConversation done = std::move(pending_);
+            pending_ = PendingConversation();
+            present_page(done.npcid_, done.msgtype_, done.style_b0_, done.style_b1_,
+                         done.speaker_, done.text_, false);
+            return;
         }
 
-        for (const auto &row: content_.rows_) {
-            if (!row.rich_) {
-                list.text(row.text_, position_ + row.position_ + shift);
-                continue;
-            }
+        if (continuable) {
+            pending_.active_ = true;
+            pending_.npcid_ = npcid;
+            pending_.text_ = text;
+            pending_.msgtype_ = msgtype;
+            pending_.style_b0_ = style_b0;
+            pending_.style_b1_ = style_b1;
+            pending_.speaker_ = speaker;
 
-            const Point<int16_t> origin = position_ + row.position_ + shift;
-
-            for (const auto &piece: row.pieces_) {
-                if (piece.icon_) {
-                    list.icon(piece.texture_, DrawArgument(origin + piece.offset_));
-                } else {
-                    list.text(piece.text_, origin + piece.offset_);
-                }
-            }
+            // Ask for the rest of the chain before putting anything up: the dialog's length and
+            // scroll bar are for the whole conversation, not just its first page.
+            fn_npc_talk_more(page_type, 1);
+            return;
         }
 
-        return true;
+        present_page(npcid, msgtype, style_b0, style_b1, speaker, text, false);
     }
 
-    void UINpcTalk::hide_native() const {
-        if (native_shown_) {
-            NativeNpcTalk::show(NativeNpcTalk::List());
-            native_shown_ = false;
-        }
+    void UINpcTalk::present_page(int32_t npcid,
+                                 int8_t msgtype,
+                                 uint8_t style_b0,
+                                 uint8_t style_b1,
+                                 int8_t speaker,
+                                 const std::string &text,
+                                 bool server_done) {
+        UI::get().emplace<UINpcTalk>();
+        UI::get().enable();
 
-        native_dirty_ = false;
+        if (auto npctalk = UI::get().get_element<UINpcTalk>()) {
+            UINpcTalk &dialog = npctalk->get();
+
+            dialog.change_text(npcid, msgtype, style_b0, style_b1, speaker, text);
+
+            if (server_done) {
+                dialog.server_done_ = true;
+            }
+        }
     }
 
     void UINpcTalk::dismiss() {
+        pending_ = PendingConversation();
         UI::get().remove(TYPE);
-        NativeNpcTalk::dismiss();
     }
 
     void UINpcTalk::end_conversation() {
+        if (pending_.active_) {
+            // The conversation ended while its remaining automatic pages were still being collected:
+            // put up what was collected so far as a finished dialog.
+            PendingConversation done = std::move(pending_);
+            pending_ = PendingConversation();
+            present_page(done.npcid_, done.msgtype_, done.style_b0_, done.style_b1_,
+                         done.speaker_, done.text_, true);
+            return;
+        }
+
         if (auto talk = UI::get().get_element<UINpcTalk>()) {
             UINpcTalk &dialog = talk->get();
 
@@ -508,6 +450,7 @@ namespace ms {
 
     void UINpcTalk::update() {
         UIElement::update();
+        speaker_.update();
 
         if (answering_) {
             // The dialog is being kept up only to cover the answer's round trip. A page that comes
@@ -518,7 +461,6 @@ namespace ms {
             if (answer_ms_ >= Constants::NPC_TALK_ANSWER_MS) {
                 answering_ = false;
                 deactivate();
-                hide_native();
             }
 
             return;
@@ -542,21 +484,6 @@ namespace ms {
 
             if (said) {
                 reveal();
-                native_dirty_ = true;
-            }
-        }
-
-        if (!typing() && conversation_.paging_ && !conversation_.awaiting_) {
-            // A page that has been said in full is left up for a moment before the character is asked
-            // for the next, so that the reader is not walked past the last line the moment it lands.
-            // What is sent is the answer the button that used to turn the page sent, and the dialog is
-            // put up as it was while the answer is in flight - which is what lets the next page join
-            // the words on the screen instead of arriving over a blanked one.
-            conversation_.held_ += Constants::TIMESTEP;
-
-            if (conversation_.held_ >= Constants::NPC_TALK_PAGE_MS) {
-                conversation_.awaiting_ = true;
-                fn_npc_talk_more(type_, 1);
             }
         }
     }
@@ -615,8 +542,6 @@ namespace ms {
         lines_.clear();
         revealed_ = 0;
         typed_ = 0;
-        held_ = 0;
-        awaiting_ = false;
         anchored_ = false;
         scroll_ = 0;
         follow_ = true;
@@ -628,25 +553,14 @@ namespace ms {
             return Button::State::NORMAL;
         }
 
-        // Whatever the answer is, the conversation as far as it had run out is done with: the reader
-        // has turned to something that is not another page of what the character was saying.
-        conversation_.paging_ = false;
-        conversation_.awaiting_ = false;
-
         if (buttonid == Buttons::CLOSE) {
             deactivate();
-
-            // An answer is sent and this dialog is done with, but the window is not skipped along with
-            // the pass - nothing reaches it once the game lets go - so the words have to be taken off by
-            // asking.
-            hide_native();
         } else if (server_done_) {
             // The server let go of this conversation before the reader pressed anything, so no reply
             // is coming. Close at once - waiting on the answer's round trip is what left the dialog
             // hanging for a moment after the last OK. The answer is still sent below; a conversation
             // the server did keep will carry on and put its next page up.
             deactivate();
-            hide_native();
         } else {
             // The words stay up while the answer is in flight. A page that comes back replaces them
             // without a blank frame; if the conversation is done instead, the wait in update runs out
@@ -759,18 +673,46 @@ namespace ms {
         }
     }
 
+    bool UINpcTalk::in_drag_range(Point<int16_t> cursorpos) const {
+        return is_in_drag_range(cursorpos);
+    }
+
+    bool UINpcTalk::is_in_drag_range(Point<int16_t> cursorpos) const {
+        uint16_t buttonid = 0;
+
+        if (button_at(cursorpos, buttonid)) {
+            return false;
+        }
+
+        const Point<int16_t> local = cursorpos - position_;
+        const int16_t frame_height = top_.height() + height_ + bottom_.height();
+
+        return local.x() >= 0 && local.x() < PORTRAIT_WIDTH_
+               && local.y() >= 0 && local.y() < frame_height;
+    }
+
     Cursor::State UINpcTalk::send_cursor(bool clicked, Point<int16_t> cursorpos) {
+        if (clicked) {
+            if (dragged_) {
+                position_ = cursorpos - cursor_offset_;
+
+                return Cursor::State::CLICKING;
+            }
+            if (is_in_drag_range(cursorpos)) {
+                cursor_offset_ = cursorpos - position_;
+                dragged_ = true;
+
+                return UIElement::send_cursor(clicked, cursorpos);
+            }
+        } else if (dragged_) {
+            dragged_ = false;
+        }
+
         Point<int16_t> cursor_relative = cursorpos - position_;
 
         if (show_slider_ && slider_.isenabled()) {
             if (Cursor::State sstate =
                     slider_.send_cursor(cursor_relative, clicked)) {
-                // A press on the bar changes which frame the thumb is wearing, and the thumb is art
-                // the window is showing rather than art this pass still paints. The scroll itself
-                // marks the dialog dirty through the move callback; this covers the presses that
-                // only change the look.
-                native_dirty_ = true;
-
                 return sstate;
             }
         }
@@ -780,14 +722,10 @@ namespace ms {
         if (estate == Cursor::State::CLICKING && clicked) {
             if (typing()) {
                 // A tap anywhere that is not a control puts up the rest of what is being said at once.
-                // The hold is paid for again from there, so a page the reader was already done with is
-                // still looked at rather than walked past in the same instant.
                 conversation_.revealed_ = conversation_.text_.size();
                 conversation_.typed_ = 0;
-                conversation_.held_ = 0;
 
                 reveal();
-                native_dirty_ = true;
             } else if (!answering_) {
                 const Point<int16_t> shift = scroll_shift();
 
@@ -817,12 +755,9 @@ namespace ms {
 
     void UINpcTalk::send_key(int32_t keycode, bool pressed, bool escape) {
         if (pressed && escape) {
-            conversation_.paging_ = false;
-            conversation_.awaiting_ = false;
             answering_ = false;
 
             deactivate();
-            hide_native();
 
             fn_npc_talk_more(type_, 0);
         }
@@ -975,31 +910,10 @@ namespace ms {
         std::string page = format_text(tx, npcid);
         normalize_breaks(page);
 
-        // A character says a conversation a packet at a time, and the interface's slot for the dialog
-        // is replaced by every one of those packets. So the words belong to the conversation rather
-        // than to this object: a page that was asked for by the one before it joins the end of what
-        // has been said, and anything else - a first page, or an answer that opened another branch -
-        // starts the reading over.
-        if (conversation_.awaiting_ && conversation_.npcid_ == npcid) {
-            conversation_.text_ += '\n';
-            conversation_.text_ += page;
-            conversation_.awaiting_ = false;
-            conversation_.held_ = 0;
-
-            // The reader was looking somewhere else in the words, which is theirs to do; a page the
-            // character has only now started saying is a thing being said, and is followed.
-            conversation_.follow_ = true;
-        } else {
-            conversation_.begin(npcid, page);
-        }
-
+        // The whole conversation arrives together: automatic next pages were collected before the
+        // dialog was put up, so its length and scroll bar cover every page from the start.
+        conversation_.begin(npcid, page);
         conversation_.lines_ = line_plan(conversation_.text_);
-
-        // Only a page the character turns by itself is followed up. A page with a choice on it waits
-        // for the reader, and a page that only ever offered a way back would have the same words run
-        // together twice.
-        conversation_.paging_ = type_ == TalkType::SEND_NEXT
-                                || type_ == TalkType::SEND_NEXT_PREV;
 
         if (speakerbyte == 0) {
             std::string strid = std::to_string(npcid);
@@ -1025,13 +939,23 @@ namespace ms {
                 npc_src = linked;
             }
 
-            speaker_ = Texture(npc_src["stand"]["0"]);
+            // The whole stand action, not its first frame: the frames hang directly off the action
+            // node, so reading stand/0 froze every speaker on frame 0. Idle stands breathe back and
+            // forth; only one NPC carries the zigzag flag, so the rest would wrap without this.
+            img::node stand = npc_src["stand"];
+
+            if (stand) {
+                speaker_ = Animation(stand);
+                speaker_.set_zigzag(true);
+            } else {
+                speaker_ = Animation();
+            }
 
             std::string namestr =
                     img::wz::string["Npc.img"][std::to_string(npcid)]["name"];
             name_.change_text(namestr);
         } else {
-            speaker_ = Texture();
+            speaker_ = Animation();
             name_.change_text("");
         }
 
@@ -1163,10 +1087,6 @@ namespace ms {
         // Everything the window will show for this page: the part of the words the reader has been
         // shown so far, and where the view is looking at them from.
         reveal();
-
-        // A page of what is being said is a different dialog as far as the screen is concerned, even
-        // though the frame is the same one.
-        native_dirty_ = true;
     }
 
     std::vector<UINpcTalk::NPCTalkContent::Line> UINpcTalk::line_plan(const std::string &text) {

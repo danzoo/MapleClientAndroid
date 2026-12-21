@@ -64,6 +64,7 @@ Configuration::Configuration() {
     settings.emplace<PosEVENT>();
     settings.emplace<PosKEYCONFIG>();
     settings.emplace<PosGAMEPADCONFIG>();
+    settings.emplace<PosSYSTEMBUTTON>();
     settings.emplace<GamepadBindings>();
     settings.emplace<VirtualGamepadLayout>();
     settings.emplace<VirtualGamepadStyle>();
