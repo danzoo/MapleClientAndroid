@@ -18,6 +18,7 @@
 #include <memory>
 #include <vector>
 
+#include "../../Graphics/SpecialText.h"
 #include "../Components/Icon.h"
 #include "../UIDragElement.h"
 
@@ -74,5 +75,6 @@ namespace ms {
         bool is_in_drag_range(Point<int16_t> cursorpos) const override;
 
         std::vector<Entry> entries_;
+        StrokeOutlinedText title_;
     };
 }  // namespace ms

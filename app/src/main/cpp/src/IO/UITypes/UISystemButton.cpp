@@ -29,6 +29,7 @@ namespace ms {
     namespace {
         constexpr int16_t kButtonSize = 32;
         constexpr int16_t kCellSize = 35;
+        constexpr int16_t kTitleBarHeight = 20;
         constexpr Point<int16_t> kGridOrigin(11, 24);
         constexpr Point<int16_t> kCellPitch(36, 35);
         constexpr Point<int16_t> kButtonInset(
@@ -51,6 +52,13 @@ namespace ms {
         drag_area_ = dimension_;
 
         sprites_.emplace_back(backgrnd);
+
+        title_ = StrokeOutlinedText(Text::Font::A11M,
+                                    Text::Font::A11M_OUTLINE,
+                                    Text::Alignment::CENTER,
+                                    Color::Name::YELLOW,
+                                    Color::Name::BLACK);
+        title_.change_text("System");
 
         img::node close = img::wz::ui["Basic.img"]["BtClose3"];
         buttons_[Buttons::CLOSE_WINDOW] = std::make_unique<MapleButton>(
@@ -114,6 +122,11 @@ namespace ms {
 
     void UISystemButton::draw(float inter) const {
         UIElement::draw(inter);
+
+        title_.draw(position_
+                    + Point<int16_t>(
+                        dimension_.x() / 2,
+                        (kTitleBarHeight - title_.inner.height()) / 2 - 3));
 
         for (const Entry &entry: entries_) {
             if (entry.art) {
