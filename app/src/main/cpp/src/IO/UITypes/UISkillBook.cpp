@@ -40,18 +40,6 @@ auto fn_spend_sp = []<typename... T>(T && ...args) {
 
 UISkillBook::SkillIcon::SkillIcon(int32_t id) : skill_id_(id) {}
 
-void UISkillBook::SkillIcon::drop_on_bindings(Point<int16_t> cursorposition,
-                                              bool remove) const {
-    auto keyconfig = UI::get().get_element<UIKeyConfig>();
-    Keyboard::Mapping mapping = Keyboard::Mapping(KeyType::SKILL, skill_id_);
-
-    if (remove) {
-        keyconfig->get().unstage_mapping(mapping);
-    } else {
-        keyconfig->get().stage_mapping(cursorposition, mapping);
-    }
-}
-
 Icon::IconType UISkillBook::SkillIcon::get_type() {
     return Icon::IconType::SKILL;
 }

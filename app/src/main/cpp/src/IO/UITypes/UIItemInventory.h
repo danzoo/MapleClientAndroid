@@ -113,10 +113,13 @@ private:
                            int16_t slot,
                            bool equip) const override;
 
-        void drop_on_bindings(Point<int16_t> cursorposition,
-                              bool remove) const override;
+        void drop_on_bindings(Point<int16_t>, bool) const override {}
 
         std::optional<Keyboard::Mapping> binding() const override;
+
+        bool binding_drag_source() const override {
+            return true;
+        }
 
         void set_count(int16_t count) override;
 

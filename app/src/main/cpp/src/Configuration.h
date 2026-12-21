@@ -420,25 +420,9 @@ struct PosEVENT : public Configuration::PointEntry {
     PosEVENT() : PointEntry("PosEVENT", "(99, 100)") {}
 };
 
-// The default position of UIKeyConfig
-struct PosKEYCONFIG : public Configuration::PointEntry {
-    PosKEYCONFIG() : PointEntry("PosKEYCONFIG", "(65, 50)") {}
-};
-
-// The default position of UIGamepadConfig
-struct PosGAMEPADCONFIG : public Configuration::PointEntry {
-    PosGAMEPADCONFIG() : PointEntry("PosGAMEPADCONFIG", "(65, 50)") {}
-};
-
 // The default position of UISystemButton
 struct PosSYSTEMBUTTON : public Configuration::PointEntry {
     PosSYSTEMBUTTON() : PointEntry("PosSYSTEMBUTTON", "(65, 50)") {}
-};
-
-// Controller bindings, as the slots whose binding isn't the default one:
-// "slot=type,action;slot=type,action". Empty means every slot does what it does out of the box.
-struct GamepadBindings : public Configuration::StringEntry {
-    GamepadBindings() : StringEntry("GamepadBindings", "") {}
 };
 
 // On-screen gamepad layout offsets from the default places, as "control=dx,dy;control=dx,dy".

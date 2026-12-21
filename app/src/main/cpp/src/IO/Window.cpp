@@ -175,7 +175,8 @@ namespace ms {
         const double scroll_slop =
                 std::max(12.0, SCROLL_SLOP_UNITS * Window::get().get_scale());
 
-        if (VirtualGamepad::get().on_touch(touch, phase, ui_point)) {
+        if (UI::get().get_cursor_state() != Cursor::State::GRABBING
+            && VirtualGamepad::get().on_touch(touch, phase, ui_point)) {
             return true;
         }
 

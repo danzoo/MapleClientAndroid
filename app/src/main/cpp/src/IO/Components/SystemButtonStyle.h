@@ -34,6 +34,7 @@ namespace ms {
             const Keyboard::Mapping &mapping);
         static std::unique_ptr<SystemButtonStyle> create_text(
             const std::string &label);
+        static std::unique_ptr<SystemButtonStyle> create_esc();
 
         void draw(Point<int16_t> top, float alpha = 1.0f) const;
 
@@ -50,5 +51,10 @@ namespace ms {
 
         static const char *label_for(KeyAction::Id action);
         static bool is_face(KeyAction::Id action);
+        static bool is_direction(KeyAction::Id action);
+        static std::unique_ptr<SystemButtonStyle> create_label(
+            const std::string &label,
+            const char *base_name,
+            bool direction);
     };
 }  // namespace ms

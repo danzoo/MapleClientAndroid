@@ -53,6 +53,9 @@ namespace ms {
         // gesture must not also read that finger.
         bool on_touch(int touch_id, GLFMTouchPhase phase, Point<int16_t> position);
 
+        // Drop a binding onto a visible button. Returns true when the drop landed on one.
+        bool send_icon(const Icon &icon, Point<int16_t> position);
+
         // Let go of everything the pad is holding, keeping the open state. Fingers still on it are
         // swallowed until they lift instead of falling through to the interface.
         void release();
@@ -115,6 +118,9 @@ namespace ms {
         static constexpr uint8_t CONTROL_RIGHT_STICK = 17;
         static constexpr uint8_t CONTROL_CLOCK = 18;
         static constexpr uint8_t CONTROL_COUNT = 19;
+        // Popup-only control ids for the four direction circles around each stick.
+        static constexpr int STICK_DIR_POPUP_BASE = CONTROL_COUNT;
+        static constexpr int STICK_DIR_POPUP_END = STICK_DIR_POPUP_BASE + 8;
 
         static_assert(LAYOUT_FIRST_KEY + CONTROL_COUNT == STYLE_FIRST_KEY
                           && STYLE_FIRST_KEY + CONTROL_COUNT == KEYMAP_END,
@@ -166,6 +172,14 @@ namespace ms {
             float toggle_top;
             float toggle_right;
             float toggle_bottom;
+            float unbind_left;
+            float unbind_top;
+            float unbind_right;
+            float unbind_bottom;
+            float dirs_left;
+            float dirs_top;
+            float dirs_right;
+            float dirs_bottom;
             float slider_left;
             float slider_right;
             float slider_top;
@@ -199,9 +213,17 @@ namespace ms {
         bool hit_right_stick(const Geometry &g, Point<int16_t> pos) const;
         int hit_button(const Geometry &g, Point<int16_t> pos) const;
         int hit_edit_control(const Geometry &g, Point<int16_t> pos) const;
+        Point<int16_t> stick_dir_center(const Geometry &g,
+                                        int stick,
+                                        int dir) const;
+        int hit_stick_direction(const Geometry &g,
+                                Point<int16_t> pos,
+                                bool drag_targets) const;
 
         static uint8_t layout_control(ButtonIndex button);
         static int button_for_control(int control);
+        static int stick_index_for_control(int control);
+        static bool is_stick_dir_popup(int control);
         static const char *control_name(int control);
         Point<int16_t> control_center(const Geometry &g, int control) const;
         int16_t base_control_radius(int control) const;
@@ -216,6 +238,8 @@ namespace ms {
         void select_control(int control);
         void close_popup();
         void toggle_popup_hidden();
+        void toggle_popup_hide_dirs();
+        void clear_popup_binding();
         void set_popup_opacity(const PopupLayout &layout, float x);
         void set_popup_size(const PopupLayout &layout, float x);
         void set_clock_opacity(const ClockAlphaLayout &layout, float x);
@@ -262,9 +286,13 @@ namespace ms {
 
         std::array<Text, BUTTON_COUNT> label_normal_;
         std::array<Text, BUTTON_COUNT> label_hot_;
+        std::array<StrokeOutlinedText, BUTTON_COUNT> button_badges_;
+        mutable std::array<int16_t, BUTTON_COUNT> badge_offsets_ = {};
         Text edit_hint_;
         Text popup_title_;
         Text popup_toggle_;
+        Text popup_unbind_;
+        Text popup_dirs_toggle_;
         Text popup_opacity_;
         Text popup_size_;
         Text clock_alpha_label_;
@@ -279,11 +307,19 @@ namespace ms {
         mutable int16_t clock_time_offset_ = 0;
         mutable int16_t popup_title_offset_ = 0;
         mutable int16_t popup_toggle_offset_ = 0;
+        mutable int16_t popup_unbind_offset_ = 0;
+        mutable int16_t popup_dirs_offset_ = 0;
         mutable int16_t popup_opacity_offset_ = 0;
         mutable int16_t popup_size_offset_ = 0;
         mutable int16_t clock_alpha_offset_ = 0;
         mutable bool label_offsets_ready_ = false;
         std::array<Keyboard::Mapping, BUTTON_COUNT> button_mapping_;
         std::array<std::unique_ptr<Icon>, BUTTON_COUNT> button_icons_;
+        std::array<Keyboard::Mapping, 8> stick_mapping_;
+        std::array<std::unique_ptr<Icon>, 8> stick_icons_;
+        std::array<Text, 4> stick_arrows_;
+        mutable std::array<int16_t, 4> stick_arrow_offsets_ = {};
+        std::array<float, 2> stick_dir_fade_ = {};
+        std::array<bool, 2> stick_show_always_ = {};
     };
 }  // namespace ms

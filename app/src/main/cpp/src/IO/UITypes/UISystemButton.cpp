@@ -19,6 +19,7 @@
 
 #include "../../Audio/Audio.h"
 #include "../../Template/Rectangle.h"
+#include "../Components/MapleButton.h"
 #include "../Components/SystemButtonStyle.h"
 #include "../QuickSlots.h"
 #include "../UI.h"
@@ -26,7 +27,6 @@
 
 namespace ms {
     namespace {
-        constexpr int16_t kColumns = 7;
         constexpr int16_t kButtonSize = 32;
         constexpr int16_t kCellSize = 35;
         constexpr Point<int16_t> kGridOrigin(11, 24);
@@ -35,10 +35,10 @@ namespace ms {
             (kCellSize - kButtonSize) / 2,
             (kCellSize - kButtonSize) / 2);
 
-        Point<int16_t> cell_origin(int16_t index) {
+        Point<int16_t> cell_origin(int16_t row, int16_t column) {
             return kGridOrigin
-                   + Point<int16_t>(kCellPitch.x() * (index % kColumns),
-                                    kCellPitch.y() * (index / kColumns));
+                   + Point<int16_t>(kCellPitch.x() * column,
+                                    kCellPitch.y() * row);
         }
     }  // namespace
 
@@ -52,48 +52,59 @@ namespace ms {
 
         sprites_.emplace_back(backgrnd);
 
+        img::node close = img::wz::ui["Basic.img"]["BtClose3"];
+        buttons_[Buttons::CLOSE_WINDOW] = std::make_unique<MapleButton>(
+            close, Point<int16_t>(dimension_.x() - 23, 5));
+
         using Action = KeyAction::Id;
         struct Spec {
             Kind kind;
             Action action;
-            const char *label;
+            int16_t row;
+            int16_t column;
         };
 
         const Spec specs[] = {
-            { Kind::FACE, Action::FACE1, nullptr },
-            { Kind::FACE, Action::FACE2, nullptr },
-            { Kind::FACE, Action::FACE3, nullptr },
-            { Kind::FACE, Action::FACE4, nullptr },
-            { Kind::FACE, Action::FACE5, nullptr },
-            { Kind::FACE, Action::FACE6, nullptr },
-            { Kind::FACE, Action::FACE7, nullptr },
-            { Kind::TEXT, Action::ITEMS, nullptr },
-            { Kind::TEXT, Action::STATS, nullptr },
-            { Kind::TEXT, Action::EQUIPMENT, nullptr },
-            { Kind::TEXT, Action::SKILLS, nullptr },
-            { Kind::TEXT, Action::JUMP, nullptr },
-            { Kind::TEXT, Action::ATTACK, nullptr },
-            { Kind::TEXT, Action::PICKUP, nullptr },
-            { Kind::TEXT, Action::MAIN_MENU, nullptr },
-            { Kind::CLOSE, Action::NONE, "X" },
+            { Kind::FACE, Action::FACE1, 0, 0 },
+            { Kind::FACE, Action::FACE2, 0, 1 },
+            { Kind::FACE, Action::FACE3, 0, 2 },
+            { Kind::FACE, Action::FACE4, 0, 3 },
+            { Kind::FACE, Action::FACE5, 0, 4 },
+            { Kind::FACE, Action::FACE6, 0, 5 },
+            { Kind::FACE, Action::FACE7, 0, 6 },
+            { Kind::TEXT, Action::ITEMS, 1, 0 },
+            { Kind::TEXT, Action::STATS, 1, 1 },
+            { Kind::TEXT, Action::EQUIPMENT, 1, 2 },
+            { Kind::TEXT, Action::SKILLS, 1, 3 },
+            { Kind::TEXT, Action::JUMP, 1, 4 },
+            { Kind::TEXT, Action::ATTACK, 1, 5 },
+            { Kind::TEXT, Action::PICKUP, 1, 6 },
+            { Kind::TEXT, Action::MAIN_MENU, 2, 0 },
+            { Kind::CLOSE, Action::ESCAPE, 2, 1 },
+            { Kind::TEXT, Action::UP, 3, 0 },
+            { Kind::TEXT, Action::DOWN, 3, 1 },
+            { Kind::TEXT, Action::LEFT, 3, 2 },
+            { Kind::TEXT, Action::RIGHT, 3, 3 },
+            { Kind::TEXT, Action::SAY, 4, 0 },
+            { Kind::TEXT, Action::FRIENDS_CHAT, 4, 1 },
+            { Kind::TEXT, Action::PARTY_CHAT, 4, 2 },
+            { Kind::TEXT, Action::GUILD_CHAT, 4, 3 },
+            { Kind::TEXT, Action::ALLIANCE_CHAT, 4, 4 },
+            { Kind::TEXT, Action::WHISPER, 4, 5 },
         };
 
         entries_.reserve(sizeof(specs) / sizeof(specs[0]));
 
-        int16_t index = 0;
         for (const Spec &spec: specs) {
             Entry entry;
             entry.kind = spec.kind;
-            entry.cell = cell_origin(index++);
+            entry.cell = cell_origin(spec.row, spec.column);
 
-            if (spec.action == Action::NONE) {
-                entry.art = SystemButtonStyle::create_text(spec.label);
-            }
-            else {
-                entry.mapping = QuickSlots::function_mapping(spec.action);
-                entry.art = SystemButtonStyle::create(entry.mapping);
-                entry.icon = QuickSlots::create_icon(entry.mapping);
-            }
+            entry.mapping = QuickSlots::function_mapping(spec.action);
+            entry.art = spec.kind == Kind::CLOSE
+                            ? SystemButtonStyle::create_esc()
+                            : SystemButtonStyle::create(entry.mapping);
+            entry.icon = QuickSlots::create_icon(entry.mapping);
 
             entries_.push_back(std::move(entry));
         }
@@ -121,6 +132,11 @@ namespace ms {
             }
         }
 
+        uint16_t buttonid = 0;
+        if (button_at(cursorpos, buttonid)) {
+            return UIElement::send_cursor(clicked, cursorpos);
+        }
+
         Entry *entry = entry_at(cursorpos);
 
         if (!clicked) {
@@ -128,28 +144,34 @@ namespace ms {
                 return UIElement::send_cursor(false, cursorpos);
             }
 
-            return entry->kind == Kind::CLOSE ? Cursor::State::CAN_CLICK
-                                              : Cursor::State::CAN_DRAG;
+            if (entry->kind == Kind::CLOSE) {
+                return entry->icon ? Cursor::State::CAN_DRAG
+                                   : Cursor::State::CAN_CLICK;
+            }
+
+            return Cursor::State::CAN_DRAG;
         }
 
         if (!entry) {
             return UIElement::send_cursor(true, cursorpos);
         }
 
-        if (entry->kind == Kind::CLOSE) {
-            if (!Window::get().is_hold_press()) {
-                Sound(Sound::Name::BUTTON_CLICK).play();
-                close();
+        if (Window::get().is_hold_press()) {
+            if (!entry->icon) {
+                return Cursor::State::IDLE;
             }
 
-            return Cursor::State::CLICKING;
-        }
-
-        if (Window::get().is_hold_press()) {
             Point<int16_t> offset = cursorpos - position_ - entry->cell
                                     - kButtonInset;
 
             return grab(*entry, offset);
+        }
+
+        if (entry->kind == Kind::CLOSE) {
+            Sound(Sound::Name::BUTTON_CLICK).play();
+            close();
+
+            return Cursor::State::CLICKING;
         }
 
         Sound(Sound::Name::BUTTON_CLICK).play();
@@ -174,6 +196,14 @@ namespace ms {
 
     void UISystemButton::close() {
         deactivate();
+    }
+
+    Button::State UISystemButton::button_pressed(uint16_t buttonid) {
+        if (buttonid == Buttons::CLOSE_WINDOW) {
+            close();
+        }
+
+        return Button::State::NORMAL;
     }
 
     UISystemButton::Entry *UISystemButton::entry_at(Point<int16_t> cursorpos) {
@@ -208,6 +238,11 @@ namespace ms {
     bool UISystemButton::is_in_drag_range(Point<int16_t> cursorpos) const {
         const Rectangle<int16_t> bounds(
             position_, position_ + dimension_);
+
+        uint16_t buttonid = 0;
+        if (button_at(cursorpos, buttonid)) {
+            return false;
+        }
 
         return bounds.contains(cursorpos) && !entry_at(cursorpos);
     }

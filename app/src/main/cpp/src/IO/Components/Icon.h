@@ -52,6 +52,11 @@ public:
             return std::nullopt;
         }
 
+        // Whether this kind of icon is an allowed source for drag-binding onto a bar or pad.
+        virtual bool binding_drag_source() const {
+            return false;
+        }
+
         // The persistent bar slot this icon was picked up out of, or -1. Wherever such an icon
         // lands that isn't a slot, that slot gives the binding up.
         virtual int16_t quick_slot() const {
@@ -100,6 +105,9 @@ public:
         std::optional<Keyboard::Mapping> binding() const override {
             return mapping_;
         }
+        bool binding_drag_source() const override {
+            return slot_ < 0;
+        }
         int16_t quick_slot() const override {
             return slot_;
         }
@@ -131,6 +139,8 @@ public:
     void drop_on_bindings(Point<int16_t> cursorposition, bool remove) const;
 
     std::optional<Keyboard::Mapping> binding() const;
+
+    bool binding_drag_source() const;
 
     int16_t quick_slot() const;
 

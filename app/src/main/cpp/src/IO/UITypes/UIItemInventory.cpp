@@ -27,7 +27,6 @@
 #include "../Components/MapleButton.h"
 #include "../UI.h"
 #include "../Window.h"
-#include "../UITypes/UIKeyConfig.h"
 #include "UINotice.h"
 
 namespace ms {
@@ -1002,21 +1001,6 @@ bool UIItemInventory::ItemIcon::drop_on_items(InventoryType::Id tab,
     fn_move_item(tab, source_, slot, 1);
 
     return true;
-}
-
-void UIItemInventory::ItemIcon::drop_on_bindings(Point<int16_t> cursorposition,
-                                                 bool remove) const {
-    if (source_tab_ == InventoryType::Id::USE
-        || source_tab_ == InventoryType::Id::SETUP) {
-        auto keyconfig = UI::get().get_element<UIKeyConfig>();
-        Keyboard::Mapping mapping = Keyboard::Mapping(KeyType::ITEM, item_id_);
-
-        if (remove) {
-            keyconfig->get().unstage_mapping(mapping);
-        } else {
-            keyconfig->get().stage_mapping(cursorposition, mapping);
-        }
-    }
 }
 
 std::optional<Keyboard::Mapping> UIItemInventory::ItemIcon::binding() const {

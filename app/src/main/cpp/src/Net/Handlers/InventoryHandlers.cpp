@@ -21,28 +21,11 @@
 #include "../IO/Messages.h"
 #include "../IO/UI.h"
 #include "../IO/UITypes/UIEquipInventory.h"
-#include "../IO/UITypes/UIGamepadConfig.h"
 #include "../IO/UITypes/UIItemInventory.h"
-#include "../IO/UITypes/UIKeyConfig.h"
 #include "../IO/UITypes/UIShop.h"
 #include "Helpers/ItemParser.h"
 
 namespace ms {
-namespace {
-    // Both binding windows can carry an item, so a change to the inventory has to reach whichever
-    // of them the player has open.
-    void update_binding_counts(InventoryType::Id type,
-                               int16_t pos,
-                               int16_t change) {
-        if (auto keyconfig = UI::get().get_element<UIKeyConfig>()) {
-            keyconfig->get().update_item_count(type, pos, change);
-        }
-
-        if (auto gamepad = UI::get().get_element<UIGamepadConfig>()) {
-            gamepad->get().update_item_count(type, pos, change);
-        }
-    }
-}  // namespace
 
 void GatherResultHandler::handle(InPacket &) const {
     if (auto iteminventory = UI::get().get_element<UIItemInventory>()) {
@@ -95,10 +78,6 @@ void ModifyInventoryHandler::handle(InPacket &recv) const {
             case Inventory::Modification::ADD:
                 ItemParser::parse_item(recv, mod.type, mod.pos, inventory);
 
-                update_binding_counts(mod.type,
-                                      mod.pos,
-                                      inventory.get_item_count(mod.type, mod.pos));
-
                 break;
             case Inventory::Modification::CHANGE_COUNT: {
                 mod.arg = recv.read_short();
@@ -113,8 +92,6 @@ void ModifyInventoryHandler::handle(InPacket &recv) const {
                                  mod.arg,
                                  Inventory::Movement::MOVE_NONE);
 
-                update_binding_counts(mod.type, mod.pos, count_now - count_before);
-
                 if (count_before < count_now) {
                     mod.mode = Inventory::Modification::ADD_COUNT;
                 }
@@ -123,10 +100,6 @@ void ModifyInventoryHandler::handle(InPacket &recv) const {
                 mod.arg = recv.read_short();
                 break;
             case Inventory::Modification::REMOVE:
-                update_binding_counts(mod.type,
-                                      mod.pos,
-                                      -1 * inventory.get_item_count(mod.type, mod.pos));
-
                 inventory.modify(mod.type,
                                  mod.pos,
                                  mod.mode,

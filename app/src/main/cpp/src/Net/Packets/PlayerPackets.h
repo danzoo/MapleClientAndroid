@@ -16,7 +16,8 @@
 #pragma once
 
 #include "../../Character/MapleStat.h"
-#include "../IO/UITypes/UIKeyConfig.h"
+#include "../../IO/KeyConfig.h"
+#include "../../IO/KeyType.h"
 #include "../OutPacket.h"
 
 namespace ms {

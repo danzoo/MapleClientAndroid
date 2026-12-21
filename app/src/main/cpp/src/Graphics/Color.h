@@ -80,6 +80,7 @@ public:
         GRAY,
         TORCHRED,
         SYSTEM_LABEL_OUTLINE,
+        SYSTEM_DIRECTION_OUTLINE,
         NUM_COLORS
     };
 
@@ -123,7 +124,8 @@ public:
         { 0.00f, 0.00f, 0.00f },  // Silver Chalice (legacy unused slot)
         { 0.00f, 0.00f, 0.00f },  // Gray (legacy unused slot)
         { 0.00f, 0.00f, 0.00f },  // Torch Red (legacy unused slot)
-        { 0.76f, 0.38f, 0.04f }   // System label outline (deep orange)
+        { 0.76f, 0.38f, 0.04f },  // System label outline (deep orange)
+        { 0.08f, 0.36f, 0.48f }   // System direction outline (deep blue-teal)
     };
 
     // Create a color by an array of real numbers [0.0f, 1.0f]

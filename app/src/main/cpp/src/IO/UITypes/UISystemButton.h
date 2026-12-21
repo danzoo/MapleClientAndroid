@@ -50,7 +50,12 @@ namespace ms {
 
         void close();
 
+    protected:
+        Button::State button_pressed(uint16_t buttonid) override;
+
     private:
+        enum Buttons : uint16_t { CLOSE_WINDOW };
+
         enum class Kind : uint8_t { FACE, TEXT, CLOSE };
 
         struct Entry {

@@ -119,8 +119,6 @@ private:
         BT_MENU_CLAIM,
         BT_SETTING_CHANNEL,
         BT_SETTING_OPTION,
-        BT_SETTING_KEYS,
-        BT_SETTING_JOYPAD,
         BT_SETTING_QUIT,
         BT_COMMUNITY_FRIENDS,
         BT_COMMUNITY_PARTY,

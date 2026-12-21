@@ -58,8 +58,6 @@ namespace ms {
             LENGTH
         };
 
-        // A binding is drawn into the square the art leaves for it on the controller.
-        static constexpr int16_t SLOT_SIZE = 32;
         // Codes no keyboard produces. A slot is dispatched through the ordinary key path under
         // its own code, so dialogs, menus and the chat bar treat a controller press exactly like
         // the key the binding stands for.
@@ -78,33 +76,23 @@ namespace ms {
 
         static int32_t keycode(Slot slot);
 
-        // Top-left of the slot in controller-art space.
-        static Point<int16_t> position(Slot slot);
-
-        // What a slot holds for a character that has never bound it. A slot left at this never
-        // reaches the server as a row, and a row the server does not send back is read as this.
+        // What a slot holds unless the character's keymap carries a row for it.
         static Keyboard::Mapping default_mapping(Slot slot);
-
-        // The name shown under the slot in the binding window.
-        static const char *name(Slot slot);
 
         Keyboard::Mapping mapping(Slot slot) const;
 
         const std::array<Keyboard::Mapping, Slot::LENGTH> &mappings() const;
 
-        // Install a whole table as the live one, keep a copy in the settings file as what this
-        // device uses before a character is known, and send it to the server as this character's.
-        void commit(const std::array<Keyboard::Mapping, Slot::LENGTH> &mappings);
+        // Install one binding as the live table and send the whole table to the server, where it
+        // survives a relog like the quick-slot cells do.
+        void commit(Slot slot, Keyboard::Mapping mapping);
 
         // One slot arriving in the keymap packet, addressed by its Maple key id rather than by slot
         // so the caller does not have to know the range. A type of zero means the server holds no
-        // row for this character here, which is the slot's own default rather than another
-        // character's setting: the packet is positional, so this is where a character that has
-        // bound nothing of its own stops inheriting whoever bound the slot last.
+        // row for this character here, which is the slot's own default.
         void assign_slot(int32_t key, uint8_t type, int32_t action);
 
     private:
-        void load();
         void apply() const;
 
         std::array<Keyboard::Mapping, Slot::LENGTH> mappings_;

@@ -153,6 +153,10 @@ std::optional<Keyboard::Mapping> Icon::binding() const {
     return type_->binding();
 }
 
+bool Icon::binding_drag_source() const {
+    return type_->binding_drag_source();
+}
+
 int16_t Icon::quick_slot() const {
     return type_->quick_slot();
 }

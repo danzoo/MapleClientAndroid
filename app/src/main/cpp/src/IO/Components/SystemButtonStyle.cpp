@@ -29,12 +29,13 @@ namespace ms {
         constexpr Point<int16_t> kLeftColumnCenter(10, 0);
         constexpr Point<int16_t> kRightColumnCenter(22, 0);
 
-        StrokeOutlinedText make_label() {
+        StrokeOutlinedText make_label(bool direction) {
             StrokeOutlinedText label(Text::Font::A11M,
                                      Text::Font::A11M_OUTLINE,
                                      Text::Alignment::CENTER,
                                      Color::Name::WHITE,
-                                     Color::Name::SYSTEM_LABEL_OUTLINE);
+                                     direction ? Color::Name::SYSTEM_DIRECTION_OUTLINE
+                                               : Color::Name::SYSTEM_LABEL_OUTLINE);
             return label;
         }
     }  // namespace
@@ -49,6 +50,10 @@ namespace ms {
 
         const auto action = KeyAction::get_action_by_id(mapping.action);
 
+        if (action == KeyAction::Id::ESCAPE) {
+            return create_esc();
+        }
+
         if (is_face(action)) {
             auto style = std::make_unique<SystemButtonStyle>();
             img::node system = img::wz::ui["UIWindow2.img"]["SystemBt"];
@@ -59,7 +64,8 @@ namespace ms {
         }
 
         if (const char *label = label_for(action)) {
-            return create_text(label);
+            const bool direction = is_direction(action);
+            return create_label(label, direction ? "bt_b" : "bt", direction);
         }
 
         return nullptr;
@@ -67,6 +73,21 @@ namespace ms {
 
     std::unique_ptr<SystemButtonStyle> SystemButtonStyle::create_text(
         const std::string &label) {
+        return create_label(label, "bt", false);
+    }
+
+    std::unique_ptr<SystemButtonStyle> SystemButtonStyle::create_esc() {
+        img::node system = img::wz::ui["UIWindow2.img"]["SystemBt"];
+        auto style = std::make_unique<SystemButtonStyle>();
+        style->valid_ = true;
+        style->base_ = Texture(system["ESC"]);
+        return style;
+    }
+
+    std::unique_ptr<SystemButtonStyle> SystemButtonStyle::create_label(
+        const std::string &label,
+        const char *base_name,
+        bool direction) {
         const std::vector<uint32_t> glyphs =
             string_conversion::to_utf8_vector(label);
         if (glyphs.empty()) {
@@ -76,13 +97,13 @@ namespace ms {
         auto style = std::make_unique<SystemButtonStyle>();
         img::node system = img::wz::ui["UIWindow2.img"]["SystemBt"];
         style->valid_ = true;
-        style->base_ = Texture(system["bt"]);
+        style->base_ = Texture(system[base_name]);
 
         if (glyphs.size() > 2) {
             const size_t count = std::min<size_t>(glyphs.size(), 4);
             for (size_t i = 0; i < count; ++i) {
                 Glyph glyph;
-                glyph.text = make_label();
+                glyph.text = make_label(direction);
                 glyph.text.change_text(
                     string_conversion::to_utf8_string(glyphs[i]));
                 style->glyphs_.push_back(std::move(glyph));
@@ -109,7 +130,7 @@ namespace ms {
         }
 
         Glyph glyph;
-        glyph.text = make_label();
+        glyph.text = make_label(direction);
         glyph.text.change_text(label);
         const int16_t height = glyph.text.inner.height();
         glyph.anchor = Point<int16_t>(
@@ -142,6 +163,11 @@ namespace ms {
                && action <= KeyAction::Id::FACE7;
     }
 
+    bool SystemButtonStyle::is_direction(KeyAction::Id action) {
+        return action == KeyAction::Id::UP || action == KeyAction::Id::DOWN
+               || action == KeyAction::Id::LEFT || action == KeyAction::Id::RIGHT;
+    }
+
     const char *SystemButtonStyle::label_for(KeyAction::Id action) {
         switch (action) {
             case KeyAction::Id::ITEMS:
@@ -160,6 +186,26 @@ namespace ms {
                 return "捡取";
             case KeyAction::Id::MAIN_MENU:
                 return "系统";
+            case KeyAction::Id::UP:
+                return "↑";
+            case KeyAction::Id::DOWN:
+                return "↓";
+            case KeyAction::Id::LEFT:
+                return "←";
+            case KeyAction::Id::RIGHT:
+                return "→";
+            case KeyAction::Id::SAY:
+                return "对所有人";
+            case KeyAction::Id::FRIENDS_CHAT:
+                return "对好友";
+            case KeyAction::Id::PARTY_CHAT:
+                return "对组队";
+            case KeyAction::Id::GUILD_CHAT:
+                return "对公会";
+            case KeyAction::Id::ALLIANCE_CHAT:
+                return "对联盟";
+            case KeyAction::Id::WHISPER:
+                return "悄悄话";
             default:
                 return nullptr;
         }

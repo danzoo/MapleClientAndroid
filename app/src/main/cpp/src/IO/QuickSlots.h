@@ -17,7 +17,6 @@
 
 #include <cstdint>
 #include <memory>
-#include <vector>
 
 #include "../Graphics/Texture.h"
 #include "KeyAction.h"
@@ -65,9 +64,12 @@ namespace ms {
         // as the same binding pressed on a keyboard would be.
         static void press(int16_t slot, bool pressed);
 
-        // Binding a slot replaces whatever it held, and a mapping of NONE unbinds it. Either way the
-        // change goes out in the same packet the keyboard editor sends when its window is accepted,
-        // so a binding made by dragging onto the bar lasts exactly as long as one made there.
+        // A tap on the bar; direction slots stay held briefly so the character moves a step.
+        static void tap(int16_t slot);
+
+        // Binding a slot replaces whatever it held, and a mapping of NONE unbinds it. The change is
+        // sent to the server in the same keymap packet as before, so a binding made by dragging onto
+        // the bar survives a relog.
         //
         // Consumables are the exception to a slot holding whatever it is given: one item occupies one
         // slot, so binding an item that is already bound moves it rather than copying it. The count
@@ -80,38 +82,20 @@ namespace ms {
         // consumable twice keeps both bindings until this runs.
         static void prune_duplicate_items();
 
-        // The functions offered for binding, in the order the binding tray lays them out.
-        struct Function {
-            KeyAction::Id action;
-            // The lettering drawn for this client, when it has any.
-            const char *const glyph;
-            // The keyboard editor's own icon for it, which is the fallback.
-            int16_t index;
-        };
-
-        static const std::vector<Function> &tray();
-
-        // The picture a function is drawn with, everywhere a function is drawn. A named glyph comes
-        // from the controller sheet, whose lettering was authored for this client; anything without
-        // one takes the keyboard editor's art, which is copied into the same sheet under its index.
-        static Texture function_icon(KeyAction::Id action);
-
-        // The picture whatever a slot is bound to is drawn with - an item's own art, a skill's, or
-        // the function's. Every window that shows a bound slot draws it this way, so a binding looks
-        // the same wherever it is read from.
+        // The picture an item or skill slot is drawn with.
         static Texture icon(Keyboard::Mapping mapping);
 
         // The draggable icon a binding is shown and carried with. Functions that own a
-        // SystemButton look keep its plate and lettering after being bound to a bar slot.
+        // SystemButton look keep its plate and lettering after being bound to a bar slot; a
+        // function without one has no icon.
         static std::unique_ptr<Icon> create_icon(Keyboard::Mapping mapping,
                                                  int16_t slot = -1,
                                                  int16_t count = -1);
 
-        // Which keytype a function has to be dispatched under, so a binding made by dragging behaves
-        // exactly like the same one made in the keyboard editor.
+        // Which keytype a function has to be dispatched under.
         static KeyType::Id function_key_type(KeyAction::Id action);
 
-        // The mapping a tray function stands for, which is what both windows bind with.
+        // The mapping a SystemButton function stands for.
         static Keyboard::Mapping function_mapping(KeyAction::Id action);
     };
 }  // namespace ms

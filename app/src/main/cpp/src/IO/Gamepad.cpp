@@ -521,6 +521,11 @@ namespace ms {
         apply_stick(2, x, y);
     }
 
+    void Gamepad::tap_slot(GamepadConfig::Slot slot) {
+        press(slot);
+        release(slot);
+    }
+
     void Gamepad::disconnect() {
         connected_ = false;
         loading_suspended_ = false;

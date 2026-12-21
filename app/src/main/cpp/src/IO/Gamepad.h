@@ -52,6 +52,9 @@ namespace ms {
         // the screen and a controller can both ask for a direction without letting go of the other.
         void set_virtual_stick(double x, double y);
 
+        // Fire one slot as a quick press-and-release, for the stick-direction shortcut buttons.
+        void tap_slot(GamepadConfig::Slot slot);
+
         // Repeat held actions and forget a controller that went quiet. Call once per frame.
         void update();
 

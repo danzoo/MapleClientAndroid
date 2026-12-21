@@ -119,10 +119,8 @@ add_library(OpenMapleClient SHARED
         src/IO/UITypes/UIEquipInventory.cpp
         src/IO/UITypes/UIEvent.cpp
         src/IO/UITypes/UIGaugeBoss.cpp
-        src/IO/UITypes/UIGamepadConfig.cpp
         src/IO/UITypes/UIItemInventory.cpp
         src/IO/UITypes/UIJoypad.cpp
-        src/IO/UITypes/UIKeyConfig.cpp
         src/IO/UITypes/UIMiniMap.cpp
         src/IO/UITypes/UINotice.cpp
         src/IO/UITypes/UINotification.cpp

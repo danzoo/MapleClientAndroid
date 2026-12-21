@@ -15,6 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <iostream>
@@ -84,6 +85,9 @@ namespace ms {
         void doubleclick();
 
         void send_key(int32_t keycode, bool pressed);
+
+        // Tap a platform key: direction keys stay pressed briefly so a single tap moves a step.
+        void tap_key(int32_t keycode);
 
         void send_key(uint32_t unicode);
 
@@ -184,6 +188,11 @@ namespace ms {
 
         std::optional<std::reference_wrapper<Textfield>> focused_text_field_;
         std::unordered_map<int32_t, bool> is_key_down_;
+
+        int32_t pending_key_release_ = -1;
+        std::chrono::steady_clock::time_point pending_key_release_at_{};
+        std::optional<Keyboard::Mapping> pending_binding_release_;
+        std::chrono::steady_clock::time_point pending_binding_release_at_{};
 
         bool enabled_;
         bool quitted_;

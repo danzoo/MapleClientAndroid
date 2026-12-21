@@ -67,8 +67,7 @@ private:
                            bool) const override {
             return true;
         }
-        void drop_on_bindings(Point<int16_t> cursorposition,
-                              bool remove) const override;
+        void drop_on_bindings(Point<int16_t>, bool) const override {}
 
         std::optional<Keyboard::Mapping> binding() const override {
             return Keyboard::Mapping(KeyType::SKILL, skill_id_);

@@ -29,7 +29,6 @@
 #include "UITypes/UIChat.h"
 #include "UITypes/UIEquipInventory.h"
 #include "UITypes/UIEvent.h"
-#include "UITypes/UIGamepadConfig.h"
 #include "UITypes/UIItemInventory.h"
 #include "UITypes/UIMiniMap.h"
 #include "UITypes/UIPartyHP.h"
@@ -40,8 +39,10 @@
 #include "UITypes/UIStatsInfo.h"
 #include "UITypes/UIStatusBar.h"
 #include "UITypes/UIStatusMessenger.h"
+#include "UITypes/UINotice.h"
 #include "UITypes/UIUserList.h"
 #include "UITypes/UIWorldMap.h"
+#include "../Net/Packets/MessagingPackets.h"
 
 namespace ms {
     namespace {
@@ -82,10 +83,6 @@ namespace ms {
                     return UIElement::Type::EVENT;
                 case Tooltip::Parent::TEXT:
                     return UIElement::Type::QUIT;
-                case Tooltip::Parent::KEY_CONFIG:
-                    return UIElement::Type::KEY_CONFIG;
-                case Tooltip::Parent::GAMEPAD_CONFIG:
-                    return UIElement::Type::GAMEPAD_CONFIG;
                 case Tooltip::Parent::WORLD_MAP:
                     return UIElement::Type::WORLD_MAP;
                 case Tooltip::Parent::MINI_MAP:
@@ -270,6 +267,10 @@ namespace ms {
                     return status->send_icon(icon, pos);
                 }
             }
+
+            if (VirtualGamepad::get().send_icon(icon, pos)) {
+                return true;
+            }
         }
 
         if (UIElement *front = get_front(pos)) {
@@ -437,29 +438,26 @@ namespace ms {
                             NativeChat::focus_action(
                                     KeyAction::get_action_by_id(action));
                             break;
+                        case KeyAction::Id::WHISPER:
+                            emplace<UIEnterString>(
+                                "请输入对方角色名",
+                                [](std::string name) {
+                                    UI::get().emplace<UIEnterString>(
+                                        "请输入悄悄话内容",
+                                        [name](std::string message) {
+                                            WhisperPacket(name, message).dispatch();
+                                        },
+                                        40);
+                                });
+                            break;
                         case KeyAction::Id::TOGGLE_CHAT:
                             // The message window owns the keyboard now, so there is nothing
                             // left on the game side for this key to open.
                             break;
-                        case KeyAction::Id::KEY_BINDINGS: {
-                            // The one function that opens the controller editor. This device is
-                            // driven by a pad and by touch, so the key it can actually reach is the
-                            // one whose table matches what it presses; the keyboard editor is still
-                            // there behind 菜单 → 设定 → 按键设置.
-                            auto gamepad =
-                                UI::get().get_element<UIGamepadConfig>();
-
-                            if (!gamepad || !gamepad->get().is_active()) {
-                                emplace<UIGamepadConfig>(
-                                        Stage::get().get_player().get_inventory(),
-                                        Stage::get().get_player().get_skills());
-                            } else if (gamepad && gamepad->get().is_active()) {
-                                gamepad->get().close();
-                            }
-
+                        case KeyAction::Id::KEY_BINDINGS:
                             break;
-                        }
                         case KeyAction::Id::MAIN_MENU:
+                        case KeyAction::Id::ESCAPE:
                             if (auto statusbar =
                                     UI::get().get_element<UIStatusBar>()) {
                                 statusbar->get().send_key(action, pressed, escape);

@@ -48,6 +48,21 @@
 #include "Window.h"
 
 namespace ms {
+    namespace {
+        constexpr auto DIRECTION_TAP_HOLD = std::chrono::milliseconds(240);
+
+        bool is_direction_action(const Keyboard::Mapping &mapping) {
+            if (mapping.type != KeyType::Id::ACTION) {
+                return false;
+            }
+
+            return mapping.action == KeyAction::Id::LEFT
+                   || mapping.action == KeyAction::Id::RIGHT
+                   || mapping.action == KeyAction::Id::UP
+                   || mapping.action == KeyAction::Id::DOWN;
+        }
+    }  // namespace
+
     UI::UI() :
             state_(std::make_unique<UIStateNull>()),
             enabled_(true),
@@ -70,6 +85,22 @@ namespace ms {
     }
 
     void UI::update() {
+        const auto now = std::chrono::steady_clock::now();
+
+        if (pending_key_release_ >= 0 && now >= pending_key_release_at_) {
+            const int32_t keycode = pending_key_release_;
+            pending_key_release_ = -1;
+            send_key(keycode, false);
+        }
+
+        if (pending_binding_release_ && now >= pending_binding_release_at_) {
+            const Keyboard::Mapping mapping = *pending_binding_release_;
+            pending_binding_release_.reset();
+            const bool escape = mapping.action == KeyAction::Id::MAIN_MENU
+                                || mapping.action == KeyAction::Id::ESCAPE;
+            state_->send_key(mapping.type, mapping.action, false, escape);
+        }
+
         state_->update();
         scrolling_notice_.update();
     }
@@ -83,6 +114,9 @@ namespace ms {
     }
 
     void UI::change_state(State id) {
+        pending_key_release_ = -1;
+        pending_binding_release_.reset();
+
         switch (id) {
             case State::LOGIN:
                 // The next character to enter the game gets one first-open centering per window
@@ -291,7 +325,9 @@ namespace ms {
                 return mapping.type != KeyType::Id::NONE && mapping.action == action;
             };
 
-            bool escape = keycode == GLFMKeyCodeEscape || bound_to(KeyAction::Id::MAIN_MENU);
+            bool escape = keycode == GLFMKeyCodeEscape
+                          || bound_to(KeyAction::Id::MAIN_MENU)
+                          || bound_to(KeyAction::Id::ESCAPE);
             bool tab = keycode == GLFMKeyCodeTab || bound_to(KeyAction::Id::TAB);
             bool enter = keycode == GLFMKeyCodeEnter || keycode == GLFMKeyCodeNumpadEnter
                          || bound_to(KeyAction::Id::RETURN);
@@ -380,8 +416,6 @@ namespace ms {
 
                     // Game
                     types.emplace_back(UIElement::Type::NOTICE);
-                    types.emplace_back(UIElement::Type::KEY_CONFIG);
-                    types.emplace_back(UIElement::Type::GAMEPAD_CONFIG);
                     types.emplace_back(UIElement::Type::CHAT);
                     types.emplace_back(UIElement::Type::EVENT);
                     types.emplace_back(UIElement::Type::STATS_INFO);
@@ -425,6 +459,30 @@ namespace ms {
         }
 
         is_key_down_[keycode] = pressed;
+    }
+
+    void UI::tap_key(int32_t keycode) {
+        if (Window::get().is_loading()) {
+            return;
+        }
+
+        if (pending_key_release_ >= 0) {
+            const int32_t previous = pending_key_release_;
+            pending_key_release_ = -1;
+            send_key(previous, false);
+        }
+
+        const Keyboard::Mapping mapping = keyboard_.get_mapping(keycode);
+        if (!is_direction_action(mapping)) {
+            send_key(keycode, true);
+            send_key(keycode, false);
+            return;
+        }
+
+        pending_key_release_ = keycode;
+        pending_key_release_at_ = std::chrono::steady_clock::now()
+                                  + DIRECTION_TAP_HOLD;
+        send_key(keycode, true);
     }
 
     void UI::send_key(uint32_t unicode) {
@@ -596,6 +654,20 @@ namespace ms {
 
     void UI::send_binding(const Keyboard::Mapping &mapping) {
         if (Window::get().is_loading() || mapping.type == KeyType::Id::NONE) {
+            return;
+        }
+
+        if (is_direction_action(mapping)) {
+            if (pending_binding_release_) {
+                const Keyboard::Mapping previous = *pending_binding_release_;
+                pending_binding_release_.reset();
+                state_->send_key(previous.type, previous.action, false, false);
+            }
+
+            pending_binding_release_ = mapping;
+            pending_binding_release_at_ = std::chrono::steady_clock::now()
+                                          + DIRECTION_TAP_HOLD;
+            state_->send_key(mapping.type, mapping.action, true, false);
             return;
         }
 

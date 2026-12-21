@@ -15,7 +15,6 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "QuickSlots.h"
 
-#include <imgwz/wz.hpp>
 #include <iterator>
 #include <tuple>
 #include <utility>
@@ -32,65 +31,12 @@
 
 namespace ms {
     namespace {
-        // The functions offered for binding, and what each is drawn with. One icon of this list is
-        // what a binding tray hands out. Everything left here is lettered in Chinese: the words
-        // drawn for this client are named in the controller sheet and take their glyph from there,
-        // and the seven faces are the keyboard editor's smiley art under their own indices. The
-        // English-lettered actions the keyboard editor also offers were dropped from this window,
-        // so they are no longer something a controller input can be bound to.
-        const std::vector<QuickSlots::Function> kTray = {
-            {KeyAction::Id::FACE1, nullptr, 100},
-            {KeyAction::Id::FACE2, nullptr, 101},
-            {KeyAction::Id::FACE3, nullptr, 102},
-            {KeyAction::Id::FACE4, nullptr, 103},
-            {KeyAction::Id::FACE5, nullptr, 104},
-            {KeyAction::Id::FACE6, nullptr, 105},
-            {KeyAction::Id::FACE7, nullptr, 106},
-            {KeyAction::Id::ITEMS, "items", 1},
-            {KeyAction::Id::STATS, "stats", 2},
-            {KeyAction::Id::EQUIPMENT, "equipment", 0},
-            {KeyAction::Id::SKILLS, "skills", 3},
-            {KeyAction::Id::KEY_BINDINGS, "keybindings", 9},
-            {KeyAction::Id::MAIN_MENU, "ESC", 1002},
-            {KeyAction::Id::FRIENDS, "friends", 4},
-            {KeyAction::Id::WORLD_MAP, "worldmap", 5},
-            {KeyAction::Id::MAPLE_CHAT, "maplechat", 6},
-            {KeyAction::Id::MINI_MAP, "minimap", 7},
-            {KeyAction::Id::QUEST_LOG, "questlog", 8},
-            {KeyAction::Id::SAY, "say", 10},
-            {KeyAction::Id::WHISPER, "whisper", 11},
-            {KeyAction::Id::PARTY_CHAT, "partychat", 12},
-            {KeyAction::Id::FRIENDS_CHAT, "friendschat", 13},
-            {KeyAction::Id::MENU, "menu", 14},
-            {KeyAction::Id::QUICK_SLOTS, "quickslots", 15},
-            {KeyAction::Id::TOGGLE_CHAT, "togglechat", 16},
-            {KeyAction::Id::GUILD, "guild", 17},
-            {KeyAction::Id::GUILD_CHAT, "guildchat", 18},
-            {KeyAction::Id::PARTY, "party", 19},
-            {KeyAction::Id::NOTIFIER, "notifier", 20},
-            {KeyAction::Id::ALLIANCE_CHAT, "alliancechat", 23},
-            {KeyAction::Id::MEDALS, "medals", 26},
-            {KeyAction::Id::BOSS_PARTY, "bossparty", 27},
-            {KeyAction::Id::PROFESSION, "profession", 29},
-            {KeyAction::Id::PICKUP, "pickup", 49},
-            {KeyAction::Id::SIT, "sit", 50},
-            {KeyAction::Id::ATTACK, "attack", 51},
-            {KeyAction::Id::JUMP, "jump", 52},
-            {KeyAction::Id::INTERACT_HARVEST, "interact", 53},
-            {KeyAction::Id::LEFT, "left", -1},
-            {KeyAction::Id::RIGHT, "right", -1},
-            {KeyAction::Id::UP, "up", -1},
-            {KeyAction::Id::DOWN, "down", -1},
-            {KeyAction::Id::MONSTER_BOOK, "monsterbook", 1000},
-            {KeyAction::Id::TO_SPOUSE, "tospouse", 1001},
-        };
-
         auto fn_change_keymap = []<typename... T>(T &&...args) {
             ChangeKeyMapPacket(std::forward<T>(args)...).dispatch();
         };
 
-        // Applying a set of slot changes at once, and telling the server about all of them in the one
-        // packet the keyboard editor sends when its window is accepted with several bindings moved.
+        // Applying a set of slot changes at once, and telling the server about all of them in one
+        // keymap packet.
         void apply(const std::vector<std::pair<int16_t, Keyboard::Mapping>> &changes) {
             if (changes.empty()) {
                 return;
@@ -145,7 +91,7 @@ namespace ms {
             Action::STATS,
             Action::EQUIPMENT,
             Action::SKILLS,
-            Action::KEY_BINDINGS,
+            Action::MAIN_MENU,
         };
 
         constexpr int16_t top_row_length = static_cast<int16_t>(std::size(kTopRow));
@@ -176,6 +122,13 @@ namespace ms {
         UI::get().send_key(keyboard.get_keycode(
                                static_cast<uint8_t>(keycode(slot))),
                            pressed);
+    }
+
+    void QuickSlots::tap(int16_t slot) {
+        Keyboard &keyboard = UI::get().get_keyboard();
+
+        UI::get().tap_key(keyboard.get_keycode(
+            static_cast<uint8_t>(keycode(slot))));
     }
 
     void QuickSlots::commit(int16_t slot, Keyboard::Mapping mapping) {
@@ -222,26 +175,6 @@ namespace ms {
         apply(changes);
     }
 
-    const std::vector<QuickSlots::Function> &QuickSlots::tray() {
-        return kTray;
-    }
-
-    Texture QuickSlots::function_icon(KeyAction::Id action) {
-        for (const Function &function: kTray) {
-            if (function.action != action) {
-                continue;
-            }
-
-            if (function.glyph) {
-                return img::wz::ui["Controller.img"]["icon"][function.glyph];
-            }
-
-            return img::wz::ui["Controller.img"]["icon"][function.index];
-        }
-
-        return Texture();
-    }
-
     Texture QuickSlots::icon(Keyboard::Mapping mapping) {
         switch (mapping.type) {
             case KeyType::Id::ITEM:
@@ -249,11 +182,6 @@ namespace ms {
             case KeyType::Id::SKILL:
                 return SkillData::get(mapping.action).get_icon(
                     SkillData::Icon::NORMAL);
-            case KeyType::Id::MENU:
-            case KeyType::Id::ACTION:
-            case KeyType::Id::FACE:
-                return function_icon(
-                    static_cast<KeyAction::Id>(mapping.action));
             default:
                 return Texture();
         }
@@ -262,16 +190,24 @@ namespace ms {
     std::unique_ptr<Icon> QuickSlots::create_icon(Keyboard::Mapping mapping,
                                                   int16_t slot,
                                                   int16_t count) {
-        auto binding = std::make_unique<Icon::Binding>(mapping, slot);
-
         if (auto style = SystemButtonStyle::create(mapping)) {
-            return std::make_unique<Icon>(std::move(binding),
-                                          Texture(),
-                                          count,
-                                          std::move(style));
+            return std::make_unique<Icon>(
+                std::make_unique<Icon::Binding>(mapping, slot),
+                Texture(),
+                count,
+                std::move(style));
         }
 
-        return std::make_unique<Icon>(std::move(binding), icon(mapping), count);
+        if (mapping.type == KeyType::Id::MENU
+            || mapping.type == KeyType::Id::ACTION
+            || mapping.type == KeyType::Id::FACE) {
+            return nullptr;
+        }
+
+        return std::make_unique<Icon>(
+            std::make_unique<Icon::Binding>(mapping, slot),
+            icon(mapping),
+            count);
     }
 
     KeyType::Id QuickSlots::function_key_type(KeyAction::Id action) {

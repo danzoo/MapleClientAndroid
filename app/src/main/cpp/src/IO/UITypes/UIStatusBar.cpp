@@ -31,10 +31,7 @@
 #include "UIChat.h"
 #include "UIEquipInventory.h"
 #include "UIEvent.h"
-#include "UIGamepadConfig.h"
 #include "UIItemInventory.h"
-#include "UIJoypad.h"
-#include "UIKeyConfig.h"
 #include "UIOptionMenu.h"
 #include "UIQuestLog.h"
 #include "UIQuit.h"
@@ -45,6 +42,12 @@
 #include "UIWorldSelect.h"
 
 namespace ms {
+
+namespace {
+    // The quit art's canvas sits two rows below the top of the setting strip; lifting it by two
+    // rows lets it follow the option entry once the two binding-page entries are gone.
+    constexpr Point<int16_t> kSettingQuitOffset(0, -56);
+}
 
 UIStatusBar::UIStatusBar(const CharStats &st, uint8_t channel_count) :
     stats_(st),
@@ -372,13 +375,7 @@ UIStatusBar::UIStatusBar(const CharStats &st, uint8_t channel_count) :
                                       setting_pos_);
     buttons_[Buttons::BT_SETTING_QUIT] =
         std::make_unique<MapleButton>(submenu["setting"]["button:GameQuit"],
-                                      setting_pos_);
-    buttons_[Buttons::BT_SETTING_JOYPAD] =
-        std::make_unique<MapleButton>(submenu["setting"]["button:JoyPad"],
-                                      setting_pos_);
-    buttons_[Buttons::BT_SETTING_KEYS] =
-        std::make_unique<MapleButton>(submenu["setting"]["button:keySetting"],
-                                      setting_pos_);
+                                      setting_pos_ + kSettingQuitOffset);
     buttons_[Buttons::BT_SETTING_OPTION] =
         std::make_unique<MapleButton>(submenu["setting"]["button:option"],
                                       setting_pos_);
@@ -566,7 +563,7 @@ void UIStatusBar::draw(float alpha) const {
         menutitle_index = 3;
     } else if (setting_active_) {
         pos = setting_pos_;
-        button_count = 5;
+        button_count = 3;
         menutitle_index = 4;
     } else {
         return;
@@ -657,7 +654,10 @@ void UIStatusBar::update() {
 
     for (size_t i = Buttons::BT_SETTING_CHANNEL; i <= Buttons::BT_SETTING_QUIT;
          i++) {
-        buttons_[i]->set_position(setting_pos_ + pos_adj);
+        const Point<int16_t> button_adj =
+            i == Buttons::BT_SETTING_QUIT ? kSettingQuitOffset
+                                          : Point<int16_t>(0, 0);
+        buttons_[i]->set_position(setting_pos_ + pos_adj + button_adj);
     }
 
     for (size_t i = Buttons::BT_COMMUNITY_FRIENDS;
@@ -716,20 +716,6 @@ Button::State UIStatusBar::button_pressed(uint16_t id) {
             break;
         case Buttons::BT_SETTING_OPTION:
             UI::get().emplace<UIOptionMenu>();
-
-            remove_menus();
-            break;
-        case Buttons::BT_SETTING_KEYS:
-            UI::get().emplace<UIKeyConfig>(
-                Stage::get().get_player().get_inventory(),
-                Stage::get().get_player().get_skills());
-
-            remove_menus();
-            break;
-        case Buttons::BT_SETTING_JOYPAD:
-            UI::get().emplace<UIGamepadConfig>(
-                Stage::get().get_player().get_inventory(),
-                Stage::get().get_player().get_skills());
 
             remove_menus();
             break;
@@ -914,7 +900,7 @@ bool UIStatusBar::is_in_range(Point<int16_t> cursorpos) const {
             button_count = 11;
         } else if (setting_active_) {
             pos = setting_pos_;
-            button_count = 5;
+            button_count = 3;
         }
 
         // The submenu is drawn at position_ + anchor + quickslot offset (see draw()), so the hit
@@ -992,8 +978,6 @@ void UIStatusBar::toggle_setting() {
 
     buttons_[Buttons::BT_SETTING_CHANNEL]->set_active(setting_active_);
     buttons_[Buttons::BT_SETTING_QUIT]->set_active(setting_active_);
-    buttons_[Buttons::BT_SETTING_JOYPAD]->set_active(setting_active_);
-    buttons_[Buttons::BT_SETTING_KEYS]->set_active(setting_active_);
     buttons_[Buttons::BT_SETTING_OPTION]->set_active(setting_active_);
 
     if (setting_active_) {
@@ -1217,6 +1201,18 @@ bool UIStatusBar::send_icon(const Icon &icon, Point<int16_t> cursorpos) {
     // Dragging a slot's icon onto another slot moves it, so the cell it came from gives it up.
     const int16_t from = icon.quick_slot();
 
+    if (from < 0 && !icon.binding_drag_source()) {
+        return true;
+    }
+
+    if (from < 0 && mapping->type == KeyType::Id::ACTION
+        && (mapping->action == KeyAction::Id::UP
+            || mapping->action == KeyAction::Id::DOWN
+            || mapping->action == KeyAction::Id::LEFT
+            || mapping->action == KeyAction::Id::RIGHT)) {
+        return true;
+    }
+
     if (from >= 0 && from != slot) {
         QuickSlots::commit(from, Keyboard::Mapping(KeyType::Id::NONE, 0));
     }
@@ -1245,13 +1241,8 @@ Cursor::State UIStatusBar::send_cursor(bool clicked,
                 return grab_quickslot(slot, cursorpos);
             }
 
-            // A tap always fires the slot's own key rather than grabbing the icon, which makes the
-            // tap mean exactly what the same binding pressed on a keyboard means - including the
-            // ones the game only recognises by key. The lift is sent in the same breath because a
-            // tap is all the touch layer reports; every action a quick slot can hold starts on the
-            // press and takes nothing from holding it.
-            QuickSlots::press(slot, true);
-            QuickSlots::press(slot, false);
+            // A tap fires the slot's own key; direction keys stay down long enough to move a step.
+            QuickSlots::tap(slot);
 
             return Cursor::State::CLICKING;
         }

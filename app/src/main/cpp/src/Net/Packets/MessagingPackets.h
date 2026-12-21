@@ -49,6 +49,16 @@ public:
     }
 };
 
+class WhisperPacket : public OutPacket {
+public:
+    WhisperPacket(const std::string &recipient, const std::string &message) :
+        OutPacket(OutPacket::Opcode::WHISPER) {
+        write_byte(0x06);
+        write_string(recipient);
+        write_string(message);
+    }
+};
+
 class SpouseChatPacket : public OutPacket {
 public:
     SpouseChatPacket(const std::string &recipient, const std::string &message) :
