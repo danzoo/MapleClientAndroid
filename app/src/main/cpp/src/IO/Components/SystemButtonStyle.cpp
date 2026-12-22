@@ -186,6 +186,12 @@ namespace ms {
                 return "捡取";
             case KeyAction::Id::MAIN_MENU:
                 return "系统";
+            case KeyAction::Id::FRIENDS:
+                return "好友";
+            case KeyAction::Id::PARTY:
+                return "组队";
+            case KeyAction::Id::GUILD:
+                return "工会";
             case KeyAction::Id::UP:
                 return "↑";
             case KeyAction::Id::DOWN:

@@ -20,6 +20,7 @@
 
 #include "../../Graphics/SpecialText.h"
 #include "../Components/Icon.h"
+#include "../Components/Slider.h"
 #include "../UIDragElement.h"
 
 namespace ms {
@@ -47,6 +48,8 @@ namespace ms {
 
         void send_key(int32_t keycode, bool pressed, bool escape) override;
 
+        void send_scroll(double yoffset) override;
+
         UIElement::Type get_type() const override;
 
         void close();
@@ -63,6 +66,7 @@ namespace ms {
             Kind kind = Kind::TEXT;
             Keyboard::Mapping mapping;
             Point<int16_t> cell;
+            int16_t row = 0;
             std::unique_ptr<SystemButtonStyle> art;
             std::unique_ptr<Icon> icon;
         };
@@ -70,11 +74,18 @@ namespace ms {
         Entry *entry_at(Point<int16_t> cursorpos);
         const Entry *entry_at(Point<int16_t> cursorpos) const;
 
+        Point<int16_t> entry_origin(const Entry &entry) const;
+
+        void scroll_by(int16_t delta);
+
         Cursor::State grab(Entry &entry, Point<int16_t> offset);
 
         bool is_in_drag_range(Point<int16_t> cursorpos) const override;
 
         std::vector<Entry> entries_;
         StrokeOutlinedText title_;
+        Slider slider_;
+        int16_t scroll_row_ = 0;
+        int16_t total_rows_ = 0;
     };
 }  // namespace ms

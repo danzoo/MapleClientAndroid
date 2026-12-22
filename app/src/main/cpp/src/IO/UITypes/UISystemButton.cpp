@@ -35,6 +35,9 @@ namespace ms {
         constexpr Point<int16_t> kButtonInset(
             (kCellSize - kButtonSize) / 2,
             (kCellSize - kButtonSize) / 2);
+        constexpr int16_t kVisibleRows = 6;
+        constexpr Point<int16_t> kSliderPos(262, 24);
+        constexpr int16_t kSliderBottom = 222;
 
         Point<int16_t> cell_origin(int16_t row, int16_t column) {
             return kGridOrigin
@@ -88,7 +91,9 @@ namespace ms {
             { Kind::TEXT, Action::ATTACK, 1, 5 },
             { Kind::TEXT, Action::PICKUP, 1, 6 },
             { Kind::TEXT, Action::MAIN_MENU, 2, 0 },
-            { Kind::CLOSE, Action::ESCAPE, 2, 1 },
+            { Kind::TEXT, Action::FRIENDS, 2, 1 },
+            { Kind::TEXT, Action::PARTY, 2, 2 },
+            { Kind::TEXT, Action::GUILD, 2, 3 },
             { Kind::TEXT, Action::UP, 3, 0 },
             { Kind::TEXT, Action::DOWN, 3, 1 },
             { Kind::TEXT, Action::LEFT, 3, 2 },
@@ -99,6 +104,7 @@ namespace ms {
             { Kind::TEXT, Action::GUILD_CHAT, 4, 3 },
             { Kind::TEXT, Action::ALLIANCE_CHAT, 4, 4 },
             { Kind::TEXT, Action::WHISPER, 4, 5 },
+            { Kind::CLOSE, Action::ESCAPE, 5, 6 },
         };
 
         entries_.reserve(sizeof(specs) / sizeof(specs[0]));
@@ -107,6 +113,7 @@ namespace ms {
             Entry entry;
             entry.kind = spec.kind;
             entry.cell = cell_origin(spec.row, spec.column);
+            entry.row = spec.row;
 
             entry.mapping = QuickSlots::function_mapping(spec.action);
             entry.art = spec.kind == Kind::CLOSE
@@ -115,7 +122,21 @@ namespace ms {
             entry.icon = QuickSlots::create_icon(entry.mapping);
 
             entries_.push_back(std::move(entry));
+
+            if (spec.row + 1 > total_rows_) {
+                total_rows_ = spec.row + 1;
+            }
         }
+
+        slider_ = Slider(Slider::Type::DEFAULT_SILVER,
+                         Range<int16_t>(kSliderPos.y(), kSliderBottom),
+                         kSliderPos.x(),
+                         kVisibleRows,
+                         total_rows_,
+                         [this](bool upwards) {
+                             scroll_by(upwards ? -1 : 1);
+                         });
+        slider_.setenabled(total_rows_ > kVisibleRows);
     }
 
     UISystemButton::~UISystemButton() = default;
@@ -129,10 +150,17 @@ namespace ms {
                         (kTitleBarHeight - title_.inner.height()) / 2 - 3));
 
         for (const Entry &entry: entries_) {
+            if (entry.row < scroll_row_
+                || entry.row >= scroll_row_ + kVisibleRows) {
+                continue;
+            }
+
             if (entry.art) {
-                entry.art->draw(position_ + entry.cell + kButtonInset);
+                entry.art->draw(entry_origin(entry) + kButtonInset);
             }
         }
+
+        slider_.draw(position_);
     }
 
     Cursor::State UISystemButton::send_cursor(bool clicked,
@@ -142,6 +170,13 @@ namespace ms {
 
             if (dragged_) {
                 return dstate;
+            }
+        }
+
+        if (slider_.isenabled()) {
+            if (Cursor::State new_state =
+                    slider_.send_cursor(cursorpos - position_, clicked)) {
+                return new_state;
             }
         }
 
@@ -174,8 +209,8 @@ namespace ms {
                 return Cursor::State::IDLE;
             }
 
-            Point<int16_t> offset = cursorpos - position_ - entry->cell
-                                    - kButtonInset;
+            Point<int16_t> offset =
+                cursorpos - entry_origin(*entry) - kButtonInset;
 
             return grab(*entry, offset);
         }
@@ -203,6 +238,12 @@ namespace ms {
         }
     }
 
+    void UISystemButton::send_scroll(double yoffset) {
+        if (slider_.isenabled()) {
+            slider_.send_scroll(yoffset);
+        }
+    }
+
     UIElement::Type UISystemButton::get_type() const {
         return TYPE;
     }
@@ -227,7 +268,12 @@ namespace ms {
     const UISystemButton::Entry *UISystemButton::entry_at(
         Point<int16_t> cursorpos) const {
         for (const Entry &entry: entries_) {
-            const Point<int16_t> top = position_ + entry.cell;
+            if (entry.row < scroll_row_
+                || entry.row >= scroll_row_ + kVisibleRows) {
+                continue;
+            }
+
+            const Point<int16_t> top = entry_origin(entry);
             const Rectangle<int16_t> bounds(top, top + kCellPitch);
             if (bounds.contains(cursorpos)) {
                 return &entry;
@@ -235,6 +281,21 @@ namespace ms {
         }
 
         return nullptr;
+    }
+
+    Point<int16_t> UISystemButton::entry_origin(const Entry &entry) const {
+        return position_ + entry.cell
+               + Point<int16_t>(
+                   0,
+                   static_cast<int16_t>(-scroll_row_ * kCellPitch.y()));
+    }
+
+    void UISystemButton::scroll_by(int16_t delta) {
+        const int16_t row = scroll_row_ + delta;
+
+        if (row >= 0 && row <= total_rows_ - kVisibleRows) {
+            scroll_row_ = row;
+        }
     }
 
     Cursor::State UISystemButton::grab(Entry &entry, Point<int16_t> offset) {
@@ -251,6 +312,10 @@ namespace ms {
     bool UISystemButton::is_in_drag_range(Point<int16_t> cursorpos) const {
         const Rectangle<int16_t> bounds(
             position_, position_ + dimension_);
+
+        if (slider_.isenabled() && slider_.contains(cursorpos - position_)) {
+            return false;
+        }
 
         uint16_t buttonid = 0;
         if (button_at(cursorpos, buttonid)) {

@@ -394,6 +394,9 @@ namespace ms {
                             }
                         }
                             break;
+                        case KeyAction::Id::GUILD:
+                            // No guild window yet; the status bar's guild entry is a no-op too.
+                            break;
                         case KeyAction::Id::WORLD_MAP:
                             emplace<UIWorldMap>();
                             break;

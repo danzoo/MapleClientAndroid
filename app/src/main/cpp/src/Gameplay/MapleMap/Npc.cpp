@@ -103,7 +103,7 @@ void Npc::draw(double viewx, double viewy, float alpha) const {
         const Point<int16_t> dim = animations_.count(stance_)
                                        ? animations_.at(stance_).get_dimensions()
                                        : Point<int16_t>();
-        quest_icon_.draw(DrawArgument(absp + Point<int16_t>(0, -(dim.y() + 26))),
+        quest_icon_.draw(DrawArgument(absp + Point<int16_t>(30, -(dim.y() + 26))),
                          alpha);
     }
 }
@@ -193,7 +193,7 @@ bool Npc::inrange(Point<int16_t> cursorpos, Point<int16_t> viewpos) const {
     }
 
     if (quest_state_ != QuestMarkers::State::NONE) {
-        const Point<int16_t> anchor = absp + Point<int16_t>(0, -(dim.y() + 26));
+        const Point<int16_t> anchor = absp + Point<int16_t>(30, -(dim.y() + 26));
         const Point<int16_t> lt = anchor - quest_icon_.get_origin();
         const Point<int16_t> rb = lt + quest_icon_.get_dimensions();
 
