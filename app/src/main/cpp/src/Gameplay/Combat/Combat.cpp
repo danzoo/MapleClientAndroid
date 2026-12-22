@@ -68,6 +68,14 @@ uint16_t projectile_gap_extra_ms(int32_t skill) {
     return skill == SkillId::DOUBLE_THROW ? Constants::DOUBLE_THROW_STAR_GAP_MS : 0;
 }
 
+// 突进 (11006) travels the forward reach of its WZ lt/rb rectangle at the current level
+// (|lt.x| * range multiplier, 160..250 px), regardless of where the struck mobs stand.
+int32_t rush_reach(const SkillData::Stats &stats) {
+    const int32_t forward = std::max(std::abs(static_cast<int32_t>(stats.range.left())),
+                                     static_cast<int32_t>(stats.range.right()));
+    return static_cast<int32_t>(std::lround(static_cast<float>(forward) * stats.hrange));
+}
+
 // A skill whose cast effect carries one muzzle flash per bullet (e.g. 双弹射击 / 三连射杀)
 // releases each shot on its flash frame. The effect layer plays its WZ timeline at the
 // caster's real attack speed, so the offset is converted the same way as Char::get_attackdelay.
@@ -1425,8 +1433,12 @@ void Combat::apply_move(const SpecialMove &move,
             const bool chain_lightning = SkillId::is_chain_lightning(result.skill);
             const uint8_t first_targets =
                 static_cast<uint8_t>(chain_lightning ? 1 : mobcount);
-            mob_targets = find_closest(mob_objs, hitbox, physical_origin,
-                                       first_targets, true);
+            if (move.get_id() == SkillId::RUSH_HERO) {
+                mob_targets = find_rush_targets(mob_objs, attack, physical_origin);
+            } else {
+                mob_targets = find_closest(mob_objs, hitbox, physical_origin,
+                                           first_targets, true);
+            }
 
             if (chain_lightning && !mob_targets.empty()) {
                 // The bolt lands on the nearest mob in the cast strip and then jumps
@@ -1611,7 +1623,7 @@ void Combat::apply_move(const SpecialMove &move,
                 static_cast<uint8_t>(std::min<int32_t>(15, attack.hitcount * 2));
         }
 
-        mobs_.send_attack(result, attack, mob_targets, mobcount, shadow_pct);
+        mobs_.send_attack(result, attack, mob_targets, shadow_pct);
         result.attacker = player_.get_oid();
         extract_effects(player_, move, result);
 
@@ -1735,6 +1747,109 @@ void Combat::schedule_extra_attack_sounds(const SpecialMove &move,
     }
 }
 
+std::vector<int32_t> Combat::find_rush_targets(MapObjects *objs,
+                                               const Attack &attack,
+                                               Point<int16_t> origin) const {
+    const int32_t level = player_.get_skilllevel(SkillId::Id::RUSH_HERO);
+    const SkillData::Stats stats =
+        SkillData::get(SkillId::Id::RUSH_HERO).get_stats(level);
+    const int32_t reach = rush_reach(stats);
+
+    if (reach <= 0) {
+        return {};
+    }
+
+    const int32_t dir = attack.toleft ? -1 : 1;
+    const double start_x = origin.x();
+    const double end_x = start_x + dir * reach;
+
+    // 突进 follows the platform under it, slopes included, so sample the ground of every
+    // column the dash crosses starting from the cast column. The probe sits a few pixels
+    // above the previous ground and the next column must stay within the same tolerance,
+    // which rejects cliffs and gaps the dash would stop at.
+    const FootholdTree &fht = Stage::get().get_physics().get_fht();
+    std::vector<double> ground(static_cast<size_t>(reach + 1), 0.0);
+    std::vector<bool> sampled(static_cast<size_t>(reach + 1), false);
+    double y = origin.y();
+
+    for (int32_t step = 0; step <= reach; step++) {
+        const double x = start_x + dir * step;
+        const uint16_t fhid = fht.get_fhid_below(x, y - 4.0);
+
+        if (!fhid) {
+            break;
+        }
+
+        const double g = fht.get_foothold(fhid).ground_below(x);
+
+        if (step > 0 && std::abs(g - y) > 4.0) {
+            break;
+        }
+
+        y = g;
+        ground[static_cast<size_t>(step)] = g;
+        sampled[static_cast<size_t>(step)] = true;
+    }
+
+    const double left = std::min(start_x, end_x);
+    const double right = std::max(start_x, end_x);
+    const double band_top = static_cast<double>(stats.range.top());
+    const double band_bottom = static_cast<double>(stats.range.bottom());
+    std::vector<std::pair<double, int32_t>> candidates;
+
+    for (const auto &entry : *objs) {
+        const auto *mob = static_cast<const Mob *>(entry.second.get());
+
+        if (!mob || !mob->is_alive()) {
+            continue;
+        }
+
+        const Rectangle<int16_t> bounds = mob->get_hit_bounds();
+
+        if (bounds.right() < left || bounds.left() > right) {
+            continue;
+        }
+
+        const double centre = std::clamp(
+            (static_cast<double>(bounds.left()) + bounds.right()) * 0.5, left, right);
+        const size_t idx = static_cast<size_t>(
+            std::llround(std::abs(centre - start_x)));
+
+        if (idx > static_cast<size_t>(reach) || !sampled[idx]) {
+            continue;
+        }
+
+        // The WZ lt/rb height band, anchored on the path surface under the mob instead of
+        // the cast height: keeps the cast's vertical reach while covering slope heights.
+        const double surface = ground[idx];
+
+        if (bounds.top() > surface + band_bottom
+            || bounds.bottom() < surface + band_top) {
+            continue;
+        }
+
+        candidates.emplace_back(
+            std::abs(static_cast<double>(mob->get_position().x()) - start_x),
+            mob->get_oid());
+    }
+
+    std::sort(candidates.begin(), candidates.end());
+
+    const size_t cap = static_cast<size_t>(
+        std::max<int32_t>(1, std::min<int32_t>(15, attack.mobcount)));
+    std::vector<int32_t> targets;
+    targets.reserve(std::min(cap, candidates.size()));
+
+    for (const auto &[distance, oid] : candidates) {
+        if (targets.size() >= cap) {
+            break;
+        }
+        targets.push_back(oid);
+    }
+
+    return targets;
+}
+
 std::vector<int32_t> Combat::find_closest(MapObjects *objs,
                                           const AttackHitbox &range,
                                           Point<int16_t> origin,
@@ -1828,19 +1943,21 @@ void Combat::apply_use_movement(const SpecialMove &move) {
 void Combat::apply_result_movement(const SpecialMove &move,
                                    const AttackResult &result) {
     switch (move.get_id()) {
-        case SkillId::Id::RUSH_HERO: apply_rush(result); break;  // 11006, shared rush
+        case SkillId::Id::RUSH_HERO: apply_rush(move, result); break;  // 11006, shared rush
         default: break;
     }
 }
 
-void Combat::apply_rush(const AttackResult &result) {
+void Combat::apply_rush(const SpecialMove &move, const AttackResult &result) {
     if (result.mobcount == 0) {
         return;
     }
 
-    Point<int16_t> mob_position = mobs_.get_mob_position(result.last_oid);
-    int16_t targetx = mob_position.x();
-    player_.rush(targetx);
+    // 突进 covers a fixed distance no matter where the struck mobs stand: the forward reach of
+    // the skill's own WZ lt/rb rectangle for the current level (|lt.x|, 160..250 by level).
+    const int32_t level = player_.get_skilllevel(move.get_id());
+    const SkillData::Stats stats = SkillData::get(move.get_id()).get_stats(level);
+    player_.rush(rush_reach(stats));
 }
 
 void Combat::apply_bullet_effect(const BulletEffect &effect) {
@@ -1969,7 +2086,8 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
                                 effect.knockback,
                                 effect.push_target_x,
                                 effect.attack_id,
-                                effect.knockback_chance);
+                                effect.knockback_chance,
+                                effect.push_speed);
         move.play_impact_sound();
     } else {
         mobs_.apply_damage(effect.target_oid,
@@ -1981,7 +2099,8 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
                            effect.push_target_x,
                            effect.flash,
                            effect.attack_id,
-                           effect.knockback_chance);
+                           effect.knockback_chance,
+                           effect.push_speed);
     }
     mobs_.finish_hit(effect.target_oid, effect.hit_token);
 }
@@ -2090,8 +2209,7 @@ void Combat::explode_bomb(const PlacedBomb &bomb) {
         }
     }
 
-    mobs_.send_attack(result, attack, mob_targets,
-                      static_cast<uint8_t>(mob_targets.size()), 0);
+    mobs_.send_attack(result, attack, mob_targets, 0);
     result.hitdelay = 0;
     fn_attack(result);
 
@@ -3250,6 +3368,21 @@ void Combat::extract_effects(const Char &user,
             }
         }
     } else {
+        // 突进 (11006) carries every mob it struck to the end of its dash like 飞龙冲击波
+        // (31004). The push runs at the dash's own speed so the victims travel with the caster.
+        int16_t rush_end_x = 0;
+        double rush_push_speed = 0.0;
+        if (result.skill == SkillId::RUSH_HERO) {
+            const int32_t reach = rush_reach(
+                SkillData::get(result.skill).get_stats(attack_user.skill_level));
+            rush_end_x = static_cast<int16_t>(
+                from.x() + (result.toleft ? -reach : reach));
+            const uint16_t dash_ms = user.get_attackdelay(1);
+            rush_push_speed = dash_ms > 0
+                ? static_cast<double>(reach) * 1000.0 / dash_ms
+                : Constants::MOB_PUSH_SPEED;
+        }
+
         for (const auto &[oid, wait] : order) {
             const auto &vec = result.damage_lines.at(oid);
 
@@ -3292,6 +3425,10 @@ void Combat::extract_effects(const Char &user,
                 effect.attack_id = attack_id;
                 effect.knockback_chance = result.knockback_chance;
                 effect.user.hit_index = static_cast<uint8_t>(i);
+                if (rush_end_x != 0) {
+                    effect.push_target_x = rush_end_x;
+                    effect.push_speed = rush_push_speed;
+                }
                 damage_effects_.emplace(hitdelay, std::move(effect));
 
                 i++;

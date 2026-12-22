@@ -68,6 +68,10 @@ int8_t OtherChar::update(const Physics &physics) {
 
     if (aniend && attacking_) {
         attacking_ = false;
+        // Restore the movement stance now rather than on the next tick's state update: the
+        // look fell back to stand1 when the action ended, and a mounted rider would flash it
+        // for a frame before the riding pose returns.
+        set_state(last_move_.newstate);
     }
 
     return get_layer();

@@ -647,16 +647,18 @@ int8_t Mob::update(const Physics &physics) {
                 break;
             case Stance::HIT:
                 if (pushing_) {
-                    // Slide at the arrow's own speed toward the far end of the shot. Close
-                    // the last pixels at the distance still left instead of overshooting.
+                    // Slide toward the push target; Dragon Pulse moves at the arrow's own
+                    // speed and 突进 at its dash speed. Close the last pixels at the distance
+                    // still left instead of overshooting.
                     const double dx =
                         static_cast<double>(push_target_x_) - phobj_.crnt_x();
                     const double remaining = std::fabs(dx);
 
                     if (remaining > Constants::MOB_PUSH_ARRIVE) {
+                        const double speed = push_speed_ > 0.0
+                            ? push_speed_ : Constants::MOB_PUSH_SPEED;
                         const double step =
-                            std::min(Constants::MOB_PUSH_SPEED,
-                                     remaining / Constants::TICK_SECONDS);
+                            std::min(speed, remaining / Constants::TICK_SECONDS);
                         phobj_.hspeed = (dx > 0.0 ? 1.0 : -1.0) * step;
                     } else {
                         phobj_.hspeed = 0.0;
@@ -862,6 +864,7 @@ int8_t Mob::update(const Physics &physics) {
 void Mob::finish_push() {
     pushing_ = false;
     push_target_x_ = 0;
+    push_speed_ = 0.0;
     phobj_.hspeed = 0.0;
     // Keep the flinch up for its usual short recovery after the slide ends.
     counter_ = Constants::MOB_WANDER_MS - Constants::MOB_HIT_GRACE_MS;
@@ -986,6 +989,7 @@ void Mob::apply_stun(int32_t duration, bool wait_for_explosion, int32_t skillid)
     // A stunned victim no longer travels with the arrow.
     pushing_ = false;
     push_target_x_ = 0;
+    push_speed_ = 0.0;
 
     stun_remaining_ = duration;
     stun_visual_pending_ = wait_for_explosion;
@@ -1046,6 +1050,7 @@ void Mob::apply_freeze(int32_t duration, bool wait_for_damage) {
     // A frozen victim no longer travels with the arrow.
     pushing_ = false;
     push_target_x_ = 0;
+    push_speed_ = 0.0;
 
     // A second freeze on a mob that is already iced only refreshes the status. There is no
     // visible ice to wait for: dropping back to a pending reveal here blinks the tint and the
@@ -1450,6 +1455,7 @@ void Mob::set_control(int8_t mode) {
         phobj_.vforce = 0.0;
         pushing_ = false;
         push_target_x_ = 0;
+        push_speed_ = 0.0;
     }
 }
 
@@ -1778,7 +1784,8 @@ void Mob::apply_damage(int32_t damage,
                        uint8_t knockback,
                        int16_t push_target_x,
                        uint64_t attack_id,
-                       uint8_t knockback_chance) {
+                       uint8_t knockback_chance,
+                       double push_speed) {
     if (!can_receive_hit()) {
         return;
     }
@@ -1863,11 +1870,12 @@ void Mob::apply_damage(int32_t damage,
             animations_.at(Stance::HIT).reset();
         }
 
-        // Dragon Pulse carries the victim down the arrow's line to the far end of the
-        // shot. Hold the flinch open so next_move() cannot end it mid-slide.
+        // Dragon Pulse and 突进 carry the victim along the path to the far end of the reach.
+        // Hold the flinch open so next_move() cannot end it mid-slide.
         if (!same_attack && push_target_x != 0 && can_move_ && !is_frozen()) {
             pushing_ = true;
             push_target_x_ = push_target_x;
+            push_speed_ = push_speed;
             counter_ = 0;
         }
 
@@ -1930,6 +1938,7 @@ void Mob::apply_death() {
     pending_hit_stale_ = 0;
     pushing_ = false;
     push_target_x_ = 0;
+    push_speed_ = 0.0;
     cancel_stun();
     cancel_freeze();
 

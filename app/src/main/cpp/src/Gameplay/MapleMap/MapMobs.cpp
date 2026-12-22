@@ -77,13 +77,47 @@ void MapMobs::remove(int32_t oid, int8_t animation) {
         mobs_.remove(oid);
     }
 
-    damage_by_mob_.erase(oid);
+    if (auto damaged = damage_by_mob_.find(oid); damaged != damage_by_mob_.end()) {
+        // The server broadcasts the kill before settling the loot off the channel thread, so the
+        // drop packets arrive after this ledger entry would already be gone.
+        remember_dead_damage(oid, damaged->second);
+        damage_by_mob_.erase(damaged);
+    }
 }
 
 void MapMobs::clear() {
     mobs_.clear();
     spawn_events_ = {};
     damage_by_mob_.clear();
+    dead_top_damager_.clear();
+}
+
+void MapMobs::remember_dead_damage(int32_t oid,
+                                   const std::unordered_map<int32_t, int64_t> &damage) {
+    const PickupTime now = PickupClock::now();
+
+    for (auto it = dead_top_damager_.begin(); it != dead_top_damager_.end();) {
+        if (now - it->second.second >= DEAD_DAMAGER_TTL) {
+            it = dead_top_damager_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    int32_t top = -1;
+    int64_t best = -1;
+    bool tied = false;
+    for (const auto &[cid, total] : damage) {
+        if (total > best) {
+            best = total;
+            top = cid;
+            tied = false;
+        } else if (total == best) {
+            tied = true;
+        }
+    }
+
+    dead_top_damager_[oid] = { tied ? -1 : top, now };
 }
 
 void MapMobs::note_damage(int32_t oid, int32_t cid, int32_t damage) {
@@ -95,23 +129,25 @@ void MapMobs::note_damage(int32_t oid, int32_t cid, int32_t damage) {
 bool MapMobs::is_top_damager(int32_t oid, int32_t cid) const {
     auto mob = damage_by_mob_.find(oid);
 
-    if (mob == damage_by_mob_.end()) {
-        return false;
-    }
+    if (mob != damage_by_mob_.end()) {
+        auto mine = mob->second.find(cid);
 
-    auto mine = mob->second.find(cid);
-
-    if (mine == mob->second.end()) {
-        return false;
-    }
-
-    for (const auto &[attacker, total] : mob->second) {
-        if (attacker != cid && total >= mine->second) {
+        if (mine == mob->second.end()) {
             return false;
         }
+
+        for (const auto &[attacker, total] : mob->second) {
+            if (attacker != cid && total >= mine->second) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
-    return true;
+    auto dead = dead_top_damager_.find(oid);
+
+    return dead != dead_top_damager_.end() && dead->second.first == cid;
 }
 
 void MapMobs::revoke_control(int32_t oid) {
@@ -143,7 +179,6 @@ void MapMobs::send_movement(int32_t oid,
 void MapMobs::send_attack(AttackResult &result,
                           const Attack &attack,
                           const std::vector<int32_t> &targets,
-                          uint8_t mobcount,
                           int16_t shadow_pct) {
     flush_spawn_events();
     if (attack.skill == SkillId::TAUNT) {
@@ -182,9 +217,10 @@ void MapMobs::send_attack(AttackResult &result,
                 result.first_oid = target;
             }
 
-            if (result.mobcount == mobcount) {
-                result.last_oid = target;
-            }
+            // The targets arrive nearest-first, so the last hit mob is the farthest one. 突进
+            // stops on it: the old guard only wrote this when the hit count matched the skill's
+            // maximum, leaving rush with a garbage oid whenever fewer mobs were struck.
+            result.last_oid = target;
         }
     }
 }
@@ -198,11 +234,12 @@ void MapMobs::apply_damage(int32_t oid,
                            int16_t push_target_x,
                            const HitFlash &flash,
                            uint64_t attack_id,
-                           uint8_t knockback_chance) {
+                           uint8_t knockback_chance,
+                           double push_speed) {
     flush_spawn_events();
     if (auto mob = mobs_.get<Mob>(oid); mob && mob->get().can_receive_hit()) {
         mob->get().apply_damage(damage, toleft, knockback, push_target_x,
-                                attack_id, knockback_chance);
+                                attack_id, knockback_chance, push_speed);
         move.apply_hiteffects(user, *mob, flash);
     }
 }
@@ -223,11 +260,12 @@ void MapMobs::apply_damage_only(int32_t oid,
                                 uint8_t knockback,
                                 int16_t push_target_x,
                                 uint64_t attack_id,
-                                uint8_t knockback_chance) {
+                                uint8_t knockback_chance,
+                                double push_speed) {
     flush_spawn_events();
     if (auto mob = mobs_.get<Mob>(oid); mob && mob->get().can_receive_hit()) {
         mob->get().apply_damage(damage, toleft, knockback, push_target_x,
-                                attack_id, knockback_chance);
+                                attack_id, knockback_chance, push_speed);
     }
 }
 
@@ -325,7 +363,7 @@ int32_t MapMobs::find_colliding(const Rectangle<int16_t> &body) const {
     auto iter =
         std::find_if(mobs_.begin(), mobs_.end(), [&body](auto &mmo) {
             auto mob = create_optional<Mob>(mmo.second.get());
-            return mob && mob->get().is_alive()
+            return mob && mob->get().is_alive() && !mob->get().is_flinching()
                    && mob->get().is_in_range(body);
         });
 

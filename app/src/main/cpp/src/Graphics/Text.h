@@ -41,6 +41,7 @@ public:
         A11M_OUTLINE,
         A13B_OUTLINE,
         A15B_OUTLINE,
+        A12M_OUTLINE,
         NUM_FONTS
     };
 

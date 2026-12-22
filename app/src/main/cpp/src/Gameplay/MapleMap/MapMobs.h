@@ -15,7 +15,9 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <chrono>
 #include <queue>
+#include <unordered_map>
 #include <variant>
 
 #include "../Combat/Attack.h"
@@ -61,7 +63,6 @@ public:
     void send_attack(AttackResult &result,
                      const Attack &attack,
                      const std::vector<int32_t> &targets,
-                     uint8_t mobcount,
                      int16_t shadow_pct);
 
     // Applies damage to a mob. flash places the hit sprite (projectile blows pin it to the
@@ -76,7 +77,8 @@ public:
                       int16_t push_target_x = 0,
                       const HitFlash &flash = {},
                       uint64_t attack_id = 0,
-                      uint8_t knockback_chance = 0);
+                      uint8_t knockback_chance = 0,
+                      double push_speed = 0.0);
 
     // Plays the skill's hit sprite/sound on a mob without damaging or staggering it
     // (挑衅 marks the target instead of hurting it).
@@ -94,7 +96,8 @@ public:
                            uint8_t knockback = 0,
                            int16_t push_target_x = 0,
                            uint64_t attack_id = 0,
-                           uint8_t knockback_chance = 0);
+                           uint8_t knockback_chance = 0,
+                           double push_speed = 0.0);
 
     // Shows the skill's hit sprite alone on a mob (no sound, no damage), starting the
     // animation whose `hitAfter` frame will bring the reaction and numbers later.
@@ -123,7 +126,9 @@ public:
 
     // Whether cid dealt strictly more cumulative damage to this mob than anyone else. The server
     // hands a mob's drops to its highest damager, and in a party the drop packet's owner is the
-    // party id, so this is the only way to tell one's own kills from a party member's.
+    // party id, so this is the only way to tell one's own kills from a party member's. The kill
+    // packet retires the live ledger before the server settles the loot, so the verdict recorded
+    // at death still answers for the drops that arrive afterwards.
     bool is_top_damager(int32_t oid, int32_t cid) const;
 
     // Register/retire one queued damage line, including projectiles stopped by terrain.
@@ -165,8 +170,15 @@ public:
     MapObjects *get_mobs();
 
 private:
+    using PickupClock = std::chrono::steady_clock;
+    using PickupTime = PickupClock::time_point;
+
     // Apply preceding spawns/control changes before later movement or removal packets.
     void flush_spawn_events();
+
+    // Keeps who was the top damager (or -1 on a tie) when the kill packet retires the live ledger.
+    void remember_dead_damage(int32_t oid,
+                              const std::unordered_map<int32_t, int64_t> &damage);
 
     struct ControlRevocation {
         int32_t oid;
@@ -176,5 +188,10 @@ private:
     std::queue<std::variant<MobSpawn, ControlRevocation>> spawn_events_;
 
     std::unordered_map<int32_t, std::unordered_map<int32_t, int64_t>> damage_by_mob_;
+
+    // The server settles loot after broadcasting the kill, so a dead mob's drop packets arrive
+    // once its live ledger entry is gone; these verdicts bridge that gap and expire shortly after.
+    static constexpr auto DEAD_DAMAGER_TTL = std::chrono::seconds(30);
+    std::unordered_map<int32_t, std::pair<int32_t, PickupTime>> dead_top_damager_;
 };
 }  // namespace ms

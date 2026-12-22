@@ -789,37 +789,40 @@ namespace ms {
                 atlas.rlid++;
             }
         } else {
-            if (atlas.border.x() + pw > atlas.width) {
-                // Save the packer's cursor before trying the next row. An overflow has to leave
-                // the atlas exactly as it was: leaving it on a row past the texture hands every
-                // bitmap packed after it in this frame an out-of-range slot, which is sampled as
-                // a transparent glyph - the whole backdrop disappears for the rest of the frame.
-                const GLshort prev_x = atlas.border.x();
-                const GLshort prev_y = atlas.border.y();
-                const Range<GLshort> prev_range = atlas.y_range;
+            const Point<GLshort> saved_border = atlas.border;
+            const Range<GLshort> saved_range = atlas.y_range;
 
+            // An overflow has to leave the atlas exactly as it was: leaving it on a row past the
+            // texture hands every bitmap packed after it in this frame an out-of-range slot,
+            // which is sampled as a transparent glyph - the whole backdrop disappears for the
+            // rest of the frame.
+            auto no_space = [&]() -> const Offset & {
+                atlas.border = saved_border;
+                atlas.y_range = saved_range;
+
+                // Rewinding the atlas here would overwrite the texels of quads already batched
+                // for this frame. The background animation is drawn first, so it was the
+                // clearest victim: one picture sampled a stale slot and looked as though the
+                // animation had started over. Remember the overflow and reclaim at the start
+                // of the next frame instead; this bitmap sits out the rest of this one.
+                if (preloading_) {
+                    // A set larger than one atlas cannot be made resident by retrying it.
+                    // Keep successful warmups; do not queue a reclaim that destroys them on
+                    // the first visible frame, or poison this bitmap's future draw offset.
+                    ++preload_capacity_misses_;
+                    return null_offset_;
+                }
+                atlas.overflow_pending = true;
+
+                return atlas.offsets.emplace(id, null_offset_).first->second;
+            };
+
+            if (atlas.border.x() + pw > atlas.width) {
                 atlas.border.set_x(0);
                 atlas.border.shift_y(atlas.y_range.second());
 
                 if (atlas.border.y() + ph > atlas.height) {
-                    atlas.border = Point<GLshort>(prev_x, prev_y);
-                    atlas.y_range = prev_range;
-
-                    // Rewinding the atlas here would overwrite the texels of quads already batched
-                    // for this frame. The background animation is drawn first, so it was the
-                    // clearest victim: one picture sampled a stale slot and looked as though the
-                    // animation had started over. Remember the overflow and reclaim at the start
-                    // of the next frame instead; this bitmap sits out the rest of this one.
-                    if (preloading_) {
-                        // A set larger than one atlas cannot be made resident by retrying it.
-                        // Keep successful warmups; do not queue a reclaim that destroys them on
-                        // the first visible frame, or poison this bitmap's future draw offset.
-                        ++preload_capacity_misses_;
-                        return null_offset_;
-                    }
-                    atlas.overflow_pending = true;
-
-                    return atlas.offsets.emplace(id, null_offset_).first->second;
+                    return no_space();
                 }
 
                 atlas.y_range = Range<GLshort>();
@@ -831,6 +834,15 @@ namespace ms {
             atlas.border.shift_x(pw);
 
             if (ph > atlas.y_range.second()) {
+                // A sprite taller than the rest of its row stretches the row downward. It still
+                // has to end inside the atlas: without this check a row started by a small
+                // sprite passes the new-row test, and the taller one is uploaded past the bottom
+                // edge, where GL drops it silently and the cached offset keeps it invisible for
+                // good. No later row could fit it either, since every later row starts lower.
+                if (y + ph > atlas.height) {
+                    return no_space();
+                }
+
                 if (x >= MINLOSIZE && ph - atlas.y_range.second() >= MINLOSIZE) {
                     atlas.leftovers.add(atlas.rlid,
                                         Leftover(0,

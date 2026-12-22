@@ -25,6 +25,7 @@
 #include <utility>
 #include <vector>
 
+#include "../Audio/Audio.h"
 #include "../Character/Player.h"
 #include "../Configuration.h"
 #include "../Constants.h"
@@ -2318,8 +2319,10 @@ namespace ms {
 
         if (!visible_) {
             release_inputs();
+            Sound(Sound::Name::MENU_DOWN).play();
         } else {
             update();
+            Sound(Sound::Name::MENU_UP).play();
         }
 
         save_style();

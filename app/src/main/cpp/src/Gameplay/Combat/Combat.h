@@ -138,6 +138,9 @@ private:
         // Second stage of a hit whose animation has a `hitAfter` impact frame: the hit
         // sprite already started, and this pass lands the reaction, sound and number.
         bool reaction_only = false;
+        // Push slide speed in px/s; 0 uses the default MOB_PUSH_SPEED (Dragon Pulse's arrow
+        // speed). 突进 passes its own dash speed so the victims travel with the caster.
+        double push_speed = 0.0;
     };
 
     struct Explosion {
@@ -348,12 +351,18 @@ private:
                                       uint8_t objcount,
                                       bool use_mobs) const;
 
+    // 突进 (11006): every mob standing on the platform stretch the dash crosses, sampled
+    // against the ground along the path instead of a flat rectangle at the cast height.
+    std::vector<int32_t> find_rush_targets(MapObjects *objs,
+                                           const Attack &attack,
+                                           Point<int16_t> origin) const;
+
     void apply_use_movement(const SpecialMove &move);
 
     void apply_result_movement(const SpecialMove &move,
                                const AttackResult &result);
 
-    void apply_rush(const AttackResult &result);
+    void apply_rush(const SpecialMove &move, const AttackResult &result);
 
     void apply_bullet_effect(const BulletEffect &effect);
 

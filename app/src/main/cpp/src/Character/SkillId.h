@@ -467,6 +467,11 @@ constexpr bool bomb_requires_ground(int32_t id) {
     return id == 5201002;
 }
 
+// 突进 (11006) is a grounded dash: it only exists while standing on a platform.
+constexpr bool rush_requires_ground(int32_t id) {
+    return id == RUSH_HERO;
+}
+
 constexpr bool bow_has_minimum_range(int32_t id) {
     switch (id) {
         case 0:

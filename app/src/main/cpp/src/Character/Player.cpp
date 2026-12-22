@@ -53,6 +53,10 @@ auto fn_use_chair = [](auto&&... args) {
 
 constexpr int16_t OAK_BARREL_MORPH_START_FRAME = 2;
 
+// 突进 stops when the leftover distance is within this many pixels: the capped last tick ends
+// slightly short of the target because ground friction slows it before the move is integrated.
+constexpr double RUSH_STOP_EPS = 0.5;
+
 const Animation &oak_barrel_affected_animation() {
     static const Animation affected =
         Animation(img::wz::skill["510.img"]["skill"]["5101007"]["affected"]);
@@ -194,6 +198,7 @@ void Player::respawn(Point<int16_t> pos,
     wings_airborne_ = false;
     wings_finish_playing_ = false;
     backstep_after_move_ = false;
+    rushing_ = false;
 
     if (wings_loop_channel_ != 0) {
         Sound::stop_channel(wings_loop_channel_);
@@ -401,6 +406,28 @@ int8_t Player::update(const Physics &physics) {
                 ? static_cast<double>(get_buff_value(Buffstat::Id::WINGS))
                 : 0.0;
 
+        // 突进 (11006): cap the tick that would carry the dash past its target so the body
+        // lands on it instead of overshooting. Capping before physics keeps the move on the
+        // foothold - update_fh follows a slope at the actual x - whereas shifting x back after
+        // the fact leaves y off the surface (falling through a downhill, hopping on an uphill).
+        if (rushing_) {
+            const double remaining = rush_target_x_ - phobj_.crnt_x();
+            const bool ahead = rush_to_right_ ? remaining > 0.0 : remaining < 0.0;
+
+            if (!ahead || phobj_.hspeed == 0.0) {
+                phobj_.hspeed = 0.0;
+                phobj_.clear_flag(PhysicsObject::Flag::TURN_AT_EDGES);
+                rushing_ = false;
+            } else {
+                const double step =
+                    std::abs(phobj_.hspeed) * Constants::TICK_SECONDS;
+
+                if (step >= std::abs(remaining)) {
+                    phobj_.hspeed = remaining / Constants::TICK_SECONDS;
+                }
+            }
+        }
+
         physics.move_object(phobj_);
 
         if (backstep_after_move_) {
@@ -408,6 +435,23 @@ int8_t Player::update(const Physics &physics) {
             // The whole recoil distance is covered in this one update; the speed that
             // carried it must not keep the body sliding in the ticks that follow.
             phobj_.hspeed = 0.0;
+        }
+
+        if (rushing_) {
+            const bool moving_to_target =
+                rush_to_right_ ? phobj_.hspeed > 0.0 : phobj_.hspeed < 0.0;
+            const double remaining = rush_target_x_ - phobj_.crnt_x();
+            const bool arrived = rush_to_right_ ? remaining <= RUSH_STOP_EPS
+                                                : remaining >= -RUSH_STOP_EPS;
+
+            if (!phobj_.onground || !moving_to_target || arrived) {
+                // A wall, the platform edge, a knockback or the target itself ends the dash.
+                // Clear the speed even when the ground was lost (an overshoot past a platform
+                // end used to keep it), or the body flies on to the screen edge.
+                phobj_.hspeed = 0.0;
+                phobj_.clear_flag(PhysicsObject::Flag::TURN_AT_EDGES);
+                rushing_ = false;
+            }
         }
 
         // 二段跳 hands its one airborne reuse back once the feet are down again.
@@ -662,6 +706,12 @@ SpecialMove::ForbidReason Player::can_use(const SpecialMove &move, bool ignore_p
         return SpecialMove::ForbidReason::FBR_OTHER;
     }
 
+    if (move.is_skill() && SkillId::rush_requires_ground(move.get_id())
+        && (!phobj_.onground || phobj_.vforce < 0.0)) {
+        // 突进 (11006) only dashes along the ground, so it refuses an airborne cast.
+        return SpecialMove::ForbidReason::FBR_OTHER;
+    }
+
     if (move.is_attack()
         && (weapon == Weapon::BOW || weapon == Weapon::CROSSBOW)
         && SkillId::bow_requires_ground(move.get_id())
@@ -788,12 +838,22 @@ Attack Player::prepare_attack(int32_t skill_id, bool close) const {
     return attack;
 }
 
-void Player::rush(double targetx) {
-    if (phobj_.onground) {
-        uint16_t delay = get_attackdelay(1);
-        phobj_.movexuntil(targetx, delay);
-        phobj_.set_flag(PhysicsObject::Flag::TURN_AT_EDGES);
+void Player::rush(int32_t distance_px) {
+    if (!phobj_.onground || distance_px <= 0) {
+        return;
     }
+
+    uint16_t delay = get_attackdelay(1);
+
+    if (delay == 0) {
+        return;
+    }
+
+    rush_target_x_ = phobj_.crnt_x() + (facing_right_ ? distance_px : -distance_px);
+    rush_to_right_ = facing_right_;
+    phobj_.movexuntil(rush_target_x_, delay);
+    phobj_.set_flag(PhysicsObject::Flag::TURN_AT_EDGES);
+    rushing_ = true;
 }
 
 void Player::backstep(int32_t distance_px) {
@@ -942,6 +1002,15 @@ MobAttackResult Player::damage(const MobAttack &attack) {
         const double airtime = 2.0 * rise / gravity;
         const double shove
             = Constants::PLAYER_KNOCKBACK_DISTANCE / airtime * (fromleft ? -1.0 : 1.0);
+
+        if (rushing_) {
+            // Being struck ends the 突进 dash before the shove is computed: the dash speed is
+            // thousands of px/s, and carrying it into the knockback flew the body across the
+            // screen. Its edge flag must not clip the hop either.
+            rushing_ = false;
+            phobj_.clear_flag(PhysicsObject::Flag::TURN_AT_EDGES);
+            phobj_.hspeed = 0.0;
+        }
 
         // The shove is added to the speed the character is already going at rather than put in its
         // place, so running into a blow and standing there for it are two different hops: struck from

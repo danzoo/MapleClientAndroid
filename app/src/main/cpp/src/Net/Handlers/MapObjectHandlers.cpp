@@ -1242,8 +1242,8 @@ void DropLootHandler::handle(InPacket &recv) const {
 
     // The meso-magnet buff collects a mob's mesos without a manual grab, but only the killer's:
     // the server hands drops to the mob's highest damager, and in a party the owner field is the
-    // party id, so attribution falls back to the client's own damage ledger. Mesos the player
-    // threw down are never collected this way.
+    // party id, so attribution falls back to the client's own damage ledger. The server settles
+    // the loot after the kill packet, so MapMobs keeps the death verdict for those late drops.
     int32_t playercid = Stage::get().get_player().get_oid();
     bool autocollect = meso && !playerdrop
         && (owner == playercid

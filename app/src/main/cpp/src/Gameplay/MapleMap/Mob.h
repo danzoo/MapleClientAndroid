@@ -129,14 +129,16 @@ public:
 
     // Apply damage to the mob. knockback is the swung weapon's img value (0 when it has none).
     // knockback_chance is a percent chance to force knockback past the `pushed` threshold.
-    // push_target_x is set by Dragon Pulse: the victim slides along the arrow to that world x.
+    // push_target_x is set by Dragon Pulse and 突进: the victim slides to that world x until it
+    // arrives or is blocked; push_speed overrides the default slide speed when non-zero.
     // attack_id is shared by all lines of one attack so only its first blow knocks back.
     void apply_damage(int32_t damage,
                       bool toleft,
                       uint8_t knockback = 0,
                       int16_t push_target_x = 0,
                       uint64_t attack_id = 0,
-                      uint8_t knockback_chance = 0);
+                      uint8_t knockback_chance = 0,
+                      double push_speed = 0.0);
 
     // Register each queued damage line once, then retire it on arrival or obstruction.
     // Tokens belong to this mob instance, so old effects cannot hit a replacement with the same oid.
@@ -169,6 +171,10 @@ public:
 
     // Check if this mob is still alive.
     bool is_alive() const;
+
+    // The HIT pose is the stagger window: a flinching mob deals no touch damage, which is
+    // what lets 突进 push the mobs it struck without being knocked out of the dash.
+    bool is_flinching() const { return stance_ == Stance::HIT; }
 
     // A reported death may still be waiting for local hits; DIE/fade/inactive mobs accept none.
     bool can_receive_hit() const;
@@ -507,8 +513,10 @@ private:
     std::unordered_set<uint64_t> pending_hits_;
     // Dragon Pulse's carried victim: the mob stays in HIT and slides at the arrow's speed
     // toward push_target_x_ (the far end of the shot) until it arrives or is blocked.
+    // 突进 sets a per-cast speed so the victims move together with the caster.
     bool pushing_ = false;
     int16_t push_target_x_ = 0;
+    double push_speed_ = 0.0;
     // The attack whose flinch already knocked this mob back; its later damage lines must
     // not slide it again. Attack ids are globally unique, so no reset is needed.
     uint64_t last_knockback_attack_ = 0;

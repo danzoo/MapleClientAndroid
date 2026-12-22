@@ -495,27 +495,33 @@ bool Char::update(const Physics &physics, float speed) {
 
     after_image_.update(look_.get_frame(), stancespeed);
 
-    // A mounted rider keeps its standing pose while walking or lying down (see body_stance),
-    // so the look no longer reports the stance the mount picks its own action from and the
-    // mount would tread in place under a moving rider or stand under a lying one. It is
-    // handed the stance the look would have carried were the body striding or lying. A swing
-    // owns the pose, and then the mount follows the look as it always has.
+    // A mounted rider shows the riding pose (body "fly", see body_stance) in every movement
+    // state, so the look's stance no longer names the action the mount should play: it would
+    // hover under a striding rider or under a lying one. While no body action owns the pose,
+    // hand the mount the stance the movement state asks for (walk1 under a walking rider,
+    // prone under a lying one, jump in the air). A swing owns the pose, and then the mount
+    // follows the look as it always has.
     const bool pose_held_by_mount =
-        mount_.is_drawable() && !attacking_
-        && (state_ == State::WALK || state_ == State::PRONE);
+        mount_.is_drawable() && !attacking_ && look_.get_action().empty()
+        && body_stance(state_) != Stance::by_state(state_);
 
-    // The distance-based rate paces a stride. The rider's pose is a stand now, so that rate
-    // belongs to the mount alone; advanced by it, the idle breathing would speed up with the
-    // mount's own speed instead of with the clock.
+    // The distance-based rate paces a stride. The rider's pose is the riding idle now, so
+    // that rate belongs to the mount alone; advanced by it, the riding loop would speed up
+    // with the mount's own speed instead of with the clock.
     const uint16_t look_speed =
         pose_held_by_mount ? Constants::TIMESTEP : stancespeed;
 
     bool aniend = look_.update(look_speed);
 
     // Read after the update, as the mount always has: the look may have finished an action and
-    // settled back to a stance during this tick.
+    // settled back to a stance during this tick. The action is checked again so a rider whose
+    // swing just ended hands the mount its movement stance on the same tick instead of a
+    // one-tick stand1 that would restart the mount animation.
+    const bool mount_owns_stance =
+        mount_.is_drawable() && look_.get_action().empty()
+        && body_stance(state_) != Stance::by_state(state_);
     const Stance::Id stride =
-        pose_held_by_mount
+        mount_owns_stance
             ? look_.get_equips().adjust_stance(Stance::by_state(state_))
             : look_.get_stance();
 
@@ -976,13 +982,22 @@ void Char::set_state(State st) {
 }
 
 Stance::Id Char::body_stance(State st) const {
-    // A mounted rider does not stride or lie down: the walk cycle and the prone pose belong
-    // to the mount, so those states hold the body in its standing pose. The test is on the
-    // artwork rather than on the item, so a mount with no archive to draw falls back to the
-    // ordinary walk or prone instead of sliding a standing figure across the ground.
-    if (mount_.is_drawable()
-        && (st == State::WALK || st == State::PRONE)) {
-        return Stance::Id::STAND1;
+    // A mounted rider holds the riding pose (body "fly": leaning forward with both fists out
+    // front) in every movement state; the walk cycle, the jump and the prone pose belong to
+    // the mount. Climbing keeps the rope/ladder art, which faces the wall like the mount's
+    // own climb frames. The test is on the artwork rather than on the item, so a mount with
+    // no archive to draw falls back to the ordinary stance instead of flying the figure
+    // across the ground.
+    if (mount_.is_drawable()) {
+        switch (st) {
+            case State::LADDER:
+            case State::ROPE:
+            case State::DIED:
+            case State::SIT:
+                break;
+            default:
+                return Stance::Id::FLY;
+        }
     }
 
     return Stance::by_state(st);
@@ -1131,11 +1146,13 @@ void Char::set_mount(int32_t itemid, bool fade_in) {
     mount_dismiss_ms_ = 0;
     mount_dismiss_pending_ = false;
     mount_.set(itemid);
-    // A mounted rider holds its seat instead of playing the idle stand's breathing frames;
-    // the mount's own animation supplies the motion.
+    // A mounted rider holds the riding pose on its first frame instead of playing the
+    // stance's own frames; the mount's own animation supplies the motion.
     look_.set_stand_still(mount_.is_drawable());
+    // The horse rider's fists are out front; the equipped weapon would hang across the mount.
+    look_.set_weapon_hidden(mount_.is_drawable());
     // The battleship plays every cast action itself (cannon, torpedo, fireburner, ...), so
-    // its rider stays in the seated stand pose while the action clock runs for timing.
+    // its rider stays in the riding pose while the action clock runs for timing.
     look_.set_pose_pinned(mount_.is_drawable()
                           && mount_.get_itemid() == SkillId::BATTLE_SHIP_ITEM);
     // Mounting or dismounting mid-walk leaves the state unchanged, so the pose of a mounted
@@ -1154,6 +1171,7 @@ void Char::clear_mount() {
     mount_dismiss_ms_ = 0;
     mount_dismiss_pending_ = false;
     look_.set_stand_still(false);
+    look_.set_weapon_hidden(false);
     look_.set_pose_pinned(false);
     look_.set_stance(body_stance(state_));
 }

@@ -81,12 +81,15 @@ public:
 
     void set_stance(Stance::Id stance);
 
-    // Hold the idle stand on its first frame instead of breathing through its
-    // frames. A mounted rider's motion comes from the mount, so Char pauses the
-    // rider's breathing while riding.
+    // Hold the stance on its first frame instead of stepping through its frames. A mounted
+    // rider's motion comes from the mount, so Char pauses the riding pose while riding.
     void set_stand_still(bool still);
 
-    // Show the rider in its seated stand pose even while an action clock runs.
+    // Hide the equipped weapon. The rider's fists are out front in the riding pose, so the
+    // weapon would otherwise hang across the mount.
+    void set_weapon_hidden(bool hidden);
+
+    // Show the rider in the riding pose ("fly") even while an action clock runs.
     // The battleship plays every cast action itself, so the rider's body stays
     // still while the internal action timing keeps driving attack delays and the
     // ship's matching action.
@@ -167,6 +170,7 @@ private:
     int8_t stand_step_ = 1;
     bool stand_still_ = false;
     bool pose_pinned_ = false;
+    bool weapon_hidden_ = false;
     bool loop_action_ = false;
 
     Nominal<Expression::Id> expression_;

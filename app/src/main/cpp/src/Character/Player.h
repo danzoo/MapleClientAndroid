@@ -124,8 +124,9 @@ public:
     // close selects a bow/crossbow swing before its action is chosen.
     Attack prepare_attack(int32_t skill_id, bool close = false) const;
 
-    // Execute a rush movement
-    void rush(double targetx);
+    // 突进 (11006): dash a fixed distance in the facing direction, stopping at a wall/platform
+    // edge or on the skill's natural finish without overshooting on slopes.
+    void rush(int32_t distance_px);
 
     // 回马 (5101002): the backward recoil on the strike frame. Covers the whole distance
     // in one tick opposite the facing direction, stopping at platform edges and walls.
@@ -380,6 +381,13 @@ private:
     // 回马 (5101002): the one-tick backward displacement still needs its speed cleared
     // once this update's physics has carried it, or the body keeps sliding with it.
     bool backstep_after_move_ = false;
+
+    // 突进 (11006): the dash destination and travel direction. movexuntil alone only sets
+    // the speed; without capping the last tick the body overshoots the mob, and clamping the
+    // x afterwards on a slope leaves y off the foothold.
+    bool rushing_ = false;
+    bool rush_to_right_ = true;
+    double rush_target_x_ = 0.0;
 
     // Placement prone (投弹攻击): how much longer the cast keeps the character lying down,
     // and whether the prone state currently on screen is this forced one.

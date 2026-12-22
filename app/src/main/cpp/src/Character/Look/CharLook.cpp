@@ -64,6 +64,7 @@ namespace ms {
         st_elapsed_ = 0;
         stand_step_ = 1;
         stand_still_ = false;
+        weapon_hidden_ = false;
 
         set_expression(Expression::Id::DEFAULT);
         exp_frame_.set(0);
@@ -264,17 +265,19 @@ namespace ms {
                          Clothing::Layer::SHIELD_OVER_HAIR,
                          interframe,
                          args);
-            equips_.draw(EquipSlot::Id::WEAPON,
-                         interstance,
-                         Clothing::Layer::BACK_WEAPON,
-                         interframe,
-                         args);
+            if (!weapon_hidden_) {
+                equips_.draw(EquipSlot::Id::WEAPON,
+                             interstance,
+                             Clothing::Layer::BACK_WEAPON,
+                             interframe,
+                             args);
+            }
         } else {
             const bool alert_shield =
                 interstance == Stance::Id::ALERT
                 && equips_.get_equip(EquipSlot::Id::SHIELD) != 0;
             auto draw_weapon = [&](Clothing::Layer layer) {
-                if (!alert_shield) {
+                if (!alert_shield && !weapon_hidden_) {
                     equips_.draw(EquipSlot::Id::WEAPON,
                                  interstance,
                                  layer,
@@ -532,7 +535,7 @@ namespace ms {
                          interframe,
                          args);
 
-            if (alert_shield) {
+            if (alert_shield && !weapon_hidden_) {
                 equips_.draw(EquipSlot::Id::WEAPON,
                              interstance,
                              Clothing::Layer::WEAPON_OVER_SHIELD,
@@ -594,7 +597,7 @@ namespace ms {
         }
 
         Stance::Id interstance = pose_pinned_
-                                     ? Stance::Id::STAND1
+                                     ? Stance::Id::FLY
                                      : stance_.get(alpha);
         Expression::Id interexpression = expression_.get(alpha);
         uint8_t interframe = pose_pinned_ ? 0 : st_frame_.get(alpha);
@@ -680,7 +683,8 @@ namespace ms {
             const Stance::Id st = stance_.get();
             const bool hold_stand =
                     stand_still_
-                    && (st == Stance::Id::STAND1 || st == Stance::Id::STAND2);
+                    && (st == Stance::Id::STAND1 || st == Stance::Id::STAND2
+                        || st == Stance::Id::FLY);
 
             if (hold_stand) {
                 stance_.normalize();
@@ -938,6 +942,10 @@ namespace ms {
         pose_pinned_ = pinned;
     }
 
+    void CharLook::set_weapon_hidden(bool hidden) {
+        weapon_hidden_ = hidden;
+    }
+
     void CharLook::set_stand_still(bool still) {
         if (stand_still_ == still) {
             return;
@@ -946,7 +954,8 @@ namespace ms {
         stand_still_ = still;
 
         if (still
-            && (stance_ == Stance::Id::STAND1 || stance_ == Stance::Id::STAND2)) {
+            && (stance_ == Stance::Id::STAND1 || stance_ == Stance::Id::STAND2
+                || stance_ == Stance::Id::FLY)) {
             st_frame_.set(0);
             st_elapsed_ = 0;
             stand_step_ = 1;
@@ -1178,7 +1187,7 @@ namespace ms {
     Point<int16_t> CharLook::get_navel() const {
         Point<int16_t> navel;
         if (pose_pinned_) {
-            navel = draw_info_.get_body_position(Stance::Id::STAND1, 0);
+            navel = draw_info_.get_body_position(Stance::Id::FLY, 0);
         } else {
             navel = draw_info_.get_body_position(stance_.get(), st_frame_.get());
         }

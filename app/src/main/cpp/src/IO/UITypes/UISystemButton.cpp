@@ -182,6 +182,18 @@ namespace ms {
 
         uint16_t buttonid = 0;
         if (button_at(cursorpos, buttonid)) {
+            // Closing plays the window's close sound, so the press must not add the generic
+            // button click on top of it.
+            if (buttonid == Buttons::CLOSE_WINDOW) {
+                if (!clicked) {
+                    return Cursor::State::CAN_CLICK;
+                }
+
+                close();
+
+                return Cursor::State::IDLE;
+            }
+
             return UIElement::send_cursor(clicked, cursorpos);
         }
 
@@ -216,7 +228,6 @@ namespace ms {
         }
 
         if (entry->kind == Kind::CLOSE) {
-            Sound(Sound::Name::BUTTON_CLICK).play();
             close();
 
             return Cursor::State::CLICKING;
@@ -249,6 +260,10 @@ namespace ms {
     }
 
     void UISystemButton::close() {
+        if (is_active()) {
+            Sound(Sound::Name::MENU_DOWN).play();
+        }
+
         deactivate();
     }
 

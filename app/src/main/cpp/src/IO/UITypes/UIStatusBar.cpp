@@ -683,11 +683,17 @@ Button::State UIStatusBar::button_pressed(uint16_t id) {
         case Buttons::BT_CHARACTER: toggle_character(); break;
         case Buttons::BT_COMMUNITY: toggle_community(); break;
         case Buttons::BT_EVENT: toggle_event(); break;
-        case Buttons::BT_SYSTEM_BUTTONS:
+        case Buttons::BT_SYSTEM_BUTTONS: {
+            const bool created = !UI::get().get_element<UISystemButton>();
+
             UI::get().emplace<UISystemButton>();
 
+            if (created) {
+                Sound(Sound::Name::MENU_UP).play();
+            }
+
             remove_menus();
-            break;
+        } break;
         case Buttons::BT_FOLD_QS: toggle_qs(false); break;
         case Buttons::BT_EXTEND_QS: toggle_qs(true); break;
         case Buttons::BT_MENU_QUEST:
@@ -1246,6 +1252,20 @@ Cursor::State UIStatusBar::send_cursor(bool clicked,
 
             return Cursor::State::CLICKING;
         }
+    }
+
+    // The system-button window answers a press with the window's own open/close sound rather
+    // than the generic button click, the same single sound a quick-slot toggle of a window plays.
+    uint16_t buttonid = 0;
+    if (button_at(cursorpos, buttonid)
+        && buttonid == Buttons::BT_SYSTEM_BUTTONS) {
+        if (!clicked) {
+            return Cursor::State::CAN_CLICK;
+        }
+
+        buttons_[buttonid]->set_state(button_pressed(buttonid));
+
+        return Cursor::State::IDLE;
     }
 
     return UIElement::send_cursor(clicked, cursorpos);
