@@ -9,14 +9,14 @@ OpenMapleClient is a custom, made-from-scratch game client.
 # How To Play
 1. Download required NX files from [NXFiles].
 2. Install Client APK on your Android phone.
-3. Copy all nxfiles to location /storage/emulated/0/Android/data/com.OpenMapleClient/files using file manager app like Root Explorer.
+3. Copy all nxfiles to location /storage/emulated/0/Android/data/com.Mushtopia/files using file manager app like Root Explorer.
 4. Launch A Server either on PC or on Android using servers mentioned Above.
 5. Launch Client and specify hostip to connect to server.
 6. Play!
 
 # Server address (`hostip.txt`)
 
-Create a plain-text file named `hostip.txt` in `/storage/emulated/0/Android/data/com.OpenMapleClient/files`.
+Create a plain-text file named `hostip.txt` in `/storage/emulated/0/Android/data/com.Mushtopia/files`.
 It contains a single line - the address of the login server. IPv4, IPv6 and hostnames all work:
 
 ```

@@ -13,7 +13,7 @@ Data 里没有对应文件就明确报错提示先做三份同步，不再静默
 --prune 仅在全量增量模式生效：设备上有、resources/Data 里已删的 .img 会一并从设备删除
 （镜像删除，用于删图后清掉设备残留），会先逐条打印再删；不加该参数则只报数量不动手。
 
-设备落点固定为 /sdcard/Android/data/com.OpenMapleClient/files/Data/<相对路径>，
+设备落点固定为 /sdcard/Android/data/com.Mushtopia/files/Data/<相对路径>，
 和 resources/Data 目录结构一一对应。推送一律走 /data/local/tmp 中转再 cp+chmod 666：
 直接 adb push 覆盖已存在文件会 remote fchown failed 并把目标删掉。同步后回读设备 md5 校验。
 
@@ -33,7 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 ADB = r"D:/AndroidDependency/Sdk/platform-tools/adb.exe"
 DATA = r"F:/Code/MapleAndroid/MapleClientAndroid/resources/Data"
-DEV_ROOT = "/sdcard/Android/data/com.OpenMapleClient/files/Data"
+DEV_ROOT = "/sdcard/Android/data/com.Mushtopia/files/Data"
 HEX = set("0123456789abcdef")
 
 if not os.path.exists(ADB):

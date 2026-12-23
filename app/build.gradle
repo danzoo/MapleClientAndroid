@@ -6,7 +6,7 @@ def noDataResources = project.hasProperty('noDataResources')
 android {
     compileSdk 31
     defaultConfig {
-        applicationId "com.OpenMapleClient"
+        applicationId "com.Mushtopia"
         minSdkVersion 31
         targetSdkVersion 31
         versionCode 1
