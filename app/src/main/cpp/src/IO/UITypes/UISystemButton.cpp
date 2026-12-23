@@ -23,6 +23,7 @@
 #include "../Components/SystemButtonStyle.h"
 #include "../QuickSlots.h"
 #include "../UI.h"
+#include "../VirtualGamepad.h"
 #include "../Window.h"
 
 namespace ms {
@@ -36,6 +37,7 @@ namespace ms {
             (kCellSize - kButtonSize) / 2,
             (kCellSize - kButtonSize) / 2);
         constexpr int16_t kVisibleRows = 6;
+        constexpr int16_t kGridColumns = 7;
         constexpr Point<int16_t> kSliderPos(262, 24);
         constexpr int16_t kSliderBottom = 222;
 
@@ -61,7 +63,7 @@ namespace ms {
                                     Text::Alignment::CENTER,
                                     Color::Name::YELLOW,
                                     Color::Name::BLACK);
-        title_.change_text("System");
+        title_.change_text("SYSTEM");
 
         img::node close = img::wz::ui["Basic.img"]["BtClose3"];
         buttons_[Buttons::CLOSE_WINDOW] = std::make_unique<MapleButton>(
@@ -76,35 +78,55 @@ namespace ms {
         };
 
         const Spec specs[] = {
-            { Kind::FACE, Action::FACE1, 0, 0 },
-            { Kind::FACE, Action::FACE2, 0, 1 },
-            { Kind::FACE, Action::FACE3, 0, 2 },
-            { Kind::FACE, Action::FACE4, 0, 3 },
-            { Kind::FACE, Action::FACE5, 0, 4 },
-            { Kind::FACE, Action::FACE6, 0, 5 },
-            { Kind::FACE, Action::FACE7, 0, 6 },
-            { Kind::TEXT, Action::ITEMS, 1, 0 },
-            { Kind::TEXT, Action::STATS, 1, 1 },
-            { Kind::TEXT, Action::EQUIPMENT, 1, 2 },
-            { Kind::TEXT, Action::SKILLS, 1, 3 },
-            { Kind::TEXT, Action::JUMP, 1, 4 },
-            { Kind::TEXT, Action::ATTACK, 1, 5 },
-            { Kind::TEXT, Action::PICKUP, 1, 6 },
-            { Kind::TEXT, Action::MAIN_MENU, 2, 0 },
-            { Kind::TEXT, Action::FRIENDS, 2, 1 },
-            { Kind::TEXT, Action::PARTY, 2, 2 },
-            { Kind::TEXT, Action::GUILD, 2, 3 },
-            { Kind::TEXT, Action::UP, 3, 0 },
-            { Kind::TEXT, Action::DOWN, 3, 1 },
-            { Kind::TEXT, Action::LEFT, 3, 2 },
-            { Kind::TEXT, Action::RIGHT, 3, 3 },
-            { Kind::TEXT, Action::SAY, 4, 0 },
-            { Kind::TEXT, Action::FRIENDS_CHAT, 4, 1 },
-            { Kind::TEXT, Action::PARTY_CHAT, 4, 2 },
-            { Kind::TEXT, Action::GUILD_CHAT, 4, 3 },
-            { Kind::TEXT, Action::ALLIANCE_CHAT, 4, 4 },
-            { Kind::TEXT, Action::WHISPER, 4, 5 },
-            { Kind::CLOSE, Action::ESCAPE, 5, 6 },
+            {Kind::FACE, Action::FACE1, 0, 0},
+            {Kind::FACE, Action::FACE2, 0, 1},
+            {Kind::FACE, Action::FACE3, 0, 2},
+            {Kind::FACE, Action::FACE4, 0, 3},
+            {Kind::FACE, Action::FACE5, 0, 4},
+            {Kind::FACE, Action::FACE6, 0, 5},
+            {Kind::FACE, Action::FACE7, 0, 6},
+            {Kind::FACE, Action::FACE8, 1, 0},
+            {Kind::FACE, Action::FACE9, 1, 1},
+            {Kind::FACE, Action::FACE10, 1, 2},
+            {Kind::FACE, Action::FACE11, 1, 3},
+            {Kind::FACE, Action::FACE12, 1, 4},
+            {Kind::FACE, Action::FACE13, 1, 5},
+            {Kind::FACE, Action::FACE14, 1, 6},
+            {Kind::FACE, Action::FACE15, 2, 0},
+            {Kind::FACE, Action::FACE16, 2, 1},
+            {Kind::FACE, Action::FACE17, 2, 2},
+            {Kind::FACE, Action::FACE18, 2, 3},
+            {Kind::FACE, Action::FACE19, 2, 4},
+            {Kind::FACE, Action::FACE20, 2, 5},
+            {Kind::FACE, Action::FACE21, 2, 6},
+            {Kind::FACE, Action::FACE22, 3, 0},
+            {Kind::TEXT, Action::UP, 3, 1},
+            {Kind::TEXT, Action::DOWN, 3, 2},
+            {Kind::TEXT, Action::LEFT, 3, 3},
+            {Kind::TEXT, Action::RIGHT, 3, 4},
+            {Kind::TEXT, Action::MAIN_MENU, 3, 5},
+            {Kind::CLOSE, Action::ESCAPE, 3, 6},
+
+            {Kind::TEXT, Action::ITEMS, 4, 0},
+            {Kind::TEXT, Action::STATS, 4, 1},
+            {Kind::TEXT, Action::EQUIPMENT, 4, 2},
+            {Kind::TEXT, Action::SKILLS, 4, 3},
+            {Kind::TEXT, Action::JUMP, 4, 4},
+            {Kind::TEXT, Action::ATTACK, 4, 5},
+            {Kind::TEXT, Action::PICKUP, 4, 6},
+
+            {Kind::TEXT, Action::FRIENDS, 5, 0},
+            {Kind::TEXT, Action::PARTY, 5, 1},
+            {Kind::TEXT, Action::GUILD, 5, 2},
+            {Kind::TEXT, Action::CHANGE_CHANNEL, 5, 3},
+            {Kind::TEXT, Action::CHANGE_CHARACTER, 5, 4},
+
+            {Kind::TEXT, Action::SAY, 6, 0},
+            {Kind::TEXT, Action::FRIENDS_CHAT, 6, 1},
+            {Kind::TEXT, Action::PARTY_CHAT, 6, 2},
+            {Kind::TEXT, Action::GUILD_CHAT, 6, 3},
+            {Kind::TEXT, Action::ALLIANCE_CHAT, 6, 4},
+            {Kind::TEXT, Action::WHISPER, 6, 5},
         };
 
         entries_.reserve(sizeof(specs) / sizeof(specs[0]));
@@ -204,12 +226,20 @@ namespace ms {
                 return UIElement::send_cursor(false, cursorpos);
             }
 
+            // While the grid can scroll, a swipe that starts on a cell has to scroll it;
+            // only a hold picks the icon up. While the pad is on screen the cell is a drag
+            // source for it, so a drag picks the icon up instead of scrolling.
+            const Cursor::State drag_state =
+                slider_.isenabled()
+                        && !VirtualGamepad::get().binding_target_active()
+                    ? Cursor::State::CAN_GRAB
+                    : Cursor::State::CAN_DRAG;
+
             if (entry->kind == Kind::CLOSE) {
-                return entry->icon ? Cursor::State::CAN_DRAG
-                                   : Cursor::State::CAN_CLICK;
+                return entry->icon ? drag_state : Cursor::State::CAN_CLICK;
             }
 
-            return Cursor::State::CAN_DRAG;
+            return drag_state;
         }
 
         if (!entry) {
@@ -328,8 +358,24 @@ namespace ms {
         const Rectangle<int16_t> bounds(
             position_, position_ + dimension_);
 
-        if (slider_.isenabled() && slider_.contains(cursorpos - position_)) {
+        if (!bounds.contains(cursorpos)) {
             return false;
+        }
+
+        const Point<int16_t> relative = cursorpos - position_;
+
+        if (slider_.isenabled()) {
+            // Blank cells in a scrollable grid must act as the list itself: a swipe there
+            // scrolls instead of dragging the window. Only the frame around it carries the window.
+            const Rectangle<int16_t> grid(
+                kGridOrigin.x(),
+                kGridOrigin.x() + kGridColumns * kCellPitch.x(),
+                kGridOrigin.y(),
+                kGridOrigin.y() + kVisibleRows * kCellPitch.y());
+
+            if (grid.contains(relative) || slider_.contains(relative)) {
+                return false;
+            }
         }
 
         uint16_t buttonid = 0;
@@ -337,6 +383,6 @@ namespace ms {
             return false;
         }
 
-        return bounds.contains(cursorpos) && !entry_at(cursorpos);
+        return !entry_at(cursorpos);
     }
 }  // namespace ms

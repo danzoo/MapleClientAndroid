@@ -177,6 +177,7 @@ namespace ms {
             {165, 351, true},   // Start
             {392, 243, false},  // L3
             {650, 204, false},  // R3
+            {492, 330, false},  // View
         };
 
         constexpr GamepadConfig::Slot kButtonSlots[VirtualGamepad::BUTTON_COUNT] = {
@@ -196,6 +197,7 @@ namespace ms {
             GamepadConfig::Slot::START,
             GamepadConfig::Slot::LS_PRESS,
             GamepadConfig::Slot::RS_PRESS,
+            GamepadConfig::Slot::DPAD_UP,  // View has its own action, never a slot
         };
 
         constexpr int32_t kButtonCodes[VirtualGamepad::BUTTON_COUNT] = {
@@ -215,14 +217,15 @@ namespace ms {
             GLFMKeyCodeGamepadStart,
             GLFMKeyCodeGamepadLeftStick,
             GLFMKeyCodeGamepadRightStick,
+            0,  // View has its own action, never a key
         };
 
         const char *const kButtonLabels[VirtualGamepad::BUTTON_COUNT] = {
-            "^", ">", "v", "<", "L1", "L2", "R1", "R2", "X", "Y", "A", "B", "Selct", "Start", "L3", "R3",
+            "^", ">", "v", "<", "L1", "L2", "R1", "R2", "X", "Y", "A", "B", "Selct", "Start", "L3", "R3", "View",
         };
 
         const char *const kButtonBadgeLabels[VirtualGamepad::BUTTON_COUNT] = {
-            "^", ">", "v", "<", "L1", "L2", "R1", "R2", "X", "Y", "A", "B", "Selct", "ST", "L3", "R3",
+            "^", ">", "v", "<", "L1", "L2", "R1", "R2", "X", "Y", "A", "B", "Selct", "ST", "L3", "R3", "View",
         };
 
         const char *const kStickDirLabels[4] = { "↑", "→", "↓", "←" };
@@ -252,6 +255,12 @@ namespace ms {
                    || mapping.action == KeyAction::Id::RIGHT;
         }
 
+        bool is_system_mapping(const Keyboard::Mapping &mapping) {
+            return mapping.type == KeyType::Id::MENU
+                   || mapping.type == KeyType::Id::ACTION
+                   || mapping.type == KeyType::Id::FACE;
+        }
+
         const Text::Font kLabelFonts[VirtualGamepad::BUTTON_COUNT] = {
             Text::Font::A22B,  // D-Pad Up
             Text::Font::A22B,  // D-Pad Right
@@ -269,6 +278,7 @@ namespace ms {
             Text::Font::A15B,  // Start
             Text::Font::A22B,  // L3
             Text::Font::A22B,  // R3
+            Text::Font::A15B,  // View
         };
 
         constexpr float kPi = 3.14159265358979323846f;
@@ -641,6 +651,8 @@ namespace ms {
                 return CONTROL_L3;
             case BTN_R3:
                 return CONTROL_R3;
+            case BTN_VIEW:
+                return CONTROL_VIEW;
             default:
                 return static_cast<uint8_t>(button);
         }
@@ -654,11 +666,21 @@ namespace ms {
                 return BTN_L3;
             case CONTROL_R3:
                 return BTN_R3;
+            case CONTROL_VIEW:
+                return BTN_VIEW;
             default:
                 return control >= 0 && control < static_cast<int>(BTN_SELECT) + 1
                            ? control
                            : -1;
         }
+    }
+
+    bool VirtualGamepad::is_bindable_button(int button) {
+        return button >= 0 && button < static_cast<int>(BTN_VIEW);
+    }
+
+    bool VirtualGamepad::is_popup_control(int control) const {
+        return control >= 0 && control < CONTROL_COUNT && control != CONTROL_CLOCK;
     }
 
     int VirtualGamepad::stick_index_for_control(int control) {
@@ -689,6 +711,7 @@ namespace ms {
             "R3",       // CONTROL_R3
             "右摇杆",   // CONTROL_RIGHT_STICK
             "",         // CONTROL_CLOCK
+            "视图",     // CONTROL_VIEW
         };
 
         return control >= 0 && control < CONTROL_COUNT ? kNames[control] : "";
@@ -748,7 +771,8 @@ namespace ms {
         const float radius = stick_dir
                                  ? static_cast<float>(kButtonRadius)
                                  : static_cast<float>(base_control_radius(popup_control_));
-        const bool has_button = button_for_control(popup_control_) >= 0;
+        const int popup_button = button_for_control(popup_control_);
+        const bool has_button = is_bindable_button(popup_button);
         const bool is_stick = stick_index_for_control(popup_control_) >= 0;
         const float extra = (has_button || is_stick) ? 30.0f : 0.0f;
         const float popup_height = stick_dir ? 78.0f : kPopupHeight + extra;
@@ -841,8 +865,7 @@ namespace ms {
     }
 
     void VirtualGamepad::select_control(int control) {
-        if (control < 0
-            || (control >= CONTROL_CLOCK && !is_stick_dir_popup(control))
+        if (control < 0 || control == CONTROL_CLOCK
             || control >= STICK_DIR_POPUP_END) {
             popup_control_ = -1;
             return;
@@ -857,7 +880,7 @@ namespace ms {
     }
 
     void VirtualGamepad::toggle_popup_hidden() {
-        if (popup_control_ < 0 || popup_control_ >= CONTROL_CLOCK) {
+        if (!is_popup_control(popup_control_)) {
             return;
         }
 
@@ -890,12 +913,12 @@ namespace ms {
             return;
         }
 
-        if (popup_control_ < 0 || popup_control_ >= CONTROL_CLOCK) {
+        if (!is_popup_control(popup_control_)) {
             return;
         }
 
         const int button = button_for_control(popup_control_);
-        if (button < 0) {
+        if (!is_bindable_button(button)) {
             return;
         }
 
@@ -909,7 +932,7 @@ namespace ms {
     }
 
     void VirtualGamepad::set_popup_opacity(const PopupLayout &layout, float x) {
-        if (popup_control_ < 0 || popup_control_ >= CONTROL_CLOCK) {
+        if (!is_popup_control(popup_control_)) {
             return;
         }
 
@@ -922,7 +945,7 @@ namespace ms {
     }
 
     void VirtualGamepad::set_popup_size(const PopupLayout &layout, float x) {
-        if (popup_control_ < 0 || popup_control_ >= CONTROL_CLOCK) {
+        if (!is_popup_control(popup_control_)) {
             return;
         }
 
@@ -970,7 +993,7 @@ namespace ms {
             return;
         }
 
-        if (popup_control_ < 0 || popup_control_ >= CONTROL_CLOCK) {
+        if (!is_popup_control(popup_control_)) {
             return;
         }
 
@@ -990,7 +1013,7 @@ namespace ms {
         }
 
         const int button = button_for_control(popup_control_);
-        const bool bound = button >= 0
+        const bool bound = is_bindable_button(button)
                            && GamepadConfig::get().mapping(kButtonSlots[button]).type
                                   != KeyType::Id::NONE;
         popup_unbind_.change_color(bound ? Color::Name::ENDEAVOUR
@@ -1025,6 +1048,8 @@ namespace ms {
         character_id_ = cid;
         server_rows_ = 0;
         visible_ = false;
+        view_mode_ = false;
+        clear_view_tooltip();
         stick_dir_fade_.fill(0.0f);
         reset_layout();
         reset_style();
@@ -1037,12 +1062,14 @@ namespace ms {
             return;
         }
 
-        if (key >= LAYOUT_FIRST_KEY && key < STYLE_FIRST_KEY) {
-            if (key == LAYOUT_FIRST_KEY) {
+        if (key == VIEW_LAYOUT_KEY
+            || (key >= LAYOUT_FIRST_KEY && key < STYLE_FIRST_KEY)) {
+            if (key == VIEW_LAYOUT_KEY) {
                 server_rows_ = 0;
             }
 
-            const int control = key - LAYOUT_FIRST_KEY;
+            const int control = key == VIEW_LAYOUT_KEY ? CONTROL_VIEW
+                                                       : key - LAYOUT_FIRST_KEY;
 
             if (control < 0 || control >= CONTROL_COUNT) {
                 return;
@@ -1061,8 +1088,10 @@ namespace ms {
             return;
         }
 
-        if (key >= STYLE_FIRST_KEY && key < KEYMAP_END) {
-            const int control = key - STYLE_FIRST_KEY;
+        if (key == VIEW_STYLE_KEY
+            || (key >= STYLE_FIRST_KEY && key < KEYMAP_END)) {
+            const int control = key == VIEW_STYLE_KEY ? CONTROL_VIEW
+                                                      : key - STYLE_FIRST_KEY;
 
             if (control < 0 || control >= CONTROL_COUNT) {
                 return;
@@ -1193,7 +1222,9 @@ namespace ms {
 
         for (uint8_t control = 0; control < CONTROL_COUNT; ++control) {
             const Point<int16_t> &offset = offsets_[control];
-            const int32_t key = LAYOUT_FIRST_KEY + control;
+            const int32_t key = control == CONTROL_VIEW
+                                    ? VIEW_LAYOUT_KEY
+                                    : LAYOUT_FIRST_KEY + control;
 
             if (offset.x() == 0 && offset.y() == 0) {
                 rows.emplace_back(KeyConfig::actionbyid(key), KeyType::Id::NONE, 0);
@@ -1223,7 +1254,9 @@ namespace ms {
         for (uint8_t control = 0; control < CONTROL_COUNT; ++control) {
             const int percent =
                 static_cast<int>(std::lround(opacity_[control] * 100.0f));
-            const int32_t key = STYLE_FIRST_KEY + control;
+            const int32_t key = control == CONTROL_VIEW
+                                    ? VIEW_STYLE_KEY
+                                    : STYLE_FIRST_KEY + control;
 
             if (control == CONTROL_CLOCK) {
                 if (percent
@@ -1288,7 +1321,7 @@ namespace ms {
             std::istringstream head(entry.substr(0, equals));
             int control = -1;
 
-            if (!(head >> control) || control < 0 || control > CONTROL_CLOCK) {
+            if (!(head >> control) || control < 0 || control >= CONTROL_COUNT) {
                 continue;
             }
 
@@ -1364,6 +1397,10 @@ namespace ms {
         const Inventory &inventory = Stage::get().get_player().get_inventory();
 
         for (size_t i = 0; i < BUTTON_COUNT; ++i) {
+            if (!is_bindable_button(static_cast<int>(i))) {
+                continue;
+            }
+
             const Keyboard::Mapping mapping = GamepadConfig::get().mapping(kButtonSlots[i]);
 
             if (mapping != button_mapping_[i]) {
@@ -1609,14 +1646,15 @@ namespace ms {
 
             const ButtonGeometry &button = g.buttons[i];
             const bool held = button_held_[i];
+            const bool active = held || (i == BTN_VIEW && view_mode_);
             const float cx = static_cast<float>(button.center.x());
             const float cy = static_cast<float>(button.center.y());
-            const float r = held ? static_cast<float>(button.radius) * 0.95f
-                                 : static_cast<float>(button.radius);
+            const float r = active ? static_cast<float>(button.radius) * 0.95f
+                                   : static_cast<float>(button.radius);
             const float alpha =
                 editing_ && hidden_[control] ? 0.30f : opacity_[control];
 
-            draw_disc(cx, cy, r, held, alpha);
+            draw_disc(cx, cy, r, active, alpha);
 
             if (editing_) {
                 VectorPainter::ring(cx,
@@ -1633,9 +1671,9 @@ namespace ms {
                                 cy,
                                 static_cast<int>(i),
                                 r,
-                                VectorPainter::fade(held ? kRule : kGlyph, alpha));
+                                VectorPainter::fade(active ? kRule : kGlyph, alpha));
             } else {
-                const Text &label = held ? label_hot_[i] : label_normal_[i];
+                const Text &label = active ? label_hot_[i] : label_normal_[i];
                 label.draw(DrawArgument(
                     button.center + Point<int16_t>(0, label_offsets_[i]), alpha));
             }
@@ -1751,7 +1789,7 @@ namespace ms {
                     (p.unbind_top + p.unbind_bottom) * 0.5f + popup_unbind_offset_)));
         }
 
-        if (editing_ && popup_control_ >= 0 && popup_control_ < CONTROL_CLOCK) {
+        if (editing_ && is_popup_control(popup_control_)) {
             const PopupLayout p = popup_layout(g);
 
             fill_rect(p.left, p.top, p.left + p.width, p.top + p.height, kRim);
@@ -1784,8 +1822,9 @@ namespace ms {
 
             const int popup_button = button_for_control(popup_control_);
             const int popup_stick = stick_index_for_control(popup_control_);
-            const float extra = (popup_button >= 0 || popup_stick >= 0) ? 30.0f : 0.0f;
-            if (popup_button >= 0) {
+            const bool bindable = is_bindable_button(popup_button);
+            const float extra = (bindable || popup_stick >= 0) ? 30.0f : 0.0f;
+            if (bindable) {
                 const bool bound =
                     GamepadConfig::get().mapping(kButtonSlots[popup_button]).type
                     != KeyType::Id::NONE;
@@ -1886,13 +1925,13 @@ namespace ms {
                             move_drag(touch, position);
                         }
                     } else if (touch.kind == TouchKind::SLIDER && editing_ && in_game()) {
-                        if (popup_control_ >= 0 && popup_control_ < CONTROL_CLOCK) {
+                        if (is_popup_control(popup_control_)) {
                             const PopupLayout p = popup_layout(geometry());
                             set_popup_opacity(p, static_cast<float>(position.x()));
                         }
                     } else if (touch.kind == TouchKind::SIZE_SLIDER && editing_
                                && in_game()) {
-                        if (popup_control_ >= 0 && popup_control_ < CONTROL_CLOCK) {
+                        if (is_popup_control(popup_control_)) {
                             const PopupLayout p = popup_layout(geometry());
                             set_popup_size(p, static_cast<float>(position.x()));
                         }
@@ -1938,6 +1977,10 @@ namespace ms {
             return false;
         }
 
+        if (view_mode_) {
+            clear_view_tooltip();
+        }
+
         if (NativeChat::covers(position.x(), position.y())) {
             return false;
         }
@@ -1965,7 +2008,7 @@ namespace ms {
             close_popup();
         }
 
-        if (editing_ && popup_control_ >= 0 && popup_control_ < CONTROL_CLOCK) {
+        if (editing_ && is_popup_control(popup_control_)) {
             const PopupLayout p = popup_layout(g);
             const float px = static_cast<float>(position.x());
             const float py = static_cast<float>(position.y());
@@ -1985,7 +2028,7 @@ namespace ms {
                 return true;
             }
 
-            if (button_for_control(popup_control_) >= 0
+            if (is_bindable_button(button_for_control(popup_control_))
                 && px >= p.unbind_left && px <= p.unbind_right
                 && py >= p.unbind_top && py <= p.unbind_bottom) {
                 clear_popup_binding();
@@ -2089,7 +2132,15 @@ namespace ms {
 
         const int stick_dir = hit_stick_direction(g, position, false);
         if (stick_dir >= 0) {
-            Gamepad::get().tap_slot(kStickDirSlots[stick_dir / 4][stick_dir % 4]);
+            const Keyboard::Mapping &mapping = stick_mapping_[stick_dir];
+
+            if (view_mode_ && !is_system_mapping(mapping)) {
+                show_view_tooltip(mapping,
+                                  stick_dir_center(g, stick_dir / 4, stick_dir % 4));
+            } else {
+                Gamepad::get().tap_slot(kStickDirSlots[stick_dir / 4][stick_dir % 4]);
+            }
+
             touches_[touch_id] = {TouchKind::IGNORE, 0};
             return true;
         }
@@ -2097,12 +2148,30 @@ namespace ms {
         const int button = hit_button(g, position);
 
         if (button >= 0) {
+            if (view_mode_ && button != BTN_VIEW) {
+                const Keyboard::Mapping mapping =
+                    is_bindable_button(button)
+                        ? GamepadConfig::get().mapping(kButtonSlots[button])
+                        : Keyboard::Mapping();
+
+                if (!is_system_mapping(mapping)) {
+                    if (is_bindable_button(button)) {
+                        show_view_tooltip(mapping, g.buttons[button].center);
+                    } else {
+                        clear_view_tooltip();
+                    }
+
+                    touches_[touch_id] = {TouchKind::IGNORE, 0};
+                    return true;
+                }
+            }
+
             if (button_held_[button]) {
                 touches_[touch_id] = {TouchKind::IGNORE, 0};
             } else {
+                press_button(static_cast<uint8_t>(button));
                 touches_[touch_id] = {TouchKind::BUTTON,
                                       static_cast<uint8_t>(button)};
-                press_button(static_cast<uint8_t>(button));
             }
 
             return true;
@@ -2133,8 +2202,12 @@ namespace ms {
         return false;
     }
 
+    bool VirtualGamepad::binding_target_active() const {
+        return visible_ && !editing_ && in_game();
+    }
+
     bool VirtualGamepad::send_icon(const Icon &icon, Point<int16_t> position) {
-        if (!visible_ || editing_ || !in_game()) {
+        if (!binding_target_active()) {
             return false;
         }
 
@@ -2149,6 +2222,10 @@ namespace ms {
 
         if (stick_dir < 0 && button < 0) {
             return false;
+        }
+
+        if (stick_dir < 0 && !is_bindable_button(button)) {
+            return true;
         }
 
         if (icon.quick_slot() >= 0 || !icon.binding_drag_source()) {
@@ -2168,11 +2245,15 @@ namespace ms {
 
     void VirtualGamepad::release() {
         release_inputs();
+        view_mode_ = false;
+        clear_view_tooltip();
     }
 
     void VirtualGamepad::reset() {
         release_inputs();
         visible_ = false;
+        view_mode_ = false;
+        clear_view_tooltip();
         editing_ = false;
         clock_held_ = false;
         clock_long_fired_ = false;
@@ -2319,6 +2400,8 @@ namespace ms {
 
         if (!visible_) {
             release_inputs();
+            view_mode_ = false;
+            clear_view_tooltip();
             Sound(Sound::Name::MENU_DOWN).play();
         } else {
             update();
@@ -2328,7 +2411,46 @@ namespace ms {
         save_style();
     }
 
+    void VirtualGamepad::toggle_view_mode() {
+        view_mode_ = !view_mode_;
+
+        if (view_mode_) {
+            release_inputs();
+        } else {
+            clear_view_tooltip();
+        }
+    }
+
+    void VirtualGamepad::clear_view_tooltip() {
+        UI::get().clear_tooltip(Tooltip::Parent::VIRTUAL_GAMEPAD);
+    }
+
+    void VirtualGamepad::show_view_tooltip(const Keyboard::Mapping &mapping,
+                                           Point<int16_t> anchor) {
+        if (mapping.type == KeyType::Id::ITEM) {
+            UI::get().show_item(Tooltip::Parent::VIRTUAL_GAMEPAD,
+                                mapping.action,
+                                anchor);
+            return;
+        }
+
+        if (mapping.type == KeyType::Id::SKILL) {
+            const SkillBook &skills = Stage::get().get_player().get_skills();
+            UI::get().show_skill(Tooltip::Parent::VIRTUAL_GAMEPAD,
+                                 mapping.action,
+                                 skills.get_level(mapping.action),
+                                 skills.get_masterlevel(mapping.action),
+                                 skills.get_expiration(mapping.action),
+                                 anchor);
+            return;
+        }
+
+        clear_view_tooltip();
+    }
+
     void VirtualGamepad::enter_edit_mode() {
+        view_mode_ = false;
+        clear_view_tooltip();
         editing_ = true;
         visible_ = true;
         release_inputs();
@@ -2434,8 +2556,15 @@ namespace ms {
 
     void VirtualGamepad::press_button(uint8_t index) {
         NativeChat::sink();
+
+        if (index == BTN_VIEW) {
+            toggle_view_mode();
+            button_held_[index] = true;
+            return;
+        }
+
         button_held_[index] = true;
-        Gamepad::get().on_key(kButtonCodes[index], true);
+        Gamepad::get().on_virtual_key(kButtonCodes[index], true);
     }
 
     void VirtualGamepad::release_button(uint8_t index) {
@@ -2444,7 +2573,12 @@ namespace ms {
         }
 
         button_held_[index] = false;
-        Gamepad::get().on_key(kButtonCodes[index], false);
+
+        if (index == BTN_VIEW) {
+            return;
+        }
+
+        Gamepad::get().on_virtual_key(kButtonCodes[index], false);
     }
 
     void VirtualGamepad::update_stick(const Geometry &g, Point<int16_t> pos) {

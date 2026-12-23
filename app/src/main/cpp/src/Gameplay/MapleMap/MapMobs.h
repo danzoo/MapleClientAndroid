@@ -166,6 +166,9 @@ public:
     // Clamp a world y into the mob's sprite so hit flashes and aimed shots stay on it.
     int16_t clamp_mob_hit_y(int32_t oid, int16_t y) const;
 
+    // Clamp a world x into the mob's sprite so a spread impact point stays on its body.
+    int16_t clamp_mob_hit_x(int32_t oid, int16_t x) const;
+
     // Return all mob map objects
     MapObjects *get_mobs();
 

@@ -409,6 +409,13 @@ int16_t MapMobs::clamp_mob_hit_y(int32_t oid, int16_t y) const {
     return y;
 }
 
+int16_t MapMobs::clamp_mob_hit_x(int32_t oid, int16_t x) const {
+    if (auto mob = mobs_.get<const Mob>(oid)) {
+        return mob->get().clamp_hit_x(x);
+    }
+    return x;
+}
+
 MapObjects *MapMobs::get_mobs() {
     return &mobs_;
 }

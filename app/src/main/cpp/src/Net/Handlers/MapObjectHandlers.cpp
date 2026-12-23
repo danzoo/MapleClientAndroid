@@ -453,10 +453,8 @@ void FacialExpressionHandler::handle(InPacket &recv) const {
     int32_t expression = recv.read_int();
 
     if (auto character = Stage::get().get_character(cid)) {
-        // Wire emotes are 1..7 (plus cash emotes above that). Local key actions are 100..106,
-        // and Expression::byaction subtracts 98, so +99 lands on the same expression the sender
-        // sees when it presses the corresponding face key.
-        character->get().set_expression(expression + 99);
+        // Wire emotes are 1..7 for the basic faces and 8..22 for the cash ones.
+        character->get().set_expression(expression);
     }
 }
 

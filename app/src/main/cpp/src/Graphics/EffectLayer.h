@@ -28,6 +28,9 @@ namespace ms {
 constexpr uint32_t EFFECT_KEY_HIT = 1;
 // 光速拳's layered hit timeline (hit + hit0 + hit1) restarts as a set on recast.
 constexpr uint32_t EFFECT_KEY_BARRAGE = 2;
+// Multi-projectile throws give each projectile its own hit key from this range, so the
+// stars land their hit sprites independently instead of restarting one shared copy.
+constexpr uint32_t EFFECT_KEY_HIT_PROJECTILE_BASE = 0x100;
 
 // The rate used by one-shot overlays that do not supply their own speed. Every
 // mob overlay shares it, so no target can play its effect faster than another.

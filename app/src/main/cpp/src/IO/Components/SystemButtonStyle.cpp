@@ -55,11 +55,25 @@ namespace ms {
         }
 
         if (is_face(action)) {
-            auto style = std::make_unique<SystemButtonStyle>();
             img::node system = img::wz::ui["UIWindow2.img"]["SystemBt"];
+            auto style = std::make_unique<SystemButtonStyle>();
             style->valid_ = true;
             style->base_ = Texture(system["bt"]);
-            style->face_ = Texture(system[std::to_string(mapping.action)]);
+
+            if (mapping.action <= KeyAction::Id::FACE7) {
+                style->face_ = Texture(system[std::to_string(mapping.action)]);
+            } else {
+                // Cash faces have no SystemBt art; reuse the native cash item icon.
+                const int32_t itemid = 5159992 + KeyAction::face_emote(action);
+                const std::string strid = "0" + std::to_string(itemid);
+                img::node icon =
+                    img::wz::item["Cash"]["0516.img"][strid]["info"]["icon"];
+                style->face_ = Texture(icon);
+                // Item icons carry an origin of (0, 32); cancel it so the face sits on
+                // the button top-left instead of 32 px (one grid row) above it.
+                style->face_.shift(style->face_.get_origin());
+            }
+
             return style;
         }
 
@@ -159,8 +173,7 @@ namespace ms {
     }
 
     bool SystemButtonStyle::is_face(KeyAction::Id action) {
-        return action >= KeyAction::Id::FACE1
-               && action <= KeyAction::Id::FACE7;
+        return KeyAction::is_face(action);
     }
 
     bool SystemButtonStyle::is_direction(KeyAction::Id action) {
@@ -186,6 +199,10 @@ namespace ms {
                 return "捡取";
             case KeyAction::Id::MAIN_MENU:
                 return "系统";
+            case KeyAction::Id::CHANGE_CHANNEL:
+                return "切换频道";
+            case KeyAction::Id::CHANGE_CHARACTER:
+                return "切换人物";
             case KeyAction::Id::FRIENDS:
                 return "好友";
             case KeyAction::Id::PARTY:

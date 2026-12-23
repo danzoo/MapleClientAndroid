@@ -117,7 +117,10 @@ namespace ms {
             }
 
             state_ |= held;
-            press(*slot);
+
+            if (!(virtual_state_ & held)) {
+                press(*slot);
+            }
         }
         else {
             if (!(state_ & held)) {
@@ -125,7 +128,47 @@ namespace ms {
             }
 
             state_ &= ~held;
-            release(*slot);
+
+            if (!(virtual_state_ & held)) {
+                release(*slot);
+            }
+        }
+
+        return true;
+    }
+
+    bool Gamepad::on_virtual_key(int32_t keycode, bool pressed) {
+        const auto slot = to_slot(keycode);
+
+        if (!slot) {
+            return false;
+        }
+
+        const uint32_t held = bit(*slot);
+        connect_expiry_ = clock::now() + CONNECT_TIMEOUT;
+        connected_ = true;
+
+        if (pressed) {
+            if (virtual_state_ & held) {
+                return true;
+            }
+
+            virtual_state_ |= held;
+
+            if (!(state_ & held)) {
+                press(*slot);
+            }
+        }
+        else {
+            if (!(virtual_state_ & held)) {
+                return true;
+            }
+
+            virtual_state_ &= ~held;
+
+            if (!(state_ & held)) {
+                release(*slot);
+            }
         }
 
         return true;
@@ -342,8 +385,8 @@ namespace ms {
         // A stick held to a constant reading reports nothing more, so silence while something is
         // still engaged isn't taken for the controller having gone away.
         if (now > connect_expiry_) {
-            if (state_ == 0 && stick_dirs_[0] == NONE && stick_dirs_[1] == NONE
-                && stick_dirs_[2] == NONE) {
+            if (state_ == 0 && virtual_state_ == 0 && stick_dirs_[0] == NONE
+                && stick_dirs_[1] == NONE && stick_dirs_[2] == NONE) {
                 disconnect();
                 return;
             }
@@ -372,11 +415,12 @@ namespace ms {
 
         // Held buttons keep their action going; Android doesn't report them again.
         const auto &mappings = GamepadConfig::get().mappings();
+        const uint32_t engaged = state_ | virtual_state_;
 
         for (uint8_t slot = 0; slot < GamepadConfig::Slot::LENGTH; ++slot) {
             const uint32_t held = 1u << slot;
 
-            if (!(state_ & held)) {
+            if (!(engaged & held)) {
                 continue;
             }
 
@@ -530,6 +574,7 @@ namespace ms {
         connected_ = false;
         loading_suspended_ = false;
         state_ = 0;
+        virtual_state_ = 0;
         confirm_ = 0;
         cancel_ = 0;
         clear_directions();

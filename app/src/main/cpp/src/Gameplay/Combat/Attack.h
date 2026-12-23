@@ -223,5 +223,9 @@ struct AttackUser {
     uint8_t hit_index = 0;
     // Caster's real attack speed, for scaling multi-hit hit-effect timelines to the action.
     float attack_speed = 1.0f;
+    // Nonzero gives this blow's hit animation its own key on the victim, so several
+    // projectiles of one throw can each play an independent hit sprite. 0 keeps the
+    // shared EFFECT_KEY_HIT (a fresh blow restarts the previous sprite).
+    uint32_t hit_effect_key = 0;
 };
 }  // namespace ms

@@ -629,9 +629,13 @@ void Stage::send_key(KeyType::Id type, int32_t action, bool down) {
             break;
         case KeyType::Id::FACE:
             if (down) {
-                // Local key actions are 100..106; the wire emotes are 1..7 (1 = hit, 2 = smile...).
-                player_.set_expression(action);
-                fn_face_expression(action - 99);
+                const int32_t emote = KeyAction::face_emote(
+                    KeyAction::get_action_by_id(action));
+
+                if (emote > 0) {
+                    player_.set_expression(emote);
+                    fn_face_expression(emote);
+                }
             }
             break;
     }

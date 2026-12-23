@@ -234,6 +234,10 @@ private:
         // and the flash is then pinned to the point the shot stops at. Unused by fixed-target
         // shots (explosion arrows), which keep `target` as launched.
         int16_t aim_y = 0;
+        // Offset of this shot's impact point from the victim's body centre. Multi-star throws
+        // scatter their hit points into a small cluster on the mob and keep each shot on its
+        // own spot while the victim moves. Zero for single shots and fixed-target arrows.
+        Point<int16_t> hit_offset;
         // Explosion-arrow victims: one projectile lands, then every listed blow is applied.
         std::vector<DamageEffect> splash;
         // Non-empty only for piercing arrows; these are applied one by one as the arrow
@@ -245,11 +249,13 @@ private:
                      Point<int16_t> target,
                      int16_t aim_y = 0,
                      std::vector<DamageEffect> splash = {},
-                     std::vector<PierceHit> pierce = {}) :
+                     std::vector<PierceHit> pierce = {},
+                     Point<int16_t> hit_offset = {}) :
             damageeffect(std::move(damageeffect)),
             bullet(std::move(bullet)),
             target(target),
             aim_y(aim_y),
+            hit_offset(hit_offset),
             splash(std::move(splash)),
             pierce(std::move(pierce)) {}
 
@@ -258,6 +264,7 @@ private:
             bullet(other.bullet ? other.bullet->clone() : nullptr),
             target(other.target),
             aim_y(other.aim_y),
+            hit_offset(other.hit_offset),
             splash(other.splash),
             pierce(other.pierce) {}
 
@@ -267,6 +274,7 @@ private:
                 bullet = other.bullet ? other.bullet->clone() : nullptr;
                 target = other.target;
                 aim_y = other.aim_y;
+                hit_offset = other.hit_offset;
                 splash = other.splash;
                 pierce = other.pierce;
             }

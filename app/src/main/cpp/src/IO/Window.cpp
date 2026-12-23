@@ -297,6 +297,9 @@ namespace ms {
                 if (diff_ms > 500) {
                     touch_mode = 1;  // held still: pick up the icon / grab the slider thumb once
                     hold_press = true;
+                    // The finger may already have travelled off the icon before this first
+                    // Moved arrives; the grab belongs to what the touch began on.
+                    Window::get().move_cursor(touch_start_x, touch_start_y);
                     UI::get().send_cursor(true);
                     break;
                 }

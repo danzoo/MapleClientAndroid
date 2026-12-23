@@ -68,6 +68,26 @@ uint16_t projectile_gap_extra_ms(int32_t skill) {
     return skill == SkillId::DOUBLE_THROW ? Constants::DOUBLE_THROW_STAR_GAP_MS : 0;
 }
 
+// Shake the ground for the skills that do, on their impact frame rather than the input frame.
+// The roar, the sky-fall ultimates and the aerial bombing run all use this timing; the
+// bombing run's blasts start after its use effect's lead-in frame, which the effect layer
+// plays at the caster's attack-speed rate.
+void apply_screen_shake(const SpecialMove &move, const Char &user) {
+    if (!SkillId::shakes_screen(move.get_id())) {
+        return;
+    }
+
+    uint16_t impact_delay = user.get_attackdelay(0);
+    const int32_t shake_delay = move.get_shake_delay();
+    if (shake_delay > 0) {
+        const float rate = user.get_real_attackspeed();
+        impact_delay = static_cast<uint16_t>(std::lround(
+            static_cast<float>(shake_delay) / (rate > 0.0f ? rate : 1.0f)));
+    }
+
+    Stage::get().shake_camera(7, 500, impact_delay);
+}
+
 // 突进 (11006) travels the forward reach of its WZ lt/rb rectangle at the current level
 // (|lt.x| * range multiplier, 160..250 px), regardless of where the struck mobs stand.
 int32_t rush_reach(const SkillData::Stats &stats) {
@@ -117,6 +137,24 @@ float star_arc(int32_t index, int32_t rotate_period_ms) {
     const float bow = base + static_cast<float>(pair) * Constants::STAR_ARC_BOW_STEP;
 
     return index % 2 == 0 ? bow : -bow;
+}
+
+// A multi-star throw fans its impacts into a small cluster on the victim instead of
+// stacking every star on the body centre: stars step sideways around the centre and
+// alternate above/below the aim line, matching the arc parity (even stars bow over the
+// top and land high, odd stars dive in low). Single shots and non-star shots keep the
+// exact centre.
+Point<int16_t> projectile_hit_scatter(bool arcing, size_t index, size_t count) {
+    if (!arcing || count <= 1) {
+        return {};
+    }
+
+    const int32_t k = static_cast<int32_t>(index) * 2
+                      - static_cast<int32_t>(count) + 1;
+    const int32_t dx = k * Constants::STAR_HIT_SPREAD_X;
+    const int32_t dy = (index % 2 == 0 ? -1 : 1) * Constants::STAR_HIT_SPREAD_Y;
+
+    return { static_cast<int16_t>(dx), static_cast<int16_t>(dy) };
 }
 
 // The small chain blasts start while the primary blast is still expanding.
@@ -655,13 +693,19 @@ void Combat::update() {
         if (mb.damageeffect.hit_token != 0
             && mobs_.has_pending_hit(target_oid, mb.damageeffect.hit_token)) {
             if (mb.damageeffect.explosion_stage == 0) {
-                // Aimed shot: track the victim live, its body centre horizontally and the
-                // hand-height line clamped into its current sprite. Explosion arrows keep the
-                // blast point they were launched at, so the arrow lands where the blast appears.
+                // Aimed shot: track the victim live, its body centre plus this shot's
+                // scatter offset cropped into the current sprite, and the hand-height line
+                // clamped into it too. Explosion arrows keep the blast point they were
+                // launched at, so the arrow lands where the blast appears.
                 const Point<int16_t> body =
                     mobs_.get_mob_body_position(target_oid);
                 mb.target = Point<int16_t>(
-                    body.x(), mobs_.clamp_mob_hit_y(target_oid, mb.aim_y));
+                    mobs_.clamp_mob_hit_x(
+                        target_oid,
+                        static_cast<int16_t>(body.x() + mb.hit_offset.x())),
+                    mobs_.clamp_mob_hit_y(
+                        target_oid,
+                        static_cast<int16_t>(mb.aim_y + mb.hit_offset.y())));
             }
             Bullet::Flight flight = mb.bullet->update(mb.target);
 
@@ -1219,22 +1263,7 @@ void Combat::apply_move(const SpecialMove &move,
             schedule_extra_attack_sounds(move, player_);
         }
 
-        if (move.get_id() == SkillId::DRAGONS_ROAR
-            || SkillId::is_sky_fall_barrage(move.get_id())
-            || SkillId::is_aerial_strike(move.get_id())) {
-            // The roar, the sky-fall ultimates and the aerial bombing run shake the ground
-            // on their impact frame, not on the input frame. The bombing run's blasts start
-            // after its use effect's lead-in frame, which the effect layer plays at the
-            // caster's attack-speed rate.
-            uint16_t impact_delay = player_.get_attackdelay(0);
-            const int32_t shake_delay = move.get_shake_delay();
-            if (shake_delay > 0) {
-                const float rate = player_.get_real_attackspeed();
-                impact_delay = static_cast<uint16_t>(std::lround(
-                    static_cast<float>(shake_delay) / (rate > 0.0f ? rate : 1.0f)));
-            }
-            Stage::get().shake_camera(7, 500, impact_delay);
-        }
+        apply_screen_shake(move, player_);
 
         move.apply_stats(player_, attack);
 
@@ -2348,6 +2377,19 @@ void Combat::apply_attack(const QueuedAttack &queued) {
 
         user.set_afterimage(attack.skill);
 
+        if (SkillId::shakes_screen(attack.skill)) {
+            // The server broadcasts attack echoes map-wide under USE_MAXRANGE; only players
+            // within the ranged broadcast distance of the caster should feel the shake.
+            const Point<int16_t> from = user.get_position();
+            const Point<int16_t> to = player_.get_position();
+            const double dx = static_cast<double>(from.x()) - to.x();
+            const double dy = static_cast<double>(from.y()) - to.y();
+            if (dx * dx + dy * dy
+                <= Constants::REMOTE_SHAKE_RANGE * Constants::REMOTE_SHAKE_RANGE) {
+                apply_screen_shake(move, user);
+            }
+        }
+
         // Close/magic echoes carry projectile 0; a skill with its own WZ `ball` still has
         // to draw its shot, so resolve the bullet from the skill and packet level the same
         // way the caster's apply_stats does.
@@ -3285,12 +3327,20 @@ void Combat::extract_effects(const Char &user,
 
                 size_t n = numbers.size();
                 size_t i = 0;
+                // Each star of a multi-star throw lands its own splash independently instead
+                // of restarting the previous one's hit sprite.
+                const bool independent_hit_fx = arc && n > 1;
 
                 for (auto &number : numbers) {
                     DamageEffect effect {
                         attack_user,   number, vec[i].first,
                         result.toleft, oid,    move.get_id()
                     };
+                    if (independent_hit_fx) {
+                        effect.user.hit_effect_key =
+                            EFFECT_KEY_HIT_PROJECTILE_BASE
+                            + static_cast<uint32_t>(i);
+                    }
 
                     uint16_t hitdelay = static_cast<uint16_t>(
                         muzzle_shot_delay(move, user, result.hitcount, i) + wait
@@ -3319,13 +3369,21 @@ void Combat::extract_effects(const Char &user,
                     // victim's sprite as it animates. On arrival the hit flash is pinned to
                     // wherever the shot actually stopped, so both share one position.
                     const int16_t flight_y = static_cast<int16_t>(aim_y + yoff);
-                    const int16_t target_y = mobs_.clamp_mob_hit_y(oid, flight_y);
+                    const Point<int16_t> scatter =
+                        projectile_hit_scatter(arc, i, n);
+                    const int16_t target_x = mobs_.clamp_mob_hit_x(
+                        oid, static_cast<int16_t>(body.x() + scatter.x()));
+                    const int16_t target_y = mobs_.clamp_mob_hit_y(
+                        oid, static_cast<int16_t>(flight_y + scatter.y()));
 
                     bullet_effects_.emplace(hitdelay,
                                             std::move(effect),
                                             std::move(hit_bullet),
-                                            Point<int16_t>(body.x(), target_y),
-                                            flight_y);
+                                            Point<int16_t>(target_x, target_y),
+                                            flight_y,
+                                            std::vector<DamageEffect> {},
+                                            std::vector<PierceHit> {},
+                                            scatter);
                     i++;
                 }
             }

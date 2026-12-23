@@ -63,7 +63,6 @@ namespace ms {
         st_frame_.set(0);
         st_elapsed_ = 0;
         stand_step_ = 1;
-        stand_still_ = false;
         weapon_hidden_ = false;
 
         set_expression(Expression::Id::DEFAULT);
@@ -597,7 +596,7 @@ namespace ms {
         }
 
         Stance::Id interstance = pose_pinned_
-                                     ? Stance::Id::FLY
+                                     ? Stance::Id::SIT
                                      : stance_.get(alpha);
         Expression::Id interexpression = expression_.get(alpha);
         uint8_t interframe = pose_pinned_ ? 0 : st_frame_.get(alpha);
@@ -681,40 +680,30 @@ namespace ms {
 
         if (action_ == nullptr) {
             const Stance::Id st = stance_.get();
-            const bool hold_stand =
-                    stand_still_
-                    && (st == Stance::Id::STAND1 || st == Stance::Id::STAND2
-                        || st == Stance::Id::FLY);
+            uint16_t delay = get_delay(st, st_frame_.get());
+            uint16_t delta = delay - st_elapsed_;
 
-            if (hold_stand) {
+            if (timestep >= delta) {
+                st_elapsed_ = timestep - delta;
+
+                uint8_t nextframe = getnextframe(st, st_frame_.get());
+                float threshold = static_cast<float>(delta) / timestep;
+                st_frame_.next(nextframe, threshold);
+
+                if (attack_sound_pending_
+                    && st_frame_.get() >= attack_sound_frame_) {
+                    attack_sound_pending_ = false;
+                    attack_sound_.play();
+                }
+
+                if (st_frame_ == 0) {
+                    aniend = true;
+                }
+            } else {
                 stance_.normalize();
                 st_frame_.normalize();
-            } else {
-                uint16_t delay = get_delay(st, st_frame_.get());
-                uint16_t delta = delay - st_elapsed_;
 
-                if (timestep >= delta) {
-                    st_elapsed_ = timestep - delta;
-
-                    uint8_t nextframe = getnextframe(st, st_frame_.get());
-                    float threshold = static_cast<float>(delta) / timestep;
-                    st_frame_.next(nextframe, threshold);
-
-                    if (attack_sound_pending_
-                        && st_frame_.get() >= attack_sound_frame_) {
-                        attack_sound_pending_ = false;
-                        attack_sound_.play();
-                    }
-
-                    if (st_frame_ == 0) {
-                        aniend = true;
-                    }
-                } else {
-                    stance_.normalize();
-                    st_frame_.normalize();
-
-                    st_elapsed_ += timestep;
-                }
+                st_elapsed_ += timestep;
             }
         } else {
             uint16_t delay = action_->get_delay();
@@ -946,22 +935,6 @@ namespace ms {
         weapon_hidden_ = hidden;
     }
 
-    void CharLook::set_stand_still(bool still) {
-        if (stand_still_ == still) {
-            return;
-        }
-
-        stand_still_ = still;
-
-        if (still
-            && (stance_ == Stance::Id::STAND1 || stance_ == Stance::Id::STAND2
-                || stance_ == Stance::Id::FLY)) {
-            st_frame_.set(0);
-            st_elapsed_ = 0;
-            stand_step_ = 1;
-        }
-    }
-
     static const std::array<std::vector<Stance::Id>, 10> degen_stances = {
         {{Stance::Id::NONE},
          {Stance::Id::NONE},
@@ -1187,7 +1160,7 @@ namespace ms {
     Point<int16_t> CharLook::get_navel() const {
         Point<int16_t> navel;
         if (pose_pinned_) {
-            navel = draw_info_.get_body_position(Stance::Id::FLY, 0);
+            navel = draw_info_.get_body_position(Stance::Id::SIT, 0);
         } else {
             navel = draw_info_.get_body_position(stance_.get(), st_frame_.get());
         }

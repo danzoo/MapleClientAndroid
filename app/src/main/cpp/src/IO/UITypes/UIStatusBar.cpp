@@ -245,26 +245,21 @@ UIStatusBar::UIStatusBar(const CharStats &st, uint8_t channel_count) :
         buttonPos += Point<int16_t>(310, 0);
     }
 
-    // Four buttons remain after the cash shop and menu entries were removed; keep the original
+    // Three buttons remain after the calendar and gear entries were removed; keep the original
     // 35px pitch and pack them left against where the row used to start.
-    const Point<int16_t> menuButtonPos = buttonPos + Point<int16_t>(-35, 0);
+    const Point<int16_t> menuButtonPos = buttonPos + Point<int16_t>(-70, 0);
 
-    buttons_[Buttons::BT_OPTIONS] =
-        std::make_unique<MapleButton>(menu["button:Setting"], menuButtonPos);
     buttons_[Buttons::BT_CHARACTER] =
         std::make_unique<MapleButton>(menu["button:Character"], menuButtonPos);
     buttons_[Buttons::BT_COMMUNITY] =
         std::make_unique<MapleButton>(menu["button:Community"], menuButtonPos);
-    buttons_[Buttons::BT_EVENT] =
-        std::make_unique<MapleButton>(menu["button:Event"], menuButtonPos);
     buttons_[Buttons::BT_SYSTEM_BUTTONS] =
-        std::make_unique<MapleButton>(menu["button:Menu"], menuButtonPos);
+        std::make_unique<MapleButton>(menu["button:Menu"],
+                                      menuButtonPos + Point<int16_t>(-35, 0));
 
     if (quickslot_active_ && VWIDTH_ > 800) {
-        buttons_[Buttons::BT_OPTIONS]->set_active(false);
         buttons_[Buttons::BT_CHARACTER]->set_active(false);
         buttons_[Buttons::BT_COMMUNITY]->set_active(false);
-        buttons_[Buttons::BT_EVENT]->set_active(false);
         buttons_[Buttons::BT_SYSTEM_BUTTONS]->set_active(false);
     }
 
@@ -461,9 +456,9 @@ UIStatusBar::UIStatusBar(const CharStats &st, uint8_t channel_count) :
 void UIStatusBar::draw(float alpha) const {
     UIElement::draw_sprites(alpha);
 
-    for (size_t i = 0; i <= Buttons::BT_SYSTEM_BUTTONS; i++) {
-        buttons_.at(i)->draw(position_);
-    }
+    buttons_.at(Buttons::BT_CHARACTER)->draw(position_);
+    buttons_.at(Buttons::BT_COMMUNITY)->draw(position_);
+    buttons_.at(Buttons::BT_SYSTEM_BUTTONS)->draw(position_);
 
     hpmp_sprites_[0].draw(position_, alpha);
 
@@ -945,10 +940,8 @@ void UIStatusBar::toggle_qs(bool quick_slot_active) {
     buttons_[Buttons::BT_EXTEND_QS]->set_active(!quickslot_active_);
 
     if (VWIDTH_ > 800) {
-        buttons_[Buttons::BT_OPTIONS]->set_active(!quickslot_active_);
         buttons_[Buttons::BT_CHARACTER]->set_active(!quickslot_active_);
         buttons_[Buttons::BT_COMMUNITY]->set_active(!quickslot_active_);
-        buttons_[Buttons::BT_EVENT]->set_active(!quickslot_active_);
         buttons_[Buttons::BT_SYSTEM_BUTTONS]->set_active(!quickslot_active_);
     }
 }

@@ -29,6 +29,7 @@
 #include "../../Net/Packets/PlayerPackets.h"
 #include "../Components/MapleButton.h"
 #include "../UI.h"
+#include "../VirtualGamepad.h"
 #include "../Window.h"
 
 namespace ms {
@@ -573,7 +574,18 @@ Cursor::State UISkillBook::send_cursor(bool clicked, Point<int16_t> cursorpos) {
                 on_skill = true;
 
                 if (!clicked) {
-                    return Cursor::State::IDLE;
+                    const int32_t skill_id = skills_[row].get_id();
+                    const bool grabbable =
+                        skillbook_.get_level(skill_id) > 0
+                        && !SkillData::get(skill_id).is_passive();
+
+                    if (!grabbable) {
+                        return Cursor::State::IDLE;
+                    }
+
+                    return VirtualGamepad::get().binding_target_active()
+                               ? Cursor::State::CAN_DRAG
+                               : Cursor::State::CAN_GRAB;
                 }
 
                 // A tap on a skill shows what it does; only a hold picks the icon up for the

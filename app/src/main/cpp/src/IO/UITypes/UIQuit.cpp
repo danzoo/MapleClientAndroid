@@ -20,12 +20,8 @@
 #include "../../Character/ExpTable.h"
 #include "../../Constants.h"
 #include "../../Gameplay/Stage.h"
-#include "../../Net/Session.h"
 #include "../Components/MapleButton.h"
 #include "../UI.h"
-#include "../Window.h"
-#include "PacketProcessor.h"
-#include "../Timer.h"
 
 namespace ms {
 UIQuit::UIQuit(const CharStats &st) : stats_(st), screen_adj_(212, 114) {
@@ -194,23 +190,7 @@ UIElement::Type UIQuit::get_type() const {
 Button::State UIQuit::button_pressed(uint16_t buttonid) {
     switch (buttonid) {
         case Buttons::NO: deactivate(); break;
-        case Buttons::YES: {
-            Window::get().fadeout(Constants::SCREEN_FADE_MS, []() {
-                GraphicsGL::get().clear();
-
-                UI::get().change_state(UI::State::LOGIN);
-                UI::get().set_scrollnotice("", 0);
-                PacketProcessor::get().reconnect();
-
-                UI::get().enable();
-                Timer::get().start();
-                GraphicsGL::get().unlock();
-            });
-
-            GraphicsGL::get().lock();
-            Stage::get().clear();
-            Timer::get().start();
-        } break;
+        case Buttons::YES: UI::get().return_to_login(); break;
         default: break;
     }
 

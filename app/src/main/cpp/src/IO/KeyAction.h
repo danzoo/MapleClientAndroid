@@ -74,6 +74,7 @@ enum Id : int32_t {
     MUTE,
     MONSTER_BOOK,
     TO_SPOUSE,
+    CHANGE_CHARACTER = 61,
     FACE1 = 100,
     FACE2 = 101,
     FACE3 = 102,
@@ -81,25 +82,59 @@ enum Id : int32_t {
     FACE5 = 104,
     FACE6 = 105,
     FACE7 = 106,
-    // Static keys
-    LEFT,
-    RIGHT,
-    UP,
-    DOWN,
-    BACK,
-    TAB,
-    RETURN,
-    ESCAPE,
-    SPACE,
-    DELETE,
-    HOME,
-    END,
-    COPY,
-    PASTE,
-    LENGTH
+    // Cash-emote faces (wire emotes 8..22). Kept above the static keys so their values stay put.
+    FACE8 = 200,
+    FACE9,
+    FACE10,
+    FACE11,
+    FACE12,
+    FACE13,
+    FACE14,
+    FACE15,
+    FACE16,
+    FACE17,
+    FACE18,
+    FACE19,
+    FACE20,
+    FACE21,
+    FACE22,
+    // Static keys, pinned to their original values.
+    LEFT = 107,
+    RIGHT = 108,
+    UP = 109,
+    DOWN = 110,
+    BACK = 111,
+    TAB = 112,
+    RETURN = 113,
+    ESCAPE = 114,
+    SPACE = 115,
+    DELETE = 116,
+    HOME = 117,
+    END = 118,
+    COPY = 119,
+    PASTE = 120,
+    LENGTH = 121
 };
 
 inline Id get_action_by_id(int32_t id) {
     return static_cast<Id>(id);
+}
+
+inline bool is_face(Id action) {
+    return (action >= FACE1 && action <= FACE7)
+           || (action >= FACE8 && action <= FACE22);
+}
+
+// Wire emote number for a face action: 1..7 for the basic faces, 8..22 for the cash ones.
+inline int32_t face_emote(Id action) {
+    if (action >= FACE1 && action <= FACE7) {
+        return action - FACE1 + 1;
+    }
+
+    if (action >= FACE8 && action <= FACE22) {
+        return action - FACE8 + 8;
+    }
+
+    return 0;
 }
 }  // namespace ms::KeyAction

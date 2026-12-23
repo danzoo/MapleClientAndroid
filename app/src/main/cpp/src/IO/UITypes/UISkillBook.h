@@ -73,6 +73,10 @@ private:
             return Keyboard::Mapping(KeyType::SKILL, skill_id_);
         }
 
+        bool binding_drag_source() const override {
+            return true;
+        }
+
         void set_count(int16_t) override {}
 
         void set_state(StatefulIcon::State) override {}

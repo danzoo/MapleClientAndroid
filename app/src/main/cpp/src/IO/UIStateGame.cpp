@@ -91,6 +91,7 @@ namespace ms {
                     return UIElement::Type::BUFF_LIST;
                 case Tooltip::Parent::CHAR_INFO:
                     return UIElement::Type::CHAR_INFO;
+                case Tooltip::Parent::VIRTUAL_GAMEPAD:
                 case Tooltip::Parent::NONE:
                 default:
                     return UIElement::Type::NONE;
@@ -475,6 +476,9 @@ namespace ms {
                                     Stage::get().get_player().get_world_id(),
                                     Stage::get().get_player().get_channel_id(),
                                     channel_count_);
+                            break;
+                        case KeyAction::Id::CHANGE_CHARACTER:
+                            UI::get().return_to_login();
                             break;
                         default:
                             std::cout << "Action (" << action << ") not handled!"

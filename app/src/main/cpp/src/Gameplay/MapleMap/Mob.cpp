@@ -2051,6 +2051,15 @@ int16_t Mob::clamp_hit_y(int16_t y) const {
     return static_cast<int16_t>(std::clamp<int32_t>(y, head, bottom));
 }
 
+int16_t Mob::clamp_hit_x(int16_t x) const {
+    const Rectangle<int16_t> bounds = animations_.at(stance_).get_bounds();
+    const Point<int16_t> feet = get_position();
+    const int32_t left = feet.x() + std::min(bounds.left(), bounds.right());
+    const int32_t right = feet.x() + std::max(bounds.left(), bounds.right());
+
+    return static_cast<int16_t>(std::clamp<int32_t>(x, left, right));
+}
+
 const MobSkill &Mob::get_move(int32_t move_id, uint8_t level) {
     auto iter = skills_.find(move_id);
 

@@ -244,6 +244,13 @@ constexpr uint16_t MULTI_HIT_SPREAD_MS = 100;
 // a few pixels tall. The front-back stagger comes from MULTI_HIT_SPREAD_MS.
 constexpr int16_t ARROW_SPREAD_Y = 2;
 
+// A claw throw of several stars fans its impact points into a small cluster on the victim
+// instead of stacking every star on the body centre: neighbouring stars step this far
+// sideways and alternate this far above/below the aim line, so each star's own hit sprite
+// has its own spot to play on.
+constexpr int16_t STAR_HIT_SPREAD_X = 5;
+constexpr int16_t STAR_HIT_SPREAD_Y = 6;
+
 // Double Throw leaves its second star on the plain MULTI_HIT_SPREAD_MS beat, which keeps the two
 // stars close enough in flight to read as one streak. This extra gap widens the front/back pair:
 // the second star - with its damage and its release sound - moves back by this much, while the
@@ -328,6 +335,11 @@ constexpr int16_t SHOOT_LINE_Y = -26;
 // 632px, so a distant victim simply stops the chain instead of raising a distance alarm.
 constexpr double CHAIN_LIGHTNING_JUMP_DISTANCE = 200.0;
 constexpr double CHAIN_LIGHTNING_MAX_CAST_DISTANCE = 600.0;
+
+// Another player's screen-shaking skill only shakes our camera when they are within the
+// server's ranged broadcast distance (850 px: 722500 squared) of us. The server sends attack
+// echoes to the whole map under USE_MAXRANGE, so the client has to apply that cutoff itself.
+constexpr double REMOTE_SHAKE_RANGE = 850.0;
 
 // How long the login wait holds before deciding the server is not going to answer.
 constexpr uint32_t LOGIN_WAIT_TIMEOUT_MS = 30000;

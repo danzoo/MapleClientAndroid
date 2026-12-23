@@ -52,6 +52,9 @@ namespace ms {
 
         void change_state(State state);
 
+        // Fade out, tear the game down and dial the login server again for a fresh session.
+        void return_to_login();
+
         // True exactly once per window type in the login session that is running now: the first
         // time a window comes up after signing in. Claiming it is what spends it.
         bool claim_first_open(UIElement::Type type);

@@ -26,6 +26,7 @@
 #include "../Components/BigButton.h"
 #include "../Components/MapleButton.h"
 #include "../UI.h"
+#include "../VirtualGamepad.h"
 #include "../Window.h"
 #include "UINotice.h"
 
@@ -504,6 +505,10 @@ Cursor::State UIItemInventory::send_cursor(bool pressed,
 
     if (is_icon) {
         if (!pressed) {
+            if (icon->binding() && VirtualGamepad::get().binding_target_active()) {
+                return Cursor::State::CAN_DRAG;
+            }
+
             return Cursor::State::CAN_GRAB;
         }
 

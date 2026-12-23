@@ -22,6 +22,8 @@
 #include "BodyDrawInfo.h"
 
 namespace ms {
+constexpr uint16_t DEFAULT_EXPRESSION_DELAY = 2500;
+
 class Expression {
 public:
     enum Id {
@@ -52,7 +54,8 @@ public:
         LENGTH
     };
 
-    static Id byaction(size_t action);
+    // Maps a wire emote (1..7 basic, 8..22 cash) to the face expression it plays.
+    static Id byemote(int32_t emote);
 
     static const EnumMap<Id, std::string> names_;
 };
@@ -87,7 +90,7 @@ private:
             delay = src["delay"];
 
             if (delay == 0) {
-                delay = 2500;
+                delay = DEFAULT_EXPRESSION_DELAY;
             }
         }
     };

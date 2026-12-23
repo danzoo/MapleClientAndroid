@@ -41,7 +41,7 @@ namespace ms {
     // behaviour come along with it.
     class VirtualGamepad : public Singleton<VirtualGamepad> {
     public:
-        static constexpr size_t BUTTON_COUNT = 16;
+        static constexpr size_t BUTTON_COUNT = 17;
 
         VirtualGamepad();
 
@@ -52,6 +52,9 @@ namespace ms {
         // Offer one touch to the pad. Returns true when the pad took it, so the regular cursor
         // gesture must not also read that finger.
         bool on_touch(int touch_id, GLFMTouchPhase phase, Point<int16_t> position);
+
+        // True while the pad is on screen and can take a drag-dropped binding.
+        bool binding_target_active() const;
 
         // Drop a binding onto a visible button. Returns true when the drop landed on one.
         bool send_icon(const Icon &icon, Point<int16_t> position);
@@ -74,17 +77,22 @@ namespace ms {
         void finish_keymap();
 
         // Keymap ids of the pad's own per-character rows: LAYOUT_FIRST_KEY + control for position
-        // offsets and STYLE_FIRST_KEY + control for visibility/opacity, control 0..18.
+        // offsets and STYLE_FIRST_KEY + control for visibility/opacity, control 0..18. The View
+        // button rides in two spare rows just below them so existing rows keep their ids.
         static constexpr uint8_t LAYOUT_FIRST_KEY = 160;
         static constexpr uint8_t STYLE_FIRST_KEY = 179;
         static constexpr uint8_t KEYMAP_END = 198;
         // Spare keymap id the server already stores and sends back, holding whether the whole pad
         // is shown; 156-159 sit between the controller slots and LAYOUT_FIRST_KEY unused.
         static constexpr uint8_t VISIBILITY_KEY = 156;
+        static constexpr uint8_t VIEW_LAYOUT_KEY = 157;
+        static constexpr uint8_t VIEW_STYLE_KEY = 158;
 
         static_assert(VISIBILITY_KEY >= GamepadConfig::FIRST_KEY + GamepadConfig::Slot::LENGTH
-                          && VISIBILITY_KEY < LAYOUT_FIRST_KEY,
-                      "visibility row has to take a free keymap id");
+                          && VIEW_LAYOUT_KEY == VISIBILITY_KEY + 1
+                          && VIEW_STYLE_KEY == VISIBILITY_KEY + 2
+                          && VIEW_STYLE_KEY < LAYOUT_FIRST_KEY,
+                      "visibility and view rows have to take free keymap ids");
 
         // True while the layout editor is open (a long press on the clock box enters it).
         bool editing() const { return editing_; }
@@ -107,6 +115,7 @@ namespace ms {
             BTN_START,
             BTN_L3,
             BTN_R3,
+            BTN_VIEW,
         };
 
         // Control ids of the saved layout. The original buttons keep their indices and the left
@@ -117,14 +126,16 @@ namespace ms {
         static constexpr uint8_t CONTROL_R3 = 16;
         static constexpr uint8_t CONTROL_RIGHT_STICK = 17;
         static constexpr uint8_t CONTROL_CLOCK = 18;
-        static constexpr uint8_t CONTROL_COUNT = 19;
+        static constexpr uint8_t CONTROL_VIEW = 19;
+        static constexpr uint8_t BASE_CONTROL_COUNT = 19;
+        static constexpr uint8_t CONTROL_COUNT = 20;
         // Popup-only control ids for the four direction circles around each stick.
         static constexpr int STICK_DIR_POPUP_BASE = CONTROL_COUNT;
         static constexpr int STICK_DIR_POPUP_END = STICK_DIR_POPUP_BASE + 8;
 
-        static_assert(LAYOUT_FIRST_KEY + CONTROL_COUNT == STYLE_FIRST_KEY
-                          && STYLE_FIRST_KEY + CONTROL_COUNT == KEYMAP_END,
-                      "layout and style rows have to cover every control");
+        static_assert(LAYOUT_FIRST_KEY + BASE_CONTROL_COUNT == STYLE_FIRST_KEY
+                          && STYLE_FIRST_KEY + BASE_CONTROL_COUNT == KEYMAP_END,
+                      "layout and style rows have to cover every original control");
 
         struct ButtonGeometry {
             Point<int16_t> center;
@@ -222,8 +233,10 @@ namespace ms {
 
         static uint8_t layout_control(ButtonIndex button);
         static int button_for_control(int control);
+        static bool is_bindable_button(int button);
         static int stick_index_for_control(int control);
         static bool is_stick_dir_popup(int control);
+        bool is_popup_control(int control) const;
         static const char *control_name(int control);
         Point<int16_t> control_center(const Geometry &g, int control) const;
         int16_t base_control_radius(int control) const;
@@ -232,6 +245,10 @@ namespace ms {
         ClockAlphaLayout clock_alpha_layout(const Geometry &g) const;
 
         void toggle();
+        void toggle_view_mode();
+        void clear_view_tooltip();
+        void show_view_tooltip(const Keyboard::Mapping &mapping,
+                               Point<int16_t> anchor);
         void enter_edit_mode();
         void exit_edit_mode();
         void move_drag(const TouchState &touch, Point<int16_t> position);
@@ -264,6 +281,7 @@ namespace ms {
         void release_touch(const TouchState &touch, bool cancelled);
 
         bool visible_ = false;
+        bool view_mode_ = false;
         bool clock_held_ = false;
         bool clock_long_fired_ = false;
         bool editing_ = false;

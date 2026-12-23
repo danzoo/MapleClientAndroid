@@ -495,7 +495,7 @@ bool Char::update(const Physics &physics, float speed) {
 
     after_image_.update(look_.get_frame(), stancespeed);
 
-    // A mounted rider shows the riding pose (body "fly", see body_stance) in every movement
+    // A mounted rider shows the riding pose (body "sit", see body_stance) in every movement
     // state, so the look's stance no longer names the action the mount should play: it would
     // hover under a striding rider or under a lying one. While no body action owns the pose,
     // hand the mount the stance the movement state asks for (walk1 under a walking rider,
@@ -885,8 +885,7 @@ void Char::set_state(uint8_t statebyte) {
 }
 
 void Char::set_expression(int32_t expid) {
-    Expression::Id expression = Expression::byaction(expid);
-    look_.set_expression(expression);
+    look_.set_expression(Expression::byemote(expid));
 }
 
 void Char::attack(const std::string &action) {
@@ -982,12 +981,11 @@ void Char::set_state(State st) {
 }
 
 Stance::Id Char::body_stance(State st) const {
-    // A mounted rider holds the riding pose (body "fly": leaning forward with both fists out
-    // front) in every movement state; the walk cycle, the jump and the prone pose belong to
+    // A mounted rider holds the riding pose (body "sit": seated, the same artwork the chair
+    // uses) in every movement state; the walk cycle, the jump and the prone pose belong to
     // the mount. Climbing keeps the rope/ladder art, which faces the wall like the mount's
     // own climb frames. The test is on the artwork rather than on the item, so a mount with
-    // no archive to draw falls back to the ordinary stance instead of flying the figure
-    // across the ground.
+    // no archive to draw falls back to the ordinary stance instead of sitting in midair.
     if (mount_.is_drawable()) {
         switch (st) {
             case State::LADDER:
@@ -996,7 +994,7 @@ Stance::Id Char::body_stance(State st) const {
             case State::SIT:
                 break;
             default:
-                return Stance::Id::FLY;
+                return Stance::Id::SIT;
         }
     }
 
@@ -1146,10 +1144,7 @@ void Char::set_mount(int32_t itemid, bool fade_in) {
     mount_dismiss_ms_ = 0;
     mount_dismiss_pending_ = false;
     mount_.set(itemid);
-    // A mounted rider holds the riding pose on its first frame instead of playing the
-    // stance's own frames; the mount's own animation supplies the motion.
-    look_.set_stand_still(mount_.is_drawable());
-    // The horse rider's fists are out front; the equipped weapon would hang across the mount.
+    // The seated rider's weapon would hang across the mount.
     look_.set_weapon_hidden(mount_.is_drawable());
     // The battleship plays every cast action itself (cannon, torpedo, fireburner, ...), so
     // its rider stays in the riding pose while the action clock runs for timing.
@@ -1170,7 +1165,6 @@ void Char::clear_mount() {
     mount_fade_ms_ = 0;
     mount_dismiss_ms_ = 0;
     mount_dismiss_pending_ = false;
-    look_.set_stand_still(false);
     look_.set_weapon_hidden(false);
     look_.set_pose_pinned(false);
     look_.set_stance(body_stance(state_));

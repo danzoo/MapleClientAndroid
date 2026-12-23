@@ -192,6 +192,10 @@ public:
     // flash or the aim line off the drawn body.
     int16_t clamp_hit_y(int16_t y) const;
 
+    // Clamp a world x into the current sprite's horizontal extent, so a spread impact point
+    // stays on the drawn body instead of hanging off a narrow mob.
+    int16_t clamp_hit_x(int16_t x) const;
+
     const MobSkill &get_move(int32_t move_id, uint8_t level);
 
     const MobSpecialAttack &get_move(int32_t move_id);

@@ -66,7 +66,8 @@ public:
         WORLD_MAP,
         MINI_MAP,
         BUFF_LIST,
-        CHAR_INFO
+        CHAR_INFO,
+        VIRTUAL_GAMEPAD
     };
 
     Tooltip();

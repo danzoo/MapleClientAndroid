@@ -55,9 +55,14 @@ protected:
                    const HitFlash &flash) const {
             // One keyed instance per mob: a fresh hit restarts the crystal
             // instead of stacking a second copy at a different phase. All
-            // targets therefore play the same frames at the same rate.
+            // targets therefore play the same frames at the same rate. A
+            // multi-projectile throw hands each projectile its own key so its
+            // hit sprite plays independently at that projectile's impact point.
+            const uint32_t key = user.hit_effect_key != 0
+                                     ? user.hit_effect_key
+                                     : EFFECT_KEY_HIT;
             target.show_effect(animation_, shift_for(user, target, flash), z_,
-                               user.flip, EFFECT_KEY_HIT);
+                               user.flip, key);
         }
 
         // One layer of a multi-stage hit timeline: keyed per cast, played at the caster's

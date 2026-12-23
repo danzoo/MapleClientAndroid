@@ -735,6 +735,12 @@ constexpr bool is_sky_fall_barrage(int32_t id) {
     }
 }
 
+// Skills that shake the whole screen on their impact frame: Dragon's Roar, the sky-fall
+// ultimates and the aerial bombing run. Shared by the local cast and remote attack echoes.
+constexpr bool shakes_screen(int32_t id) {
+    return id == DRAGONS_ROAR || is_sky_fall_barrage(id) || is_aerial_strike(id);
+}
+
 // One straight projectile instead of one aimed projectile per victim: it keeps flying parallel
 // to the firing line and strikes every mob it passes, in path order. 31006 shares Iron Arrow
 // (Crossbowman) and Piercing Arrow (Marksman); 31004 shares Dragon Pulse for bow/crossbow. The

@@ -43,6 +43,10 @@ namespace ms {
         // caller can fall through to normal keyboard handling.
         bool on_key(int32_t keycode, bool pressed);
 
+        // Same for an on-screen pad button. Its press is tracked apart from the physical
+        // controller's so neither can swallow or release the other.
+        bool on_virtual_key(int32_t keycode, bool pressed);
+
         // Feed a thumbstick reading, in axis units (-1 to 1).
         void set_left_stick(double x, double y);
 
@@ -106,6 +110,8 @@ namespace ms {
         bool loading_suspended_ = false;
         // Every key-driven slot the controller reports as held.
         uint32_t state_ = 0;
+        // Every key-driven slot the on-screen pad reports as held.
+        uint32_t virtual_state_ = 0;
         // Slots pressed while a dialog or menu owned the screen. They are let go as confirm and
         // cancel rather than as whatever they are bound to, because that is what they were doing.
         uint32_t confirm_ = 0;

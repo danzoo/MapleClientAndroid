@@ -221,16 +221,9 @@ namespace ms {
             case KeyAction::Id::UP:
             case KeyAction::Id::DOWN:
                 return KeyType::Id::ACTION;
-            case KeyAction::Id::FACE1:
-            case KeyAction::Id::FACE2:
-            case KeyAction::Id::FACE3:
-            case KeyAction::Id::FACE4:
-            case KeyAction::Id::FACE5:
-            case KeyAction::Id::FACE6:
-            case KeyAction::Id::FACE7:
-                return KeyType::Id::FACE;
             default:
-                return KeyType::Id::MENU;
+                return KeyAction::is_face(action) ? KeyType::Id::FACE
+                                                  : KeyType::Id::MENU;
         }
     }
 

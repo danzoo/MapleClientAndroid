@@ -23,6 +23,7 @@
 #include "../Gameplay/Stage.h"
 #include "../Graphics/GraphicsGL.h"
 #include "../Graphics/UIRenderer.h"
+#include "../Timer.h"
 #include "../../Audio/Audio.h"
 #include "../../Configuration.h"
 #include "Cursor.h"
@@ -46,6 +47,7 @@
 #include "UIWorldSelect.h"
 #include "VirtualGamepad.h"
 #include "Window.h"
+#include "../Net/PacketProcessor.h"
 
 namespace ms {
     namespace {
@@ -153,6 +155,24 @@ namespace ms {
                         : 20);
                 break;
         }
+    }
+
+    void UI::return_to_login() {
+        Window::get().fadeout(Constants::SCREEN_FADE_MS, []() {
+            GraphicsGL::get().clear();
+
+            UI::get().change_state(State::LOGIN);
+            UI::get().set_scrollnotice("", 0);
+            PacketProcessor::get().reconnect();
+
+            UI::get().enable();
+            Timer::get().start();
+            GraphicsGL::get().unlock();
+        });
+
+        GraphicsGL::get().lock();
+        Stage::get().clear();
+        Timer::get().start();
     }
 
     bool UI::claim_first_open(UIElement::Type type) {
@@ -545,7 +565,8 @@ namespace ms {
         // knows about, and their live table belongs to GamepadConfig rather than to the keyboard.
         // The on-screen pad's own layout/style rows sit above those, owned by VirtualGamepad.
         if ((no >= VirtualGamepad::LAYOUT_FIRST_KEY && no < VirtualGamepad::KEYMAP_END)
-            || no == VirtualGamepad::VISIBILITY_KEY) {
+            || (no >= VirtualGamepad::VISIBILITY_KEY
+                && no < VirtualGamepad::LAYOUT_FIRST_KEY)) {
             VirtualGamepad::get().assign_key(no, type, action);
             return;
         }

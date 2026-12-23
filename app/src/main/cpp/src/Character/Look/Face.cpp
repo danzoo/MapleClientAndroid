@@ -19,15 +19,24 @@
 #include <imgwz/wz.hpp>
 
 namespace ms {
-Expression::Id Expression::byaction(size_t action) {
-    action -= 98;
+Expression::Id Expression::byemote(int32_t emote) {
+    // Cash emotes in wire order (8..22). Their order follows the cash icon sheet, not the
+    // alphabetical Face.wz expression order.
+    static constexpr Id cash[] = {
+        VOMIT, OOPS, CHEERS, CHU, WINK,
+        PAIN, GLITTER, BLAZE, SHINE, LOVE,
+        DESPAIR, HUM, BOWING, HOT, DAM
+    };
 
-    if (action < Expression::Id::LENGTH) {
-        return static_cast<Id>(action);
+    if (emote >= 1 && emote <= 7) {
+        return static_cast<Id>(emote + 1);
     }
 
-    std::cout << "Unknown Expression::Id action: [" << action << "]"
-              << std::endl;
+    if (emote >= 8 && emote <= 22) {
+        return cash[emote - 8];
+    }
+
+    std::cout << "Unknown emote: [" << emote << "]" << std::endl;
 
     return Expression::Id::DEFAULT;
 }
@@ -56,6 +65,61 @@ Face::Face(int32_t faceid) {
             for (int frame = 0; img::node framenode = expnode[frame]; ++frame) {
                 expressions_[exp].emplace(frame, framenode);
             }
+        }
+    }
+
+    // Cash faces ship with short loop delays; keep their original frame cadence and repeat
+    // the cycle until it fills the same total time as a basic face expression.
+    for (int32_t id = Expression::Id::BLAZE; id <= Expression::Id::WINK; ++id) {
+        auto &frames = expressions_[static_cast<Expression::Id>(id)];
+
+        if (frames.empty()) {
+            continue;
+        }
+
+        if (frames.size() == 1) {
+            frames.begin()->second.delay = DEFAULT_EXPRESSION_DELAY;
+            continue;
+        }
+
+        std::vector<Frame> cycle;
+        int32_t cycle_delay = 0;
+        for (int32_t frame = 0;; ++frame) {
+            auto it = frames.find(static_cast<uint8_t>(frame));
+
+            if (it == frames.end()) {
+                break;
+            }
+
+            cycle.push_back(it->second);
+            cycle_delay += it->second.delay;
+        }
+
+        if (cycle.empty() || cycle_delay <= 0) {
+            continue;
+        }
+
+        int32_t repeats = (DEFAULT_EXPRESSION_DELAY + cycle_delay / 2) / cycle_delay;
+
+        if (repeats < 1) {
+            repeats = 1;
+        }
+
+        const int32_t expanded = static_cast<int32_t>(cycle.size()) * repeats;
+        const int32_t source_total = cycle_delay * repeats;
+        int32_t remaining = DEFAULT_EXPRESSION_DELAY;
+
+        frames.clear();
+
+        for (int32_t i = 0; i < expanded; ++i) {
+            Frame frame = cycle[i % cycle.size()];
+            const int32_t delay =
+                i + 1 == expanded
+                    ? remaining
+                    : frame.delay * DEFAULT_EXPRESSION_DELAY / source_total;
+            frame.delay = static_cast<uint16_t>(delay);
+            remaining -= delay;
+            frames.emplace(static_cast<uint8_t>(i), frame);
         }
     }
 
