@@ -461,6 +461,12 @@ namespace ms {
                         case KeyAction::Id::KEY_BINDINGS:
                             break;
                         case KeyAction::Id::MAIN_MENU:
+                            if (auto statusbar =
+                                    UI::get().get_element<UIStatusBar>()) {
+                                statusbar->get().toggle_system_buttons();
+                            }
+
+                            break;
                         case KeyAction::Id::ESCAPE:
                             if (auto statusbar =
                                     UI::get().get_element<UIStatusBar>()) {

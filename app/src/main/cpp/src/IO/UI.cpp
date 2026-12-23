@@ -98,8 +98,7 @@ namespace ms {
         if (pending_binding_release_ && now >= pending_binding_release_at_) {
             const Keyboard::Mapping mapping = *pending_binding_release_;
             pending_binding_release_.reset();
-            const bool escape = mapping.action == KeyAction::Id::MAIN_MENU
-                                || mapping.action == KeyAction::Id::ESCAPE;
+            const bool escape = mapping.action == KeyAction::Id::ESCAPE;
             state_->send_key(mapping.type, mapping.action, false, escape);
         }
 
@@ -346,7 +345,6 @@ namespace ms {
             };
 
             bool escape = keycode == GLFMKeyCodeEscape
-                          || bound_to(KeyAction::Id::MAIN_MENU)
                           || bound_to(KeyAction::Id::ESCAPE);
             bool tab = keycode == GLFMKeyCodeTab || bound_to(KeyAction::Id::TAB);
             bool enter = keycode == GLFMKeyCodeEnter || keycode == GLFMKeyCodeNumpadEnter
@@ -692,8 +690,7 @@ namespace ms {
             return;
         }
 
-        const bool escape = mapping.action == KeyAction::Id::MAIN_MENU
-                            || mapping.action == KeyAction::Id::ESCAPE;
+        const bool escape = mapping.action == KeyAction::Id::ESCAPE;
 
         state_->send_key(mapping.type, mapping.action, true, escape);
         state_->send_key(mapping.type, mapping.action, false, escape);

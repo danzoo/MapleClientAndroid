@@ -32,6 +32,7 @@
 #include "../Gameplay/Stage.h"
 #include "../Graphics/GraphicsGL.h"
 #include "../Graphics/VectorPainter.h"
+#include "../Net/PacketProcessor.h"
 #include "../Net/Packets/PlayerPackets.h"
 #include "Cursor.h"
 #include "Gamepad.h"
@@ -125,8 +126,11 @@ namespace ms {
 
         constexpr int16_t kClockTop = 60;
         constexpr int16_t kClockInset = 8;
-        constexpr int16_t kClockWidth = 108;
+        constexpr int16_t kClockWidth = 148;
         constexpr int16_t kClockHeight = 46;
+        constexpr int16_t kClockLatencyGap = 10;
+        // Fixed room for the latency readout so its digits changing never shifts the time or box.
+        constexpr int16_t kClockLatencySlotWidth = 58;
 
         constexpr int16_t kStickFromLeft = 100;
         // The native chat window is 174 units tall against the lower-left corner, so the whole
@@ -496,9 +500,14 @@ namespace ms {
                                          Color::Name::WHITE);
         clock_time_ = StrokeOutlinedText(Text::Font::A15B,
                                          Text::Font::A15B_OUTLINE,
-                                         Text::Alignment::CENTER,
+                                         Text::Alignment::LEFT,
                                          Color::Name::ENDEAVOUR,
                                          Color::Name::WHITE);
+        clock_latency_ = StrokeOutlinedText(Text::Font::A15B,
+                                            Text::Font::A15B_OUTLINE,
+                                            Text::Alignment::LEFT,
+                                            Color::Name::ENDEAVOUR,
+                                            Color::Name::TUNA);
         popup_title_ = Text(Text::Font::A13B,
                             Text::Alignment::LEFT,
                             Color::Name::ENDEAVOUR,
@@ -529,6 +538,8 @@ namespace ms {
                                   "时钟背景 50%");
         reset_style();
         refresh_clock();
+        clock_time_slot_width_ = clock_time_.width();
+        refresh_latency();
         load_layout(Setting<VirtualGamepadLayout>::get().load());
         load_style(Setting<VirtualGamepadStyle>::get().load());
         update_clock_alpha_text();
@@ -560,6 +571,32 @@ namespace ms {
             clock_time_text_ = time;
             clock_time_.change_text(clock_time_text_);
         }
+    }
+
+    void VirtualGamepad::refresh_latency() {
+        const int32_t ms = PacketProcessor::get().latency_ms();
+
+        if (ms == clock_latency_ms_) {
+            return;
+        }
+
+        clock_latency_ms_ = ms;
+        clock_latency_text_ = ms >= 0 ? std::to_string(ms) + "ms" : "--";
+
+        Color::Name color = Color::Name::ENDEAVOUR;
+
+        if (ms >= 0) {
+            if (ms < 50) {
+                color = Color::Name::GREEN;
+            } else if (ms < 100) {
+                color = Color::Name::YELLOW;
+            } else {
+                color = Color::Name::RED;
+            }
+        }
+
+        clock_latency_.change_text(clock_latency_text_);
+        clock_latency_.change_color(color);
     }
 
     VirtualGamepad::Geometry VirtualGamepad::base_geometry() const {
@@ -1366,6 +1403,7 @@ namespace ms {
 
     void VirtualGamepad::update() {
         refresh_clock();
+        refresh_latency();
 
         if (clock_touch_ >= 0 && !editing_ && !clock_long_fired_) {
             const auto held = std::chrono::steady_clock::now() - clock_press_time_;
@@ -1483,6 +1521,9 @@ namespace ms {
             clock_date_offset_ = static_cast<int16_t>(-(date_ink.top + date_ink.bottom) / 2);
             const Text::VerticalInk time_ink = clock_time_.inner.ink_vertical();
             clock_time_offset_ = static_cast<int16_t>(-(time_ink.top + time_ink.bottom) / 2);
+            const Text::VerticalInk latency_ink = clock_latency_.inner.ink_vertical();
+            clock_latency_offset_ =
+                static_cast<int16_t>(-(latency_ink.top + latency_ink.bottom) / 2);
             const Text::VerticalInk title_ink = popup_title_.ink_vertical();
             popup_title_offset_ = static_cast<int16_t>(-(title_ink.top + title_ink.bottom) / 2);
             const Text::VerticalInk toggle_ink = popup_toggle_.ink_vertical();
@@ -1537,9 +1578,16 @@ namespace ms {
             clock_date_.draw(Point<int16_t>(
                 g.clock.x(),
                 static_cast<int16_t>(g.clock.y() - 9 + clock_date_offset_)));
+            const int16_t time_w = clock_time_slot_width_;
+            const int16_t line_w = static_cast<int16_t>(
+                time_w + kClockLatencyGap + kClockLatencySlotWidth);
+            const int16_t line_left = static_cast<int16_t>(g.clock.x() - line_w / 2);
             clock_time_.draw(Point<int16_t>(
-                g.clock.x(),
+                line_left,
                 static_cast<int16_t>(g.clock.y() + 9 + clock_time_offset_)));
+            clock_latency_.draw(Point<int16_t>(
+                static_cast<int16_t>(line_left + time_w + kClockLatencyGap),
+                static_cast<int16_t>(g.clock.y() + 9 + clock_latency_offset_)));
         }
 
         if (!visible_) {

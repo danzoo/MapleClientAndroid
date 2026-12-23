@@ -21,15 +21,22 @@
 #include "../../Data/WeaponData.h"
 
 namespace ms {
-Clothing::Clothing(int32_t id, const BodyDrawInfo &drawinfo) : item_id_(id) {
+Clothing::Clothing(int32_t id,
+                   const BodyDrawInfo &drawinfo,
+                   bool placeholder) : item_id_(id) {
     const EquipData &equipdata = EquipData::get(item_id_);
 
     eq_slot_ = equipdata.get_eqslot();
 
-    if (item_id_ == TOP_DEFAULT_ID)
+    if (placeholder) {
+        eq_slot_ = (eq_slot_ == EquipSlot::Id::BOTTOM)
+                       ? EquipSlot::Id::BOTTOM_DEFAULT
+                       : EquipSlot::Id::TOP_DEFAULT;
+    } else if (item_id_ == TOP_DEFAULT_ID) {
         eq_slot_ = EquipSlot::Id::TOP_DEFAULT;
-    else if (item_id_ == BOTTOM_DEFAULT_ID)
+    } else if (item_id_ == BOTTOM_DEFAULT_ID) {
         eq_slot_ = EquipSlot::Id::BOTTOM_DEFAULT;
+    }
 
     if (eq_slot_ == EquipSlot::Id::WEAPON) {
         two_handed_ = WeaponData::get(item_id_).is_twohanded();
@@ -55,7 +62,11 @@ Clothing::Clothing(int32_t id, const BodyDrawInfo &drawinfo) : item_id_(id) {
     Clothing::Layer chlayer;
     size_t index = (item_id_ / 10000) - 100;
 
-    if (item_id_ == TOP_DEFAULT_ID) {
+    if (placeholder) {
+        chlayer = (eq_slot_ == EquipSlot::Id::BOTTOM_DEFAULT)
+                      ? Clothing::Layer::PANTS_DEFAULT
+                      : Clothing::Layer::TOP_DEFAULT;
+    } else if (item_id_ == TOP_DEFAULT_ID) {
         chlayer = Clothing::Layer::TOP_DEFAULT;
     } else if (item_id_ == BOTTOM_DEFAULT_ID) {
         chlayer = Clothing::Layer::PANTS_DEFAULT;
@@ -112,10 +123,14 @@ Clothing::Clothing(int32_t id, const BodyDrawInfo &drawinfo) : item_id_(id) {
                 Clothing::Layer z = chlayer;
                 std::string zs = partnode["z"];
 
-                if (part == "mailArm") {
-                    z = Clothing::Layer::MAILARM;
+                if (placeholder) {
+                    // Defaults always stay on their own default layer. Their art
+                    // reuses regular z tags (the underwear is tagged
+                    // pantsBelowShoes / backPantsBelowShoes), which the regular
+                    // mapping would route to the BOTTOM slot's layers and leave
+                    // the placeholder unseen (e.g. bare while on a rope).
                 } else if (eq_slot_ == EquipSlot::Id::SHIELD
-                           && stance == Stance::Id::ALERT) {
+                    && stance == Stance::Id::ALERT) {
                     // The alert pose is the breathing stance used for a few
                     // seconds after an attack. Whatever z the WZ gives the
                     // alert frames (shieldOverHair / shield / shieldBelowBody),
@@ -126,6 +141,8 @@ Clothing::Clothing(int32_t id, const BodyDrawInfo &drawinfo) : item_id_(id) {
 
                     if (sublayer_iter != sub_layer_names_.end()) {
                         z = sublayer_iter->second;
+                    } else if (part == "mailArm") {
+                        z = Clothing::Layer::MAILARM;
                     }
                 }
 
@@ -253,26 +270,48 @@ const std::string &Clothing::get_vslot() const {
 
 const std::unordered_map<std::string, Clothing::Layer>
     Clothing::sub_layer_names_ = {
-        // WEAPON
+        // WEAPON. The v83 data tags most hand-held art with the newer
+        // "OverArm"/"OverGlove" names instead of "OverHand"; without these
+        // entries the part fell back to the WEAPON layer, which is drawn
+        // before the arm and under the hand, hiding the weapon.
+        { "weapon", Clothing::Layer::WEAPON },
         { "weaponOverHand", Clothing::Layer::WEAPON_OVER_HAND },
+        { "weaponOverArm", Clothing::Layer::WEAPON_OVER_HAND },
         { "weaponOverGlove", Clothing::Layer::WEAPON_OVER_GLOVE },
+        { "weaponWrist", Clothing::Layer::WEAPON_OVER_GLOVE },
+        { "weaponWristOverGlove", Clothing::Layer::WEAPON_OVER_GLOVE },
         { "weaponOverBody", Clothing::Layer::WEAPON_OVER_BODY },
         { "weaponBelowArm", Clothing::Layer::WEAPON_BELOW_ARM },
         { "weaponBelowBody", Clothing::Layer::WEAPON_BELOW_BODY },
+        { "weaponOverArmBelowHead", Clothing::Layer::WEAPON_OVER_ARM_BELOW_HEAD },
+        { "backWeapon", Clothing::Layer::BACK_WEAPON },
+        { "backWeaponOverGlove", Clothing::Layer::BACK_WEAPON },
+        { "backWeaponOverHead", Clothing::Layer::BACK_WEAPON },
         { "backWeaponOverShield", Clothing::Layer::BACK_WEAPON },
         // SHIELD
+        { "shield", Clothing::Layer::SHIELD },
         { "shieldOverHair", Clothing::Layer::SHIELD_OVER_HAIR },
         { "shieldBelowBody", Clothing::Layer::SHIELD_BELOW_BODY },
         { "shieldBelowArm", Clothing::Layer::SHIELD_BELOW_ARM },
         { "backShield", Clothing::Layer::BACK_SHIELD },
         { "backShieldBelowBody", Clothing::Layer::BACK_SHIELD_BELOW_BODY },
         // GLOVE
+        { "glove", Clothing::Layer::GLOVE },
+        { "gloveBelowWeapon", Clothing::Layer::GLOVE },
+        { "gloveBelowHead", Clothing::Layer::GLOVE_BELOW_HEAD },
+        { "gloveBelowMailArm", Clothing::Layer::GLOVE_BELOW_MAIL_ARM },
         { "gloveWrist", Clothing::Layer::WRIST },
+        { "gloveWristBelowWeapon", Clothing::Layer::WRIST },
+        { "gloveWristBelowHead", Clothing::Layer::GLOVE_WRIST_BELOW_HEAD },
+        { "gloveWristBelowMailArm", Clothing::Layer::GLOVE_WRIST_BELOW_MAIL_ARM },
         { "gloveOverHair", Clothing::Layer::GLOVE_OVER_HAIR },
         { "gloveOverBody", Clothing::Layer::GLOVE_OVER_BODY },
         { "gloveWristOverHair", Clothing::Layer::WRIST_OVER_HAIR },
         { "gloveWristOverBody", Clothing::Layer::WRIST_OVER_BODY },
+        { "backGlove", Clothing::Layer::BACK_GLOVE },
+        { "backGloveWrist", Clothing::Layer::BACK_GLOVE },
         // CAP
+        { "cap", Clothing::Layer::CAP },
         { "capOverHair", Clothing::Layer::CAP_OVER_HAIR },
         { "capBelowBody", Clothing::Layer::CAP_BELOW_BODY },
         // Without these entries the parts fell back to the plain CAP layer, which is drawn
@@ -281,8 +320,60 @@ const std::unordered_map<std::string, Clothing::Layer>
         { "capAccessoryBelowBody", Clothing::Layer::CAP_BELOW_BODY },
         { "capBelowAccessory", Clothing::Layer::CAP_BELOW_ACC },
         { "capAccessoryBelowAccFace", Clothing::Layer::CAP_ACC_BELOW_FACE_ACC },
+        // backCap is a cap's back-of-head piece (wigs, hoods, rear flaps); falling back
+        // to CAP drew it over the face.
+        { "backCap", Clothing::Layer::BACK_CAP },
+        { "backCapOverHair", Clothing::Layer::BACK_CAP },
+        { "backCapAccessory", Clothing::Layer::BACK_CAP },
         { "backHair", Clothing::Layer::CAP_BACK_HAIR },
+        { "backHairBelowCap", Clothing::Layer::CAP_BACK_HAIR },
         { "backHairOverCape", Clothing::Layer::CAP_BACK_HAIR_OVER_CAPE },
         { "capeOverHead", Clothing::Layer::CAPE_OVER_HEAD },
+        // CAPE
+        { "cape", Clothing::Layer::CAPE },
+        { "backCape", Clothing::Layer::CAPE },
+        { "backWing", Clothing::Layer::CAPE },
+        { "capeBelowBody", Clothing::Layer::CAPE },
+        // COAT / LONGCOAT
+        { "mailArm", Clothing::Layer::MAILARM },
+        { "armOverHair", Clothing::Layer::MAIL_ARM_OVER_HAIR },
+        { "mailArmOverHair", Clothing::Layer::MAIL_ARM_OVER_HAIR },
+        { "mailArmOverHairBelowWeapon",
+          Clothing::Layer::MAIL_ARM_OVER_HAIR_BELOW_WEAPON },
+        { "mailArmBelowHead", Clothing::Layer::MAIL_ARM_BELOW_HEAD },
+        { "mailArmBelowHeadOverMailChest",
+          Clothing::Layer::MAIL_ARM_BELOW_HEAD_OVER_MAIL_CHEST },
+        { "mailChestBelowPants", Clothing::Layer::MAIL_CHEST_BELOW_PANTS },
+        { "mailChestOverPants", Clothing::Layer::MAIL_CHEST_OVER_PANTS },
+        { "mailChestOverHighest", Clothing::Layer::MAIL_CHEST_OVER_HIGHEST },
+        { "mailChestTop", Clothing::Layer::MAIL_CHEST_TOP },
+        { "backMailChest", Clothing::Layer::BACK_MAIL },
+        { "backMailChestOverPants", Clothing::Layer::BACK_MAIL },
+        { "backMailChestBelowPants", Clothing::Layer::BACK_MAIL },
+        { "backMailChestAccessory", Clothing::Layer::BACK_MAIL },
+        // PANTS
+        { "pants", Clothing::Layer::PANTS },
+        { "pantsBelowShoes", Clothing::Layer::PANTS_BELOW_SHOES },
+        { "pantsOverShoesBelowMailChest", Clothing::Layer::PANTS },
+        { "pantsOverMailChest", Clothing::Layer::PANTS_OVER_MAIL_CHEST },
+        { "backPants", Clothing::Layer::BACK_PANTS },
+        { "backPantsBelowShoes", Clothing::Layer::BACK_PANTS },
+        { "backPantsOverShoesBelowMailChest", Clothing::Layer::BACK_PANTS },
+        { "backPantsOverMailChest", Clothing::Layer::BACK_PANTS_OVER_MAIL },
+        // SHOES
+        { "shoes", Clothing::Layer::SHOES },
+        { "shoesOverPants", Clothing::Layer::SHOES_OVER_PANTS },
+        { "shoesTop", Clothing::Layer::SHOES_OVER_PANTS },
+        { "backShoes", Clothing::Layer::BACK_SHOES },
+        { "backShoesBelowPants", Clothing::Layer::BACK_SHOES },
+        // ACCESSORY
+        { "accessoryFace", Clothing::Layer::FACE_ACC },
+        { "accessoryFaceBelowFace", Clothing::Layer::FACE_ACC_BELOW_FACE },
+        { "accessoryFaceOverFaceBelowCap", Clothing::Layer::FACE_ACC },
+        { "accessoryFaceOverCap", Clothing::Layer::FACE_ACC_OVER_CAP },
+        { "accessoryEye", Clothing::Layer::EYE_ACC },
+        { "accessoryEyeOverCap", Clothing::Layer::EYE_ACC_OVER_CAP },
+        { "accessoryEar", Clothing::Layer::EARRINGS },
+        { "backAccessoryEar", Clothing::Layer::EARRINGS },
     };
 }  // namespace ms

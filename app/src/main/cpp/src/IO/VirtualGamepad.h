@@ -271,6 +271,7 @@ namespace ms {
         void send_style() const;
         void reset_style();
         void refresh_clock();
+        void refresh_latency();
         void press_button(uint8_t index);
         void release_button(uint8_t index);
         void update_stick(const Geometry &g, Point<int16_t> pos);
@@ -316,13 +317,18 @@ namespace ms {
         Text clock_alpha_label_;
         StrokeOutlinedText clock_date_;
         StrokeOutlinedText clock_time_;
+        StrokeOutlinedText clock_latency_;
         std::string clock_date_text_;
         std::string clock_time_text_;
+        std::string clock_latency_text_ = "--";
         std::time_t clock_last_tick_ = 0;
+        int32_t clock_latency_ms_ = -2;
+        int16_t clock_time_slot_width_ = 0;
         mutable std::array<int16_t, BUTTON_COUNT> label_offsets_ = {};
         mutable int16_t edit_hint_offset_ = 0;
         mutable int16_t clock_date_offset_ = 0;
         mutable int16_t clock_time_offset_ = 0;
+        mutable int16_t clock_latency_offset_ = 0;
         mutable int16_t popup_title_offset_ = 0;
         mutable int16_t popup_toggle_offset_ = 0;
         mutable int16_t popup_unbind_offset_ = 0;

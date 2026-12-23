@@ -23,7 +23,6 @@
 #include "../Components/SystemButtonStyle.h"
 #include "../QuickSlots.h"
 #include "../UI.h"
-#include "../VirtualGamepad.h"
 #include "../Window.h"
 
 namespace ms {
@@ -118,8 +117,9 @@ namespace ms {
             {Kind::TEXT, Action::FRIENDS, 5, 0},
             {Kind::TEXT, Action::PARTY, 5, 1},
             {Kind::TEXT, Action::GUILD, 5, 2},
-            {Kind::TEXT, Action::CHANGE_CHANNEL, 5, 3},
-            {Kind::TEXT, Action::CHANGE_CHARACTER, 5, 4},
+            {Kind::TEXT, Action::QUEST_LOG, 5, 3},
+            {Kind::TEXT, Action::CHANGE_CHANNEL, 5, 5},
+            {Kind::TEXT, Action::CHANGE_CHARACTER, 5, 6},
 
             {Kind::TEXT, Action::SAY, 6, 0},
             {Kind::TEXT, Action::FRIENDS_CHAT, 6, 1},
@@ -226,20 +226,13 @@ namespace ms {
                 return UIElement::send_cursor(false, cursorpos);
             }
 
-            // While the grid can scroll, a swipe that starts on a cell has to scroll it;
-            // only a hold picks the icon up. While the pad is on screen the cell is a drag
-            // source for it, so a drag picks the icon up instead of scrolling.
-            const Cursor::State drag_state =
-                slider_.isenabled()
-                        && !VirtualGamepad::get().binding_target_active()
-                    ? Cursor::State::CAN_GRAB
-                    : Cursor::State::CAN_DRAG;
-
+            // A swipe on a cell always scrolls the grid; only a hold picks the icon up,
+            // whether or not the virtual gamepad is on screen as a drop target.
             if (entry->kind == Kind::CLOSE) {
-                return entry->icon ? drag_state : Cursor::State::CAN_CLICK;
+                return entry->icon ? Cursor::State::CAN_GRAB : Cursor::State::CAN_CLICK;
             }
 
-            return drag_state;
+            return Cursor::State::CAN_GRAB;
         }
 
         if (!entry) {

@@ -28,8 +28,12 @@ namespace ms {
         set_body(entry.skin);
         set_hair(entry.hairid);
         set_face(entry.faceid);
-        add_equip(Clothing::TOP_DEFAULT_ID);
-        add_equip(Clothing::BOTTOM_DEFAULT_ID);
+        if (entry.female) {
+            add_default_equip(Clothing::FEMALE_TOP_DEFAULT_ID);
+            add_default_equip(Clothing::FEMALE_BOTTOM_DEFAULT_ID);
+        } else {
+            add_default_equip(Clothing::BOTTOM_DEFAULT_ID);
+        }
 
         for (const auto &equip: entry.equips) {
             add_equip(equip.second);
@@ -68,6 +72,7 @@ namespace ms {
         set_expression(Expression::Id::DEFAULT);
         exp_frame_.set(0);
         exp_elapsed_ = 0;
+        exp_hold_ = 0;
     }
 
     void CharLook::draw(const DrawArgument &args,
@@ -86,6 +91,11 @@ namespace ms {
                     args + DrawArgument{faceshift, false, Point<int16_t>{}};
 
             hair_->draw(interstance, Hair::Layer::BELOW_BODY, interframe, args);
+            equips_.draw(EquipSlot::Id::HAT,
+                         interstance,
+                         Clothing::Layer::BACK_CAP,
+                         interframe,
+                         args);
             equips_.draw(EquipSlot::Id::HAT,
                          interstance,
                          Clothing::Layer::CAP_BELOW_BODY,
@@ -184,7 +194,17 @@ namespace ms {
             body_->draw(interstance, Body::Layer::BODY, interframe, args);
             equips_.draw(EquipSlot::Id::GLOVES,
                          interstance,
+                         Clothing::Layer::BACK_GLOVE,
+                         interframe,
+                         args);
+            equips_.draw(EquipSlot::Id::GLOVES,
+                         interstance,
                          Clothing::Layer::GLOVE,
+                         interframe,
+                         args);
+            equips_.draw(EquipSlot::Id::SHOES,
+                         interstance,
+                         Clothing::Layer::BACK_SHOES,
                          interframe,
                          args);
             equips_.draw(EquipSlot::Id::SHOES,
@@ -192,14 +212,28 @@ namespace ms {
                          Clothing::Layer::SHOES,
                          interframe,
                          args);
-            equips_.draw(EquipSlot::Id::BOTTOM_DEFAULT, interstance, Clothing::Layer::PANTS_DEFAULT,
-                         interframe, args);
+            if (equips_.get_equip(EquipSlot::Id::BOTTOM) == 0) {
+                equips_.draw(EquipSlot::Id::BOTTOM_DEFAULT, interstance, Clothing::Layer::PANTS_DEFAULT,
+                             interframe, args);
+            }
+            equips_.draw(EquipSlot::Id::BOTTOM,
+                         interstance,
+                         Clothing::Layer::BACK_PANTS,
+                         interframe,
+                         args);
             equips_.draw(EquipSlot::Id::BOTTOM,
                          interstance,
                          Clothing::Layer::PANTS,
                          interframe,
                          args);
-            equips_.draw(EquipSlot::Id::TOP_DEFAULT, interstance, Clothing::Layer::TOP_DEFAULT, interframe, args);
+            if (equips_.get_equip(EquipSlot::Id::TOP) == 0) {
+                equips_.draw(EquipSlot::Id::TOP_DEFAULT, interstance, Clothing::Layer::TOP_DEFAULT, interframe, args);
+            }
+            equips_.draw(EquipSlot::Id::TOP,
+                         interstance,
+                         Clothing::Layer::BACK_MAIL,
+                         interframe,
+                         args);
             equips_.draw(EquipSlot::Id::TOP,
                          interstance,
                          Clothing::Layer::TOP,
@@ -219,6 +253,16 @@ namespace ms {
             equips_.draw(EquipSlot::Id::EARACC,
                          interstance,
                          Clothing::Layer::EARRINGS,
+                         interframe,
+                         args);
+            equips_.draw(EquipSlot::Id::HAT,
+                         interstance,
+                         Clothing::Layer::CAP_BACK_HAIR,
+                         interframe,
+                         args);
+            equips_.draw(EquipSlot::Id::HAT,
+                         interstance,
+                         Clothing::Layer::BACK_CAP,
                          interframe,
                          args);
 
@@ -284,116 +328,158 @@ namespace ms {
                                  args);
                 }
             };
+            // A piece's z can place it at a depth that usually belongs to another
+            // slot (a cape tagged weaponOverGlove, a coat tagged
+            // pantsOverShoesBelowMailChest, a weapon tagged gloveWristOverBody),
+            // so each layer draws every ordinary slot and the z assignment alone
+            // decides what lands where. The hat stays separate because its cap
+            // layers interleave with the hair according to the cap type.
+            auto draw_equips = [&](Clothing::Layer layer) {
+                equips_.draw(EquipSlot::Id::TOP,
+                             interstance,
+                             layer,
+                             interframe,
+                             args);
+                equips_.draw(EquipSlot::Id::TOP_DEFAULT,
+                             interstance,
+                             layer,
+                             interframe,
+                             args);
+                equips_.draw(EquipSlot::Id::BOTTOM,
+                             interstance,
+                             layer,
+                             interframe,
+                             args);
+                equips_.draw(EquipSlot::Id::BOTTOM_DEFAULT,
+                             interstance,
+                             layer,
+                             interframe,
+                             args);
+                equips_.draw(EquipSlot::Id::SHOES,
+                             interstance,
+                             layer,
+                             interframe,
+                             args);
+                equips_.draw(EquipSlot::Id::GLOVES,
+                             interstance,
+                             layer,
+                             interframe,
+                             args);
+                equips_.draw(EquipSlot::Id::CAPE,
+                             interstance,
+                             layer,
+                             interframe,
+                             args);
+                equips_.draw(EquipSlot::Id::SHIELD,
+                             interstance,
+                             layer,
+                             interframe,
+                             args);
+                equips_.draw(EquipSlot::Id::EARACC,
+                             interstance,
+                             layer,
+                             interframe,
+                             args);
+                equips_.draw(EquipSlot::Id::EYE_ACC,
+                             interstance,
+                             layer,
+                             interframe,
+                             args);
+                equips_.draw(EquipSlot::Id::FACE,
+                             interstance,
+                             layer,
+                             0,
+                             faceargs);
+                draw_weapon(layer);
+            };
 
+            draw_equips(Clothing::Layer::BACK_WEAPON);
+            draw_equips(Clothing::Layer::BACK_SHIELD);
             hair_->draw(interstance, Hair::Layer::BELOW_BODY, interframe, args);
+            equips_.draw(EquipSlot::Id::HAT,
+                         interstance,
+                         Clothing::Layer::BACK_CAP,
+                         interframe,
+                         args);
             equips_.draw(EquipSlot::Id::HAT,
                          interstance,
                          Clothing::Layer::CAP_BACK_HAIR,
                          interframe,
                          args);
-            equips_.draw(EquipSlot::Id::CAPE,
-                         interstance,
-                         Clothing::Layer::CAPE,
-                         interframe,
-                         args);
+            draw_equips(Clothing::Layer::CAPE);
             equips_.draw(EquipSlot::Id::HAT,
                          interstance,
                          Clothing::Layer::CAP_BACK_HAIR_OVER_CAPE,
                          interframe,
                          args);
-            equips_.draw(EquipSlot::Id::SHIELD,
-                         interstance,
-                         Clothing::Layer::BACK_SHIELD_BELOW_BODY,
-                         interframe,
-                         args);
-            equips_.draw(EquipSlot::Id::SHIELD,
-                         interstance,
-                         Clothing::Layer::SHIELD_BELOW_BODY,
-                         interframe,
-                         args);
-            draw_weapon(Clothing::Layer::WEAPON_BELOW_BODY);
+            draw_equips(Clothing::Layer::CAP_BACK_HAIR_OVER_CAPE);
+            draw_equips(Clothing::Layer::BACK_SHOES);
+            draw_equips(Clothing::Layer::BACK_PANTS);
+            draw_equips(Clothing::Layer::BACK_MAIL);
+            draw_equips(Clothing::Layer::BACK_PANTS_OVER_MAIL);
+            draw_equips(Clothing::Layer::BACK_GLOVE);
+            draw_equips(Clothing::Layer::BACK_SHIELD_BELOW_BODY);
+            draw_equips(Clothing::Layer::SHIELD_BELOW_BODY);
+            draw_equips(Clothing::Layer::WEAPON_BELOW_BODY);
             equips_.draw(EquipSlot::Id::HAT,
                          interstance,
                          Clothing::Layer::CAP_BELOW_BODY,
                          interframe,
                          args);
             body_->draw(interstance, Body::Layer::BODY, interframe, args);
-            equips_.draw(EquipSlot::Id::GLOVES,
-                         interstance,
-                         Clothing::Layer::WRIST_OVER_BODY,
-                         interframe,
-                         args);
-            equips_.draw(EquipSlot::Id::GLOVES,
-                         interstance,
-                         Clothing::Layer::GLOVE_OVER_BODY,
-                         interframe,
-                         args);
-            equips_.draw(EquipSlot::Id::SHOES,
-                         interstance,
-                         Clothing::Layer::SHOES,
-                         interframe,
-                         args);
+            draw_equips(Clothing::Layer::WRIST_OVER_BODY);
+            draw_equips(Clothing::Layer::GLOVE_OVER_BODY);
+            draw_equips(Clothing::Layer::PANTS_BELOW_SHOES);
+            draw_equips(Clothing::Layer::SHOES);
             body_->draw(interstance, Body::Layer::ARM_BELOW_HEAD, interframe, args);
+            draw_equips(Clothing::Layer::GLOVE_WRIST_BELOW_HEAD);
+            draw_equips(Clothing::Layer::GLOVE_BELOW_HEAD);
+            draw_equips(Clothing::Layer::MAIL_ARM_BELOW_HEAD);
 
-            if (equips_.has_overall()) {
-                equips_.draw(EquipSlot::Id::TOP,
-                             interstance,
-                             Clothing::Layer::MAIL,
-                             interframe,
-                             args);
-            } else {
-                equips_.draw(EquipSlot::Id::BOTTOM_DEFAULT, interstance, Clothing::Layer::PANTS_DEFAULT, interframe, args);
-                equips_.draw(EquipSlot::Id::BOTTOM,
-                             interstance,
-                             Clothing::Layer::PANTS,
-                             interframe,
-                             args);
-                equips_.draw(EquipSlot::Id::TOP_DEFAULT, interstance, Clothing::Layer::TOP_DEFAULT, interframe, args);
-                equips_.draw(EquipSlot::Id::TOP,
-                             interstance,
-                             Clothing::Layer::TOP,
-                             interframe,
-                             args);
+            if (equips_.get_equip(EquipSlot::Id::BOTTOM) == 0) {
+                draw_equips(Clothing::Layer::PANTS_DEFAULT);
             }
+            draw_equips(Clothing::Layer::PANTS);
+            draw_equips(Clothing::Layer::SHOES_OVER_PANTS);
+            draw_equips(Clothing::Layer::MAIL_CHEST_BELOW_PANTS);
+            if (equips_.has_overall()) {
+                draw_equips(Clothing::Layer::MAIL);
+            } else {
+                if (equips_.get_equip(EquipSlot::Id::TOP) == 0) {
+                    draw_equips(Clothing::Layer::TOP_DEFAULT);
+                }
+                draw_equips(Clothing::Layer::TOP);
+            }
+            draw_equips(Clothing::Layer::MAIL_CHEST_OVER_PANTS);
+            draw_equips(Clothing::Layer::PANTS_OVER_MAIL_CHEST);
+            draw_equips(Clothing::Layer::MAIL_CHEST_OVER_HIGHEST);
+            draw_equips(Clothing::Layer::MAIL_CHEST_TOP);
 
             body_->draw(interstance,
                         Body::Layer::ARM_BELOW_HEAD_OVER_MAIL,
                         interframe,
                         args);
+            draw_equips(Clothing::Layer::GLOVE_WRIST_BELOW_MAIL_ARM);
+            draw_equips(Clothing::Layer::GLOVE_BELOW_MAIL_ARM);
+            draw_equips(Clothing::Layer::MAIL_ARM_BELOW_HEAD_OVER_MAIL_CHEST);
             hair_->draw(interstance, Hair::Layer::DEFAULT, interframe, args);
-            equips_.draw(EquipSlot::Id::SHIELD,
-                         interstance,
-                         Clothing::Layer::SHIELD_OVER_HAIR,
-                         interframe,
-                         args);
-            equips_.draw(EquipSlot::Id::EARACC,
-                         interstance,
-                         Clothing::Layer::EARRINGS,
-                         interframe,
-                         args);
+            draw_equips(Clothing::Layer::SHIELD_OVER_HAIR);
+            draw_equips(Clothing::Layer::EARRINGS);
+            draw_equips(Clothing::Layer::WEAPON_OVER_ARM_BELOW_HEAD);
             body_->draw(interstance, Body::Layer::HEAD, interframe, args);
             hair_->draw(interstance, Hair::Layer::SHADE, interframe, args);
+            // FACE_ACC items are keyed by expression, not by stance, so the
+            // below-face layer has to land before the face itself.
+            draw_equips(Clothing::Layer::FACE_ACC_BELOW_FACE);
             face_->draw(interexpression, interexpframe, faceargs);
             equips_.draw(EquipSlot::Id::HAT,
                          interstance,
                          Clothing::Layer::CAP_ACC_BELOW_FACE_ACC,
                          interframe,
                          args);
-            equips_.draw(EquipSlot::Id::FACE,
-                         interstance,
-                         Clothing::Layer::FACE_ACC,
-                         0,
-                         faceargs);
-            equips_.draw(EquipSlot::Id::EYE_ACC,
-                         interstance,
-                         Clothing::Layer::EYE_ACC,
-                         interframe,
-                         args);
-            equips_.draw(EquipSlot::Id::SHIELD,
-                         interstance,
-                         Clothing::Layer::SHIELD,
-                         interframe,
-                         args);
+            draw_equips(Clothing::Layer::FACE_ACC);
+            draw_equips(Clothing::Layer::EYE_ACC);
+            draw_equips(Clothing::Layer::SHIELD);
 
             switch (equips_.getcaptype()) {
                 case CharEquips::CapType::NONE:
@@ -457,43 +543,28 @@ namespace ms {
                     break;
             }
 
-            equips_.draw(EquipSlot::Id::SHIELD,
-                         interstance,
-                         Clothing::Layer::SHIELD_BELOW_ARM,
-                         interframe,
-                         args);
-            draw_weapon(Clothing::Layer::WEAPON_BELOW_ARM);
+            draw_equips(Clothing::Layer::FACE_ACC_OVER_CAP);
+            draw_equips(Clothing::Layer::EYE_ACC_OVER_CAP);
+            draw_equips(Clothing::Layer::SHIELD_BELOW_ARM);
+            draw_equips(Clothing::Layer::WEAPON_BELOW_ARM);
             bool twohanded = is_twohanded(interstance);
 
             if (twohanded) {
                 body_->draw(interstance, Body::Layer::ARM, interframe, args);
-                equips_.draw(EquipSlot::Id::TOP,
-                             interstance,
-                             Clothing::Layer::MAILARM,
-                             interframe,
-                             args);
+                draw_equips(Clothing::Layer::GLOVE_WRIST_BELOW_MAIL_ARM);
+                draw_equips(Clothing::Layer::GLOVE_BELOW_MAIL_ARM);
+                draw_equips(Clothing::Layer::MAILARM);
                 draw_weapon(Clothing::Layer::WEAPON);
             } else {
                 draw_weapon(Clothing::Layer::WEAPON);
                 body_->draw(interstance, Body::Layer::ARM, interframe, args);
-                equips_.draw(EquipSlot::Id::TOP,
-                             interstance,
-                             Clothing::Layer::MAILARM,
-                             interframe,
-                             args);
+                draw_equips(Clothing::Layer::GLOVE_WRIST_BELOW_MAIL_ARM);
+                draw_equips(Clothing::Layer::GLOVE_BELOW_MAIL_ARM);
+                draw_equips(Clothing::Layer::MAILARM);
             }
 
-            equips_.draw(EquipSlot::Id::GLOVES,
-                         interstance,
-                         Clothing::Layer::WRIST,
-                         interframe,
-                         args);
-            equips_.draw(EquipSlot::Id::GLOVES,
-                         interstance,
-                         Clothing::Layer::GLOVE,
-                         interframe,
-                         args);
-            draw_weapon(Clothing::Layer::WEAPON_OVER_GLOVE);
+            draw_equips(Clothing::Layer::WRIST);
+            draw_equips(Clothing::Layer::GLOVE);
 
             body_->draw(interstance,
                         Body::Layer::HAND_BELOW_WEAPON,
@@ -501,38 +572,30 @@ namespace ms {
                         args);
 
             body_->draw(interstance, Body::Layer::ARM_OVER_HAIR, interframe, args);
+            draw_equips(Clothing::Layer::MAIL_ARM_OVER_HAIR);
             body_->draw(interstance,
                         Body::Layer::ARM_OVER_HAIR_BELOW_WEAPON,
                         interframe,
                         args);
-            draw_weapon(Clothing::Layer::WEAPON_OVER_HAND);
-            draw_weapon(Clothing::Layer::WEAPON_OVER_BODY);
+            draw_equips(Clothing::Layer::MAIL_ARM_OVER_HAIR_BELOW_WEAPON);
+            draw_equips(Clothing::Layer::WEAPON_OVER_HAND);
+            draw_equips(Clothing::Layer::WEAPON_OVER_BODY);
             body_->draw(interstance, Body::Layer::HAND_OVER_HAIR, interframe, args);
+            draw_equips(Clothing::Layer::WRIST_OVER_HAIR);
+            draw_equips(Clothing::Layer::GLOVE_OVER_HAIR);
+            draw_equips(Clothing::Layer::WEAPON_OVER_GLOVE);
             body_->draw(interstance,
                         Body::Layer::HAND_OVER_WEAPON,
                         interframe,
                         args);
 
-            equips_.draw(EquipSlot::Id::GLOVES,
-                         interstance,
-                         Clothing::Layer::WRIST_OVER_HAIR,
-                         interframe,
-                         args);
-            equips_.draw(EquipSlot::Id::GLOVES,
-                         interstance,
-                         Clothing::Layer::GLOVE_OVER_HAIR,
-                         interframe,
-                         args);
             equips_.draw(EquipSlot::Id::HAT,
                          interstance,
                          Clothing::Layer::CAPE_OVER_HEAD,
                          interframe,
                          args);
-            equips_.draw(EquipSlot::Id::SHIELD,
-                         interstance,
-                         Clothing::Layer::SHIELD_OVER_HAND,
-                         interframe,
-                         args);
+            draw_equips(Clothing::Layer::CAPE_OVER_HEAD);
+            draw_equips(Clothing::Layer::SHIELD_OVER_HAND);
 
             if (alert_shield && !weapon_hidden_) {
                 equips_.draw(EquipSlot::Id::WEAPON,
@@ -761,6 +824,18 @@ namespace ms {
             }
         }
 
+        if (exp_hold_ > 0) {
+            exp_hold_ = exp_hold_ > timestep
+                            ? static_cast<uint16_t>(exp_hold_ - timestep)
+                            : 0;
+
+            if (exp_hold_ == 0 && expression_ != Expression::Id::DEFAULT) {
+                expression_.next(Expression::Id::DEFAULT, 0.0f);
+                exp_frame_.next(0, 0.0f);
+                exp_elapsed_ = 0;
+            }
+        }
+
         uint16_t expdelay = face_->get_delay(expression_.get(), exp_frame_.get());
         uint16_t expdelta = expdelay - exp_elapsed_;
 
@@ -775,6 +850,8 @@ namespace ms {
             if (exp_frame_ == 0) {
                 if (expression_ == Expression::Id::DEFAULT) {
                     expression_.next(Expression::Id::BLINK, fcthreshold);
+                } else if (exp_hold_ > 0) {
+                    expression_.normalize();
                 } else {
                     expression_.next(Expression::Id::DEFAULT, fcthreshold);
                 }
@@ -835,6 +912,10 @@ namespace ms {
     void CharLook::add_equip(int32_t itemid) {
         equips_.add_equip(itemid, draw_info_);
         updatetwohanded();
+    }
+
+    void CharLook::add_default_equip(int32_t itemid) {
+        equips_.add_default_equip(itemid, draw_info_);
     }
 
     void CharLook::remove_equip(EquipSlot::Id slot) {
@@ -1093,6 +1174,16 @@ namespace ms {
     }
 
     void CharLook::set_expression(Expression::Id newexpression) {
+        exp_hold_ = 0;
+        apply_expression(newexpression);
+    }
+
+    void CharLook::set_emote(Expression::Id emote) {
+        exp_hold_ = EMOTE_EXPRESSION_DURATION;
+        apply_expression(emote);
+    }
+
+    void CharLook::apply_expression(Expression::Id newexpression) {
         if (expression_ != newexpression) {
             expression_.set(newexpression);
             exp_frame_.set(0);

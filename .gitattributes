@@ -22,8 +22,6 @@
 *.jar binary
 *.gz binary
 
-# resources 下的 img 归档全部走 git-lfs（2026-11-03 全量迁移，历史已重写）。
-# 克隆前必须先装 git-lfs：否则 checkout 出来整棵树都是 130 字节的指针文本，
-# 而客户端读不到节点是静默的——贴图不显示、技能没音效，日志里不会有任何报错。
-# 已经装过再确认一次：git lfs fsck，并抽查几个和 Assets\v209\img_develop 对 md5。
-*.img filter=lfs diff=lfs merge=lfs -text
+# resources/ 已改为子模块（Mushtopia_ClientResources），全部 .img 归档的 git-lfs
+# 规则在子模块自己的 .gitattributes 里。克隆本仓库后需先装 git-lfs，再
+# git submodule update --init，否则 resources/ 是空目录。

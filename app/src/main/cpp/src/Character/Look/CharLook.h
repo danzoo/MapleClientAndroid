@@ -29,6 +29,9 @@
 #include "Hair.h"
 
 namespace ms {
+// How long an emote expression stays on the face before reverting to the default one.
+constexpr uint16_t EMOTE_EXPRESSION_DURATION = 5000;
+
 class CharLook {
 public:
     CharLook(const LookEntry &entry);
@@ -65,6 +68,7 @@ public:
     void set_face(int32_t faceid);
 
     void add_equip(int32_t equipid);
+    void add_default_equip(int32_t equipid);
     void remove_equip(EquipSlot::Id slot);
 
     void attack(bool degenerate);
@@ -92,6 +96,9 @@ public:
     void set_pose_pinned(bool pinned);
 
     void set_expression(Expression::Id expression);
+
+    // Show an emote expression for EMOTE_EXPRESSION_DURATION, looping its animation cycle.
+    void set_emote(Expression::Id emote);
 
     void set_action(const std::string &action);
 
@@ -150,6 +157,8 @@ public:
 private:
     void updatetwohanded();
 
+    void apply_expression(Expression::Id expression);
+
     void draw(const DrawArgument &args,
               Stance::Id interstance,
               Expression::Id interexp,
@@ -171,6 +180,7 @@ private:
     Nominal<Expression::Id> expression_;
     Nominal<uint8_t> exp_frame_;
     uint16_t exp_elapsed_;
+    uint16_t exp_hold_ = 0;
 
     bool flip_;
 

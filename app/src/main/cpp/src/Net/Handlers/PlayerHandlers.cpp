@@ -374,6 +374,11 @@ void AddCooldownHandler::handle(InPacket &recv) const {
 void KeymapHandler::handle(InPacket &recv) const {
     recv.skip(1);
 
+    // A row the arriving character has no binding for carries type 0, which the editor path
+    // ignores rather than erasing, so the table has to start empty or the character who was
+    // logged in before leaves his skills in this character's quick slots.
+    UI::get().get_keyboard().reset();
+
     // 198, not the original 90: ids 100-131 are the quick-slot bar's 32 virtual cells, ids 132-155
     // are the controller's 24 slots and ids 160-197 the on-screen pad's 19 layout and 19 style
     // rows; all of them are stored per character. The packet is positional, so this has to reach

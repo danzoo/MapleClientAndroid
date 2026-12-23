@@ -885,7 +885,7 @@ void Char::set_state(uint8_t statebyte) {
 }
 
 void Char::set_expression(int32_t expid) {
-    look_.set_expression(Expression::byemote(expid));
+    look_.set_emote(Expression::byemote(expid));
 }
 
 void Char::attack(const std::string &action) {

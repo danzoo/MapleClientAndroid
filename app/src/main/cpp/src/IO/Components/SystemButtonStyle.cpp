@@ -209,6 +209,8 @@ namespace ms {
                 return "组队";
             case KeyAction::Id::GUILD:
                 return "工会";
+            case KeyAction::Id::QUEST_LOG:
+                return "任务";
             case KeyAction::Id::UP:
                 return "↑";
             case KeyAction::Id::DOWN:

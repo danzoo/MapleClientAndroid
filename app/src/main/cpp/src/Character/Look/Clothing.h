@@ -26,7 +26,9 @@ class Clothing {
 public:
     // Defaults when no clothes are equipped
     static constexpr int32_t TOP_DEFAULT_ID = 1042399;
+    static constexpr int32_t FEMALE_TOP_DEFAULT_ID = 1041046;  // 粉红无袖衫
     static constexpr int32_t BOTTOM_DEFAULT_ID = 1060026;
+    static constexpr int32_t FEMALE_BOTTOM_DEFAULT_ID = 1061039;  // 粉红棉内裤
     enum Layer {
         CAPE,
         SHOES,
@@ -49,12 +51,17 @@ public:
         CAP_BACK_HAIR,
         CAP_BACK_HAIR_OVER_CAPE,
         CAPE_OVER_HEAD,
+        BACK_CAP,
         GLOVE,
         WRIST,
         GLOVE_OVER_HAIR,
         WRIST_OVER_HAIR,
         GLOVE_OVER_BODY,
         WRIST_OVER_BODY,
+        GLOVE_BELOW_HEAD,
+        GLOVE_WRIST_BELOW_HEAD,
+        GLOVE_BELOW_MAIL_ARM,
+        GLOVE_WRIST_BELOW_MAIL_ARM,
         SHIELD,
         BACK_SHIELD,
         SHIELD_BELOW_BODY,
@@ -70,13 +77,37 @@ public:
         WEAPON_OVER_HAND,
         WEAPON_OVER_BODY,
         WEAPON_OVER_GLOVE,
+        WEAPON_OVER_ARM_BELOW_HEAD,
         PANTS_DEFAULT,
         TOP_DEFAULT,
+        PANTS_BELOW_SHOES,
+        SHOES_OVER_PANTS,
+        PANTS_OVER_MAIL_CHEST,
+        MAIL_CHEST_BELOW_PANTS,
+        MAIL_CHEST_OVER_PANTS,
+        MAIL_CHEST_OVER_HIGHEST,
+        MAIL_CHEST_TOP,
+        MAIL_ARM_BELOW_HEAD,
+        MAIL_ARM_BELOW_HEAD_OVER_MAIL_CHEST,
+        MAIL_ARM_OVER_HAIR,
+        MAIL_ARM_OVER_HAIR_BELOW_WEAPON,
+        BACK_MAIL,
+        BACK_PANTS,
+        BACK_PANTS_OVER_MAIL,
+        BACK_SHOES,
+        BACK_GLOVE,
+        FACE_ACC_BELOW_FACE,
+        FACE_ACC_OVER_CAP,
+        EYE_ACC_OVER_CAP,
         NUM_LAYERS
     };
 
-    // Construct a new equip.
-    Clothing(int32_t itemid, const BodyDrawInfo &drawinfo);
+    // Construct a new equip. placeholder seeds the naked-body defaults; they are
+    // drawn on TOP_DEFAULT / BOTTOM_DEFAULT no matter what z their art carries,
+    // and never collide with a real equip of the same item id.
+    Clothing(int32_t itemid,
+             const BodyDrawInfo &drawinfo,
+             bool placeholder = false);
 
     // Draw the equip.
     void draw(Stance::Id stance,

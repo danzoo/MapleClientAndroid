@@ -16,6 +16,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <memory>
@@ -95,6 +96,9 @@ public:
     // A connection that was up and then died, as distinct from one that never came up: the game can
     // sit out the second and has nothing left to draw through the first.
     bool link_lost() const;
+    // Round-trip time of the live connection in milliseconds, or -1 while no sample has been taken.
+    // Safe to call from the render thread.
+    int32_t latency_ms() const;
 
     std::string readHostIP(GLFMDisplay *pApp);
 
@@ -140,6 +144,9 @@ private:
     Room queue_incoming(std::vector<int8_t> &&packet, bool droppable);
     // Say that the connection is still there, without waiting for a frame to say it for us.
     void answer_keepalive();
+    // Reads the kernel's RTT measure for the live connection, at most once a second. Network thread
+    // only.
+    void sample_latency();
 
     Cryptography cryptography_;
     // Render thread only, and only from read().
@@ -162,6 +169,10 @@ private:
     // handlers can tell that a packet in the middle of it pointed the session elsewhere and stop
     // before the rest of a stream that no longer exists is read as game state.
     std::atomic<uint32_t> epoch_;
+    // Kernel-measured round-trip time in microseconds, or UINT32_MAX until a connection has been
+    // measured. Written by the network thread, read by the render thread.
+    std::atomic<uint32_t> rtt_us_;
+    std::chrono::steady_clock::time_point last_rtt_sample_{};
 
     // The two queues, and the two strings logged from both sides.
     std::mutex data_mutex_;

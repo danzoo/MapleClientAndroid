@@ -16,6 +16,9 @@
 #include "SocketAsio.h"
 
 #include <android/log.h>
+#include <linux/tcp.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <utility>
 
 #ifdef USE_ASIO
@@ -85,6 +88,22 @@ void SocketAsio::close() {
     // refuse the close - the caller is about to dial again.
     socket_.shutdown(tcp::socket::shutdown_both, error);
     socket_.close(error);
+}
+
+bool SocketAsio::tcp_rtt_us(uint32_t &out) {
+    if (!socket_.is_open()) {
+        return false;
+    }
+
+    tcp_info info{};
+    socklen_t length = static_cast<socklen_t>(sizeof(info));
+
+    if (::getsockopt(socket_.native_handle(), IPPROTO_TCP, TCP_INFO, &info, &length) != 0) {
+        return false;
+    }
+
+    out = info.tcpi_rtt;
+    return true;
 }
 
 void SocketAsio::start_connect(const char *address, const char *port, uint32_t timeout_ms) {

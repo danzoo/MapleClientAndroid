@@ -51,6 +51,8 @@ public:
 
     void toggle_menu();
 
+    void toggle_system_buttons();
+
     void remove_menus();
 
     bool is_menu_active();

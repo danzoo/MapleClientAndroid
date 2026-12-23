@@ -356,6 +356,9 @@ private:
     // Return the current 'head' position
     Point<int16_t> get_head_position(Point<int16_t> position) const;
 
+    // Current frame's WZ lt/rb in feet-local space, mirrored like the drawn sprite.
+    Rectangle<int16_t> get_local_bounds() const;
+
     std::map<Stance, Animation> animations_;
     std::unordered_map<int32_t, MobSkill> skills_;
     std::unordered_map<int32_t, MobSpecialAttack> attacks_;

@@ -125,7 +125,7 @@ UIStatusBar::UIStatusBar(const CharStats &st, uint8_t channel_count) :
         quickslot_pos_ = Point<int16_t>(579 + pos_adj, 0);
 
         // Menu
-        menu_pos_ = Point<int16_t>(682 + pos_adj, -280);
+        menu_pos_ = Point<int16_t>(647 + pos_adj, -280);
         setting_pos_ = menu_pos_ + Point<int16_t>(0, 168);
         community_pos_ = menu_pos_ + Point<int16_t>(-26, 196);
         character_pos_ = menu_pos_ + Point<int16_t>(-61, 168);
@@ -140,7 +140,7 @@ UIStatusBar::UIStatusBar(const CharStats &st, uint8_t channel_count) :
         quickslot_pos_ = Point<int16_t>(628 + pos_adj, 37);
 
         // Menu
-        menu_pos_ = Point<int16_t>(720 + pos_adj, -280);
+        menu_pos_ = Point<int16_t>(685 + pos_adj, -280);
         setting_pos_ = menu_pos_ + Point<int16_t>(0, 168);
         community_pos_ = menu_pos_ + Point<int16_t>(-26, 196);
         character_pos_ = menu_pos_ + Point<int16_t>(-61, 168);
@@ -246,7 +246,8 @@ UIStatusBar::UIStatusBar(const CharStats &st, uint8_t channel_count) :
     }
 
     // Three buttons remain after the calendar and gear entries were removed; keep the original
-    // 35px pitch and pack them left against where the row used to start.
+    // 35px pitch and pack them left against where the row used to start. The submenu anchors
+    // above are offset by the same 35px so each popup stays over its button.
     const Point<int16_t> menuButtonPos = buttonPos + Point<int16_t>(-70, 0);
 
     buttons_[Buttons::BT_CHARACTER] =
@@ -678,17 +679,7 @@ Button::State UIStatusBar::button_pressed(uint16_t id) {
         case Buttons::BT_CHARACTER: toggle_character(); break;
         case Buttons::BT_COMMUNITY: toggle_community(); break;
         case Buttons::BT_EVENT: toggle_event(); break;
-        case Buttons::BT_SYSTEM_BUTTONS: {
-            const bool created = !UI::get().get_element<UISystemButton>();
-
-            UI::get().emplace<UISystemButton>();
-
-            if (created) {
-                Sound(Sound::Name::MENU_UP).play();
-            }
-
-            remove_menus();
-        } break;
+        case Buttons::BT_SYSTEM_BUTTONS: toggle_system_buttons(); break;
         case Buttons::BT_FOLD_QS: toggle_qs(false); break;
         case Buttons::BT_EXTEND_QS: toggle_qs(true); break;
         case Buttons::BT_MENU_QUEST:
@@ -803,11 +794,16 @@ Button::State UIStatusBar::button_pressed(uint16_t id) {
 }
 
 void UIStatusBar::send_key(int32_t keycode, bool pressed, bool escape) {
+    if (pressed && keycode == KeyAction::Id::MAIN_MENU) {
+        toggle_system_buttons();
+        return;
+    }
+
     if (pressed) {
         if (escape) {
             if (!menu_active_ && !setting_active_ && !community_active_
                 && !character_active_ && !event_active_) {
-                toggle_setting();
+                toggle_system_buttons();
             } else {
                 remove_menus();
             }
@@ -1038,6 +1034,18 @@ void UIStatusBar::toggle_event() {
 
         Sound(Sound::Name::DLG_NOTICE).play();
     }
+}
+
+void UIStatusBar::toggle_system_buttons() {
+    const bool created = !UI::get().get_element<UISystemButton>();
+
+    UI::get().emplace<UISystemButton>();
+
+    if (created) {
+        Sound(Sound::Name::MENU_UP).play();
+    }
+
+    remove_menus();
 }
 
 void UIStatusBar::remove_menus() {

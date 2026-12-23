@@ -1,0 +1,4 @@
+[submodule "resources"]
+	path = resources
+	url = git@github.com:danzoo/Mushtopia_ClientResources.git
+	branch = main

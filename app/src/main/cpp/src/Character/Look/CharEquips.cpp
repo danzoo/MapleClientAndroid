@@ -61,6 +61,27 @@ void CharEquips::add_equip(int32_t itemid, const BodyDrawInfo &drawinfo) {
     clothes_[slot] = &cloth;
 }
 
+void CharEquips::add_default_equip(int32_t itemid,
+                                   const BodyDrawInfo &drawinfo) {
+    if (itemid <= 0) {
+        return;
+    }
+
+    auto iter = default_cache_.find(itemid);
+
+    if (iter == default_cache_.end()) {
+        iter = default_cache_
+                   .emplace(std::piecewise_construct,
+                            std::forward_as_tuple(itemid),
+                            std::forward_as_tuple(itemid, drawinfo, true))
+                   .first;
+    }
+
+    const Clothing &cloth = iter->second;
+
+    clothes_[cloth.get_eqslot()] = &cloth;
+}
+
 void CharEquips::remove_equip(EquipSlot::Id slot) {
     clothes_[slot] = nullptr;
 }
@@ -158,4 +179,5 @@ int32_t CharEquips::get_weapon() const {
 }
 
 std::unordered_map<int32_t, Clothing> CharEquips::cloth_cache_;
+std::unordered_map<int32_t, Clothing> CharEquips::default_cache_;
 }  // namespace ms

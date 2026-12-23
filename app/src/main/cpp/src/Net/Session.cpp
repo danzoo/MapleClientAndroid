@@ -38,6 +38,10 @@ constexpr size_t OUTBOX_LIMIT = 64;
 // gets the process killed.
 constexpr size_t INBOX_LIMIT = 1024;
 
+// Stands for "no round-trip sample yet" in rtt_us_.
+constexpr uint32_t RTT_UNKNOWN = 0xFFFFFFFFu;
+constexpr auto RTT_SAMPLE_INTERVAL = std::chrono::seconds(1);
+
 bool is_space(unsigned char c) {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
 }
@@ -140,6 +144,7 @@ Session::Session(std::unique_ptr<Forwarder> packet_forwarder) :
     link_(Link::Idle),
     had_connection_(false),
     epoch_(0),
+    rtt_us_(RTT_UNKNOWN),
     dropped_(0) {
     socket_.set_handlers(
         [this](const int8_t *handshake) { on_io_handshake(handshake); },
@@ -252,6 +257,7 @@ void Session::reset_streams() {
     // Retiring the connection number first: a batch already in the handlers' hands stops at the next
     // packet, and anything still in the queues belongs to a stream that is not coming back.
     epoch_.fetch_add(1);
+    rtt_us_.store(RTT_UNKNOWN);
     std::lock_guard<std::mutex> lock(data_mutex_);
     tx_.clear();
     rx_.clear();
@@ -322,10 +328,14 @@ void Session::on_io_handshake(const int8_t *handshake) {
     __android_log_print(ANDROID_LOG_INFO, "Session", "connected %s:%s held=%zu",
                         dial_host.c_str(), dial_port.c_str(), held);
 
+    last_rtt_sample_ = {};
+    sample_latency();
     pump_send();
 }
 
 void Session::on_io_bytes(const int8_t *bytes, size_t available) {
+    sample_latency();
+
     while (available > 0) {
         // A packet is only ever started from a fresh position, and only a complete header can say how
         // long it is.
@@ -427,6 +437,23 @@ void Session::answer_keepalive() {
     write(bytes.data(), bytes.size());
 }
 
+void Session::sample_latency() {
+    const auto now = std::chrono::steady_clock::now();
+
+    if (last_rtt_sample_.time_since_epoch().count() != 0
+        && now - last_rtt_sample_ < RTT_SAMPLE_INTERVAL) {
+        return;
+    }
+
+    last_rtt_sample_ = now;
+
+    uint32_t rtt_us = 0;
+
+    if (socket_.tcp_rtt_us(rtt_us)) {
+        rtt_us_.store(rtt_us);
+    }
+}
+
 void Session::pump_send() {
     if (link_.load() != Link::Connected) {
         // Still no key to frame these with. They leave from on_io_handshake instead.
@@ -516,5 +543,15 @@ bool Session::connect_failed() const {
 
 bool Session::link_lost() const {
     return had_connection_.load() && link_.load() == Link::Failed;
+}
+
+int32_t Session::latency_ms() const {
+    const uint32_t rtt_us = rtt_us_.load();
+
+    if (rtt_us == RTT_UNKNOWN) {
+        return -1;
+    }
+
+    return static_cast<int32_t>(std::max<uint32_t>(1, (rtt_us + 500) / 1000));
 }
 }  // namespace ms

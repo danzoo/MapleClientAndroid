@@ -41,6 +41,9 @@ public:
     // Add an equip, if not in cache, the equip is created from the files.
     void add_equip(int32_t itemid, const BodyDrawInfo &drawinfo);
 
+    // Add one of the naked-body placeholder clothes to its own default slot.
+    void add_default_equip(int32_t itemid, const BodyDrawInfo &drawinfo);
+
     // Remove an equip.
     void remove_equip(EquipSlot::Id slot);
 
@@ -78,5 +81,6 @@ private:
     EnumMap<EquipSlot::Id, const Clothing *> clothes_;
 
     static std::unordered_map<int32_t, Clothing> cloth_cache_;
+    static std::unordered_map<int32_t, Clothing> default_cache_;
 };
 }  // namespace ms

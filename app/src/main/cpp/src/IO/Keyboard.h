@@ -44,6 +44,10 @@ public:
 
     Keyboard();
 
+    // Back to the mappings a fresh keyboard starts with; called before a character's keymap rows
+    // are applied so nothing bound by the character that logged out before survives the switch.
+    void reset();
+
     void assign(uint8_t key, uint8_t type, int32_t action);
 
     void remove(uint8_t key);

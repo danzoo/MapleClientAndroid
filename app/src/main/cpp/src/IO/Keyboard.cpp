@@ -154,14 +154,6 @@ namespace ms {
     };
 
     Keyboard::Keyboard() {
-        keymap_[GLFMKeyCodeArrowLeft] = Mapping(KeyType::Id::ACTION, KeyAction::Id::LEFT);
-        keymap_[GLFMKeyCodeArrowRight] = Mapping(KeyType::Id::ACTION, KeyAction::Id::RIGHT);
-        keymap_[GLFMKeyCodeArrowUp] = Mapping(KeyType::Id::ACTION, KeyAction::Id::UP);
-        keymap_[GLFMKeyCodeArrowDown] = Mapping(KeyType::Id::ACTION, KeyAction::Id::DOWN);
-        keymap_[GLFMKeyCodeEnter] = Mapping(KeyType::Id::ACTION, KeyAction::Id::RETURN);
-        keymap_[GLFMKeyCodeNumpadEnter] = Mapping(KeyType::Id::ACTION, KeyAction::Id::RETURN);
-        keymap_[GLFMKeyCodeTab] = Mapping(KeyType::Id::ACTION, KeyAction::Id::TAB);
-
         text_actions_[GLFMKeyCodeBackspace] = KeyAction::Id::BACK;
         text_actions_[GLFMKeyCodeEnter] = KeyAction::Id::RETURN;
         text_actions_[GLFMKeyCodeNumpadEnter] = KeyAction::Id::RETURN;
@@ -171,6 +163,19 @@ namespace ms {
         text_actions_[GLFMKeyCodeHome] = KeyAction::Id::HOME;
         text_actions_[GLFMKeyCodeEnd] = KeyAction::Id::END;
         text_actions_[GLFMKeyCodeDelete] = KeyAction::Id::DELETE;
+        reset();
+    }
+
+    void Keyboard::reset() {
+        keymap_.clear();
+        maple_keys_.clear();
+        keymap_[GLFMKeyCodeArrowLeft] = Mapping(KeyType::Id::ACTION, KeyAction::Id::LEFT);
+        keymap_[GLFMKeyCodeArrowRight] = Mapping(KeyType::Id::ACTION, KeyAction::Id::RIGHT);
+        keymap_[GLFMKeyCodeArrowUp] = Mapping(KeyType::Id::ACTION, KeyAction::Id::UP);
+        keymap_[GLFMKeyCodeArrowDown] = Mapping(KeyType::Id::ACTION, KeyAction::Id::DOWN);
+        keymap_[GLFMKeyCodeEnter] = Mapping(KeyType::Id::ACTION, KeyAction::Id::RETURN);
+        keymap_[GLFMKeyCodeNumpadEnter] = Mapping(KeyType::Id::ACTION, KeyAction::Id::RETURN);
+        keymap_[GLFMKeyCodeTab] = Mapping(KeyType::Id::ACTION, KeyAction::Id::TAB);
     }
 
     int32_t Keyboard::left_shift_code() const {

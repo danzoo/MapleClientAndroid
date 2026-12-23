@@ -56,6 +56,54 @@ constexpr int16_t PENDING_HIT_STALE_MS = 600;
 // timer only exists so a mob knocked off the bottom of the map still finishes its death animation.
 constexpr int16_t DEATH_FALL_TIMEOUT_MS = 3000;
 
+// Control grants and spawn packets carry whole-pixel coordinates while a slope's surface is
+// fractional, so the reported feet y can land up to a pixel below the surface under them (and
+// the server stores a position 2 px above the feet, adding more). The foothold lookup only
+// accepts ground at or below the feet, so such a mob would lose the slope and be handed to
+// whatever platform lies underneath. Seat a freshly placed body on any surface within this
+// distance.
+constexpr double GROUND_SEAT_TOLERANCE = 4.0;
+
+// A control grant for a mob already simulated here trails the previous controller's relayed
+// position: the server keeps a whole-pixel copy offset a couple of pixels above the feet and
+// may hold a sample a relay interval old, while our sprite can still be easing toward the
+// last relay. Within this range the grant keeps the body where it is drawn, so a hit that
+// just triggered the handoff does not snap the sprite to a stale pose and hop on a slope.
+constexpr double ADOPT_KEEP_POSITION_RANGE = 40.0;
+
+// Snap a just-placed body onto the foothold around its feet instead of letting a rounding-sized
+// mismatch drop it through the surface. A body further than the tolerance from any ground stays
+// where it is and falls normally. Returns true when it seated.
+bool seat_on_foothold(PhysicsObject &phobj) {
+    const FootholdTree &fht = Stage::get().get_physics().get_fht();
+    const double x = phobj.crnt_x();
+    const double y = phobj.crnt_y();
+    const uint16_t fhid = fht.get_fhid_below(x, y - GROUND_SEAT_TOLERANCE);
+
+    if (!fhid) {
+        return false;
+    }
+
+    const Foothold &fh = fht.get_foothold(fhid);
+
+    if (!fh.id() || fh.is_wall()) {
+        return false;
+    }
+
+    const double ground = fh.ground_below(x);
+
+    if (ground < y - GROUND_SEAT_TOLERANCE || ground > y + GROUND_SEAT_TOLERANCE) {
+        return false;
+    }
+
+    phobj.y.shift_to(ground);
+    phobj.normalize();
+    phobj.fhid = fhid;
+    phobj.onground = true;
+
+    return true;
+}
+
 // Whether two canvas nodes share the same pixels, frame size and transparency. Used to recognise
 // archives that copied a pose from one action into another instead of drawing it twice.
 bool same_canvas(const img::node &left_node, const img::node &right_node) {
@@ -186,6 +234,7 @@ Mob::Mob(int32_t oi,
     set_position(position);
     set_control(mode);
     phobj_.fhid = fh;
+    seat_on_foothold(phobj_);
     remote_x_ = phobj_.crnt_x();
     remote_y_ = phobj_.crnt_y();
 
@@ -1466,9 +1515,49 @@ void Mob::adopt_spawn_state(Point<int16_t> position,
         return;
     }
 
-    set_position(position);
-    phobj_.fhid = fhid;
-    set_stance(static_cast<uint8_t>(stance));
+    const double dx = static_cast<double>(position.x()) - phobj_.crnt_x();
+    const double dy = static_cast<double>(position.y()) - phobj_.crnt_y();
+    const bool nearby = std::fabs(dx) <= ADOPT_KEEP_POSITION_RANGE
+                        && std::fabs(dy) <= ADOPT_KEEP_POSITION_RANGE;
+    bool kept = false;
+
+    if (nearby) {
+        // The mob is already simulated at (or easing toward) this spot: keep the pose and the
+        // position on screen. Only lift the body when the local spot sits fractionally under
+        // the slope surface (which would drop it through the platform); a spot a fraction
+        // above the surface is left to settle by gravity instead of being snapped onto it.
+        const FootholdTree &fht = Stage::get().get_physics().get_fht();
+        const double x = phobj_.crnt_x();
+        const double y = phobj_.crnt_y();
+        const uint16_t below = fht.get_fhid_below(x, y - GROUND_SEAT_TOLERANCE);
+
+        if (below) {
+            const Foothold &fh = fht.get_foothold(below);
+
+            if (fh.id() && !fh.is_wall()) {
+                const double ground = fh.ground_below(x);
+
+                if (ground >= y - GROUND_SEAT_TOLERANCE
+                    && ground <= y + GROUND_SEAT_TOLERANCE) {
+                    if (y > ground) {
+                        phobj_.y.shift_to(ground);
+                        phobj_.normalize();
+                    }
+                    phobj_.fhid = below;
+                    phobj_.onground = phobj_.y == ground;
+                    kept = true;
+                }
+            }
+        }
+    }
+
+    if (!kept) {
+        set_position(position);
+        phobj_.fhid = fhid;
+        seat_on_foothold(phobj_);
+        set_stance(static_cast<uint8_t>(stance));
+    }
+
     phobj_.hspeed = 0.0;
     phobj_.vspeed = 0.0;
     phobj_.hforce = 0.0;
@@ -1478,11 +1567,14 @@ void Mob::adopt_spawn_state(Point<int16_t> position,
     remote_x_ = phobj_.crnt_x();
     remote_y_ = phobj_.crnt_y();
     remote_position_ = false;
-    counter_ = 0;
-    sync_counter_ = 0;
 
-    if (control_ && stance_ == Stance::STAND) {
-        next_move();
+    if (!kept) {
+        counter_ = 0;
+        sync_counter_ = 0;
+
+        if (control_ && stance_ == Stance::STAND) {
+            next_move();
+        }
     }
 }
 
@@ -1985,8 +2077,20 @@ bool Mob::can_receive_hit() const {
            && (!dying_ || death_pending_);
 }
 
-Rectangle<int16_t> Mob::get_hit_bounds() const {
+Rectangle<int16_t> Mob::get_local_bounds() const {
     Rectangle<int16_t> bounds = animations_.at(stance_).get_bounds();
+
+    if (flip_ && !no_flip_) {
+        bounds = Rectangle<int16_t>(
+            Point<int16_t>(static_cast<int16_t>(-bounds.right()), bounds.top()),
+            Point<int16_t>(static_cast<int16_t>(-bounds.left()), bounds.bottom()));
+    }
+
+    return bounds;
+}
+
+Rectangle<int16_t> Mob::get_hit_bounds() const {
+    Rectangle<int16_t> bounds = get_local_bounds();
     bounds.shift(get_position());
     return bounds;
 }
@@ -2028,8 +2132,7 @@ Point<int16_t> Mob::get_head_position() const {
 }
 
 Point<int16_t> Mob::get_body_position() const {
-    const Rectangle<int16_t> bounds =
-        animations_.at(stance_).get_bounds();
+    const Rectangle<int16_t> bounds = get_local_bounds();
     const Point<int16_t> position = get_position();
 
     return {static_cast<int16_t>(position.x()
@@ -2052,7 +2155,7 @@ int16_t Mob::clamp_hit_y(int16_t y) const {
 }
 
 int16_t Mob::clamp_hit_x(int16_t x) const {
-    const Rectangle<int16_t> bounds = animations_.at(stance_).get_bounds();
+    const Rectangle<int16_t> bounds = get_local_bounds();
     const Point<int16_t> feet = get_position();
     const int32_t left = feet.x() + std::min(bounds.left(), bounds.right());
     const int32_t right = feet.x() + std::max(bounds.left(), bounds.right());

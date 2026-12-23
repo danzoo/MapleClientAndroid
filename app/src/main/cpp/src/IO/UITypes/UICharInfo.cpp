@@ -554,13 +554,9 @@ void UICharInfo::load_equips() {
             int32_t item_id = equips.get_equip(slot);
             equip_snapshot_[slot] = item_id;
 
-            // The look seeds every character with placeholder clothes (TOP_DEFAULT_ID /
-            // BOTTOM_DEFAULT_ID) so a naked body still draws; those are not pieces he wears
-            // and must not take a cell in the list.
-            if (item_id == Clothing::TOP_DEFAULT_ID
-                || item_id == Clothing::BOTTOM_DEFAULT_ID) {
-                continue;
-            }
+            // Placeholder clothes live in the separate TOP_DEFAULT / BOTTOM_DEFAULT
+            // slots, which are not part of ITEM_SLOT_ORDER, so anything that comes
+            // back for a listed slot is a piece the character actually wears.
 
             if (item_id > 0 && ItemData::get(item_id).is_valid()) {
                 const ItemData &data = ItemData::get(item_id);

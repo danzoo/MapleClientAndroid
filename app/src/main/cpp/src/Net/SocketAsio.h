@@ -91,6 +91,10 @@ public:
     // Drops the connection and everything queued for it, leaving the socket idle. On the io thread.
     void close();
 
+    // Round-trip time the kernel has measured for the live connection, in microseconds. On the io
+    // thread only. Returns false when there is no open socket or the query is refused.
+    bool tcp_rtt_us(uint32_t &out);
+
 private:
     void connect_now(std::string address, std::string port, uint32_t timeout_ms);
     void read_handshake(uint32_t seq);
