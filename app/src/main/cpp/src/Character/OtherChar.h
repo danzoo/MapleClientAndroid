@@ -37,6 +37,11 @@ public:
     // Update the character.
     int8_t update(const Physics &physics) override;
 
+    // Play the disappear effect (Transform / TransformOnLadder when climbing) and fade out.
+    // Calling it again while the fade is running is a no-op.
+    void begin_leave();
+    bool is_leaving() const;
+
     // Add the movements which this character will go through next.
     void send_movement(const std::vector<Movement> &movements);
 
@@ -67,5 +72,10 @@ private:
 
     std::unordered_map<int32_t, uint8_t> skill_levels_;
     uint8_t attack_speed_;
+
+    bool leaving_ = false;
+    // Remaining fade time and the full run derived from the disappear effect's frames.
+    uint16_t leave_ms_ = 0;
+    uint16_t leave_total_ms_ = 0;
 };
 }  // namespace ms

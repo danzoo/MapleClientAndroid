@@ -32,7 +32,8 @@ void MapChars::draw_chat_balloons(double viewx,
                                   float alpha) const {
     for (auto oid : chars_.draw_order()) {
         if (auto character = chars_.get<const OtherChar>(oid);
-            character && character->get().is_active()) {
+            character && character->get().is_active()
+            && !character->get().is_leaving()) {
             character->get().draw_chat_balloon(viewx, viewy, alpha);
         }
     }
@@ -63,8 +64,12 @@ void MapChars::update(const Physics &physics) {
 
 void MapChars::spawn(CharSpawn &&spawn) {
     const int32_t cid = spawn.get_cid();
-    if (get_char(cid)) {
-        return;
+    if (auto existing = get_char(cid)) {
+        // A character still fading out after leaving must not block a fresh spawn of its cid.
+        if (!existing->get().is_leaving()) {
+            return;
+        }
+        chars_.remove(cid);
     }
     for (auto &pending : spawns_) {
         if (pending.spawn.get_cid() == cid) {
@@ -83,7 +88,9 @@ void MapChars::remove(int32_t cid) {
                                      return pending.spawn.get_cid() == cid;
                                  }),
                    spawns_.end());
-    chars_.remove(cid);
+    if (auto character = get_char(cid)) {
+        character->get().begin_leave();
+    }
 }
 
 void MapChars::clear() {

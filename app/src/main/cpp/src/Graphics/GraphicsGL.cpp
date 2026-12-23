@@ -2208,7 +2208,7 @@ namespace ms {
 
                     GLshort left = ink.first() - NAMETAG_PAD;
                     GLshort right = ink.second() + NAMETAG_PAD;
-                    Color ntcolor = Color(0.0f, 0.0f, 0.0f, 0.6f);
+                    Color ntcolor = Color(0.0f, 0.0f, 0.0f, 0.6f * color.a());
 
                     // The plate rides with the ink it is behind, so it is submitted in the same
                     // device-pixel batch instead of being squeezed into the stretched picture.

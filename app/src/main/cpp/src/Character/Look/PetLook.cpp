@@ -65,11 +65,11 @@ PetLook::PetLook() {
     flip_ = false;
 }
 
-void PetLook::draw(double viewx, double viewy, float alpha) const {
+void PetLook::draw(double viewx, double viewy, float alpha, float opacity) const {
     Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
 
-    animations_[stance_].draw(DrawArgument(absp, flip_), alpha);
-    name_label_.draw(absp);
+    animations_[stance_].draw(DrawArgument(absp, flip_, opacity), alpha);
+    name_label_.draw(DrawArgument(absp, opacity));
 }
 
 void PetLook::update(const Physics &physics, Point<int16_t> charpos) {

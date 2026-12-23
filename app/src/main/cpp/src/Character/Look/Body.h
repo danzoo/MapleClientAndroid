@@ -26,6 +26,7 @@ class Body {
 public:
     enum Layer {
         NONE,
+        BACK_BODY,
         BODY,
         ARM,
         ARM_BELOW_HEAD,

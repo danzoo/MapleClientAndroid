@@ -40,6 +40,25 @@ OtherChar::OtherChar(int32_t id,
 }
 
 int8_t OtherChar::update(const Physics &physics) {
+    if (leaving_) {
+        if (leave_ms_ <= Constants::TIMESTEP) {
+            deactivate();
+            return -1;
+        }
+
+        leave_ms_ -= Constants::TIMESTEP;
+        leave_opacity_ = static_cast<float>(leave_ms_)
+                         / static_cast<float>(leave_total_ms_);
+
+        // Freeze the pose where the leave packet caught the character; the look and the
+        // disappear effect keep advancing so the body fades while the poof plays out.
+        phobj_.hspeed = 0.0;
+        phobj_.vspeed = 0.0;
+        Char::update(physics, get_stancespeed());
+
+        return get_layer();
+    }
+
     if (timer_ > Constants::TIMESTEP) {
         timer_ -= Constants::TIMESTEP;
     } else if (timer_ > 0) {
@@ -75,6 +94,28 @@ int8_t OtherChar::update(const Physics &physics) {
     }
 
     return get_layer();
+}
+
+void OtherChar::begin_leave() {
+    if (leaving_) {
+        return;
+    }
+
+    leaving_ = true;
+
+    const CharEffect::Id effect =
+        is_climbing() ? CharEffect::Id::TRANSFORM_ON_LADDER
+                      : CharEffect::Id::TRANSFORM;
+
+    // The body fades over exactly the effect's own run so both end on the same frame.
+    leave_total_ms_ = static_cast<uint16_t>(char_effect(effect).get_total_delay());
+    leave_ms_ = leave_total_ms_;
+
+    show_effect_id(effect);
+}
+
+bool OtherChar::is_leaving() const {
+    return leaving_;
 }
 
 void OtherChar::send_movement(const std::vector<Movement> &newmoves) {

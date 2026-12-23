@@ -588,11 +588,12 @@ int8_t Mob::update(const Physics &physics) {
         }
     }
 
-    // A ground mob killed in mid-air is still carried by gravity to its foothold. The DIE pose is
-    // already playing; no stance drive, wander roll or movement packet runs during the fall, and
-    // the sprite is only allowed to disappear once it has landed.
+    // A ground mob killed in mid-air is still carried by gravity to its foothold while the DIE
+    // pose plays; no stance drive, wander roll or movement packet runs during that fall, and the
+    // sprite is only allowed to disappear once it has landed. While the kill is still waiting for
+    // its local blow the mob moves normally, so only the post-death fall is handled here.
     const bool falling_to_death = dying_ && !phobj_.onground && !can_fly_
-                                  && (death_pending_ || death_falling_)
+                                  && death_falling_
                                   && phobj_.is_flag_not_set(
                                       PhysicsObject::Flag::NO_GRAVITY);
 
@@ -601,12 +602,12 @@ int8_t Mob::update(const Physics &physics) {
         phobj_.vforce = 0.0;
         physics.move_object(phobj_);
 
-        if (death_falling_ && phobj_.onground) {
+        if (phobj_.onground) {
             // Touchdown: let the in-flight DIE animation finish from here instead of restarting it.
             death_falling_ = false;
             death_fall_time_ = 0;
         }
-    } else if (!dying_) {
+    } else if (!dying_ || death_pending_) {
         if (!control_ && remote_position_) {
             // The controller's relayed path is authoritative. Ease toward the latest reported
             // position: a hard set makes every correction (handoff, range re-entry, skill move)
@@ -990,7 +991,9 @@ void Mob::next_move() {
 }
 
 void Mob::update_movement() {
-    if (!control_) {
+    // A mob the server already killed keeps simulating its last steps locally, but must not
+    // report movement for a monster that is gone from the server's map.
+    if (!control_ || dying_) {
         return;
     }
     fn_move_mob(oid_,
@@ -1010,7 +1013,7 @@ void Mob::update_movement(int16_t type,
                           int8_t skill,
                           int8_t skill_level,
                           int16_t option) {
-    if (!control_) {
+    if (!control_ || dying_) {
         return;
     }
     fn_move_mob(oid_,
@@ -1671,12 +1674,9 @@ void Mob::kill(int8_t animation) {
                 death_pending_ = true;
                 death_wait_ = 0;
 
-                // A mob that was walking stops its legs during the wait. One that was already in
-                // the air keeps falling (see falling_to_death in update) while the DIE animation
-                // plays, and only disappears after it lands.
-                if (stance_ == Stance::MOVE) {
-                    set_stance(Stance::STAND);
-                }
+                // The mob keeps moving normally while the fatal blow is still on its way; only
+                // the blow itself ends its stride. A mob in the air likewise keeps falling under
+                // normal physics instead of freezing where it was hit.
             } else {
                 apply_death();
             }

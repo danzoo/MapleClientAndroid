@@ -318,6 +318,8 @@ protected:
     uint16_t shadow_fade_in_ms_ = 0;
     bool stealth_ = false;
     float stealth_opacity_ = 1.0f;
+    // Draw-side opacity while a remote character fades out after leaving the field.
+    float leave_opacity_ = 1.0f;
     int32_t morph_id_ = 0;
     int16_t morph_start_frame_ = 0;
     bool morph_paused_ = false;

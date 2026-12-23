@@ -130,6 +130,7 @@ int32_t Body::get_height(Stance::Id stance, uint8_t frame) const {
         bottom = found ? std::max(bottom, layer_bottom) : layer_bottom;
         found = true;
     };
+    include(get_texture(stance, Layer::BACK_BODY, frame));
     include(get_texture(stance, Layer::BODY, frame));
     include(get_texture(stance, Layer::HEAD, frame));
     if (stance == Stance::Id::DEAD) {
@@ -154,6 +155,7 @@ int32_t Body::get_center_x(Stance::Id stance, uint8_t frame) const {
         right = found ? std::max(right, layer_right) : layer_right;
         found = true;
     };
+    include(get_texture(stance, Layer::BACK_BODY, frame));
     include(get_texture(stance, Layer::BODY, frame));
     include(get_texture(stance, Layer::HEAD, frame));
     if (stance == Stance::Id::DEAD) {
@@ -183,7 +185,7 @@ Body::Layer Body::layer_by_name(const std::string &name) {
 
 const std::unordered_map<std::string, Body::Layer> Body::layers_by_name_ = {
     { "body", Body::Layer::BODY },
-    { "backBody", Body::Layer::BODY },
+    { "backBody", Body::Layer::BACK_BODY },
     { "arm", Body::Layer::ARM },
     { "armBelowHead", Body::Layer::ARM_BELOW_HEAD },
     { "armBelowHeadOverMailChest", Body::Layer::ARM_BELOW_HEAD_OVER_MAIL },

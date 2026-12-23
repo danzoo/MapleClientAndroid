@@ -32,6 +32,8 @@ public:
         SHADE,
         BACK,
         BELOW_CAP,
+        BACK_OVER_CAPE,
+        BACK_BELOW_HEAD,
         NUM_LAYERS
     };
 

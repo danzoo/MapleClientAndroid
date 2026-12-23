@@ -100,31 +100,45 @@ void BodyDrawInfo::init() {
                                                             mapnode);
                 }
 
-                body_positions_[stance][frame] =
-                    bodyshiftmap[Body::Layer::BODY]["navel"];
+                const auto body_layer =
+                    bodyshiftmap.count(Body::Layer::BODY)
+                        ? Body::Layer::BODY
+                        : Body::Layer::BACK_BODY;
+                const auto &bodyshifts = bodyshiftmap[body_layer];
+
+                body_positions_[stance][frame] = bodyshifts.find("navel")
+                                                     != bodyshifts.end()
+                                                     ? bodyshifts.at("navel")
+                                                     : Point<int16_t>{};
 
                 arm_positions_[stance][frame] =
                     bodyshiftmap.count(Body::Layer::ARM)
                         ? (bodyshiftmap[Body::Layer::ARM]["hand"]
                            - bodyshiftmap[Body::Layer::ARM]["navel"]
-                           + bodyshiftmap[Body::Layer::BODY]["navel"])
+                           + body_positions_[stance][frame])
                         : (bodyshiftmap[Body::Layer::ARM_OVER_HAIR]["hand"]
                            - bodyshiftmap[Body::Layer::ARM_OVER_HAIR]["navel"]
-                           + bodyshiftmap[Body::Layer::BODY]["navel"]);
+                           + body_positions_[stance][frame]);
 
                 hand_positions_[stance][frame] =
                     bodyshiftmap[Body::Layer::HAND_BELOW_WEAPON]["handMove"];
                 head_positions_[stance][frame] =
-                    bodyshiftmap[Body::Layer::BODY]["neck"]
-                    - bodyshiftmap[Body::Layer::HEAD]["neck"];
+                    bodyshifts.find("neck") != bodyshifts.end()
+                        ? bodyshifts.at("neck")
+                              - bodyshiftmap[Body::Layer::HEAD]["neck"]
+                        : Point<int16_t>{};
                 face_positions_[stance][frame] =
-                    bodyshiftmap[Body::Layer::BODY]["neck"]
-                    - bodyshiftmap[Body::Layer::HEAD]["neck"]
-                    + bodyshiftmap[Body::Layer::HEAD]["brow"];
+                    bodyshifts.find("neck") != bodyshifts.end()
+                        ? bodyshifts.at("neck")
+                              - bodyshiftmap[Body::Layer::HEAD]["neck"]
+                              + bodyshiftmap[Body::Layer::HEAD]["brow"]
+                        : Point<int16_t>{};
                 hair_positions_[stance][frame] =
-                    bodyshiftmap[Body::Layer::HEAD]["brow"]
-                    - bodyshiftmap[Body::Layer::HEAD]["neck"]
-                    + bodyshiftmap[Body::Layer::BODY]["neck"];
+                    bodyshifts.find("neck") != bodyshifts.end()
+                        ? bodyshiftmap[Body::Layer::HEAD]["brow"]
+                              - bodyshiftmap[Body::Layer::HEAD]["neck"]
+                              + bodyshifts.at("neck")
+                        : Point<int16_t>{};
             }
         }
     }

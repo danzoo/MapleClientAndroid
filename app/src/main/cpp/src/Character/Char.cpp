@@ -184,7 +184,8 @@ void Char::draw(double viewx, double viewy, float alpha) const {
     // z = -1. The anchor lifts the sprite so its legs meet the ground line at absp.
     if (chair_itemid_ != 0 && is_sitting()) {
         chair_anim_.draw(
-            DrawArgument(Point<int16_t>(absp.x(), absp.y() - 51), facing_right_),
+            DrawArgument(Point<int16_t>(absp.x(), absp.y() - 51), facing_right_,
+                         leave_opacity_),
             alpha);
     }
 
@@ -201,6 +202,7 @@ void Char::draw(double viewx, double viewy, float alpha) const {
         ship_opacity *= static_cast<float>(mount_dismiss_ms_)
                         / static_cast<float>(dismiss_total > 0 ? dismiss_total : 1);
     }
+    ship_opacity *= leave_opacity_;
 
     if (mount_.is_drawable()) {
         mount_.draw_rear(DrawArgument(absp, facing_right_, ship_opacity));
@@ -225,7 +227,8 @@ void Char::draw(double viewx, double viewy, float alpha) const {
                       / static_cast<float>(Constants::SHADOW_PARTNER_FADE_MS);
         shadow_partner_animation(look_.get_stance())
             .draw_frame(look_.get_frame(),
-                        DrawArgument(absp + offset, facing_right_) + opacity);
+                        DrawArgument(absp + offset, facing_right_,
+                                     opacity * leave_opacity_));
     }
 
     Color color;
@@ -245,6 +248,10 @@ void Char::draw(double viewx, double viewy, float alpha) const {
 
     if (stealth_opacity_ < 1.0f) {
         color = Color(color.r(), color.g(), color.b(), color.a() * stealth_opacity_);
+    }
+
+    if (leave_opacity_ < 1.0f) {
+        color = Color(color.r(), color.g(), color.b(), color.a() * leave_opacity_);
     }
 
     Point<int16_t> lookpos = absp;
@@ -275,10 +282,12 @@ void Char::draw(double viewx, double viewy, float alpha) const {
             const Color old_color(color.r(), color.g(), color.b(),
                                   color.a() * (1.0f - morph_progress));
             look_.draw(DrawArgument(lookpos, old_color), alpha);
-            morph_anim_.draw(DrawArgument(mpos, facing_right_) + morph_progress,
+            morph_anim_.draw(DrawArgument(mpos, facing_right_, leave_opacity_)
+                                 + morph_progress,
                              alpha);
         } else {
-            morph_anim_.draw(DrawArgument(mpos, facing_right_), alpha);
+            morph_anim_.draw(DrawArgument(mpos, facing_right_, leave_opacity_),
+                             alpha);
         }
     } else if (morph_fading_out_ && morph_fade_ms_ > 0) {
         const Color restored_color(color.r(), color.g(), color.b(),
@@ -287,9 +296,9 @@ void Char::draw(double viewx, double viewy, float alpha) const {
 
         Point<int16_t> mpos = lookpos;
         mpos.set_y(static_cast<int16_t>(mpos.y() + morph_fade_out_offset_y_));
-        morph_fade_out_anim_.draw(
-            DrawArgument(mpos, facing_right_) + (1.0f - morph_progress),
-            alpha);
+        morph_fade_out_anim_.draw(DrawArgument(mpos, facing_right_, leave_opacity_)
+                                      + (1.0f - morph_progress),
+                                  alpha);
     } else {
         look_.draw(DrawArgument(lookpos, color), alpha);
     }
@@ -300,7 +309,7 @@ void Char::draw(double viewx, double viewy, float alpha) const {
 
     if (!morphed) {
         after_image_.draw(look_.get_frame(),
-                          DrawArgument(lookpos, facing_right_),
+                          DrawArgument(lookpos, facing_right_, leave_opacity_),
                           alpha);
 
         if (iron_body_) {
@@ -316,12 +325,13 @@ void Char::draw(double viewx, double viewy, float alpha) const {
 
     for (const auto &pet : pets_) {
         if (pet.get_itemid()) {
-            pet.draw(viewx, viewy, alpha);
+            pet.draw(viewx, viewy, alpha, leave_opacity_);
         }
     }
 
     // If ever changing code for namelabel confirm placements with map 10000
-    name_label_.draw(absp + Point<int16_t>(0, -4));
+    name_label_.draw(
+        DrawArgument(absp + Point<int16_t>(0, -4), leave_opacity_));
 
     effects_.drawabove(absp, alpha);
     recurring_effects_.drawabove(absp, alpha);

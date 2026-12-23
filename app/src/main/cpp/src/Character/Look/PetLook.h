@@ -54,7 +54,7 @@ public:
 
     PetLook();
 
-    void draw(double viewx, double viewy, float alpha) const;
+    void draw(double viewx, double viewy, float alpha, float opacity = 1.0f) const;
 
     void update(const Physics &physics, Point<int16_t> charpos);
 

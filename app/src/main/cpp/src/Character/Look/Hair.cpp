@@ -109,6 +109,8 @@ const std::unordered_map<std::string, Hair::Layer> Hair::layers_by_name_ = {
     { "backHair", Hair::Layer::BACK },
     { "backHairBelowCap", Hair::Layer::BELOW_CAP },
     { "backHairBelowCapWide", Hair::Layer::BELOW_CAP },
-    { "backHairBelowCapNarrow", Hair::Layer::BELOW_CAP }
+    { "backHairBelowCapNarrow", Hair::Layer::BELOW_CAP },
+    { "backHairOverCape", Hair::Layer::BACK_OVER_CAPE },
+    { "backHairBelowHead", Hair::Layer::BACK_BELOW_HEAD }
 };
 }  // namespace ms
