@@ -118,11 +118,14 @@ UIShop::UIShop(const CharLook &in_charlook,
     img::node big_blue = img::wz::ui["UIWindow2.img"]["BtBigBlue_104_36"];
 
     buttons_[Buttons::EXIT] = std::make_unique<BigButton>(
-        big_blue, 161, 12, "离开", Text::Font::A18M, Color::Name::WHITE, Color::Name::BLACK);
+        big_blue, 161, 12, "离开", Text::Font::A18M, Text::Font::A18M_OUTLINE,
+        Color::Name::WHITE, Color::Name::BLACK);
     buttons_[Buttons::BUY_ITEM] = std::make_unique<BigButton>(
-        big_orange, 161, 52, "购买", Text::Font::A18M, Color::Name::WHITE, Color::Name::BLACK);
+        big_orange, 161, 52, "购买", Text::Font::A18M, Text::Font::A18M_OUTLINE,
+        Color::Name::WHITE, Color::Name::BLACK);
     buttons_[Buttons::SELL_ITEM] = std::make_unique<BigButton>(
-        big_orange, 478, 52, "出售", Text::Font::A18M, Color::Name::WHITE, Color::Name::BLACK);
+        big_orange, 478, 52, "出售", Text::Font::A18M, Text::Font::A18M_OUTLINE,
+        Color::Name::WHITE, Color::Name::BLACK);
 
     img::node buyen = src["TabBuy"]["enabled"];
     img::node buydis = src["TabBuy"]["disabled"];

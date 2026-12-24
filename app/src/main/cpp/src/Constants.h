@@ -269,6 +269,14 @@ constexpr uint16_t AVENGER_SHADOW_STAR_GAP_MS = 120;
 constexpr float MOB_CHASE_CHANCE = 0.75f;
 constexpr double MOB_CHASE_RANGE = 40.0;
 
+// An aggressive mob notices the player inside this box around its feet and auto-aggroes.
+// The vertical bound keeps mobs on other platforms from reacting through floors.
+constexpr double MOB_AGGRO_RANGE = 300.0;
+constexpr double MOB_AGGRO_VERTICAL_RANGE = 150.0;
+constexpr int16_t MOB_AGGRO_RETRY_MS = 1500;
+// Global gap after a mob's active attack or skill ends before it may begin another.
+constexpr int16_t MOB_ACTIVE_ACTION_RECOVERY_MS = 500;
+
 // Fixed projectile speed in pixels per second, including diagonal travel.
 // Target distance changes the flight duration, not the speed.
 constexpr double BULLET_SPEED = 750.0;
@@ -293,7 +301,8 @@ constexpr double STAR_ARC_FULL_BOW_DISTANCE = 120.0;
 // 48x9) and flies fast, so it barely registers on screen. Each star draws its own texture once,
 // enlarged by this scale and at this low opacity, underneath the solid frame - which reads as a
 // halo/outline that thickens the silhouette without a real bloom (textures shade multiply-only, so
-// they can darken/tint but never brighten). Only ArcBullet enables it; straight bolts stay plain.
+// they can darken/tint but never brighten). Only aimed shots configured with the glow halo
+// enable it; straight bolts stay plain.
 constexpr float STAR_GLOW_SCALE = 1.8f;
 constexpr float STAR_GLOW_OPACITY = 0.45f;
 
@@ -396,6 +405,10 @@ constexpr double MOB_KNOCKBACK_SHOVE = 7.5;
 constexpr double MOB_KNOCKBACK_MAX_SPEED = 400.0;
 constexpr double MOB_KNOCKBACK_TRAVEL = 4.0;
 constexpr double MOB_HOP_SPEED = 625.0;
+// A mob will not leave the floor it stands on when the next surface below that edge is farther
+// than this (vertical pixels), or when nothing lies below it. Keeps wanderers from walking or
+// hopping off high ledges onto distant platforms; a short drop stays allowed.
+constexpr double MOB_MAX_DROP_HEIGHT = 120.0;
 
 // 二段跳 (4111006): one airborne reuse of a jump per take-off. The cast resets a fall
 // into a fresh rise and replaces the body's horizontal speed with one that covers the
@@ -417,6 +430,9 @@ constexpr double MOB_PUSH_ARRIVE = 2.0;
 // climbing uses SPEED. The stat window shows SPEED unchanged.
 constexpr float MOB_WALK_SPEED_PER_POINT = 0.9375f;
 constexpr float MOB_FLY_SPEED_PER_POINT = 1.25f;
+// A flying mob within this distance of a map boundary aims its next wander toward the middle
+// of the map instead of rolling a heading that pins it along the edge.
+constexpr double MOB_FLY_EDGE_MARGIN = 150.0;
 constexpr double CLIMB_SPEED_PER_POINT = 1.0;
 constexpr double CHAR_SLOT_SCROLL_SPEED = 125.0;
 // How long a freshly created character takes to fade into its slot on the select screen, and a

@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "MobSpecialAttack.h"
 
+#include <algorithm>
+
 #include <imgwz/wz.hpp>
 
 #include "StringHandling.h"
@@ -42,6 +44,55 @@ MobSpecialAttack::MobSpecialAttack(int32_t mob_id, int32_t move_id) :
     }
 
     img::node src = mob["attack" + std::to_string(move_id)]["info"];
+
+    magic_ = src["magic"].get_integer(0) != 0;
+    pad_damage_ = static_cast<int32_t>(src["PADamage"].get_integer(0));
+    if (pad_damage_ <= 0) {
+        pad_damage_ = static_cast<int32_t>(src["PADamge"].get_integer(0));
+    }
+    mad_damage_ = static_cast<int32_t>(src["MADamage"].get_integer(0));
+    if (mad_damage_ <= 0) {
+        mad_damage_ = static_cast<int32_t>(src["MADamge"].get_integer(0));
+    }
+    attack_after_ = static_cast<int32_t>(src["attackAfter"].get_integer(0));
+    effect_after_ = static_cast<int32_t>(src["effectAfter"].get_integer(0));
+    con_mp_ = static_cast<int32_t>(src["conMP"].get_integer(0));
+    level_ = static_cast<int32_t>(src["level"].get_integer(0));
+    deadly_attack_ = src["deadlyAttack"].get_integer(0) != 0;
+    disease_ = static_cast<int32_t>(src["disease"].get_integer(0));
+    if (disease_ <= 0) {
+        disease_ = static_cast<int32_t>(src["desease"].get_integer(0));
+    }
+    mp_burn_ = static_cast<int32_t>(src["mpBurn"].get_integer(0));
+    if (mp_burn_ <= 0) {
+        mp_burn_ = static_cast<int32_t>(src["mpburn"].get_integer(0));
+    }
+
+    img::node range = src["range"];
+    if (range["lt"] && range["rb"]) {
+        const int32_t lt_x = range["lt"].x();
+        const int32_t lt_y = range["lt"].y();
+        const int32_t rb_x = range["rb"].x();
+        const int32_t rb_y = range["rb"].y();
+        range_ = Rectangle<int16_t>(
+            static_cast<int16_t>(std::min(lt_x, rb_x)),
+            static_cast<int16_t>(std::max(lt_x, rb_x)),
+            static_cast<int16_t>(std::min(lt_y, rb_y)),
+            static_cast<int16_t>(std::max(lt_y, rb_y)));
+        has_range_ = true;
+    } else if (range["sp"]) {
+        const int32_t radius = static_cast<int32_t>(range["r"].get_integer(0));
+        if (radius > 0) {
+            const int32_t sp_x = range["sp"].x();
+            const int32_t sp_y = range["sp"].y();
+            range_ = Rectangle<int16_t>(
+                static_cast<int16_t>(sp_x - radius),
+                static_cast<int16_t>(sp_x + radius),
+                static_cast<int16_t>(sp_y - radius),
+                static_cast<int16_t>(sp_y + radius));
+            has_range_ = true;
+        }
+    }
 
     // sound_ = std::make_unique<SingleSkillSound>(strid);
 

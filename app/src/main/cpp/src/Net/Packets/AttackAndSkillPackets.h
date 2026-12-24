@@ -133,6 +133,14 @@ public:
                          result.mobid,
                          result.oid,
                          result.direction) {}
+
+    TakeDamagePacket(const MobAttackResult &result, int8_t from) :
+        TakeDamagePacket(from,
+                         0,
+                         result.damage,
+                         result.mobid,
+                         result.oid,
+                         result.direction) {}
 };
 
 // Packet which notifies the server of a skill usage.

@@ -109,6 +109,8 @@ struct MobAttack {
     // Attacker's accuracy and level, read so Player::damage can roll the v0.83 physical dodge.
     int32_t accuracy = 0;
     int16_t level = 0;
+    // Zero-based attack slot when this is an active mob attack; -1 for body contact/traps.
+    int8_t index = -1;
 
     // Create a mob attack for touch damage.
     MobAttack(int32_t watk,
@@ -141,6 +143,7 @@ struct MobAttackResult {
     int32_t mobid;
     int32_t oid;
     uint8_t direction;
+    int8_t index;
 
     MobAttackResult(const MobAttack &attack,
                     int32_t damage,
@@ -148,7 +151,8 @@ struct MobAttackResult {
         damage(damage),
         mobid(attack.mobid),
         oid(attack.oid),
-        direction(direction) {}
+        direction(direction),
+        index(attack.index) {}
 };
 
 // result of a player's attack

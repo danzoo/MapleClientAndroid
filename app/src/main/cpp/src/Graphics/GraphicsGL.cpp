@@ -2147,9 +2147,9 @@ namespace ms {
         GLshort y = args.get_pos().y();
         GLshort w = layout.width();
         GLshort h = layout.height();
-        GLshort minheight = vertical.first() > 0 ? vertical.first() : SCREEN.top();
-        GLshort maxheight =
-                vertical.second() > 0 ? vertical.second() : SCREEN.bottom();
+        const bool clipped = !vertical.empty();
+        GLshort minheight = clipped ? vertical.first() : SCREEN.top();
+        GLshort maxheight = clipped ? vertical.second() : SCREEN.bottom();
 
         // Text is submitted in the device pixels of the target it is composited onto, at the density
         // the glyphs were rasterised for. Everything else in the same pass is still in logical pixels
@@ -2164,9 +2164,6 @@ namespace ms {
 
         const GLshort dev_min = to_device(minheight);
         const GLshort dev_max = to_device(maxheight);
-        // The old limit was ten logical pixels of overhang before a glyph was dropped outright; in
-        // device pixels it is that many times the density.
-        const int32_t max_trim = std::lround(10 * density);
 
         // Interface lettering is queued with the rest of the interface, in the order the windows drew
         // it, and only flagged, so that a window opened later still covers an earlier one's text.
@@ -2275,25 +2272,27 @@ namespace ms {
                     // far it reaches are taken from the bitmap's own device box, so the glyph is
                     // painted with the exact pixels the platform renderer produced.
                     const GLshort char_x = to_device(static_cast<int32_t>(x) + ax - ch.ax) + ch.dx;
-                    const GLshort char_y = to_device(static_cast<int32_t>(y) + ay) - ch.dy;
+                    GLshort char_y = to_device(static_cast<int32_t>(y) + ay) - ch.dy;
                     GLshort char_right = static_cast<GLshort>(char_x + ch.nw);
                     GLshort char_bottom = static_cast<GLshort>(char_y + ch.nh);
 
                     Offset offset = ch.offset;
 
-                    if (char_bottom > dev_max) {
-                        const GLshort bottom_adjust = char_bottom - dev_max;
-
-                        if (bottom_adjust < max_trim) {
-                            offset.bottom = static_cast<GLshort>(offset.bottom - bottom_adjust);
-                            char_bottom = static_cast<GLshort>(char_bottom - bottom_adjust);
-                        } else {
-                            continue;
-                        }
+                    if (char_bottom <= dev_min || char_y >= dev_max) {
+                        continue;
                     }
 
                     if (char_y < dev_min) {
-                        continue;
+                        const GLshort top_adjust = dev_min - char_y;
+                        offset.top = static_cast<GLshort>(offset.top + top_adjust);
+                        char_y = dev_min;
+                    }
+
+                    if (char_bottom > dev_max) {
+                        const GLshort bottom_adjust = char_bottom - dev_max;
+                        offset.bottom =
+                            static_cast<GLshort>(offset.bottom - bottom_adjust);
+                        char_bottom = dev_max;
                     }
 
                     emit_text(char_x, char_right, char_y, char_bottom, offset, abscolor);

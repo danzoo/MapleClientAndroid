@@ -20,10 +20,26 @@
 
 #include "../../Util/StringHandling.h"
 #include "../../Constants.h"
+#include "../NativeInput.h"
 #include "../UI.h"
 #include "IO/Window.h"
 
 namespace ms {
+namespace {
+size_t utf8_length(uint32_t c) {
+    if (c < 0x80) {
+        return 1;
+    }
+    if (c < 0x800) {
+        return 2;
+    }
+    if (c < 0x10000) {
+        return 3;
+    }
+    return 4;
+}
+}  // namespace
+
 Textfield::Textfield() :
     text_(""),
     show_marker_(true),
@@ -182,7 +198,7 @@ void Textfield::add_string(const std::string &str) {
 
 void Textfield::add_string(const std::vector<uint32_t> &str) {
     for (auto val : str) {
-        if (below_limit()) {
+        if (below_limit() && below_byte_limit(val)) {
             auto it = text_as_values_.begin() + marker_pos_;
             text_as_values_.insert(it, val);
 
@@ -231,7 +247,7 @@ Cursor::State Textfield::send_cursor(Point<int16_t> cursorpos, bool clicked) {
             // A tap is the only gesture that raises the soft keyboard. When the field is already
             // focused - dismissing the keyboard is a system gesture that keeps the focus, so
             // set_state() never runs again - this re-raises it on the next tap.
-            glfmSetKeyboardVisible(Window::get().get_display(), true);
+            raise_keyboard();
 
             return Cursor::State::CLICKING;
         }
@@ -245,8 +261,37 @@ Cursor::State Textfield::send_cursor(Point<int16_t> cursorpos, bool clicked) {
     return Cursor::State::IDLE;
 }
 
+void Textfield::raise_keyboard() {
+    if (!NativeInput::open(text_, limit_, byte_limit_)) {
+        glfmSetKeyboardVisible(Window::get().get_display(), true);
+    }
+}
+
 void Textfield::change_text(const std::string &t) {
-    modify_text(string_conversion::to_utf8_vector(t));
+    std::vector<uint32_t> chars = string_conversion::to_utf8_vector(t);
+
+    if (limit_ > 0 && chars.size() > limit_) {
+        chars.resize(limit_);
+    }
+
+    if (byte_limit_ > 0) {
+        size_t bytes = 0;
+        size_t kept = 0;
+
+        for (uint32_t c : chars) {
+            bytes += utf8_length(c);
+
+            if (bytes > byte_limit_) {
+                break;
+            }
+
+            kept++;
+        }
+
+        chars.resize(kept);
+    }
+
+    modify_text(chars);
     marker_pos_ = text_as_values_.size();
 }
 
@@ -256,6 +301,24 @@ void Textfield::set_cryptchar(int8_t character) {
 
 void Textfield::set_panel_space(bool on_panel) {
     on_panel_ = on_panel;
+}
+
+void Textfield::set_byte_limit(size_t bytes) {
+    byte_limit_ = bytes;
+}
+
+bool Textfield::below_byte_limit(uint32_t codepoint) const {
+    if (byte_limit_ == 0) {
+        return true;
+    }
+
+    size_t bytes = 0;
+
+    for (uint32_t c : text_as_values_) {
+        bytes += utf8_length(c);
+    }
+
+    return bytes + utf8_length(codepoint) <= byte_limit_;
 }
 
 bool Textfield::below_limit() const {

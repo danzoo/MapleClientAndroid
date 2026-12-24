@@ -199,6 +199,15 @@ public:
     }
 };
 
+// Opcode: AUTO_AGGRO(189)
+class AutoAggroPacket : public OutPacket {
+public:
+    explicit AutoAggroPacket(int32_t oid) :
+        OutPacket(OutPacket::Opcode::AUTO_AGGRO) {
+        write_int(oid);
+    }
+};
+
 // Opcode: MOVE_MONSTER(188)
 class MoveMobPacket : public MovementPacket {
 public:

@@ -48,7 +48,7 @@ void NameTag::draw(Point<int16_t> position, float opacity) const {
     tag[2].draw(DrawArgument(startpos + Point<int16_t>(width + 6, 0))
                 + opacity);
 
-    name_.draw(position, opacity);
+    name_.draw(position - Point<int16_t>(0, 2), opacity);
 }
 
 void NameTag::set_selected(bool s) {

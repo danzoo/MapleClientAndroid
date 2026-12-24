@@ -47,8 +47,13 @@ int8_t OtherChar::update(const Physics &physics) {
         }
 
         leave_ms_ -= Constants::TIMESTEP;
-        leave_opacity_ = static_cast<float>(leave_ms_)
-                         / static_cast<float>(leave_total_ms_);
+
+        const uint16_t fade_ms =
+            leave_total_ms_ > leave_hold_ms_ ? leave_total_ms_ - leave_hold_ms_ : 1;
+        leave_opacity_ = leave_ms_ >= fade_ms
+                             ? 1.0f
+                             : static_cast<float>(leave_ms_)
+                                   / static_cast<float>(fade_ms);
 
         // Freeze the pose where the leave packet caught the character; the look and the
         // disappear effect keep advancing so the body fades while the poof plays out.
@@ -107,8 +112,11 @@ void OtherChar::begin_leave() {
         is_climbing() ? CharEffect::Id::TRANSFORM_ON_LADDER
                       : CharEffect::Id::TRANSFORM;
 
-    // The body fades over exactly the effect's own run so both end on the same frame.
-    leave_total_ms_ = static_cast<uint16_t>(char_effect(effect).get_total_delay());
+    // Stay fully opaque until the smoke reaches its widest frame, then fade over what is left
+    // of the effect so the body and the poof finish on the same frame.
+    const Animation &anim = char_effect(effect);
+    leave_total_ms_ = static_cast<uint16_t>(anim.get_total_delay());
+    leave_hold_ms_ = static_cast<uint16_t>(anim.get_peak_frame_delay());
     leave_ms_ = leave_total_ms_;
 
     show_effect_id(effect);

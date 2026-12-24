@@ -238,6 +238,15 @@ int32_t CharStats::calculate_damage(int32_t mobatk) const {
     return reduceatk - static_cast<int32_t>(reduceatk * reduce_damage_);
 }
 
+int32_t CharStats::calculate_magic_damage(int32_t mobatk) const {
+    auto magic_def = get_total(EquipStat::Id::MDEF);
+
+    int32_t reduceatk =
+        magic_def == 0 ? mobatk : mobatk / 2 + mobatk / magic_def;
+
+    return reduceatk - static_cast<int32_t>(reduceatk * reduce_damage_);
+}
+
 uint16_t CharStats::get_stat(MapleStat::Id stat) const {
     return base_stats_[stat];
 }

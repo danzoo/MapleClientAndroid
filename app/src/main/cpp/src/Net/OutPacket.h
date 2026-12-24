@@ -289,6 +289,7 @@ public:
         MOVE_SUMMON = 175,
         SUMMON_ATTACK = 176,
         MOVE_MONSTER = 188,
+        AUTO_AGGRO = 189,
         PICKUP_ITEM = 202,
         DAMAGE_REACTOR = 205,
         PLAYER_MAP_TRANSFER = 207,

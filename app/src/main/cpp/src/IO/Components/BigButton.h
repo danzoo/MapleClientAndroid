@@ -3,6 +3,7 @@
 #include <array>
 #include <string>
 
+#include "../Graphics/SpecialText.h"
 #include "../Graphics/Text.h"
 #include "../Graphics/Texture.h"
 #include "Button.h"
@@ -11,22 +12,24 @@ namespace ms {
 class BigButton : public Button {
 public:
     static constexpr Text::Font DEFAULT_FONT = Text::Font::A11M;
-    static constexpr Color::Name NO_SHADOW = Color::Name::NUM_COLORS;
+    static constexpr Text::Font DEFAULT_OUTLINE_FONT = Text::Font::A11M_OUTLINE;
 
     BigButton(const img::node &src,
               Point<int16_t> position,
               const std::string &text = "",
               Text::Font font = DEFAULT_FONT,
+              Text::Font outline_font = DEFAULT_OUTLINE_FONT,
               Color::Name color = Color::Name::WHITE,
-              Color::Name shadow_color = NO_SHADOW);
+              Color::Name outline_color = Color::Name::BLACK);
 
     BigButton(const img::node &src,
               int16_t x,
               int16_t y,
               const std::string &text = "",
               Text::Font font = DEFAULT_FONT,
+              Text::Font outline_font = DEFAULT_OUTLINE_FONT,
               Color::Name color = Color::Name::WHITE,
-              Color::Name shadow_color = NO_SHADOW);
+              Color::Name outline_color = Color::Name::BLACK);
 
     BigButton(const img::node &src);
 
@@ -48,9 +51,7 @@ public:
 
 private:
     std::array<Texture, Button::State::NUM_STATES> textures_;
-    Text label_;
-    Text shadow_;
-    bool shadow_enabled_ = false;
+    StrokeOutlinedText label_;
     Button::State observed_state_ = Button::State::NORMAL;
     Button::State pressed_previous_state_ = Button::State::NORMAL;
     uint16_t pressed_ms_ = 0;

@@ -66,6 +66,8 @@ public:
 
     int32_t calculate_damage(int32_t mobatk) const;
 
+    int32_t calculate_magic_damage(int32_t mobatk) const;
+
     uint16_t get_stat(MapleStat::Id stat) const;
 
     int32_t get_total(EquipStat::Id stat) const;

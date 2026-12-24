@@ -50,8 +50,14 @@ public:
     // Update whether the server has a mob chasing the player.
     void set_aggro(int32_t oid, bool aggro);
 
+    // Update the mob's authoritative MP after a move response.
+    void set_mp(int32_t oid, uint16_t mp);
+
     // Update a mob's hp display.
     void send_mobhp(int32_t oid, int8_t percent, uint16_t playerlevel);
+
+    // Update boss mobs' hp percentage from the boss HP bar packets.
+    void set_boss_hp_percent(int32_t mobid, int8_t percent);
 
     // Update a mob's movements.
     void send_movement(int32_t oid,

@@ -18,6 +18,7 @@
 #include <memory>
 
 #include "../../../Graphics/Animation.h"
+#include "../../../Template/Rectangle.h"
 #include "MobSkillHitEffect.h"
 #include "MobSkillUseEffect.h"
 
@@ -25,7 +26,7 @@ namespace ms {
 class Mob;
 
 struct MobBuff {
-    int64_t time;
+    int64_t time = 0;
     Animation anim;
 };
 
@@ -50,12 +51,35 @@ public:
 
     MobBuff get_buff() const { return buff_; }
 
+    bool has_range() const { return has_range_; }
+
+    const Rectangle<int16_t> &get_range() const { return range_; }
+
+    int32_t get_interval_ms() const { return interval_ms_; }
+
+    int32_t get_time_ms() const { return time_ms_; }
+
+    int32_t get_mp_con() const { return mp_con_; }
+
+    int32_t get_hp_threshold() const { return hp_threshold_; }
+
+    float get_prop() const { return prop_; }
+
+    bool is_targeted() const { return skill_id_ >= 120 && skill_id_ <= 136; }
+
 private:
     std::unique_ptr<MobSkillUseEffect> use_effect_;
     std::unique_ptr<MobSkillHitEffect> hit_effect_;
 
     int32_t skill_id_;
     uint8_t level_;
+    bool has_range_ = false;
+    Rectangle<int16_t> range_;
+    int32_t interval_ms_ = 0;
+    int32_t time_ms_ = 0;
+    int32_t mp_con_ = 0;
+    int32_t hp_threshold_ = 100;
+    float prop_ = 1.0f;
 
     MobBuff buff_;
 };

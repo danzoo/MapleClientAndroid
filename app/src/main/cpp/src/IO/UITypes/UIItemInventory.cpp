@@ -163,7 +163,8 @@ UIItemInventory::UIItemInventory(const Inventory &invent) :
     img::node big_orange =
         img::wz::ui["UIWindow2.img"]["BtBigOrange_68_35"];
     buttons_[Buttons::BT_GATHER] = std::make_unique<BigButton>(
-        big_orange, 191, 268, "GATHER", Text::Font::A15B, Color::Name::WHITE, Color::Name::BLACK);
+        big_orange, 191, 268, "GATHER", Text::Font::A15B, Text::Font::A15B_OUTLINE,
+        Color::Name::WHITE, Color::Name::BLACK);
     buttons_[button_by_tab(tab_)]->set_state(Button::State::PRESSED);
 
     meso_label_ =

@@ -40,6 +40,13 @@ namespace ms {
         constexpr Point<int16_t> kSliderPos(262, 24);
         constexpr int16_t kSliderBottom = 222;
 
+        constexpr Color kTitleGradient[] = {
+            Color(1.00f, 1.00f, 0.75f, 1.0f),
+            Color(1.00f, 0.97f, 0.35f, 1.0f),
+            Color(1.00f, 0.86f, 0.00f, 1.0f),
+            Color(1.00f, 0.68f, 0.00f, 1.0f)
+        };
+
         Point<int16_t> cell_origin(int16_t row, int16_t column) {
             return kGridOrigin
                    + Point<int16_t>(kCellPitch.x() * column,
@@ -60,7 +67,7 @@ namespace ms {
         title_ = StrokeOutlinedText(Text::Font::A11M,
                                     Text::Font::A11M_OUTLINE,
                                     Text::Alignment::CENTER,
-                                    Color::Name::YELLOW,
+                                    Color::Name::WHITE,
                                     Color::Name::BLACK);
         title_.change_text("SYSTEM");
 
@@ -166,10 +173,13 @@ namespace ms {
     void UISystemButton::draw(float inter) const {
         UIElement::draw(inter);
 
-        title_.draw(position_
-                    + Point<int16_t>(
-                        dimension_.x() / 2,
-                        (kTitleBarHeight - title_.inner.height()) / 2 - 3));
+        title_.draw_gradient(
+            position_
+                + Point<int16_t>(
+                    dimension_.x() / 2,
+                    (kTitleBarHeight - title_.inner.height()) / 2 - 3),
+            kTitleGradient,
+            sizeof(kTitleGradient) / sizeof(kTitleGradient[0]));
 
         for (const Entry &entry: entries_) {
             if (entry.row < scroll_row_

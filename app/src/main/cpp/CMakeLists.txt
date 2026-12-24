@@ -106,6 +106,7 @@ add_library(OpenMapleClient SHARED
         src/IO/VirtualGamepad.cpp
         src/IO/Messages.cpp
         src/IO/NativeChat.cpp
+        src/IO/NativeInput.cpp
         src/IO/NativeLogin.cpp
         src/IO/NativeTooltip.cpp
         src/IO/UI.cpp
@@ -177,12 +178,9 @@ add_library(OpenMapleClient SHARED
         src/Gameplay/MapleMap/Reactor.cpp
         src/Gameplay/MapleMap/Summon.cpp
         src/Gameplay/MapleMap/Tile.cpp
-        src/Gameplay/Combat/Bullet/ArcBullet.cpp
         src/Gameplay/Combat/Bullet/ArcOffset.cpp
-        src/Gameplay/Combat/Bullet/AvengerBullet.cpp
         src/Gameplay/Combat/Bullet/Bullet.cpp
         src/Gameplay/Combat/Bullet/LobBullet.cpp
-        src/Gameplay/Combat/Bullet/PiercingBullet.cpp
         src/Gameplay/Combat/Bullet/StraightBullet.cpp
         src/Gameplay/Combat/Combat.cpp
         src/Gameplay/Combat/DamageNumber.cpp

@@ -382,9 +382,7 @@ UIEnterString::UIEnterString(std::string message,
 
     strfield.set_state(Textfield::State::FOCUSED);
 
-    if (GLFMDisplay *display = Window::get().get_display()) {
-        glfmSetKeyboardVisible(display, true);
-    }
+    strfield.raise_keyboard();
 }
 
 void UIEnterString::draw(float alpha) const {

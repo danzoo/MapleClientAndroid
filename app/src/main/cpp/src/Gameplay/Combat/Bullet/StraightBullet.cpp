@@ -21,14 +21,31 @@
 #include "../../../Constants.h"
 
 namespace ms {
+namespace {
+constexpr double PI = 3.14159265358979323846;
+}  // namespace
+
 StraightBullet::StraightBullet(const Sprite &sprite,
                                const Char &user,
                                int32_t bulletid,
                                Point<int16_t> origin,
-                               bool toleft) :
-    Bullet(sprite, user, bulletid, origin, toleft) {}
+                               bool toleft,
+                               Options options) :
+    Bullet(sprite, user, bulletid, origin, toleft),
+    arc_(options.arc_bow, options.level_off),
+    lock_target_(options.lock_target),
+    glow_(options.glow) {
+    if (options.spin_period_ms > 0) {
+        spin_speed_ = static_cast<float>(
+            2.0 * PI * 1000.0 / options.spin_period_ms);
+    }
+
+    spin_.set(0.0f);
+}
 
 bool StraightBullet::settarget(Point<int16_t> target) {
+    flight_target_ = target;
+
     const double xdelta = target.x() - move_obj_.crnt_x();
     const double ydelta = target.y() - move_obj_.crnt_y();
 
@@ -45,11 +62,35 @@ std::unique_ptr<Bullet> StraightBullet::clone() const {
     return std::make_unique<StraightBullet>(*this);
 }
 
-void StraightBullet::on_chord_step(double, double, double, double) {}
+double StraightBullet::draw_offset(float alpha) const {
+    return arc_.offset_at(alpha);
+}
 
-void StraightBullet::on_arrival() {}
+void StraightBullet::draw_glow(const DrawArgument &args, float alpha) const {
+    if (!glow_) {
+        return;
+    }
+
+    // Same pose as the solid sprite, scaled up and faded to a halo. Animation::draw composes this
+    // with the run's own per-frame scale and the caller's alpha, so the glow tracks the star.
+    const DrawArgument halo =
+        args + DrawArgument(Constants::STAR_GLOW_SCALE,
+                            Constants::STAR_GLOW_SCALE,
+                            Constants::STAR_GLOW_OPACITY);
+    animation_.draw(halo, alpha);
+}
+
+float StraightBullet::spin_angle(float alpha) const {
+    return spin_.get(alpha);
+}
 
 Bullet::Flight StraightBullet::update(Point<int16_t> target) {
+    // A piercing shot never re-homes: it keeps the launch line all the way out.
+    if (lock_target_) {
+        target = flight_target_;
+    }
+
+    spin_ += spin_speed_ * static_cast<float>(Constants::TICK_SECONDS);
     advance_sprite();
 
     if (landed_) {
@@ -69,7 +110,9 @@ Bullet::Flight StraightBullet::update(Point<int16_t> target) {
     if (distance <= step) {
         move_obj_.set_x(target.x());
         move_obj_.set_y(target.y());
-        on_arrival();
+        // A star that lands settles its bow flat so the sprite and the spark meet with no gap;
+        // an unaimed throw keeps its held apex offset.
+        arc_.settle_on_arrival();
         landed_ = true;
         return Flight::FLYING;
     }
@@ -77,7 +120,14 @@ Bullet::Flight StraightBullet::update(Point<int16_t> target) {
     // A flat shot keeps the original path exactly: re-aim at the victim, then advance.
     aim_at(target);
     move_obj_.move();
-    on_chord_step(distance, step, xdelta, ydelta);
+
+    // Turn the sprite along the curve rather than the chord: rising over the first half,
+    // level at the top, diving into the victim on the way down (or, for a throw with nothing
+    // to hit, level from the apex to the end).
+    if (arc_.has_bow()) {
+        const double bow_dy = arc_.advance(distance, step);
+        tilt_along(xdelta, ydelta - bow_dy);
+    }
 
     return Flight::FLYING;
 }

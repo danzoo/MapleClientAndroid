@@ -114,7 +114,7 @@ StatsEntry LoginParser::parse_stats(InPacket &recv) {
     // TODO: This is similar to CashShopParser.cpp, try and merge these.
     StatsEntry statsentry;
 
-    statsentry.name = recv.read_padded_string(13);
+    statsentry.name = recv.read_padded_string(CHAR_NAME_BYTES);
     statsentry.female = recv.read_bool();
 
     recv.read_byte();  // skin

@@ -53,6 +53,17 @@ void FieldEffectHandler::handle(InPacket &recv) const {
         if (curr_hp == -1) {
             UI::get().remove(UIElement::Type::GAUGE_BOSS);
         } else {
+            if (max_hp > 0) {
+                int hp_percent = static_cast<int>(percent * 100.0f);
+                if (hp_percent < 0) {
+                    hp_percent = 0;
+                } else if (hp_percent > 100) {
+                    hp_percent = 100;
+                }
+                Stage::get().get_mobs().set_boss_hp_percent(
+                    mob_id, static_cast<int8_t>(hp_percent));
+            }
+
             if (auto elem = UI::get().get_element<UIGaugeBoss>()) {
                 elem->get().update(percent);
             } else {

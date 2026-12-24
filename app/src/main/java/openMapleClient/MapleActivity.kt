@@ -4,6 +4,7 @@ import OpenMapleClient.BuildConfig
 import android.app.NativeActivity
 import android.graphics.Rect
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import java.io.File
@@ -24,6 +25,35 @@ class MapleActivity : NativeActivity() {
         }
         NativeText.init(assets)
         super.onCreate(savedInstanceState)
+    }
+
+    // NativeActivity only forwards key codes, so an IME's committed non-ASCII text arrives as a
+    // KEYCODE_UNKNOWN event whose String is dropped on the way to the native queue. Re-inject each
+    // code point as a key with keycode Integer.MAX_VALUE and the code point in scanCode, which is
+    // the shape GLFM's char callback listens for (see glfmSetCharFunc).
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!NativeInput.isActive() && event.keyCode == KeyEvent.KEYCODE_UNKNOWN
+            && event.characters != null
+        ) {
+            val win = window ?: return super.dispatchKeyEvent(event)
+            val s = event.characters
+            var offset = 0
+            while (offset < s.length) {
+                val codepoint = s.codePointAt(offset)
+                win.injectInputEvent(
+                    KeyEvent(event.downTime, event.eventTime, KeyEvent.ACTION_DOWN,
+                        Integer.MAX_VALUE, 0, 0, 0, codepoint)
+                )
+                offset += Character.charCount(codepoint)
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onDestroy() {
+        NativeInput.shutdown()
+        super.onDestroy()
     }
 
     private fun applyImmersiveWindow() {

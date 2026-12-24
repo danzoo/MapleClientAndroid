@@ -43,7 +43,7 @@ void show_party_status(const std::string &message,
 }
 
 void parse_party_status(InPacket &recv) {
-    constexpr size_t STATUS_SIZE = 6 * sizeof(int32_t) + 6 * 13
+    constexpr size_t STATUS_SIZE = 6 * sizeof(int32_t) + 6 * CHAR_NAME_BYTES
                                    + 6 * sizeof(int32_t)
                                    + 6 * sizeof(int32_t)
                                    + 6 * sizeof(int32_t) + sizeof(int32_t)
@@ -66,7 +66,7 @@ void parse_party_status(InPacket &recv) {
     }
 
     for (std::string &name : names) {
-        name = recv.read_padded_string(13);
+        name = recv.read_padded_string(CHAR_NAME_BYTES);
     }
 
     for (int32_t &job : jobs) {
@@ -182,7 +182,7 @@ std::vector<int32_t> read_guild_members(InPacket &recv) {
     online.reserve(count);
 
     for (uint8_t i = 0; i < count; ++i) {
-        recv.skip(13 + 3 * sizeof(int32_t));
+        recv.skip(CHAR_NAME_BYTES + 3 * sizeof(int32_t));
         const int32_t is_online = recv.read_int();
         recv.skip(2 * sizeof(int32_t));
 
@@ -425,7 +425,7 @@ void BuddylistHandler::handle(InPacket &recv) const {
     ids.reserve(count);
 
     for (uint8_t i = 0; i < count; i++) {
-        constexpr size_t entry_size = sizeof(int32_t) + 13 + 1 + sizeof(int32_t)
+        constexpr size_t entry_size = sizeof(int32_t) + CHAR_NAME_BYTES + 1 + sizeof(int32_t)
                                       + 13 + sizeof(int32_t);
 
         if (recv.length() < entry_size + sizeof(int32_t) * (count - i)) {
@@ -433,7 +433,7 @@ void BuddylistHandler::handle(InPacket &recv) const {
         }
 
         const int32_t id = recv.read_int();
-        recv.read_padded_string(13);
+        recv.read_padded_string(CHAR_NAME_BYTES);
         recv.read_byte();
         const int32_t channel = recv.read_int();
         recv.read_padded_string(13);
@@ -609,7 +609,7 @@ void GuildOperationHandler::handle(InPacket &recv) const {
     } else if (mode == 0x27) {
         recv.skip(sizeof(int32_t));
         const int32_t id = recv.read_int();
-        recv.skip(13 + 3 * sizeof(int32_t));
+        recv.skip(CHAR_NAME_BYTES + 3 * sizeof(int32_t));
         const int32_t online = recv.read_int();
         NativeChat::set_member_online(NativeChat::GUILD, id, online != 0);
     } else if (mode == 0x2C || mode == 0x2F) {

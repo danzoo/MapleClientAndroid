@@ -89,6 +89,19 @@ public:
     // Returns the platform with the specified identifier, or a null platform.
     const Foothold &get_foothold(uint16_t fhid) const;
 
+    // The shelf a ground body stands across: the same-layer, endpoint-exact floor stretch through
+    // `fhid`, with the surface height at both ends. A step up or down, a layer change or a gap
+    // ends the stretch, unlike the prev/next chain get_platform walks through.
+    struct FloorShelf {
+        int16_t left = 0;
+        int16_t left_y = 0;
+        int16_t right = 0;
+        int16_t right_y = 0;
+        bool valid = false;
+    };
+
+    FloorShelf get_floor_shelf(uint16_t fhid) const;
+
     // Returns the leftmost and rightmost platform positions of the map.
     Range<int16_t> get_walls() const;
 

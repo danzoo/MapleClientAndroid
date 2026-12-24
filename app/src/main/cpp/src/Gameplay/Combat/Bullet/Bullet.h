@@ -29,8 +29,8 @@ class Char;
 
 // Base class of every projectile on a map. It owns the parts all shots share - the sprite
 // source and its looping frame animation, the facing/angle state and the interpolated
-// draw - while subclasses decide how the shot travels: StraightBullet, ArcBullet,
-// PiercingBullet, LobBullet.
+// draw - while subclasses decide how the shot travels: StraightBullet (aimed, optionally
+// bowed/piercing/spinning) and LobBullet (fixed-time parabola).
 class Bullet {
 public:
     enum class Flight { FLYING, ARRIVED };

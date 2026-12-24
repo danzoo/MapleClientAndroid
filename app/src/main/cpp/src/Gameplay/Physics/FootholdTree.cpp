@@ -154,7 +154,7 @@ void FootholdTree::limit_movement(PhysicsObject &phobj, double hmove, double vmo
         // the side wall and all of its connected segments.
         // Ice uses the same ground integrator and the same swept-terrain queries as NORMAL;
         // only the surface coefficients differ, so both types take this path.
-        if (phobj.onground || phobj.is_ground_type()) {
+        if (!phobj.is_flying() && (phobj.onground || phobj.is_ground_type())) {
             const uint16_t wall_fhid = phobj.is_ground_type() && landed_fhid
                 ? landed_fhid : phobj.fhid;
             const bool airborne = phobj.is_ground_type()
@@ -216,7 +216,7 @@ void FootholdTree::limit_movement(PhysicsObject &phobj, double hmove, double vmo
             }
         }
 
-        if (!collision
+        if (!collision && !phobj.is_flying()
             && phobj.is_flag_set(PhysicsObject::Flag::TURN_AT_EDGES)) {
             wall = get_edge(phobj.fhid, left);
             collision = left ? crnt_x >= wall && next_x <= wall
@@ -245,7 +245,19 @@ void FootholdTree::limit_movement(PhysicsObject &phobj, double hmove, double vmo
 
     bool landed = false;
 
-    if (phobj.vmobile()) {
+    if (phobj.is_flying()) {
+        // Flight passes through platforms: only the map's own top and bottom bounds stop it.
+        if (phobj.vmobile()) {
+            const double next_y = phobj.crnt_y() + vmove;
+
+            if (next_y < borders_.first()) {
+                phobj.limity(borders_.first());
+            } else if (next_y > borders_.second()) {
+                phobj.limity(borders_.second());
+                phobj.hspeed = 0.0;
+            }
+        }
+    } else if (phobj.vmobile()) {
         double crnt_y = phobj.crnt_y();
         double next_y = crnt_y + vmove;
 
@@ -336,7 +348,8 @@ void FootholdTree::limit_movement(PhysicsObject &phobj, double hmove, double vmo
     // so from then on nothing lands it again and it drops through the hillside. A settled body
     // is left out only when its ground engine follows the support. Flying, swimming and
     // floating bodies still need the sweep at contact, as do launches with upward speed.
-    if (!landed && (!phobj.onground || phobj.vspeed < 0.0 || !phobj.is_ground_type())) {
+    if (!landed && !phobj.is_flying()
+        && (!phobj.onground || phobj.vspeed < 0.0 || !phobj.is_ground_type())) {
         double crossx = 0.0;
         double crossy = 0.0;
 
@@ -580,6 +593,31 @@ void FootholdTree::update_fh(PhysicsObject &phobj, bool follow_ground) const {
         phobj.clear_drop();
         return;
     }
+
+    if (phobj.is_flying()) {
+        // Flight is never supported by terrain: it does not land, follow or own a foothold.
+        // Only the layer of the platform below is kept, so the sprite still sorts against the map.
+        phobj.clear_drop();
+        phobj.onground = false;
+        phobj.enablejd = false;
+        phobj.fhid = 0;
+        phobj.fhslope = 0.0;
+        phobj.fhcos = 1.0;
+        phobj.fhsin = 0.0;
+        phobj.foothold_force = 0.0;
+        phobj.surface_friction = 1.0;
+
+        if (phobj.fhlayer == 0) {
+            const Foothold &below = get_fh(get_fhid_below(phobj.crnt_x(), phobj.crnt_y(), &phobj));
+
+            if (below.id()) {
+                phobj.fhlayer = below.layer();
+            }
+        }
+
+        return;
+    }
+
     prepare_drop(phobj);
 
     const double x = phobj.crnt_x();
@@ -675,6 +713,72 @@ void FootholdTree::update_fh(PhysicsObject &phobj, bool follow_ground) const {
     if (phobj.fhlayer == 0 || phobj.onground) {
         phobj.fhlayer = nextfh.layer();
     }
+}
+
+FootholdTree::FloorShelf FootholdTree::get_floor_shelf(uint16_t fhid) const {
+    const Foothold &start = get_fh(fhid);
+    if (!start.id() || start.is_wall()) {
+        return {};
+    }
+
+    FloorShelf shelf;
+    shelf.valid = true;
+
+    size_t remaining = footholds_.size();
+    const Foothold *cur = &start;
+
+    while (remaining > 0 && cur->prev()) {
+        --remaining;
+
+        const Foothold &next = get_fh(cur->prev());
+        if (!next.id() || next.is_wall() || next.layer() != cur->layer()) {
+            break;
+        }
+
+        const int16_t edge_x = cur->l();
+        const int16_t edge_y = cur->x1() == edge_x ? cur->y1() : cur->y2();
+        const int16_t next_edge_x = next.r();
+        const int16_t next_edge_y = next.x1() == next_edge_x
+            ? next.y1() : next.y2();
+        if (next_edge_x != edge_x || next_edge_y != edge_y
+            || next.l() >= cur->l()) {
+            break;
+        }
+
+        cur = &next;
+    }
+
+    shelf.left = cur->l();
+    shelf.left_y = cur->x1() == shelf.left ? cur->y1() : cur->y2();
+
+    remaining = footholds_.size();
+    cur = &start;
+
+    while (remaining > 0 && cur->next()) {
+        --remaining;
+
+        const Foothold &next = get_fh(cur->next());
+        if (!next.id() || next.is_wall() || next.layer() != cur->layer()) {
+            break;
+        }
+
+        const int16_t edge_x = cur->r();
+        const int16_t edge_y = cur->x1() == edge_x ? cur->y1() : cur->y2();
+        const int16_t next_edge_x = next.l();
+        const int16_t next_edge_y = next.x1() == next_edge_x
+            ? next.y1() : next.y2();
+        if (next_edge_x != edge_x || next_edge_y != edge_y
+            || next.r() <= cur->r()) {
+            break;
+        }
+
+        cur = &next;
+    }
+
+    shelf.right = cur->r();
+    shelf.right_y = cur->x1() == shelf.right ? cur->y1() : cur->y2();
+
+    return shelf;
 }
 
 const Foothold &FootholdTree::connected_support(const PhysicsObject &object, double x) const {

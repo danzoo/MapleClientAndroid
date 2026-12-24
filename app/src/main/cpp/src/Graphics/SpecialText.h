@@ -92,12 +92,64 @@ struct StrokeOutlinedText {
         inner.draw(DrawArgument(parentpos, opacity));
     }
 
+    // Paints the fill in `count` flat colour bands stacked from the top of the ink down, so the
+    // colour changes in visible steps instead of blending smoothly. The inner text must be white
+    // for the band colours to show as given, since the glyph colour is used to tint the draw colour.
+    void draw_gradient(Point<int16_t> parentpos,
+                       const Color *colors,
+                       size_t count,
+                       float opacity = 1.0f) const {
+        if (opacity <= 0.0f || count == 0) {
+            return;
+        }
+
+        outline.draw(DrawArgument(parentpos, opacity));
+
+        const Text::VerticalInk ink = inner.ink_vertical();
+        // One logical pixel of slack on both ends keeps the outer bands from clipping the
+        // antialiased edge of the ink when the logical ink box rounds inside the device box.
+        const int16_t ink_top = parentpos.y() + ink.top - 1;
+        const int16_t ink_bottom = parentpos.y() + ink.bottom + 1;
+        const int32_t height = ink_bottom - ink_top;
+
+        if (height <= 0) {
+            inner.draw(DrawArgument(parentpos,
+                                    Color(colors[0].r(),
+                                          colors[0].g(),
+                                          colors[0].b(),
+                                          opacity)));
+            return;
+        }
+
+        const int32_t steps = static_cast<int32_t>(count);
+
+        for (size_t i = 0; i < count; i++) {
+            const int16_t band_top = static_cast<int16_t>(
+                ink_top + height * static_cast<int32_t>(i) / steps);
+            const int16_t band_bottom = static_cast<int16_t>(
+                ink_top + height * static_cast<int32_t>(i + 1) / steps);
+
+            if (band_bottom <= band_top) {
+                continue;
+            }
+
+            inner.draw(DrawArgument(parentpos,
+                                    Color(colors[i].r(),
+                                          colors[i].g(),
+                                          colors[i].b(),
+                                          opacity)),
+                       Range<int16_t>(band_top, band_bottom));
+        }
+    }
+
     void change_text(const std::string &text) {
         outline.change_text(text);
         inner.change_text(text);
     }
 
     void change_color(Color::Name color) { inner.change_color(color); }
+
+    bool empty() const { return inner.empty(); }
 
     int16_t width() const { return inner.width(); }
 };

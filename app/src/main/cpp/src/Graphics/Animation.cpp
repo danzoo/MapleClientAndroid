@@ -326,6 +326,42 @@ uint32_t Animation::get_total_delay() const {
     return total;
 }
 
+uint32_t Animation::get_peak_frame_delay() const {
+    int16_t peak = 0;
+    std::size_t peak_pixels = 0;
+    std::vector<uint8_t> pixels;
+
+    for (int16_t i = 0; i < static_cast<int16_t>(frames_.size()); ++i) {
+        const img::bitmap &bitmap = frames_[i].get_texture().bitmap();
+        if (!bitmap) {
+            continue;
+        }
+
+        pixels.resize(bitmap.length());
+        if (bitmap.decode_into(pixels.data(), pixels.size()) != pixels.size()) {
+            continue;
+        }
+
+        std::size_t covered = 0;
+        for (std::size_t index = 3; index < pixels.size(); index += 4) {
+            if (pixels[index] != 0) {
+                ++covered;
+            }
+        }
+
+        if (covered > peak_pixels) {
+            peak_pixels = covered;
+            peak = i;
+        }
+    }
+
+    uint32_t delay = 0;
+    for (int16_t i = 0; i < peak; ++i) {
+        delay += frames_[i].get_delay();
+    }
+    return delay;
+}
+
 Point<int16_t> Animation::get_origin() const {
     return get_frame().get_origin();
 }

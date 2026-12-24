@@ -779,6 +779,7 @@ void Stage::change_channel(uint8_t ch) {
     if (state_ != State::ACTIVE) {
         return;
     }
+
     UI::get().disable();
     GraphicsGL::get().lock();
     fn_change_channel(ch);

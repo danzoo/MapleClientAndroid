@@ -34,38 +34,33 @@ void MobCombat::draw(double viewx, double viewy, float alpha) const {}
 void MobCombat::update() {}
 
 void MobCombat::use_move(int oid, int move_id, int skill_id, uint8_t level) {
-    int at = (move_id - 24);
-    int action_id = at % 2 == 0 ? at / 2 : (at + 1) / 2;
-
     if (auto mob = mobs_.get_mobs()->get<Mob>(oid)) {
-        if (0 < action_id && action_id < 7) {
-            const auto &move = mob->get().get_move(action_id);
-            apply_move(move, *mob);
-        } else if (skill_id != 0) {
-            const auto &move = mob->get().get_move(skill_id, level);
+        if (move_id >= 24 && move_id <= 41) {
+            const int attack_id = (move_id - 24) / 2 + 1;
+            if (mob->get().has_attack(attack_id)) {
+                mob->get().set_flip((move_id % 2) == 0);
+                const auto &move = mob->get().get_move(attack_id);
+                apply_move(move, *mob);
+            }
+        } else if (move_id >= 42 && move_id <= 59 && skill_id != 0) {
+            mob->get().set_flip((move_id % 2) == 0);
+            const auto &move =
+                mob->get().get_move(skill_id, static_cast<uint8_t>(level));
             apply_move(move, *mob);
         }
     }
 }
 
 void MobCombat::apply_move(const MobSkill &move, Mob &mob) {
-    mob.update_movement(1, 1, 47, move.get_id(), move.get_level(), 0);
-    if (move.is_buff()) {
-        mob.give_buff(move.get_buff());
-    }
     mob.use_skill(move);
     move.apply_useeffects(mob);
-    // move.apply_hiteffects(mob);
-    // Reserved: mob skills do not deal player damage yet. When that lands, build the
-    // MobAttack with skill = true and send it through Player::damage - a skill hit must
-    // knock a rope climber off in any state, unlike body contact.
+    // The controller owns the damage and status application; remote clients only replay the
+    // action broadcast by the server.
 }
 
 void MobCombat::apply_move(const MobSpecialAttack &move, Mob &mob) {
-    mob.update_movement(1, 1, 2 * (move.get_id() + 24), 0, 0, 0);
     mob.use_attack(move);
     move.apply_useeffects(mob);
-    // move.apply_hiteffects(mob);
 }
 
 void MobCombat::use_some_attack(int oid) {

@@ -114,6 +114,10 @@ public:
     // Sum of every frame's delay: the full one-shot playback time in milliseconds.
     uint32_t get_total_delay() const;
 
+    // Milliseconds from the start of the run until the frame with the largest opaque area
+    // starts, i.e. the puff's widest frame. Zero when no frame has pixels.
+    uint32_t get_peak_frame_delay() const;
+
     Point<int16_t> get_origin() const;
 
     Point<int16_t> get_dimensions() const;

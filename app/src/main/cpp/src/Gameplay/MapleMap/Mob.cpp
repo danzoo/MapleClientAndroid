@@ -18,15 +18,18 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include <imgwz/bitmap.hpp>
 #include <imgwz/node.hpp>
 #include <imgwz/wz.hpp>
 
+#include "../../Character/Player.h"
 #include "../../Character/SkillId.h"
 #include "../../Character/SkillLookup.h"
 #include "../../Constants.h"
+#include "../../Net/Packets/AttackAndSkillPackets.h"
 #include "../../Net/Packets/GameplayPackets.h"
 #include "../Combat/AttackHitbox.h"
 #include "../Physics/PhysicsParams.h"
@@ -132,6 +135,22 @@ bool same_canvas(const img::node &left_node, const img::node &right_node) {
 
     return left_pixels == right_pixels;
 }
+
+// True when stepping off the floor at (edge_x, edge_y) would drop more than a mob may hop down,
+// including when there is no surface below to land on at all.
+bool drop_exceeds_limit(const FootholdTree &fht, double edge_x, double edge_y) {
+    const uint16_t below = fht.get_fhid_below(edge_x, edge_y + 1.0);
+    if (!below) {
+        return true;
+    }
+
+    const Foothold &fh = fht.get_foothold(below);
+    if (!fh.id() || fh.is_wall()) {
+        return true;
+    }
+
+    return fh.ground_below(edge_x) - edge_y > Constants::MOB_MAX_DROP_HEIGHT;
+}
 }  // namespace
 
 Mob::Mob(int32_t oi,
@@ -173,6 +192,9 @@ Mob::Mob(int32_t oi,
     is_boss_ = info["boss"].get_bool();
     no_flip_ = info["noFlip"].get_bool();
     not_attack_ = info["notAttack"].get_bool();
+    first_attack_ = info["firstAttack"].get_integer(0) != 0;
+    max_mp_ = static_cast<int32_t>(info["maxMP"].get_integer(0));
+    mp_ = max_mp_;
     can_jump_ = art["jump"].size() > 0;
     can_fly_ = art["fly"].size() > 0;
     can_hit_ = art["hit1"].size() > 0;
@@ -204,14 +226,43 @@ Mob::Mob(int32_t oi,
     die_sound_ = sndsrc["Die"];
 
     for (size_t i = 0; i < info["skill"].size(); i++) {
-        auto skill_id = info["skill"][i]["skill"].get_integer();
-        auto action = info["skill"][i]["action"].get_integer();
-        skill_stands_.insert(
-            { skill_id, art["skill" + std::to_string(action)] });
+        img::node skill_node = info["skill"][i];
+        const int32_t skill_id =
+            static_cast<int32_t>(skill_node["skill"].get_integer(0));
+        int32_t level =
+            static_cast<int32_t>(skill_node["level"].get_integer(1));
+        int32_t action = static_cast<int32_t>(
+            skill_node["action"].get_integer(static_cast<int64_t>(i) + 1));
+        const int32_t effect_after =
+            static_cast<int32_t>(skill_node["effectAfter"].get_integer(0));
+        if (skill_id <= 0) {
+            continue;
+        }
+        if (level <= 0) {
+            level = 1;
+        }
+        if (action <= 0) {
+            action = static_cast<int32_t>(i) + 1;
+        }
+
+        skill_entries_.push_back({ skill_id, level, action, effect_after });
+
+        const int64_t key =
+            (static_cast<int64_t>(skill_id) << 16) | (level & 0xFFFF);
+        skill_actions_[key] = action;
+
+        img::node animation = art["skill" + std::to_string(action)];
+        if (animation) {
+            skill_stands_.emplace(key, Animation(animation));
+        }
     }
 
     for (size_t i = 1; art["attack" + std::to_string(i)].size() > 0; i++) {
-        attack_stands_.insert({ i, art["attack" + std::to_string(i)] });
+        img::node animation = art["attack" + std::to_string(i)];
+        if (animation) {
+            attack_stands_.insert(
+                { static_cast<int32_t>(i), Animation(animation) });
+        }
     }
 
     // init or risk crash
@@ -233,17 +284,27 @@ Mob::Mob(int32_t oi,
     team_ = tm;
     set_position(position);
     set_control(mode);
-    phobj_.fhid = fh;
-    seat_on_foothold(phobj_);
+    phobj_.fhid = can_fly_ ? 0 : fh;
+
+    if (can_fly_) {
+        phobj_.onground = false;
+    } else {
+        seat_on_foothold(phobj_);
+    }
+
     remote_x_ = phobj_.crnt_x();
     remote_y_ = phobj_.crnt_y();
 
     // The one thing that holds a walking mob to the foothold under it. Left unarmed it walks over
     // the end and is handed to whatever is below. A mob with a jump animation can still leave by
-    // hopping: once it is airborne there is no foothold under it to clamp it to.
-    phobj_.set_flag(PhysicsObject::Flag::TURN_AT_EDGES);
+    // hopping: once it is airborne there is no foothold under it to clamp it to. A flyer has no
+    // foothold to be held to at all.
+    if (!can_fly_) {
+        phobj_.set_flag(PhysicsObject::Flag::TURN_AT_EDGES);
+    }
 
     hp_percent_ = 0;
+    has_hp_percent_ = false;
     dying_ = false;
     dead_ = false;
     fading_ = false;
@@ -316,8 +377,39 @@ int8_t Mob::update(const Physics &physics) {
 
     bool aniend = animations_.at(stance_).update();
 
-    if (aniend && stance_ == Stance::SKILL) {
+    if (active_action_ != ActiveAction::NONE) {
+        update_active_action(aniend);
+    } else if (aniend && stance_ == Stance::SKILL) {
         set_stance(Stance::STAND);
+    }
+
+    for (auto it = attack_cooldowns_.begin(); it != attack_cooldowns_.end();) {
+        it->second -= Constants::TIMESTEP;
+        if (it->second <= 0) {
+            it = attack_cooldowns_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    for (auto it = skill_cooldowns_.begin(); it != skill_cooldowns_.end();) {
+        it->second -= Constants::TIMESTEP;
+        if (it->second <= 0) {
+            it = skill_cooldowns_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    if (auto_aggro_retry_ > 0) {
+        auto_aggro_retry_ -= Constants::TIMESTEP;
+        if (auto_aggro_retry_ < 0) {
+            auto_aggro_retry_ = 0;
+        }
+    }
+    if (active_recovery_ms_ > 0) {
+        active_recovery_ms_ -= Constants::TIMESTEP;
+        if (active_recovery_ms_ < 0) {
+            active_recovery_ms_ = 0;
+        }
     }
 
     // The DIE animation plays during the fall too. Its end does not remove the sprite until the
@@ -608,7 +700,10 @@ int8_t Mob::update(const Physics &physics) {
             death_fall_time_ = 0;
         }
     } else if (!dying_ || death_pending_) {
-        if (!control_ && remote_position_) {
+        // The server revokes control when it settles the kill, often before the local killing
+        // blow has landed. Easing toward the frozen remote target in that window pins the walk
+        // pose in place, so a death still waiting for its blow keeps running its own stride.
+        if (!control_ && remote_position_ && !death_pending_) {
             // The controller's relayed path is authoritative. Ease toward the latest reported
             // position: a hard set makes every correction (handoff, range re-entry, skill move)
             // read as a teleport, while the local wander would integrate the same mob twice.
@@ -766,6 +861,14 @@ int8_t Mob::update(const Physics &physics) {
                 // asked for.
                 phobj_.vforce = -Constants::MOB_HOP_SPEED / Constants::TICK_SECONDS;
                 break;
+            case Stance::SKILL:
+                phobj_.hforce = 0.0;
+                if (can_fly_) {
+                    phobj_.vforce = 0.0;
+                } else if (phobj_.onground) {
+                    phobj_.hspeed = 0.0;
+                }
+                break;
         }
 
         // A mob that is held to its platform stays on it. Off the end of one the foothold lookup
@@ -774,17 +877,49 @@ int8_t Mob::update(const Physics &physics) {
         // can leave its platform with a hop and hop back, a flyer is never on a foothold to begin
         // with. Which of the two it is comes from the mob's own animations, not from the player's
         // position; walls stop either kind regardless.
-        if (!can_fly_ && !can_jump_ && phobj_.onground && phobj_.fhid) {
-            const Physics::Platform platform = physics.get_platform(phobj_.fhid);
-            const double edgeleft =
-                platform.left + Constants::PLATFORM_EDGE_MARGIN;
-            const double edgeright =
-                platform.right - Constants::PLATFORM_EDGE_MARGIN;
+        const bool held_to_platform = !can_fly_ && !can_jump_
+            && phobj_.onground && phobj_.fhid;
+        // A ground mob's shelf edge is also a wall when the next surface below it is further down
+        // than a hop can cover (or there is none): without that, a wanderer or a hop drifting over
+        // the edge drops from any height onto whatever platform lies far below. A short drop stays
+        // allowed so low ledges can still be stepped off. Only the mob's own hop is guarded in the
+        // air; a knockback is meant to put it wherever the blow sends it.
+        const bool drop_guarded = !can_fly_ && phobj_.fhid && phobj_.is_ground_type()
+            && (phobj_.onground || (stance_ == Stance::JUMP && can_jump_));
+
+        if (held_to_platform || drop_guarded) {
+            double bound_left = -std::numeric_limits<double>::infinity();
+            double bound_right = std::numeric_limits<double>::infinity();
+
+            if (held_to_platform) {
+                const Physics::Platform platform = physics.get_platform(phobj_.fhid);
+                bound_left = platform.left;
+                bound_right = platform.right;
+            }
+
+            if (drop_guarded) {
+                const FootholdTree &fht = physics.get_fht();
+                const FootholdTree::FloorShelf shelf = fht.get_floor_shelf(phobj_.fhid);
+                const double x = phobj_.crnt_x();
+
+                if (shelf.valid && x >= shelf.left && x <= shelf.right) {
+                    if (drop_exceeds_limit(fht, shelf.left, shelf.left_y)) {
+                        bound_left = std::max(bound_left, static_cast<double>(shelf.left));
+                    }
+
+                    if (drop_exceeds_limit(fht, shelf.right, shelf.right_y)) {
+                        bound_right = std::min(bound_right, static_cast<double>(shelf.right));
+                    }
+                }
+            }
+
+            const double edgeleft = bound_left + Constants::PLATFORM_EDGE_MARGIN;
+            const double edgeright = bound_right - Constants::PLATFORM_EDGE_MARGIN;
             const double x = phobj_.crnt_x();
 
             // Held to the stretch only while standing on it, so a mob that has come off somewhere
             // else keeps walking instead of freezing where the two margins cross over.
-            if (edgeleft >= edgeright || x < platform.left || x > platform.right) {
+            if (edgeleft >= edgeright || x < bound_left || x > bound_right) {
                 edge_side_ = 0;
             } else {
                 // A hold ends only once the body has retreated a full margin back inside the
@@ -866,10 +1001,19 @@ int8_t Mob::update(const Physics &physics) {
         if (control_) {
             counter_ += Constants::TIMESTEP;
             sync_counter_ += Constants::TIMESTEP;
+            update_auto_aggro();
 
             bool next = false;
+            bool started_active = false;
+            if (active_action_ == ActiveAction::NONE && !is_frozen()
+                && !is_stunned() && !dying_ && try_start_active_action()) {
+                started_active = true;
+                counter_ = 0;
+                sync_counter_ = 0;
+            }
 
-            if (!is_frozen() && (!is_stunned() || !phobj_.onground)) {
+            if (!started_active && !is_frozen()
+                && (!is_stunned() || !phobj_.onground)) {
                 switch (stance_) {
                     // A queued line still in flight is part of the same volley: no matter how
                     // far apart two blows are timed, the mob keeps flinching until the last
@@ -880,6 +1024,7 @@ int8_t Mob::update(const Physics &physics) {
                                && !has_pending_hits();
                         break;
                     case Stance::JUMP: next = leftground; break;
+                    case Stance::SKILL: next = false; break;
                     default:
                         // A static (single-frame) idle pose - the red snail's stand, for one - never
                         // reports aniend, so gating the roll on it freezes the mob in that pose for
@@ -895,7 +1040,8 @@ int8_t Mob::update(const Physics &physics) {
                 update_movement();
                 counter_ = 0;
                 sync_counter_ = 0;
-            } else if (sync_counter_ >= Constants::MOB_SYNC_MS) {
+            } else if (!started_active && active_action_ == ActiveAction::NONE
+                       && sync_counter_ >= Constants::MOB_SYNC_MS) {
                 sync_counter_ = 0;
                 // One snapshot per wander makes remote mobs slide between points. Stream the
                 // walk; nibbles=1 marks these intermediate packets as non-skill-roll points.
@@ -921,6 +1067,10 @@ void Mob::finish_push() {
 }
 
 void Mob::next_move() {
+    if (active_action_ != ActiveAction::NONE) {
+        return;
+    }
+
     // A frozen mob takes no new action until the status is over, even across a control handoff.
     if (is_frozen()) {
         return;
@@ -945,10 +1095,12 @@ void Mob::next_move() {
         const double deltax =
             Stage::get().get_player().get_position().x() - phobj_.crnt_x();
 
-        if (aggro_ && stance_ != Stance::SKILL
+        const bool chasing = aggro_ && stance_ != Stance::SKILL
             && (deltax > Constants::MOB_CHASE_RANGE
                 || deltax < -Constants::MOB_CHASE_RANGE)
-            && randomizer_.below(Constants::MOB_CHASE_CHANCE)) {
+            && randomizer_.below(Constants::MOB_CHASE_CHANCE);
+
+        if (chasing) {
             set_stance(Stance::MOVE);
             flip_ = deltax > 0.0;
         } else {
@@ -982,12 +1134,53 @@ void Mob::next_move() {
         }
 
         if (stance_ == Stance::MOVE && can_fly_) {
-            fly_direction_ =
-                randomizer_.next_enum(FlyDirection::NUM_DIRECTIONS);
+            if (chasing) {
+                fly_direction_ =
+                    randomizer_.next_enum(FlyDirection::NUM_DIRECTIONS);
+            } else {
+                roll_fly_wander();
+            }
         }
     } else {
         set_stance(Stance::STAND);
     }
+}
+
+void Mob::roll_fly_wander() {
+    const FootholdTree &fht = Stage::get().get_physics().get_fht();
+    const Range<int16_t> walls = fht.get_walls();
+    const Range<int16_t> borders = fht.get_borders();
+    const double x = phobj_.crnt_x();
+    const double y = phobj_.crnt_y();
+    const double margin = Constants::MOB_FLY_EDGE_MARGIN;
+
+    if (walls.second() > walls.first()) {
+        const bool near_left = x - walls.first() < margin;
+        const bool near_right = walls.second() - x < margin;
+
+        if (near_left || near_right) {
+            // flip_ true flies right (+x). When both edges are within the margin on a narrow
+            // map, head for whichever side of the middle the mob is on.
+            flip_ = near_left && near_right ? x <= walls.center() : near_left;
+        }
+    }
+
+    if (borders.second() > borders.first()) {
+        const bool near_top = y - borders.first() < margin;
+        const bool near_bottom = borders.second() - y < margin;
+
+        if (near_top || near_bottom) {
+            // +y is down: near the top heads DOWNWARDS, near the bottom UPWARDS.
+            fly_direction_ = near_top && near_bottom
+                ? (y <= borders.center() ? FlyDirection::DOWNWARDS
+                                         : FlyDirection::UPWARDS)
+                : (near_top ? FlyDirection::DOWNWARDS : FlyDirection::UPWARDS);
+
+            return;
+        }
+    }
+
+    fly_direction_ = randomizer_.next_enum(FlyDirection::NUM_DIRECTIONS);
 }
 
 void Mob::update_movement() {
@@ -1029,7 +1222,7 @@ void Mob::update_movement(int16_t type,
 
 void Mob::give_buff(const MobBuff &buff) {
     buff_sprite_ = Sprite(buff.anim, DrawArgument());
-    buff_remaining_ = buff.time * 1000;
+    buff_remaining_ = buff.time;
     buff_active_ = true;
 }
 
@@ -1037,6 +1230,8 @@ void Mob::apply_stun(int32_t duration, bool wait_for_explosion, int32_t skillid)
     if (duration <= 0 || !is_alive()) {
         return;
     }
+
+    cancel_active_action();
 
     // A stunned victim no longer travels with the arrow.
     pushing_ = false;
@@ -1098,6 +1293,8 @@ void Mob::apply_freeze(int32_t duration, bool wait_for_damage) {
     if (duration <= 0 || !is_alive()) {
         return;
     }
+
+    cancel_active_action();
 
     // A frozen victim no longer travels with the arrow.
     pushing_ = false;
@@ -1360,7 +1557,30 @@ void Mob::use_skill(const MobSkill &skill) {
         return;
     }
 
-    animations_[Stance::SKILL] = skill_stands_.at(skill.get_id());
+    const int64_t key = (static_cast<int64_t>(skill.get_id()) << 16)
+                        | (skill.get_level() & 0xFFFF);
+    auto iter = skill_stands_.find(key);
+    if (iter == skill_stands_.end()) {
+        for (const auto &entry : skill_entries_) {
+            if (entry.skill_id != skill.get_id()) {
+                continue;
+            }
+            const int64_t fallback_key =
+                (static_cast<int64_t>(entry.skill_id) << 16)
+                | (entry.level & 0xFFFF);
+            iter = skill_stands_.find(fallback_key);
+            if (iter != skill_stands_.end()) {
+                break;
+            }
+        }
+    }
+
+    if (iter != skill_stands_.end()) {
+        animations_[Stance::SKILL] = iter->second;
+    } else {
+        animations_[Stance::SKILL] = animations_[Stance::STAND];
+    }
+    animations_[Stance::SKILL].reset();
     set_stance(Stance::SKILL);
 
     if (skill.is_buff() && !buff_active_) {
@@ -1373,7 +1593,13 @@ void Mob::use_attack(const MobSpecialAttack &attack) {
         return;
     }
 
-    animations_[Stance::SKILL] = attack_stands_.at(attack.get_id());
+    auto iter = attack_stands_.find(attack.get_id());
+    if (iter != attack_stands_.end()) {
+        animations_[Stance::SKILL] = iter->second;
+    } else {
+        animations_[Stance::SKILL] = animations_[Stance::STAND];
+    }
+    animations_[Stance::SKILL].reset();
     set_stance(Stance::SKILL);
 }
 
@@ -1383,9 +1609,24 @@ void Mob::use_some_attack() {
         return;
     }
 
-    animations_[Stance::SKILL] =
-        attack_stands_.at((std::rand() % attack_stands_.size()) + 1);
+    std::vector<int32_t> ids;
+    ids.reserve(attack_stands_.size());
+    for (const auto &entry : attack_stands_) {
+        ids.push_back(entry.first);
+    }
+    const int32_t attack_id =
+        ids[static_cast<size_t>(randomizer_.next_int(static_cast<int32_t>(ids.size())))];
+    animations_[Stance::SKILL] = attack_stands_.at(attack_id);
+    animations_[Stance::SKILL].reset();
     set_stance(Stance::SKILL);
+}
+
+void Mob::set_mp(int32_t mp) {
+    if (max_mp_ > 0) {
+        mp_ = std::clamp(mp, 0, max_mp_);
+    } else {
+        mp_ = std::max(0, mp);
+    }
 }
 
 void Mob::cancel_buff(int32_t buff) {
@@ -1485,6 +1726,7 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
 }
 
 void Mob::set_control(int8_t mode) {
+    cancel_active_action();
     control_ = mode > 0;
     set_aggro(mode == 2);
     // A handoff can place the body anywhere; an edge hold belongs to the old controller's path.
@@ -1494,6 +1736,11 @@ void Mob::set_control(int8_t mode) {
         remote_position_ = false;
         counter_ = 0;
         sync_counter_ = 0;
+    } else if (dying_ && death_pending_) {
+        // Control was revoked because the kill settled on the server while the blow that killed
+        // this mob is still on its way here. Keep the local stride and velocities intact so the
+        // mob keeps moving until that blow lands; no relayed movement follows a dead mob.
+        remote_position_ = false;
     } else {
         // A plain spawn (or a stopControllingMonster handoff) leaves this client as an observer.
         // Anchor the remote target at the position we currently show and clear local motion, so
@@ -1518,6 +1765,8 @@ void Mob::adopt_spawn_state(Point<int16_t> position,
         return;
     }
 
+    cancel_active_action();
+
     const double dx = static_cast<double>(position.x()) - phobj_.crnt_x();
     const double dy = static_cast<double>(position.y()) - phobj_.crnt_y();
     const bool nearby = std::fabs(dx) <= ADOPT_KEEP_POSITION_RANGE
@@ -1525,30 +1774,35 @@ void Mob::adopt_spawn_state(Point<int16_t> position,
     bool kept = false;
 
     if (nearby) {
-        // The mob is already simulated at (or easing toward) this spot: keep the pose and the
-        // position on screen. Only lift the body when the local spot sits fractionally under
-        // the slope surface (which would drop it through the platform); a spot a fraction
-        // above the surface is left to settle by gravity instead of being snapped onto it.
-        const FootholdTree &fht = Stage::get().get_physics().get_fht();
-        const double x = phobj_.crnt_x();
-        const double y = phobj_.crnt_y();
-        const uint16_t below = fht.get_fhid_below(x, y - GROUND_SEAT_TOLERANCE);
+        if (can_fly_) {
+            // A flyer has no foothold to seat on; keep it where it is drawn.
+            kept = true;
+        } else {
+            // The mob is already simulated at (or easing toward) this spot: keep the pose and the
+            // position on screen. Only lift the body when the local spot sits fractionally under
+            // the slope surface (which would drop it through the platform); a spot a fraction
+            // above the surface is left to settle by gravity instead of being snapped onto it.
+            const FootholdTree &fht = Stage::get().get_physics().get_fht();
+            const double x = phobj_.crnt_x();
+            const double y = phobj_.crnt_y();
+            const uint16_t below = fht.get_fhid_below(x, y - GROUND_SEAT_TOLERANCE);
 
-        if (below) {
-            const Foothold &fh = fht.get_foothold(below);
+            if (below) {
+                const Foothold &fh = fht.get_foothold(below);
 
-            if (fh.id() && !fh.is_wall()) {
-                const double ground = fh.ground_below(x);
+                if (fh.id() && !fh.is_wall()) {
+                    const double ground = fh.ground_below(x);
 
-                if (ground >= y - GROUND_SEAT_TOLERANCE
-                    && ground <= y + GROUND_SEAT_TOLERANCE) {
-                    if (y > ground) {
-                        phobj_.y.shift_to(ground);
-                        phobj_.normalize();
+                    if (ground >= y - GROUND_SEAT_TOLERANCE
+                        && ground <= y + GROUND_SEAT_TOLERANCE) {
+                        if (y > ground) {
+                            phobj_.y.shift_to(ground);
+                            phobj_.normalize();
+                        }
+                        phobj_.fhid = below;
+                        phobj_.onground = phobj_.y == ground;
+                        kept = true;
                     }
-                    phobj_.fhid = below;
-                    phobj_.onground = phobj_.y == ground;
-                    kept = true;
                 }
             }
         }
@@ -1556,8 +1810,14 @@ void Mob::adopt_spawn_state(Point<int16_t> position,
 
     if (!kept) {
         set_position(position);
-        phobj_.fhid = fhid;
-        seat_on_foothold(phobj_);
+        phobj_.fhid = can_fly_ ? 0 : fhid;
+
+        if (can_fly_) {
+            phobj_.onground = false;
+        } else {
+            seat_on_foothold(phobj_);
+        }
+
         set_stance(static_cast<uint8_t>(stance));
     }
 
@@ -1565,7 +1825,13 @@ void Mob::adopt_spawn_state(Point<int16_t> position,
     phobj_.vspeed = 0.0;
     phobj_.hforce = 0.0;
     phobj_.vforce = 0.0;
-    phobj_.set_flag(PhysicsObject::Flag::TURN_AT_EDGES);
+
+    if (can_fly_) {
+        phobj_.clear_flag(PhysicsObject::Flag::TURN_AT_EDGES);
+    } else {
+        phobj_.set_flag(PhysicsObject::Flag::TURN_AT_EDGES);
+    }
+
     edge_side_ = 0;
     remote_x_ = phobj_.crnt_x();
     remote_y_ = phobj_.crnt_y();
@@ -1583,6 +1849,33 @@ void Mob::adopt_spawn_state(Point<int16_t> position,
 
 void Mob::set_aggro(bool aggro) {
     aggro_ = aggro;
+    if (!aggro_) {
+        cancel_active_action();
+    }
+}
+
+void Mob::update_auto_aggro() {
+    if (!first_attack_ || aggro_ || !control_ || not_attack_ || !is_alive()
+        || dying_ || dead_ || auto_aggro_retry_ > 0) {
+        return;
+    }
+
+    Player &player = Stage::get().get_player();
+    if (player.is_invincible()) {
+        return;
+    }
+
+    const Point<int16_t> player_pos = player.get_position();
+    const double dx = static_cast<double>(player_pos.x()) - phobj_.crnt_x();
+    const double dy = static_cast<double>(player_pos.y()) - phobj_.crnt_y();
+    if (std::fabs(dx) > Constants::MOB_AGGRO_RANGE
+        || std::fabs(dy) > Constants::MOB_AGGRO_VERTICAL_RANGE) {
+        return;
+    }
+
+    set_aggro(true);
+    AutoAggroPacket(oid_).dispatch();
+    auto_aggro_retry_ = Constants::MOB_AGGRO_RETRY_MS;
 }
 
 void Mob::send_movement(Point<int16_t> start,
@@ -1625,7 +1918,7 @@ void Mob::send_movement(Point<int16_t> start,
         const Movement &lastmove = movements_.back();
         set_stance(lastmove.newstate);
 
-        if (lastmove.fh) {
+        if (lastmove.fh && !can_fly_) {
             phobj_.fhid = lastmove.fh;
         }
     }
@@ -1650,6 +1943,8 @@ void Mob::kill(int8_t animation) {
     if (animation != 0 && (dying_ || !can_receive_hit())) {
         return;
     }
+
+    cancel_active_action();
 
     switch (animation) {
         case 0:
@@ -1716,7 +2011,19 @@ void Mob::show_hp(int8_t percent, uint16_t playerlevel) {
     }
 
     hp_percent_ = percent;
+    has_hp_percent_ = true;
     show_hp_.set_for(Constants::MOB_HP_SHOW_MS);
+}
+
+void Mob::set_hp_percent(int8_t percent) {
+    if (percent > 100) {
+        percent = 100;
+    } else if (percent < 0) {
+        percent = 0;
+    }
+
+    hp_percent_ = percent;
+    has_hp_percent_ = true;
 }
 
 void Mob::show_effect(const Animation &animation,
@@ -1882,6 +2189,8 @@ void Mob::apply_damage(int32_t damage,
         return;
     }
 
+    cancel_active_action();
+
     if (death_pending_) {
         // Each arriving damage line gets its sound. Do not clear another arrow's wait;
         // Combat retires only this line's token. Restart an old HIT for the final blow.
@@ -2024,6 +2333,7 @@ MobAttack Mob::create_touch_attack() const {
 }
 
 void Mob::apply_death() {
+    cancel_active_action();
     death_pending_ = false;
     pending_hits_.clear();
     pending_hit_ = 0;
@@ -2164,10 +2474,12 @@ int16_t Mob::clamp_hit_x(int16_t x) const {
 }
 
 const MobSkill &Mob::get_move(int32_t move_id, uint8_t level) {
-    auto iter = skills_.find(move_id);
+    const int64_t key = (static_cast<int64_t>(move_id) << 16)
+                        | (static_cast<int64_t>(level) & 0xFFFF);
+    auto iter = skills_.find(key);
 
     if (iter == skills_.end()) {
-        iter = skills_.emplace(move_id, MobSkill(move_id, level)).first;
+        iter = skills_.emplace(key, MobSkill(move_id, level)).first;
     }
 
     return iter->second;
@@ -2181,5 +2493,380 @@ const MobSpecialAttack &Mob::get_move(int32_t move_id) {
     }
 
     return iter->second;
+}
+
+Rectangle<int16_t> Mob::get_world_range(const Rectangle<int16_t> &local,
+                                        bool mirrored) const {
+    const int32_t left = std::min(local.left(), local.right());
+    const int32_t right = std::max(local.left(), local.right());
+    const int32_t top = std::min(local.top(), local.bottom());
+    const int32_t bottom = std::max(local.top(), local.bottom());
+    const Point<int16_t> pos = get_position();
+
+    int32_t world_left;
+    int32_t world_right;
+    if (mirrored && !no_flip_) {
+        world_left = pos.x() - right;
+        world_right = pos.x() - left;
+    } else {
+        world_left = pos.x() + left;
+        world_right = pos.x() + right;
+    }
+
+    return Rectangle<int16_t>(static_cast<int16_t>(world_left),
+                              static_cast<int16_t>(world_right),
+                              static_cast<int16_t>(pos.y() + top),
+                              static_cast<int16_t>(pos.y() + bottom));
+}
+
+void Mob::update_active_action(bool aniend) {
+    (void)aniend;
+    if (active_action_ == ActiveAction::NONE) {
+        return;
+    }
+
+    if (!is_alive() || dying_ || dead_ || !control_ || !aggro_
+        || is_frozen() || is_stunned()) {
+        cancel_active_action();
+        return;
+    }
+
+    active_elapsed_ms_ += Constants::TIMESTEP;
+
+    if (active_action_ == ActiveAction::ATTACK) {
+        if (!active_impact_done_ && active_elapsed_ms_ >= active_impact_ms_) {
+            apply_active_attack_impact();
+        }
+        if (active_elapsed_ms_ >= active_duration_ms_) {
+            finish_active_action();
+            active_recovery_ms_ = Constants::MOB_ACTIVE_ACTION_RECOVERY_MS;
+        }
+    } else if (active_elapsed_ms_ >= active_duration_ms_) {
+        finish_active_action();
+        active_recovery_ms_ = Constants::MOB_ACTIVE_ACTION_RECOVERY_MS;
+    }
+}
+
+bool Mob::try_start_active_action() {
+    if (active_action_ != ActiveAction::NONE || !control_ || !aggro_
+        || !is_alive() || dying_ || dead_ || not_attack_
+        || active_recovery_ms_ > 0) {
+        return false;
+    }
+    if (is_frozen() || is_stunned()) {
+        return false;
+    }
+    if (stance_ != Stance::STAND && stance_ != Stance::MOVE) {
+        return false;
+    }
+    if (!phobj_.onground && !can_fly_) {
+        return false;
+    }
+
+    Player &player = Stage::get().get_player();
+    if (player.is_invincible()) {
+        return false;
+    }
+
+    if (try_start_active_skill()) {
+        return true;
+    }
+    return try_start_active_attack();
+}
+
+bool Mob::try_start_active_skill() {
+    if (skill_entries_.empty()) {
+        return false;
+    }
+
+    Player &player = Stage::get().get_player();
+    const Rectangle<int16_t> player_bounds = player.get_hurt_bounds();
+    const int32_t hpp = has_hp_percent_ ? hp_percent_ : 100;
+
+    std::vector<size_t> eligible;
+    eligible.reserve(skill_entries_.size());
+
+    for (size_t i = 0; i < skill_entries_.size(); i++) {
+        const SkillEntry &entry = skill_entries_[i];
+        if (skill_cooldowns_.find(entry.skill_id) != skill_cooldowns_.end()) {
+            continue;
+        }
+
+        const MobSkill &skill = get_move(entry.skill_id, static_cast<uint8_t>(entry.level));
+        if (mp_ < skill.get_mp_con()) {
+            continue;
+        }
+        if (hpp > skill.get_hp_threshold()) {
+            continue;
+        }
+        if (skill.is_buff() && buff_active_) {
+            continue;
+        }
+        if (skill.is_targeted()) {
+            Rectangle<int16_t> range = skill.has_range()
+                ? get_world_range(skill.get_range(), false)
+                : get_world_range(Rectangle<int16_t>(-400, 400, -300, 150), false);
+            if (!range.overlaps(player_bounds)) {
+                continue;
+            }
+        }
+        eligible.push_back(i);
+    }
+
+    if (eligible.empty()) {
+        return false;
+    }
+
+    const size_t pick = static_cast<size_t>(
+        randomizer_.next_int(static_cast<int32_t>(eligible.size())));
+    const SkillEntry &entry = skill_entries_[eligible[pick]];
+    const MobSkill &skill = get_move(entry.skill_id, static_cast<uint8_t>(entry.level));
+    start_active_skill(entry, skill);
+    return true;
+}
+
+void Mob::start_active_skill(const SkillEntry &entry, const MobSkill &skill) {
+    Player &player = Stage::get().get_player();
+    flip_ = player.get_position().x() > phobj_.crnt_x();
+
+    const int64_t key = (static_cast<int64_t>(entry.skill_id) << 16)
+                        | (entry.level & 0xFFFF);
+    auto iter = skill_stands_.find(key);
+    if (iter != skill_stands_.end()) {
+        animations_[Stance::SKILL] = iter->second;
+    } else {
+        animations_[Stance::SKILL] = animations_[Stance::STAND];
+    }
+    animations_[Stance::SKILL].reset();
+    set_stance(Stance::SKILL);
+
+    if (skill.is_buff() && !buff_active_) {
+        give_buff(skill.get_buff());
+    }
+    skill.apply_useeffects(*this);
+
+    phobj_.hforce = 0.0;
+    phobj_.hspeed = 0.0;
+    if (can_fly_) {
+        phobj_.vforce = 0.0;
+    }
+
+    int32_t animation_time =
+        static_cast<int32_t>(animations_[Stance::SKILL].get_total_delay());
+    if (animation_time <= 0) {
+        animation_time = 600;
+    }
+
+    active_action_ = ActiveAction::SKILL;
+    active_elapsed_ms_ = 0;
+    active_impact_ms_ = 0;
+    active_duration_ms_ = animation_time;
+    active_impact_done_ = true;
+    active_id_ = entry.skill_id;
+    active_level_ = entry.level;
+    active_damage_ = 0;
+    active_magic_ = false;
+
+    mp_ = std::max(0, mp_ - skill.get_mp_con());
+
+    const int32_t action_slot = entry.action > 0 ? entry.action : 1;
+    const int8_t action = static_cast<int8_t>(
+        42 + (action_slot - 1) * 2 + (flip_ ? 0 : 1));
+    update_movement(1,
+                    1,
+                    action,
+                    static_cast<int8_t>(entry.skill_id),
+                    static_cast<int8_t>(entry.level),
+                    0);
+
+    int32_t cooldown = skill.get_interval_ms() > 0
+        ? skill.get_interval_ms() + 150
+        : std::max(animation_time + 150, 1000);
+    skill_cooldowns_[entry.skill_id] = cooldown;
+    counter_ = 0;
+    sync_counter_ = 0;
+}
+
+bool Mob::try_start_active_attack() {
+    if (attack_stands_.empty()) {
+        return false;
+    }
+
+    const Player &player = Stage::get().get_player();
+    const Rectangle<int16_t> player_bounds = player.get_hurt_bounds();
+    const bool face_right = player.get_position().x() > phobj_.crnt_x();
+
+    std::vector<int32_t> eligible;
+    eligible.reserve(attack_stands_.size());
+
+    for (const auto &entry : attack_stands_) {
+        const int32_t attack_id = entry.first;
+        if (attack_cooldowns_.find(attack_id) != attack_cooldowns_.end()) {
+            continue;
+        }
+        const MobSpecialAttack &attack = get_move(attack_id);
+        if (mp_ < attack.get_con_mp()) {
+            continue;
+        }
+        const Rectangle<int16_t> local = attack.has_range()
+            ? attack.get_range()
+            : Rectangle<int16_t>(-120, 120, -120, 20);
+        const Rectangle<int16_t> range = get_world_range(local, face_right);
+        if (!range.overlaps(player_bounds)) {
+            continue;
+        }
+        eligible.push_back(attack_id);
+    }
+
+    if (eligible.empty()) {
+        return false;
+    }
+
+    const int32_t attack_id =
+        eligible[static_cast<size_t>(randomizer_.next_int(
+            static_cast<int32_t>(eligible.size())))];
+    return start_active_attack(attack_id, get_move(attack_id));
+}
+
+bool Mob::start_active_attack(int32_t attack_id, const MobSpecialAttack &attack) {
+    auto stand = attack_stands_.find(attack_id);
+    if (stand == attack_stands_.end()) {
+        return false;
+    }
+
+    Player &player = Stage::get().get_player();
+    flip_ = player.get_position().x() > phobj_.crnt_x();
+
+    const Rectangle<int16_t> local = attack.has_range()
+        ? attack.get_range()
+        : Rectangle<int16_t>(-120, 120, -120, 20);
+    active_range_ = get_world_range(local, flip_);
+    if (!active_range_.overlaps(player.get_hurt_bounds())) {
+        return false;
+    }
+
+    animations_[Stance::SKILL] = stand->second;
+    animations_[Stance::SKILL].reset();
+    set_stance(Stance::SKILL);
+    attack.apply_useeffects(*this);
+
+    phobj_.hforce = 0.0;
+    phobj_.hspeed = 0.0;
+    if (can_fly_) {
+        phobj_.vforce = 0.0;
+    }
+
+    int32_t animation_time =
+        static_cast<int32_t>(animations_[Stance::SKILL].get_total_delay());
+    if (animation_time <= 0) {
+        animation_time = 600;
+    }
+    int32_t impact_time = attack.get_attack_after();
+    if (impact_time <= 0) {
+        impact_time = animation_time / 2;
+    }
+    const int32_t duration_time = std::max(animation_time, impact_time);
+    if (duration_time <= 0) {
+        return false;
+    }
+
+    int32_t base_damage = attack.is_magic()
+        ? attack.get_mad_damage()
+        : attack.get_pad_damage();
+    if (base_damage <= 0) {
+        base_damage = attack.is_magic()
+            ? attack.get_pad_damage()
+            : attack.get_mad_damage();
+    }
+    if (base_damage <= 0) {
+        base_damage = attack.is_magic() ? matk_ : watk_;
+    }
+    if (base_damage <= 0) {
+        base_damage = std::max(matk_, watk_);
+    }
+    if (base_damage <= 0) {
+        base_damage = 1;
+    }
+
+    const int32_t min_damage = std::max(1, base_damage * 8 / 10);
+    active_damage_ = randomizer_.next_int(min_damage, base_damage + 1);
+
+    active_action_ = ActiveAction::ATTACK;
+    active_elapsed_ms_ = 0;
+    active_impact_ms_ = impact_time;
+    active_duration_ms_ = duration_time;
+    active_impact_done_ = false;
+    active_id_ = attack_id;
+    active_level_ = attack.get_level();
+    active_magic_ = attack.is_magic();
+
+    mp_ = std::max(0, mp_ - attack.get_con_mp());
+
+    const int8_t action = static_cast<int8_t>(
+        24 + (attack_id - 1) * 2 + (flip_ ? 0 : 1));
+    update_movement(1, 1, action, 0, 0, 0);
+
+    attack_cooldowns_[attack_id] = duration_time + 150;
+    counter_ = 0;
+    sync_counter_ = 0;
+    return true;
+}
+
+void Mob::apply_active_attack_impact() {
+    if (active_action_ != ActiveAction::ATTACK || active_impact_done_) {
+        return;
+    }
+    active_impact_done_ = true;
+
+    if (!is_alive() || dying_ || dead_ || !control_ || !aggro_) {
+        return;
+    }
+
+    Player &player = Stage::get().get_player();
+    if (player.is_invincible()) {
+        return;
+    }
+    if (!active_range_.overlaps(player.get_hurt_bounds())) {
+        return;
+    }
+
+    MobAttack attack(active_damage_,
+                     get_position(),
+                     id_,
+                     oid_,
+                     false,
+                     true,
+                     accuracy_,
+                     static_cast<int16_t>(level_));
+    attack.type = active_magic_ ? Attack::Type::MAGIC : Attack::Type::CLOSE;
+    attack.watk = active_damage_;
+    attack.matk = active_magic_ ? active_damage_ : 0;
+    attack.index = static_cast<int8_t>(active_id_ - 1);
+
+    MobAttackResult result = player.damage(attack);
+    TakeDamagePacket(result, static_cast<int8_t>(result.index)).dispatch();
+}
+
+void Mob::finish_active_action() {
+    active_action_ = ActiveAction::NONE;
+    active_elapsed_ms_ = 0;
+    active_impact_ms_ = 0;
+    active_duration_ms_ = 0;
+    active_impact_done_ = false;
+    active_id_ = 0;
+    active_level_ = 0;
+    active_damage_ = 0;
+    active_magic_ = false;
+
+    if (stance_ == Stance::SKILL) {
+        set_stance(Stance::STAND);
+    }
+}
+
+void Mob::cancel_active_action() {
+    if (active_action_ == ActiveAction::NONE) {
+        return;
+    }
+    finish_active_action();
 }
 }  // namespace ms

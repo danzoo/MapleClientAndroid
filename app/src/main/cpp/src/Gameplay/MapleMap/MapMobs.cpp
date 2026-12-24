@@ -161,9 +161,26 @@ void MapMobs::set_aggro(int32_t oid, bool aggro) {
     }
 }
 
+void MapMobs::set_mp(int32_t oid, uint16_t mp) {
+    flush_spawn_events();
+    if (auto mob = mobs_.get<Mob>(oid)) {
+        mob->get().set_mp(static_cast<int32_t>(mp));
+    }
+}
+
 void MapMobs::send_mobhp(int32_t oid, int8_t percent, uint16_t playerlevel) {
     if (auto mob = mobs_.get<Mob>(oid)) {
         mob->get().show_hp(percent, playerlevel);
+    }
+}
+
+void MapMobs::set_boss_hp_percent(int32_t mobid, int8_t percent) {
+    flush_spawn_events();
+    for (auto iter = mobs_.begin(); iter != mobs_.end(); ++iter) {
+        auto mob = mobs_.get<Mob>(iter->first);
+        if (mob && mob->get().get_id() == mobid) {
+            mob->get().set_hp_percent(percent);
+        }
     }
 }
 

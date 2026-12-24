@@ -130,7 +130,7 @@ void CharacterParser::parse_ring1(InPacket &recv) {
 
     for (int i = 0; i < rsize; i++) {
         recv.read_int();
-        recv.read_padded_string(13);
+        recv.read_padded_string(CHAR_NAME_BYTES);
         recv.read_int();
         recv.read_int();
         recv.read_int();
@@ -143,7 +143,7 @@ void CharacterParser::parse_ring2(InPacket &recv) {
 
     for (int i = 0; i < rsize; i++) {
         recv.read_int();
-        recv.read_padded_string(13);
+        recv.read_padded_string(CHAR_NAME_BYTES);
         recv.read_int();
         recv.read_int();
         recv.read_int();
@@ -163,8 +163,8 @@ void CharacterParser::parse_ring3(InPacket &recv, int32_t player_id) {
         recv.read_short();
         recv.read_int();
         recv.read_int();
-        recv.read_padded_string(13);
-        recv.read_padded_string(13);
+        recv.read_padded_string(CHAR_NAME_BYTES);
+        recv.read_padded_string(CHAR_NAME_BYTES);
 
         if (id1 == player_id && id2 != player_id) {
             spouse_id = id2;

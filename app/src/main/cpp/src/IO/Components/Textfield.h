@@ -51,11 +51,17 @@ public:
 
     void set_cryptchar(int8_t character);
 
+    // Caps the UTF-8 byte length of the contents on top of the character limit.
+    void set_byte_limit(size_t bytes);
+
     void set_enter_callback(std::function<void(std::string)> onreturn);
 
     void set_key_callback(KeyAction::Id key, std::function<void(void)> action);
 
     Cursor::State send_cursor(Point<int16_t> cursorpos, bool clicked);
+
+    // Raises the system keyboard for this field, through the IME bridge when available.
+    void raise_keyboard();
 
     // Which pass the window owning this field draws on. A field's bounds live in that window's own
     // units, and the panel magnifies, so a pointer arriving in the interface's units only lines up
@@ -76,6 +82,8 @@ private:
 
     bool below_limit() const;
 
+    bool below_byte_limit(uint32_t codepoint) const;
+
     Text text_label_;
     std::string text_;
     std::vector<uint32_t> text_as_values_;
@@ -87,6 +95,7 @@ private:
     Point<int16_t> parent_pos_;
     bool on_panel_ = false;
     size_t limit_;
+    size_t byte_limit_ = 0;
     int8_t crypt_;
     State state_;
 

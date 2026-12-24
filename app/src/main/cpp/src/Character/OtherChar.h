@@ -74,8 +74,10 @@ private:
     uint8_t attack_speed_;
 
     bool leaving_ = false;
-    // Remaining fade time and the full run derived from the disappear effect's frames.
+    // Remaining time of the disappear effect, its full run, and the time to hold the body
+    // opaque before fading from the effect's widest smoke frame.
     uint16_t leave_ms_ = 0;
     uint16_t leave_total_ms_ = 0;
+    uint16_t leave_hold_ms_ = 0;
 };
 }  // namespace ms

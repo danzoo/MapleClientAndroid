@@ -21,6 +21,7 @@
 #include "../Graphics/PanelRenderer.h"
 #include "../Graphics/UIRenderer.h"
 #include "../Timer.h"
+#include "../Util/StringHandling.h"
 #include "UI.h"
 #include "stb/stb_image.h"
 #include "GLES3/gl32.h"
@@ -82,29 +83,13 @@ namespace ms {
     }
 
     void char_callback(GLFMDisplay *display, const char *string, int modifiers) {
-        std::cout << "char_callback" << string << std::endl;
-        // Determine the length of the wide string (Unicode) to allocate memory
-        size_t length = mbstowcs(nullptr, string, 0);
-        if (length == (size_t) -1) {
-            // Error handling for invalid input string
-            return;
+        // GLFM hands over UTF-8; the C locale mbstowcs that used to sit here rejected every
+        // non-ASCII character, so an IME's Chinese commit was dropped before reaching the field.
+        for (uint32_t codepoint : string_conversion::to_utf8_vector(string)) {
+            if (codepoint >= ' ' && codepoint != 0x7F) {
+                UI::get().send_key(codepoint);
+            }
         }
-
-        // Allocate memory for the wide string
-        wchar_t *wide_string = new wchar_t[length + 1]; // +1 for null terminator
-
-        // Convert the input string to wide string (Unicode)
-        mbstowcs(wide_string, string, length);
-        wide_string[length] = L'\0'; // Null-terminate the wide string
-
-        // Convert each wide character to uint32_t and use it as needed
-        for (size_t i = 0; i < length; ++i) {
-            uint32_t unicode_value = static_cast<uint32_t>(wide_string[i]);
-            // Now you have the uint32_t representation of the Unicode character
-            // You can use it as needed
-            UI::get().send_key(unicode_value);
-        }
-        delete[] wide_string;
     }
 
     std::chrono::time_point<std::chrono::steady_clock> start =

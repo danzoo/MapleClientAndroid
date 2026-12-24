@@ -104,6 +104,11 @@ public:
     // Use the playerlevel to determine color of nametag.
     void show_hp(int8_t percentage, uint16_t playerlevel);
 
+    // Record the boss bar's hp percentage without showing the regular mob HP bar.
+    void set_hp_percent(int8_t percentage);
+
+    int32_t get_id() const { return id_; }
+
     // Show an effect at the mob's position.
     // A nonzero key restarts any earlier effect carrying the same key on this
     // mob, so repeated hits never stack animations running at different phases.
@@ -293,6 +298,22 @@ public:
 
     bool has_buff() const;
 
+    void set_mp(int32_t mp);
+
+    int32_t get_mp() const { return mp_; }
+
+    int32_t get_max_mp() const { return max_mp_; }
+
+    int32_t get_attack_count() const {
+        return static_cast<int32_t>(attack_stands_.size());
+    }
+
+    bool has_attack(int32_t attack_id) const {
+        return attack_stands_.find(attack_id) != attack_stands_.end();
+    }
+
+    void set_flip(bool flip) { flip_ = flip; }
+
 private:
     // True while a fire skill's burn (the poison status it applies) is ticking on this mob.
     bool is_burning() const;
@@ -327,6 +348,9 @@ private:
     // Decide on the next state.
     void next_move();
 
+    // Pick the flight direction for a wander roll, steering toward the map middle near boundaries.
+    void roll_fly_wander();
+
     // End a Dragon Pulse slide, at the far end, a platform edge or a wall.
     void finish_push();
 
@@ -359,11 +383,52 @@ private:
     // Current frame's WZ lt/rb in feet-local space, mirrored like the drawn sprite.
     Rectangle<int16_t> get_local_bounds() const;
 
+    struct SkillEntry {
+        int32_t skill_id = 0;
+        int32_t level = 1;
+        int32_t action = 1;
+        int32_t effect_after = 0;
+    };
+
+    enum class ActiveAction : uint8_t { NONE, ATTACK, SKILL };
+
+    Rectangle<int16_t> get_world_range(const Rectangle<int16_t> &local,
+                                       bool mirrored) const;
+
+    void update_active_action(bool aniend);
+    void update_auto_aggro();
+    bool try_start_active_action();
+    bool try_start_active_skill();
+    bool try_start_active_attack();
+    void start_active_skill(const SkillEntry &entry, const MobSkill &skill);
+    bool start_active_attack(int32_t attack_id, const MobSpecialAttack &attack);
+    void apply_active_attack_impact();
+    void finish_active_action();
+    void cancel_active_action();
+
     std::map<Stance, Animation> animations_;
-    std::unordered_map<int32_t, MobSkill> skills_;
+    std::unordered_map<int64_t, MobSkill> skills_;
     std::unordered_map<int32_t, MobSpecialAttack> attacks_;
-    std::unordered_map<int32_t, Animation> skill_stands_;
+    std::unordered_map<int64_t, Animation> skill_stands_;
+    std::unordered_map<int64_t, int32_t> skill_actions_;
     std::unordered_map<int32_t, Animation> attack_stands_;
+    std::vector<SkillEntry> skill_entries_;
+    std::unordered_map<int32_t, int32_t> attack_cooldowns_;
+    std::unordered_map<int32_t, int32_t> skill_cooldowns_;
+    ActiveAction active_action_ = ActiveAction::NONE;
+    int32_t active_elapsed_ms_ = 0;
+    int32_t active_impact_ms_ = 0;
+    int32_t active_duration_ms_ = 0;
+    bool active_impact_done_ = false;
+    int32_t active_id_ = 0;
+    int32_t active_level_ = 0;
+    int32_t active_damage_ = 0;
+    bool active_magic_ = false;
+    int16_t active_recovery_ms_ = 0;
+    Rectangle<int16_t> active_range_;
+    int32_t max_mp_ = 0;
+    int32_t mp_ = 0;
+    bool has_hp_percent_ = false;
     Sprite buff_sprite_;
     int64_t buff_remaining_ = 0;
     bool buff_active_ = false;
@@ -448,6 +513,7 @@ private:
     bool touch_damage_;
     bool no_flip_;
     bool not_attack_;
+    bool first_attack_;
     bool can_move_;
     bool can_jump_;
     // Which platform end this mob is held at (+1 right, -1 left, 0 free). A hold is released
@@ -491,6 +557,7 @@ private:
     bool dead_;
     bool control_;
     bool aggro_ = false;
+    int16_t auto_aggro_retry_ = 0;
     Stance stance_ = Stance::STAND;
     bool flip_;
     FlyDirection fly_direction_;

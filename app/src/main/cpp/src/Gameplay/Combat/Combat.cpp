@@ -32,10 +32,7 @@
 #include "../../Util/Randomizer.h"
 #include "../Stage.h"
 #include "AttackHitbox.h"
-#include "Bullet/ArcBullet.h"
-#include "Bullet/AvengerBullet.h"
 #include "Bullet/LobBullet.h"
-#include "Bullet/PiercingBullet.h"
 #include "Bullet/StraightBullet.h"
 
 #ifdef MS_DEBUG_HITBOXES
@@ -3146,36 +3143,31 @@ void Combat::extract_effects(const Char &user,
             // a mob's body. The clone's trailing star takes the opposite bow.
             const bool arc = tosses_arc(user, result.skill);
 
-            std::unique_ptr<Bullet> hit_bullet;
-            if (result.skill == SkillId::AVENGER) {
-                hit_bullet = std::make_unique<AvengerBullet>(
-                    bullet_sprite, user, result.bullet, origin, result.toleft,
-                    arc ? star_arc(0, bullet_rotate_period) : 0.0f,
-                    bullet_rotate_period);
-            } else {
-                hit_bullet = std::make_unique<PiercingBullet>(
-                    bullet_sprite, user, result.bullet, origin, result.toleft,
-                    arc ? star_arc(0, bullet_rotate_period) : 0.0f);
-            }
+            // Avenger (4111005) is the big spinning claw star: it skips the thin-star glow
+            // halo its broad 72px sprite does not need, and spins through its WZ
+            // rotatePeriod. Every other piercing shot is the plain glowing star.
+            const auto piercing_shot = [&](Point<int16_t> shot_origin,
+                                           int32_t star_index) {
+                const bool avenger = result.skill == SkillId::AVENGER;
+                StraightBullet::Options options;
+                options.arc_bow =
+                    arc ? star_arc(star_index, bullet_rotate_period) : 0.0f;
+                options.lock_target = true;
+                options.glow = !avenger;
+                options.spin_period_ms = avenger ? bullet_rotate_period : 0;
+                return std::make_unique<StraightBullet>(
+                    bullet_sprite, user, result.bullet, shot_origin,
+                    result.toleft, options);
+            };
+
+            auto hit_bullet = piercing_shot(origin, 0);
             bullet_effects_.emplace(hitdelay, DamageEffect {}, std::move(hit_bullet),
                                     target, static_cast<int16_t>(0),
                                     std::vector<DamageEffect> {},
                                     std::move(pierce));
 
             if (staged_shadow) {
-                std::unique_ptr<Bullet> shadow_bullet;
-                if (result.skill == SkillId::AVENGER) {
-                    shadow_bullet = std::make_unique<AvengerBullet>(
-                        bullet_sprite, user, result.bullet, shadow_origin,
-                        result.toleft,
-                        arc ? star_arc(1, bullet_rotate_period) : 0.0f,
-                        bullet_rotate_period);
-                } else {
-                    shadow_bullet = std::make_unique<PiercingBullet>(
-                        bullet_sprite, user, result.bullet, shadow_origin,
-                        result.toleft,
-                        arc ? star_arc(1, bullet_rotate_period) : 0.0f);
-                }
+                auto shadow_bullet = piercing_shot(shadow_origin, 1);
                 bullet_effects_.emplace(shadow_hitdelay,
                                         DamageEffect {},
                                         std::move(shadow_bullet),
@@ -3302,7 +3294,8 @@ void Combat::extract_effects(const Char &user,
                     move.get_throw_effect().time_ms, move.get_throw_effect().height);
             } else {
                 hit_bullet = std::make_unique<StraightBullet>(
-                    bullet_sprite, user, result.bullet, origin, result.toleft);
+                    bullet_sprite, user, result.bullet, origin, result.toleft,
+                    StraightBullet::Options {});
             }
             bullet_effects_.emplace(hitdelay,
                                     std::move(impact),
@@ -3355,15 +3348,14 @@ void Combat::extract_effects(const Char &user,
                     // Each star of the cast gets its own bow, so the two stars of Double
                     // Throw leave on opposite arcs instead of on top of each other.
                     const Point<int16_t> start = origin + Point<int16_t>(0, yoff);
-                    std::unique_ptr<Bullet> hit_bullet;
+                    StraightBullet::Options options;
                     if (arc) {
-                        hit_bullet = std::make_unique<ArcBullet>(
-                            bullet_sprite, user, result.bullet, start, result.toleft,
-                            star_arc(star, bullet_rotate_period));
-                    } else {
-                        hit_bullet = std::make_unique<StraightBullet>(
-                            bullet_sprite, user, result.bullet, start, result.toleft);
+                        options.arc_bow = star_arc(star, bullet_rotate_period);
+                        options.glow = true;
                     }
+                    auto hit_bullet = std::make_unique<StraightBullet>(
+                        bullet_sprite, user, result.bullet, start, result.toleft,
+                        options);
                     star++;
                     // Desired flight line; the per-frame re-target re-clamps it into the
                     // victim's sprite as it animates. On arrival the hit flash is pinned to
@@ -3404,15 +3396,15 @@ void Combat::extract_effects(const Char &user,
                     // impact to meet). A hit-seeking star above keeps the full arc that lands it
                     // on the victim, so its sprite and the flash converge.
                     const Point<int16_t> start = origin + Point<int16_t>(0, yoff);
-                    std::unique_ptr<Bullet> hit_bullet;
+                    StraightBullet::Options options;
                     if (arc) {
-                        hit_bullet = std::make_unique<ArcBullet>(
-                            bullet_sprite, user, result.bullet, start, result.toleft,
-                            star_arc(star, bullet_rotate_period), true);
-                    } else {
-                        hit_bullet = std::make_unique<StraightBullet>(
-                            bullet_sprite, user, result.bullet, start, result.toleft);
+                        options.arc_bow = star_arc(star, bullet_rotate_period);
+                        options.level_off = true;
+                        options.glow = true;
                     }
+                    auto hit_bullet = std::make_unique<StraightBullet>(
+                        bullet_sprite, user, result.bullet, start, result.toleft,
+                        options);
                     star++;
                     bullet_effects_.emplace(
                         muzzle_shot_delay(move, user, result.hitcount,

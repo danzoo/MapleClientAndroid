@@ -745,13 +745,10 @@ void MobMoveResponseHandler::handle(InPacket &recv) const {
     uint8_t skill_level = recv.read_ubyte();
 
     Stage::get().get_mobs().set_aggro(oid, aggro);
-
-    if (skillid != 0) {
-        Stage::get().get_mob_combat().use_move(oid,
-                                               moveid,
-                                               skillid,
-                                               skill_level);
-    }
+    Stage::get().get_mobs().set_mp(oid, curr_mp);
+    (void)moveid;
+    (void)skillid;
+    (void)skill_level;
 }
 
 namespace {

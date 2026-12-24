@@ -279,6 +279,10 @@ struct PhysicsObject : public MovingObject {
         return type == Type::NORMAL || type == Type::ICE;
     }
 
+    // Flight is bound by the map's edges only: it never lands on, follows or collides with
+    // a platform.
+    bool is_flying() const { return type == Type::FLYING; }
+
     bool is_flag_set(Flag f) { return (flags & f) != 0; }
 
     bool is_flag_not_set(Flag f) { return !is_flag_set(f); }

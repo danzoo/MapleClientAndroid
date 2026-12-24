@@ -10,8 +10,9 @@ BigButton::BigButton(const img::node &src,
                      Point<int16_t> pos,
                      const std::string &text,
                      Text::Font font,
+                     Text::Font outline_font,
                      Color::Name color,
-                     Color::Name shadow_color) {
+                     Color::Name outline_color) {
     textures_[Button::State::NORMAL] = src["enable"];
     textures_[Button::State::SELECTED] = src["enable"];
     textures_[Button::State::PRESSED] = src["pressed"];
@@ -20,12 +21,12 @@ BigButton::BigButton(const img::node &src,
     active_ = true;
     position_ = pos;
     state_ = Button::State::NORMAL;
-    label_ = Text(font, Text::Alignment::CENTER, color, text);
-
-    if (shadow_color != NO_SHADOW) {
-        shadow_ = Text(font, Text::Alignment::CENTER, shadow_color, text);
-        shadow_enabled_ = true;
-    }
+    label_ = StrokeOutlinedText(font,
+                                outline_font,
+                                Text::Alignment::CENTER,
+                                color,
+                                outline_color);
+    label_.change_text(text);
 }
 
 BigButton::BigButton(const img::node &src,
@@ -33,12 +34,10 @@ BigButton::BigButton(const img::node &src,
                      int16_t y,
                      const std::string &text,
                      Text::Font font,
+                     Text::Font outline_font,
                      Color::Name color,
-                     Color::Name shadow_color) :
-    BigButton(src, Point<int16_t>(x, y), text, font, color, shadow_color) {}
-
-BigButton::BigButton(const img::node &src) :
-    BigButton(src, Point<int16_t>()) {}
+                     Color::Name outline_color) :
+    BigButton(src, Point<int16_t>(x, y), text, font, outline_font, color, outline_color) {}
 
 void BigButton::draw(Point<int16_t> parentpos) const {
     if (active_) {
@@ -50,10 +49,6 @@ void BigButton::draw(Point<int16_t> parentpos) const {
             const Point<int16_t> label_pos =
                 position + Point<int16_t>(textures_[state_].width() / 2, 0);
 
-            if (shadow_enabled_) {
-                shadow_.draw(label_pos + Point<int16_t>(1, 1));
-            }
-
             label_.draw(label_pos);
         }
     }
@@ -61,10 +56,6 @@ void BigButton::draw(Point<int16_t> parentpos) const {
 
 void BigButton::set_label(const std::string &text) {
     label_.change_text(text);
-
-    if (shadow_enabled_) {
-        shadow_.change_text(text);
-    }
 }
 
 void BigButton::update() {

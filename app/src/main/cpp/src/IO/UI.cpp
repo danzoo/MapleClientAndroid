@@ -31,6 +31,7 @@
 #include "KeyAction.h"
 #include "KeyType.h"
 #include "NativeChat.h"
+#include "NativeInput.h"
 #include "OptionalCreator.h"
 #include "QuickSlots.h"
 #include "UIStateGame.h"
@@ -104,6 +105,20 @@ namespace ms {
 
         state_->update();
         scrolling_notice_.update();
+
+        if (focused_text_field_ && NativeInput::active()) {
+            std::string text;
+
+            if (NativeInput::take_text(text)) {
+                focused_text_field_->get().change_text(text);
+            }
+
+            if (NativeInput::take_enter()) {
+                focused_text_field_->get().send_key(KeyType::Id::ACTION,
+                                                    KeyAction::Id::RETURN,
+                                                    true);
+            }
+        }
     }
 
     void UI::enable() {
@@ -251,6 +266,7 @@ namespace ms {
 
             switch (tstate) {
                 case Cursor::State::IDLE:
+                    NativeInput::close();
                     focused_text_field_ = {};
                     break;
             }
@@ -525,6 +541,8 @@ namespace ms {
     }
 
     void UI::focus_textfield(Textfield *tofocus) {
+        NativeInput::close();
+
         if (focused_text_field_) {
             focused_text_field_->get().set_state(Textfield::State::NORMAL);
         }
@@ -537,6 +555,8 @@ namespace ms {
     }
 
     void UI::remove_textfield() {
+        NativeInput::close();
+
         if (focused_text_field_) {
             focused_text_field_->get().set_state(Textfield::State::NORMAL);
         }
@@ -722,6 +742,7 @@ namespace ms {
     }
 
     void UI::remove(UIElement::Type type) {
+        NativeInput::close();
         focused_text_field_ = {};
         state_->remove(type);
     }

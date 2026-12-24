@@ -223,8 +223,10 @@ UIExplorerCreation::UIExplorerCreation() :
         Text::Font::A13M,
         Text::Alignment::LEFT,
         Color::Name::WHITE,
-        Rectangle<int16_t>(Point<int16_t>(522, 195), Point<int16_t>(630, 253)),
+        Rectangle<int16_t>(Point<int16_t>(522, 198), Point<int16_t>(630, 256)),
         12);
+    // The server's name field is 20 UTF-8 bytes: six CJK characters fill 18 of them.
+    namechar_.set_byte_limit(20);
 
     // The board is composited on the panel, so the field is hit-tested in the panel's units.
     namechar_.set_panel_space(true);

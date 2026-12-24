@@ -15,32 +15,55 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include "../../../Template/Interpolated.h"
+#include "ArcOffset.h"
 #include "Bullet.h"
 
 namespace ms {
-// 1. Basic flying projectile: homes on a live target every frame, flies straight at
-// BULLET_SPEED and lands exactly on the target.
+// Aimed projectile: the logical flight is the straight chord from the muzzle to the target,
+// re-aimed every frame so it homes on a live victim. Per-skill variations ride on Options:
+// a draw-only bow (claw stars), a halo under thin sprites, a continuous spin, and a target
+// lock for piercing shots that keep their launch line instead of re-homing. Flight position,
+// arrival frame and impact point always stay on the straight line.
 class StraightBullet : public Bullet {
 public:
+    struct Options {
+        // Height in pixels of the draw-only bow at mid-flight; positive lifts on screen,
+        // negative drops, 0 keeps the flat line.
+        float arc_bow = 0.0f;
+        // A throw that never lands on anything: instead of bowing back to the chord at the
+        // far end, the star climbs to its apex a STAR_ARC_APEX_FRACTION of the way into the
+        // flight and then holds that offset, flying level until it leaves the strip.
+        bool level_off = false;
+        // Piercing shot: keep the launch target's line instead of re-homing every frame.
+        bool lock_target = false;
+        // Draw a scaled, faded halo under the solid sprite so a thin projectile reads on screen.
+        bool glow = false;
+        // Continuous additional sprite spin in ms per turn; 0 disables it.
+        int32_t spin_period_ms = 0;
+    };
+
     StraightBullet(const Sprite &sprite,
                    const Char &user,
                    int32_t bulletid,
                    Point<int16_t> origin,
-                   bool toleft);
+                   bool toleft,
+                   Options options);
 
     bool settarget(Point<int16_t> target) override;
     Flight update(Point<int16_t> target) override;
     std::unique_ptr<Bullet> clone() const override;
 
-protected:
-    // Called once per flight step after the position has advanced, for subclasses that
-    // decorate the straight flight (ArcBullet recomputes its draw-only bow here).
-    virtual void on_chord_step(double distance,
-                               double step,
-                               double xdelta,
-                               double ydelta);
+private:
+    double draw_offset(float alpha) const override;
+    void draw_glow(const DrawArgument &args, float alpha) const override;
+    float spin_angle(float alpha) const override;
 
-    // Called on the frame the shot reaches its target, before the next update reports ARRIVED.
-    virtual void on_arrival();
+    ArcOffset arc_;
+    bool lock_target_ = false;
+    bool glow_ = false;
+    Point<int16_t> flight_target_ {};
+    Linear<float> spin_ {};
+    float spin_speed_ = 0.0f;
 };
 }  // namespace ms

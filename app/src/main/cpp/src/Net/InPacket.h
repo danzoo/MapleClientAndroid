@@ -23,6 +23,10 @@
 #include "PacketError.h"
 
 namespace ms {
+// Fixed-width character-name fields in v83 packets carry UTF-8 bytes: 20 bytes fits six CJK
+// characters (18 bytes) plus padding.
+constexpr uint16_t CHAR_NAME_BYTES = 20;
+
 // A packet received from the server
 // Contains reading functions
 class InPacket {

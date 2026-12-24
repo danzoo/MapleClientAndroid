@@ -40,6 +40,9 @@ protected:
 
         void apply(const std::function<void(Animation, int8_t, int8_t, bool)>
                        &func_show_effect) const {
+            if (!animation_.is_animated() && animation_.get_total_delay() == 0) {
+                return;
+            }
             func_show_effect(animation_, 1, z_, false);
             // mob.show_effect(animation_, 0, z_, true);
         }

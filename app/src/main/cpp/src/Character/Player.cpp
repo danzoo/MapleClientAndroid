@@ -914,7 +914,13 @@ bool Player::is_invincible() const {
 }
 
 MobAttackResult Player::damage(const MobAttack &attack) {
-    int32_t damage = stats_.calculate_damage(attack.watk);
+    int32_t damage;
+    if (attack.type == Attack::Type::MAGIC) {
+        const int32_t matk = attack.matk > 0 ? attack.matk : attack.watk;
+        damage = stats_.calculate_magic_damage(matk);
+    } else {
+        damage = stats_.calculate_damage(attack.watk);
+    }
 
     // v0.83 physical dodge: the panel's total avoid is reduced by half the level gap when the
     // mob outlevels the player, and the dodge rate is avoid / (4.5 * mob accuracy). Thieves are
