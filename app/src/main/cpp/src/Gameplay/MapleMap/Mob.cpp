@@ -1844,10 +1844,13 @@ void Mob::adopt_spawn_state(Point<int16_t> position,
     if (!kept) {
         counter_ = 0;
         sync_counter_ = 0;
+    }
 
-        if (control_ && stance_ == Stance::STAND) {
-            next_move();
-        }
+    // A kept, non-aggro grant is a fresh controller taking over an idle mob (map entry, first
+    // spawn); set_control() just zeroed its wander clock, so waiting out MOB_WANDER_MS reads as
+    // a freeze. Aggro handoffs keep their current pose until the hit reaction plays.
+    if (control_ && stance_ == Stance::STAND && (!kept || !aggro_)) {
+        next_move();
     }
 }
 

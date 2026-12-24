@@ -1333,7 +1333,7 @@ void Player::change_level(uint16_t level) {
     uint16_t oldlevel = get_level();
 
     if (level > oldlevel) {
-        Sound(Sound::Name::LEVEL_UP).play(0.5f);
+        Sound(Sound::Name::LEVEL_UP).play();
         show_effect_id(CharEffect::Id::LEVEL_UP);
     }
 
