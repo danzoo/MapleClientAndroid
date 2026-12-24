@@ -266,7 +266,12 @@ namespace ms {
             return Cursor::State::CLICKING;
         }
 
-        Sound(Sound::Name::BUTTON_CLICK).play();
+        // The 系统 cell toggles this very window through MAIN_MENU, which already plays the
+        // window's open/close sound; a generic click on top would double it.
+        if (entry->mapping.action != KeyAction::Id::MAIN_MENU) {
+            Sound(Sound::Name::BUTTON_CLICK).play();
+        }
+
         UI::get().send_binding(entry->mapping);
 
         return Cursor::State::CLICKING;

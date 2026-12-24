@@ -240,6 +240,7 @@ void Stage::clear() {
     player_.remove_magnet_effect();
 
     combat_.clear();
+    mob_combat_.clear();
     chars_.clear();
     npcs_.clear();
     mobs_.clear();
@@ -767,6 +768,7 @@ void Stage::transfer_player() {
 
 void Stage::clear_channel_objects() {
     combat_.clear();
+    mob_combat_.clear();
     chars_.clear();
     mobs_.clear();
     drops_.clear();

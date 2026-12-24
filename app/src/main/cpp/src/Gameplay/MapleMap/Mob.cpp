@@ -219,6 +219,9 @@ Mob::Mob(int32_t oi,
     die_starts_with_hit_ = same_canvas(art["hit1"]["0"], art["die1"]["0"]);
 
     name_ = std::string(img::wz::string["Mob.img"][std::to_string(mid)]["name"]);
+#ifdef MS_DEBUG
+    name_ += " [" + std::to_string(mid) + "]";
+#endif
 
     img::node sndsrc = img::wz::sound["Mob.img"][strid];
 
@@ -466,6 +469,7 @@ int8_t Mob::update(const Physics &physics) {
                 set_stance(Stance::HIT);
                 hit_sound_.play();
                 hit_played_ = true;
+                play_die_sound();
             }
         }
     }
@@ -2206,6 +2210,11 @@ void Mob::apply_damage(int32_t damage,
         hit_sound_.play();
         hit_played_ = true;
 
+        // The fatal blow lands here and the flinch it starts is the first frame of the death
+        // sequence; the death cry belongs to that same moment, not to the DIE pose that follows
+        // the flinch wait.
+        play_die_sound();
+
         return;
     }
 
@@ -2214,72 +2223,83 @@ void Mob::apply_damage(int32_t damage,
 
     if (dying_ && stance_ != Stance::DIE) {
         apply_death();
-    } else if (control_ && is_alive() && !is_boss_
-               && (damage >= knockback_
-                   || (knockback_chance > 0
-                       && randomizer_.below(static_cast<float>(knockback_chance)
-                                            / 100.0f))
-                   || (attack_id != 0 && attack_id == last_knockback_attack_))) {
-        const bool same_attack = attack_id != 0
-                                 && attack_id == last_knockback_attack_;
+        return;
+    }
 
-        // A multi-hit skill delivers its lines as separate blows in quick succession. Every
-        // line keeps the flinch up so the mob only starts recovering after the whole attack
-        // has landed; only the first qualifying line knocks it back and slides it, or the
-        // reset flinch would carry it farther with every line.
-        if (same_attack && pushing_) {
-            // The carried victim is already sliding at the arrow's speed; leave it alone.
-            return;
+    if (!can_hit_) {
+        return;
+    }
+
+    const bool same_attack = attack_id != 0
+                             && attack_id == last_knockback_attack_;
+    const bool knockback_hit =
+        control_ && is_alive() && !is_boss_
+        && (damage >= knockback_
+            || (knockback_chance > 0
+                && randomizer_.below(static_cast<float>(knockback_chance)
+                                     / 100.0f))
+            || same_attack);
+
+    // A multi-hit skill delivers its lines as separate blows in quick succession. Every
+    // line keeps the flinch up so the mob only starts recovering after the whole attack
+    // has landed; only the first qualifying line knocks it back and slides it, or the
+    // reset flinch would carry it farther with every line.
+    if (knockback_hit && same_attack && pushing_) {
+        // The carried victim is already sliding at the arrow's speed; leave it alone.
+        return;
+    }
+
+    counter_ = Constants::MOB_WANDER_MS - Constants::MOB_HIT_GRACE_MS;
+
+    // A frozen victim is not knocked back, so there is no slide to match with a turn:
+    // keep the facing it had when the ice landed instead of snapping to the attack side.
+    if (knockback_hit && !is_frozen() && stance_ != Stance::HIT) {
+        flip_ = toleft;
+    }
+
+    if (knockback_hit && !same_attack) {
+        last_knockback_attack_ = attack_id;
+        knockback_remaining_ = Constants::MOB_HIT_GRACE_MS;
+        knockback_slide_ = 0.0;
+
+        // The swung weapon's own push, from its img: only bow and crossbow files carry the
+        // key, and it slides at a steady speed so the distance stays proportional to the
+        // points (Power Knockback triples them). Once the speed cap binds, the slide simply
+        // runs longer to cover the same distance.
+        if (knockback && can_move_ && !is_frozen()) {
+            const double raw_speed =
+                knockback * Constants::MOB_KNOCKBACK_SHOVE;
+            const double speed =
+                std::min(raw_speed, Constants::MOB_KNOCKBACK_MAX_SPEED);
+            const double travel = knockback * Constants::MOB_KNOCKBACK_TRAVEL;
+            const auto slide_ms = static_cast<int16_t>(std::lround(
+                speed > 0.0 ? travel / speed * 1000.0 : 0.0));
+            knockback_slide_ = (toleft ? -1.0 : 1.0) * speed;
+            knockback_remaining_ =
+                std::max<int16_t>(Constants::MOB_HIT_GRACE_MS, slide_ms);
         }
+    }
 
-        counter_ = Constants::MOB_WANDER_MS - Constants::MOB_HIT_GRACE_MS;
+    // Every landed blow flinches the mob, whether or not it qualifies for knockback. An attack
+    // cast in progress (this client's active attack or a replayed one) must be replaced by the
+    // hit pose or the mob keeps showing the cast sprite through the hit.
+    set_stance(Stance::HIT);
 
-        // A frozen victim is not knocked back, so there is no slide to match with a turn:
-        // keep the facing it had when the ice landed instead of snapping to the attack side.
-        if (!is_frozen() && stance_ != Stance::HIT) {
-            flip_ = toleft;
-        }
+    if (!is_frozen()) {
+        animations_.at(Stance::HIT).reset();
+    }
 
-        if (!same_attack) {
-            last_knockback_attack_ = attack_id;
-            knockback_remaining_ = Constants::MOB_HIT_GRACE_MS;
-            knockback_slide_ = 0.0;
+    // Dragon Pulse and 突进 carry the victim along the path to the far end of the reach.
+    // Hold the flinch open so next_move() cannot end it mid-slide.
+    if (knockback_hit && !same_attack && push_target_x != 0 && can_move_
+        && !is_frozen()) {
+        pushing_ = true;
+        push_target_x_ = push_target_x;
+        push_speed_ = push_speed;
+        counter_ = 0;
+    }
 
-            // The swung weapon's own push, from its img: only bow and crossbow files carry the
-            // key, and it slides at a steady speed so the distance stays proportional to the
-            // points (Power Knockback triples them). Once the speed cap binds, the slide simply
-            // runs longer to cover the same distance.
-            if (knockback && can_move_ && !is_frozen()) {
-                const double raw_speed =
-                    knockback * Constants::MOB_KNOCKBACK_SHOVE;
-                const double speed =
-                    std::min(raw_speed, Constants::MOB_KNOCKBACK_MAX_SPEED);
-                const double travel = knockback * Constants::MOB_KNOCKBACK_TRAVEL;
-                const auto slide_ms = static_cast<int16_t>(std::lround(
-                    speed > 0.0 ? travel / speed * 1000.0 : 0.0));
-                knockback_slide_ = (toleft ? -1.0 : 1.0) * speed;
-                knockback_remaining_ =
-                    std::max<int16_t>(Constants::MOB_HIT_GRACE_MS, slide_ms);
-            }
-        }
-
-        // Replay the flinch reaction for every landed line, so each blow reads as a hit instead
-        // of a number over a mob that has already recovered its pose.
-        set_stance(Stance::HIT);
-
-        if (!is_frozen()) {
-            animations_.at(Stance::HIT).reset();
-        }
-
-        // Dragon Pulse and 突进 carry the victim along the path to the far end of the reach.
-        // Hold the flinch open so next_move() cannot end it mid-slide.
-        if (!same_attack && push_target_x != 0 && can_move_ && !is_frozen()) {
-            pushing_ = true;
-            push_target_x_ = push_target_x;
-            push_speed_ = push_speed;
-            counter_ = 0;
-        }
-
+    if (control_) {
         update_movement();
     }
 }
@@ -2358,6 +2378,13 @@ void Mob::apply_death() {
     }
 }
 
+void Mob::play_die_sound() {
+    if (!die_sound_played_) {
+        die_sound_.play();
+        die_sound_played_ = true;
+    }
+}
+
 void Mob::start_death_pose() {
     death_falling_ = false;
     death_fall_time_ = 0;
@@ -2374,7 +2401,7 @@ void Mob::start_death_pose() {
         animations_.at(Stance::DIE).reset(1);
     }
 
-    die_sound_.play();
+    play_die_sound();
     dying_ = true;
 }
 
@@ -2517,6 +2544,17 @@ Rectangle<int16_t> Mob::get_world_range(const Rectangle<int16_t> &local,
                               static_cast<int16_t>(world_right),
                               static_cast<int16_t>(pos.y() + top),
                               static_cast<int16_t>(pos.y() + bottom));
+}
+
+Point<int16_t> Mob::get_attack_target_point(const MobSpecialAttack &attack) const {
+    const Rectangle<int16_t> local = attack.has_range()
+        ? attack.get_range()
+        : Rectangle<int16_t>(-120, 120, -120, 20);
+    const Rectangle<int16_t> world = get_world_range(local, flip_);
+    const int32_t x = flip_ ? world.right() : world.left();
+    const int32_t y = (world.top() + world.bottom()) / 2;
+
+    return { static_cast<int16_t>(x), static_cast<int16_t>(y) };
 }
 
 void Mob::update_active_action(bool aniend) {
@@ -2795,10 +2833,12 @@ bool Mob::start_active_attack(int32_t attack_id, const MobSpecialAttack &attack)
     active_elapsed_ms_ = 0;
     active_impact_ms_ = impact_time;
     active_duration_ms_ = duration_time;
-    active_impact_done_ = false;
     active_id_ = attack_id;
     active_level_ = attack.get_level();
     active_magic_ = attack.is_magic();
+    // A projectile attack's damage lands on contact in MobCombat; its impact timer is the WZ
+    // `attackAfter` release frame, where the ball leaves the mouth and starts flying.
+    active_impact_done_ = false;
 
     mp_ = std::max(0, mp_ - attack.get_con_mp());
 
@@ -2812,24 +2852,7 @@ bool Mob::start_active_attack(int32_t attack_id, const MobSpecialAttack &attack)
     return true;
 }
 
-void Mob::apply_active_attack_impact() {
-    if (active_action_ != ActiveAction::ATTACK || active_impact_done_) {
-        return;
-    }
-    active_impact_done_ = true;
-
-    if (!is_alive() || dying_ || dead_ || !control_ || !aggro_) {
-        return;
-    }
-
-    Player &player = Stage::get().get_player();
-    if (player.is_invincible()) {
-        return;
-    }
-    if (!active_range_.overlaps(player.get_hurt_bounds())) {
-        return;
-    }
-
+MobAttack Mob::build_active_attack() const {
     MobAttack attack(active_damage_,
                      get_position(),
                      id_,
@@ -2842,9 +2865,40 @@ void Mob::apply_active_attack_impact() {
     attack.watk = active_damage_;
     attack.matk = active_magic_ ? active_damage_ : 0;
     attack.index = static_cast<int8_t>(active_id_ - 1);
+    return attack;
+}
 
+void Mob::apply_active_attack_impact() {
+    if (active_action_ != ActiveAction::ATTACK || active_impact_done_) {
+        return;
+    }
+    active_impact_done_ = true;
+
+    if (!is_alive() || dying_ || dead_ || !control_ || !aggro_) {
+        return;
+    }
+
+    const MobSpecialAttack &special = get_move(active_id_);
+    if (special.has_ball()) {
+        // The ball leaves at the release frame and hits on contact in MobCombat; a player who
+        // stepped out of the range during the charge is simply missed, not skipped firing.
+        const MobAttack attack = build_active_attack();
+        Stage::get().get_mob_combat().show_attack_projectile(*this, special, &attack);
+        return;
+    }
+
+    Player &player = Stage::get().get_player();
+    if (player.is_invincible()) {
+        return;
+    }
+    if (!active_range_.overlaps(player.get_hurt_bounds())) {
+        return;
+    }
+
+    MobAttack attack = build_active_attack();
     MobAttackResult result = player.damage(attack);
     TakeDamagePacket(result, static_cast<int8_t>(result.index)).dispatch();
+    special.get_char_dam_sound().play();
 }
 
 void Mob::finish_active_action() {

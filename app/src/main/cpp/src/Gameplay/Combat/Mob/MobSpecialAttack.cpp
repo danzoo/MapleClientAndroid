@@ -94,6 +94,30 @@ MobSpecialAttack::MobSpecialAttack(int32_t mob_id, int32_t move_id) :
         }
     }
 
+    img::node ball = src["ball"];
+    if (ball.size() > 0) {
+        ball_ = Animation(ball);
+        has_ball_ = true;
+        bullet_speed_ = static_cast<int32_t>(src["bulletSpeed"].get_integer(0));
+    }
+
+    img::node ball_start = src["ballStart"];
+    if (ball_start) {
+        ball_start_ = Point<int16_t>(static_cast<int16_t>(ball_start.x()),
+                                     static_cast<int16_t>(ball_start.y()));
+        has_ball_start_ = true;
+    }
+
+    img::node hit = src["hit"];
+    if (hit.size() > 0) {
+        hit_ = Animation(hit);
+        has_hit_ = true;
+    }
+
+    img::node soundsrc = img::wz::sound["Mob.img"][strid];
+    use_sound_ = soundsrc["Attack" + std::to_string(move_id_)];
+    char_dam_sound_ = soundsrc["CharDam" + std::to_string(move_id_)];
+
     // sound_ = std::make_unique<SingleSkillSound>(strid);
 
     bool has_multi_effect = src["effect0"].size() > 0;
@@ -117,7 +141,7 @@ MobSpecialAttack::MobSpecialAttack(int32_t mob_id, int32_t move_id) :
 
 void MobSpecialAttack::apply_useeffects(Mob &mob) const {
     use_effect_->apply(mob);
-    // sound_->play_use();
+    use_sound_.play();
 }
 
 void MobSpecialAttack::apply_hiteffects(Mob &mob) const {

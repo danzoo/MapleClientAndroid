@@ -15,9 +15,13 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <list>
 #include <memory>
 
+#include "../../../Audio/Audio.h"
 #include "../../../Character/Player.h"
+#include "../../../Graphics/Animation.h"
+#include "../../../Template/Interpolated.h"
 #include "../../../Template/TimedQueue.h"
 #include "../../MapleMap/MapChars.h"
 #include "../../MapleMap/MapMobs.h"
@@ -36,6 +40,18 @@ public:
     // Poll attacks, damage effects, etc.
     void update();
 
+    // Clear field-local effects on map changes.
+    void clear();
+
+    // Launch the projectile of an attack whose WZ info carries a `ball` sprite. Called on the
+    // attack's release frame; the straight trajectory is fixed at launch and flight duration
+    // comes from the distance and the WZ bulletSpeed. When `damage` is non-null the shot belongs
+    // to the mob controller: it aims at the player's launch position and only deals damage on
+    // contact. Remote replays aim along the mob's facing at the far edge of the attack range.
+    void show_attack_projectile(Mob &mob,
+                                const MobSpecialAttack &attack,
+                                const MobAttack *damage);
+
     // Make the mob use a special move
     void use_move(int oid, int move_id, int skill_id, uint8_t level);
 
@@ -51,6 +67,33 @@ public:
     void use_some_attack(int oid);
 
 private:
+    struct Projectile {
+        Animation ball;
+        Animation hit;
+        Point<int16_t> start;
+        Point<int16_t> target;
+        int32_t flight_ms = 1;
+        int32_t elapsed_ms = 0;
+        bool faces_right = false;
+        float angle = 0.0f;
+        bool landed = false;
+        bool has_hit = false;
+        bool damages_player = false;
+        MobAttack damage;
+        Sound char_dam_sound;
+        Linear<float> progress;
+    };
+
+    struct PendingShot {
+        int32_t mob_oid = 0;
+        int32_t attack_id = 0;
+        int32_t delay_ms = 0;
+    };
+
+    Point<int16_t> player_target() const;
+
+    Rectangle<int16_t> player_hit_bounds() const;
+
     struct DamageEffect {
         AttackUser user;
         DamageNumber number;
@@ -109,6 +152,8 @@ private:
     TimedQueue<AttackResult> attack_results_;
     TimedQueue<DamageEffect> damage_effects_;
 
+    std::list<Projectile> projectiles_;
+    std::list<PendingShot> pending_shots_;
     std::list<DamageNumber> damage_numbers_;
 };
 }  // namespace ms

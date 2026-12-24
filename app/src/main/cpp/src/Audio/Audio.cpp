@@ -186,6 +186,7 @@ Error Sound::init() {
     add_sound(Sound::Name::DRAG_END, uisrc["DragEnd"]);
     add_sound(Sound::Name::WORLD_MAP_OPEN, uisrc["WorldmapOpen"]);
     add_sound(Sound::Name::WORLD_MAP_CLOSE, uisrc["WorldmapClose"]);
+    add_sound(Sound::Name::MONSTER_COLLECTED, uisrc["MonsterCollected"]);
 
     img::node gamesrc = img::wz::sound["Game.img"];
 
@@ -288,6 +289,13 @@ size_t Sound::add_sound(const img::node &src) {
     }
 
     const size_t id = ad.id();
+
+    // Spawning a mob builds fresh Sound handles for its hurt/death/attack entries; the mapped
+    // archive keeps each node's address stable, so one loaded BASS sample serves every instance.
+    if (samples_.count(id)) {
+        return id;
+    }
+
     const std::uint32_t fmt_len = blob[guid_len];
     const std::uint32_t payload = guid_len + 1 + fmt_len;
 

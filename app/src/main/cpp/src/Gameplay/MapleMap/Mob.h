@@ -314,6 +314,12 @@ public:
 
     void set_flip(bool flip) { flip_ = flip; }
 
+    bool is_flipped() const { return flip_; }
+
+    // World-space point at the far end of a special attack's hit range on the side the mob
+    // faces, used as the impact point for attacks with no player target on this client.
+    Point<int16_t> get_attack_target_point(const MobSpecialAttack &attack) const;
+
 private:
     // True while a fire skill's burn (the poison status it applies) is ticking on this mob.
     bool is_burning() const;
@@ -335,12 +341,16 @@ private:
     // Set the stance by enum value.
     void set_stance(Stance newstance);
 
-    // Start the death sequence. The DIE pose and sound start as soon as the kill is accepted;
-    // a ground mob that was airborne keeps falling while that animation plays.
+    // Start the death sequence. The DIE pose starts as soon as the kill is accepted; a ground mob
+    // that was airborne keeps falling while that animation plays.
     void apply_death();
 
-    // Switch to the DIE pose and play the death sound.
+    // Switch to the DIE pose and play the death sound if it has not started yet.
     void start_death_pose();
+
+    // Start the death sound once. It is triggered by the fatal blow (with the flinch) so it runs
+    // with the whole death sequence instead of trailing the flinch wait before DIE begins.
+    void play_die_sound();
 
     // Add the WZ stun-ring animation to the recurring overlay.
     void start_stun_effect();
@@ -402,6 +412,7 @@ private:
     bool try_start_active_attack();
     void start_active_skill(const SkillEntry &entry, const MobSkill &skill);
     bool start_active_attack(int32_t attack_id, const MobSpecialAttack &attack);
+    MobAttack build_active_attack() const;
     void apply_active_attack_impact();
     void finish_active_action();
     void cancel_active_action();
@@ -527,6 +538,7 @@ private:
     // copy exists for a hand-off straight from hit1 to die1; this client holds the flinch out
     // first, so playing the copy again would show the same pose twice.
     bool die_starts_with_hit_ = false;
+    bool die_sound_played_ = false;
 
     EffectLayer effects_;
     Text name_label_;

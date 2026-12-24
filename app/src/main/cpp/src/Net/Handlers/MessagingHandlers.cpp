@@ -18,6 +18,7 @@
 #include <array>
 #include <vector>
 
+#include "../../Audio/Audio.h"
 #include "../../Character/CharStats.h"
 #include "../../Character/Player.h"
 #include "../../Data/ItemData.h"
@@ -775,7 +776,9 @@ void ScrollResultHandler::handle(InPacket &recv) const {
     Stage::get().show_character_effect(cid, effect);
 
     if (Stage::get().is_player(cid)) {
-        NativeChat::display_message(message, NativeChat::LineType::RED);
+        NativeChat::display_message(
+            message,
+            success ? NativeChat::LineType::GREEN : NativeChat::LineType::RED);
 
         UI::get().enable();
     }
@@ -812,6 +815,7 @@ void ShowItemGainInChatHandler::handle(InPacket &recv) const {
     } else if (mode1 == 13)  // card effect
     {
         Stage::get().get_player().show_effect_id(CharEffect::Id::MONSTER_CARD);
+        Sound(Sound::Name::MONSTER_COLLECTED).play();
     } else if (mode1 == 18)  // intro effect
     {
         recv.read_string();  // path

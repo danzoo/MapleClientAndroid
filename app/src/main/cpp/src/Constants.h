@@ -281,6 +281,10 @@ constexpr int16_t MOB_ACTIVE_ACTION_RECOVERY_MS = 500;
 // Target distance changes the flight duration, not the speed.
 constexpr double BULLET_SPEED = 750.0;
 
+// Mob attackN/info/bulletSpeed, same px/s unit. Only some ball attacks carry the key; the rest
+// use the most common archive value.
+constexpr double MOB_BULLET_SPEED_DEFAULT = 140.0;
+
 // A throwing star leaves the claw on a lob instead of the flat line an arrow draws: the path
 // bows this far off the straight muzzle-to-victim line at mid-flight, upward for even stars and
 // downward for odd ones, and the bow widens by the step for every second star. That is what

@@ -43,6 +43,7 @@ public:
         DRAG_END,
         WORLD_MAP_OPEN,
         WORLD_MAP_CLOSE,
+        MONSTER_COLLECTED,
 
         /// Login
         GAME_START,
