@@ -49,6 +49,24 @@ class PetExceptionListHandler : public PacketHandler {
     void handle(InPacket &recv) const override;
 };
 
+// Show a pet chat balloon.
+// Opcode: PET_CHAT(171)
+class PetChatHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+// Update the lead pet's name.
+// Opcode: PET_NAMECHANGE(172)
+class PetNameChangeHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+// Show pet food/command feedback.
+// Opcode: PET_COMMAND(174)
+class PetCommandResponseHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
 // Move a character
 // Opcode: CHAR_MOVED(185)
 class CharMovedHandler : public PacketHandler {

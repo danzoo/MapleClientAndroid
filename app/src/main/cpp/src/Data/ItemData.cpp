@@ -39,12 +39,21 @@ ItemData::ItemData(int32_t id) : item_id_(id) {
     int32_t prefix = get_prefix(item_id_);
 
     switch (prefix) {
-        case 1:
+        case 1: {
+            const int32_t item_prefix = get_item_prefix(item_id_);
+            if (item_prefix >= 180 && item_prefix <= 183) {
+                category_ = "PetEquip";
+                src = img::wz::character[category_][strid + ".img"]["info"];
+                strsrc = img::wz::string["Eqp.img"]["Eqp"][category_]
+                                       [std::to_string(item_id_)];
+                break;
+            }
             category_ = get_eqcategory(item_id_);
             src = img::wz::character[category_][strid + ".img"]["info"];
             strsrc = img::wz::string["Eqp.img"]["Eqp"][category_]
                                    [std::to_string(item_id_)];
             break;
+        }
         case 2:
             category_ = "Consume";
             src = img::wz::item["Consume"][strprefix + ".img"][strid]["info"];
@@ -61,9 +70,15 @@ ItemData::ItemData(int32_t id) : item_id_(id) {
             strsrc = img::wz::string["Etc.img"]["Etc"][std::to_string(item_id_)];
             break;
         case 5:
-            category_ = "Cash";
-            src = img::wz::item["Cash"][strprefix + ".img"][strid]["info"];
-            strsrc = img::wz::string["Cash.img"][std::to_string(item_id_)];
+            if (get_item_prefix(item_id_) == 500) {
+                category_ = "Pet";
+                src = img::wz::item["Pet"][strid + ".img"]["info"];
+                strsrc = img::wz::string["Pet.img"][std::to_string(item_id_)];
+            } else {
+                category_ = "Cash";
+                src = img::wz::item["Cash"][strprefix + ".img"][strid]["info"];
+                strsrc = img::wz::string["Cash.img"][std::to_string(item_id_)];
+            }
             break;
     }
 

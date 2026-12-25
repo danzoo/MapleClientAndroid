@@ -35,12 +35,15 @@ private:
     int16_t fill_height_;
     int16_t desc_delta_;
     int16_t req_level_;
+    int16_t reqlevel_h_;
     Texture item_icon_;
 
     Text name_;
     Text desc_;
     Text qual_;
     Text reqlevel_;
+    Text petinfo_;
+    bool has_petinfo_;
     MapleFrame frame_;
     Texture cover_;
     Texture base_;

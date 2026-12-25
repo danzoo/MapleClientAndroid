@@ -38,6 +38,10 @@ SkillData::SkillData(int32_t id) {
 
     // Load icons
     icons_ = { src["icon"], src["iconDisabled"], src["iconMouseOver"] };
+    icon_level_ = src["iconLevel"].get_integer(0);
+    if (icon_level_ > 0) {
+        high_icons_ = { src["iconHigh"], src["iconHighDisabled"], src["iconHighMouseOver"] };
+    }
 
     // Load strings
     name_ = std::string(strsrc["name"]);
@@ -642,7 +646,10 @@ const std::string &SkillData::get_level_desc(int32_t level) const {
     return iter->second;
 }
 
-const Texture &SkillData::get_icon(Icon icon) const {
+const Texture &SkillData::get_icon(Icon icon, int32_t level) const {
+    if (icon_level_ > 0 && level >= icon_level_ && high_icons_[icon].is_valid()) {
+        return high_icons_[icon];
+    }
     return icons_[icon];
 }
 

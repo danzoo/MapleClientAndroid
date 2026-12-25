@@ -22,6 +22,7 @@
 #include "../../Character/Job.h"
 #include "../../Data/EquipData.h"
 #include "../../Gameplay/Stage.h"
+#include "../../Net/Packets/GameplayPackets.h"
 #include "../../Net/Packets/InventoryPackets.h"
 #include "../Components/BigButton.h"
 #include "../Components/MapleButton.h"
@@ -55,6 +56,18 @@ auto fn_scroll_equip = []<typename... T>(T && ...args) {
 };
 auto fn_drop_mesos = []<typename... T>(T && ...args) {
     DropMesosPacket(std::forward<T>(args)...).dispatch();
+};
+auto fn_spawn_pet = [](uint8_t slot, bool lead) {
+    SpawnPetPacket(slot, lead).dispatch();
+};
+auto fn_pet_food = [](int16_t slot, int32_t item_id) {
+    PetFoodPacket(slot, item_id).dispatch();
+};
+auto fn_use_cash_item = [](int16_t slot, int32_t item_id) {
+    UseCashItemPacket(slot, item_id).dispatch();
+};
+auto fn_pet_name_change = [](int16_t slot, int32_t item_id, std::string name) {
+    PetNameChangePacket(slot, item_id, name).dispatch();
 };
 
 // Throwing a piece out is asked for in two places: an icon dragged onto the map, and the control on
@@ -424,7 +437,33 @@ void UIItemInventory::doubleclick(Point<int16_t> cursorpos) {
                         Sound(Sound::Name::DRAG_END).play();
                     }
                     break;
-                case InventoryType::Id::USE: fn_use_item(slot, item_id); break;
+                case InventoryType::Id::USE:
+                    if (Inventory::is_selectable_projectile(item_id)) {
+                        Stage::get().get_player().select_projectile(slot, item_id);
+                    } else if (item_id / 10000 == 212) {
+                        fn_pet_food(slot, item_id);
+                    } else {
+                        fn_use_item(slot, item_id);
+                    }
+                    break;
+                case InventoryType::Id::CASH:
+                    if (item_id / 10000 == 500) {
+                        clear_tooltip();
+                        fn_spawn_pet(static_cast<uint8_t>(slot), false);
+                    } else if (item_id / 10000 == 517) {
+                        clear_tooltip();
+                        UI::get().emplace<UIEnterString>(
+                            "请输入宠物名字。",
+                            [slot, item_id](std::string name) {
+                                if (!name.empty()) {
+                                    fn_pet_name_change(slot, item_id, name);
+                                }
+                            });
+                    } else if (item_id / 10000 == 524) {
+                        clear_tooltip();
+                        fn_use_cash_item(slot, item_id);
+                    }
+                    break;
                 case InventoryType::Id::SETUP:
                     // Chairs live on the setup tab. The server only broadcasts the sit to the
                     // *other* players, so the local player has to drop into the sit pose here too.
@@ -751,15 +790,59 @@ void UIItemInventory::show_item(int16_t slot) {
             }
         });
     } else if (tab == InventoryType::Id::USE) {
-        // Consumables are used straight from the preview, the same path a double-tap on the slot
-        // takes. Unlike wearing an equip the piece may still have another use left, so the preview
-        // stays put and the server's removal of the last one takes it down.
-        UI::get().add_tooltip_action("使用", [this, slot] {
-            if (int32_t use_id =
-                    inventory_.get_item_id(InventoryType::Id::USE, slot)) {
-                fn_use_item(slot, use_id);
-            }
-        });
+        // Projectiles can only be made current while the matching weapon is worn; other
+        // consumables keep the plain use path. Wearing an equip may still change, so the weapon is
+        // read when the preview opens rather than cached.
+        const bool selectable_projectile =
+            Inventory::is_selectable_projectile(item_id);
+        const bool projectile_matches =
+            !selectable_projectile
+            || (Inventory::projectile_matches_weapon(
+                    item_id, Stage::get().get_player().get_weapontype())
+                && Inventory::projectile_usable_at_level(
+                    item_id, Stage::get().get_player().get_level()));
+
+        if (projectile_matches) {
+            // Consumables are used straight from the preview, the same path a double-tap on the
+            // slot takes. Unlike wearing an equip the piece may still have another use left, so
+            // the preview stays put and the server's removal of the last one takes it down.
+            UI::get().add_tooltip_action("使用", [this, slot, selectable_projectile] {
+                if (int32_t use_id =
+                        inventory_.get_item_id(InventoryType::Id::USE, slot)) {
+                    if (selectable_projectile) {
+                        Stage::get().get_player().select_projectile(slot, use_id);
+                    } else if (use_id / 10000 == 212) {
+                        fn_pet_food(slot, use_id);
+                    } else {
+                        fn_use_item(slot, use_id);
+                    }
+                }
+            });
+        }
+    } else if (tab == InventoryType::Id::CASH) {
+        switch (item_id / 10000) {
+            case 500:
+                UI::get().add_tooltip_action("召唤/召回", [slot] {
+                    fn_spawn_pet(static_cast<uint8_t>(slot), false);
+                });
+                break;
+            case 517:
+                UI::get().add_tooltip_action("改名", [slot, item_id] {
+                    UI::get().emplace<UIEnterString>(
+                        "请输入宠物名字。",
+                        [slot, item_id](std::string name) {
+                            if (!name.empty()) {
+                                fn_pet_name_change(slot, item_id, name);
+                            }
+                        });
+                });
+                break;
+            case 524:
+                UI::get().add_tooltip_action("使用", [slot, item_id] {
+                    fn_use_cash_item(slot, item_id);
+                });
+                break;
+        }
     }
 
     // Resting the finger on 丢掉 keeps spending one piece of the stack until it is emptied or the
@@ -979,8 +1062,18 @@ void UIItemInventory::ItemIcon::drop_on_stage() const {
 
 void UIItemInventory::ItemIcon::drop_on_equips(EquipSlot::Id eqslot) const {
     switch (source_tab_) {
-        case InventoryType::Id::EQUIP:
-            if (eqsource_ == eqslot) {
+        case InventoryType::Id::EQUIP: {
+            const bool pet_slot =
+                eqsource_ >= EquipSlot::Id::PET_EQUIP1
+                && eqsource_ <= EquipSlot::Id::PET_EQUIP3;
+            const bool same_slot = eqsource_ == eqslot;
+            const bool free_pet_slot =
+                pet_slot && eqslot >= EquipSlot::Id::PET_EQUIP1
+                && eqslot <= EquipSlot::Id::PET_EQUIP3
+                && !parent_.inventory_.get_item_id(InventoryType::Id::EQUIPPED,
+                                                   eqslot);
+
+            if (same_slot || free_pet_slot) {
                 if (parent_.can_wear_equip(source_)) {
                     fn_equip_item(source_, eqslot);
                 }
@@ -989,6 +1082,7 @@ void UIItemInventory::ItemIcon::drop_on_equips(EquipSlot::Id eqslot) const {
             Sound(Sound::Name::DRAG_END).play();
 
             break;
+        }
         case InventoryType::Id::USE: fn_scroll_equip(source_, eqslot); break;
         // Scrolls live in the dedicated SCROLL tab now; dragging one onto an equipment slot
         // applies it (the server reads the scroll from the SCROLL inventory).

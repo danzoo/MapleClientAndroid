@@ -97,6 +97,81 @@ public:
     }
 };
 
+// Opcode: SPAWN_PET(98)
+class SpawnPetPacket : public OutPacket {
+public:
+    SpawnPetPacket(uint8_t slot, bool lead) :
+        OutPacket(OutPacket::Opcode::SPAWN_PET) {
+        skip(4);
+        write_byte(static_cast<int8_t>(slot));
+        write_byte(0);
+        write_byte(lead ? 1 : 0);
+    }
+};
+
+// Opcode: PET_FOOD(76)
+class PetFoodPacket : public OutPacket {
+public:
+    PetFoodPacket(int16_t position, int32_t itemid) :
+        OutPacket(OutPacket::Opcode::PET_FOOD) {
+        write_time();
+        write_short(position);
+        write_int(itemid);
+    }
+};
+
+// Opcode: PET_CHAT(168)
+class PetChatPacket : public OutPacket {
+public:
+    PetChatPacket(int32_t petid, uint8_t act, const std::string &text) :
+        OutPacket(OutPacket::Opcode::PET_CHAT) {
+        write_int(petid);
+        write_int(0);
+        write_byte(0);
+        write_byte(static_cast<int8_t>(act));
+        write_string(text);
+    }
+};
+
+// Opcode: PET_COMMAND(169)
+class PetCommandPacket : public OutPacket {
+public:
+    PetCommandPacket(int32_t petid, uint8_t command) :
+        OutPacket(OutPacket::Opcode::PET_COMMAND) {
+        write_int(petid);
+        write_int(0);
+        write_byte(0);
+        write_byte(static_cast<int8_t>(command));
+    }
+};
+
+// Opcode: PET_AUTO_POT(171)
+class PetAutoPotPacket : public OutPacket {
+public:
+    PetAutoPotPacket(int16_t slot, int32_t itemid) :
+        OutPacket(OutPacket::Opcode::PET_AUTO_POT) {
+        skip(1);
+        write_long(0);
+        write_int(0);
+        write_short(slot);
+        write_int(itemid);
+    }
+};
+
+// Opcode: PET_EXCLUDE_ITEMS(172)
+class PetExcludeItemsPacket : public OutPacket {
+public:
+    PetExcludeItemsPacket(int32_t petid, const std::vector<int32_t> &items) :
+        OutPacket(OutPacket::Opcode::PET_EXCLUDE_ITEMS) {
+        write_int(petid);
+        write_int(0);
+        write_byte(static_cast<int8_t>(items.size()));
+        for (int32_t itemid : items) {
+            write_int(itemid);
+        }
+    }
+};
+
 // Opcode: PARTY_OPERATION(124)
 class PartyOperationPacket : public OutPacket {
 public:

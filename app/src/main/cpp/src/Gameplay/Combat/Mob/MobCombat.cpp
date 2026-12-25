@@ -332,14 +332,14 @@ void MobCombat::use_move(int oid, int move_id, int skill_id, uint8_t level) {
 
 void MobCombat::apply_move(const MobSkill &move, Mob &mob) {
     mob.use_skill(move);
-    move.apply_useeffects(mob);
+    mob.play_skill_use(move);
     // The controller owns the damage and status application; remote clients only replay the
     // action broadcast by the server.
 }
 
 void MobCombat::apply_move(const MobSpecialAttack &move, Mob &mob) {
     mob.use_attack(move);
-    move.apply_useeffects(mob);
+    mob.play_attack_use(move);
 
     if (!move.has_ball()) {
         return;

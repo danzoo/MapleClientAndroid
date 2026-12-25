@@ -21,27 +21,32 @@ namespace ms {
 void QuestLog::add_started(int16_t qid, const std::string &quest_data) {
     started_[qid] = quest_data;
     completed_.erase(qid);
+    revision_++;
 }
 
 void QuestLog::add_in_progress(int16_t qid,
                                int16_t qidl,
                                const std::string &quest_data) {
     in_progress_[qid] = make_pair(qidl, quest_data);
+    revision_++;
 }
 
 void QuestLog::add_completed(int16_t qid, int64_t time) {
     started_.erase(qid);
     in_progress_.erase(qid);
     completed_[qid] = time;
+    revision_++;
 }
 
 void QuestLog::remove_started(int16_t qid) {
     started_.erase(qid);
     in_progress_.erase(qid);
+    revision_++;
 }
 
 void QuestLog::remove_completed(int16_t qid) {
     completed_.erase(qid);
+    revision_++;
 }
 
 bool QuestLog::is_started(int16_t qid) const {

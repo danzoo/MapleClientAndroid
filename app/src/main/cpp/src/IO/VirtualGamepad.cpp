@@ -30,7 +30,6 @@
 #include "../Configuration.h"
 #include "../Constants.h"
 #include "../Gameplay/Stage.h"
-#include "../Graphics/GraphicsGL.h"
 #include "../Graphics/VectorPainter.h"
 #include "../Net/PacketProcessor.h"
 #include "../Net/Packets/PlayerPackets.h"
@@ -154,6 +153,9 @@ namespace ms {
         constexpr float kPopupHeight = 150.0f;
         constexpr float kMinOpacity = 0.2f;
         constexpr float kDefaultClockOpacity = 0.5f;
+        constexpr float kSliderBarWidth = 120.0f;
+        constexpr float kSliderBarHeight = 38.0f;
+        constexpr float kSliderBarGap = 6.0f;
 
         struct ButtonLayout {
             int16_t x;
@@ -309,12 +311,7 @@ namespace ms {
                 return;
             }
 
-            GraphicsGL::get().draw_rectangle(
-                static_cast<int16_t>(std::lround(left)),
-                static_cast<int16_t>(std::lround(top)),
-                static_cast<int16_t>(std::lround(right - left)),
-                static_cast<int16_t>(std::lround(bottom - top)),
-                color.r(), color.g(), color.b(), color.a());
+            VectorPainter::rect(left, top, right, bottom, color);
         }
 
         bool inside_circle(Point<int16_t> pos, Point<int16_t> center, int32_t radius) {
@@ -536,6 +533,16 @@ namespace ms {
                                   Text::Alignment::CENTER,
                                   Color::Name::ENDEAVOUR,
                                   "时钟背景 50%");
+        bgm_volume_label_ = Text(Text::Font::A11B,
+                                 Text::Alignment::CENTER,
+                                 Color::Name::ENDEAVOUR,
+                                 "BGM 音量 50%");
+        sfx_volume_label_ = Text(Text::Font::A11B,
+                                 Text::Alignment::CENTER,
+                                 Color::Name::ENDEAVOUR,
+                                 "效果音量 50%");
+        bgm_volume_ = std::min<uint8_t>(Setting<BGMVolume>::get().load(), 100);
+        sfx_volume_ = std::min<uint8_t>(Setting<SFXVolume>::get().load(), 100);
         reset_style();
         refresh_clock();
         clock_time_slot_width_ = clock_time_.width();
@@ -543,6 +550,7 @@ namespace ms {
         load_layout(Setting<VirtualGamepadLayout>::get().load());
         load_style(Setting<VirtualGamepadStyle>::get().load());
         update_clock_alpha_text();
+        update_audio_texts();
     }
 
     void VirtualGamepad::refresh_clock() {
@@ -870,33 +878,50 @@ namespace ms {
         return p;
     }
 
-    VirtualGamepad::ClockAlphaLayout VirtualGamepad::clock_alpha_layout(
+    VirtualGamepad::EditSlidersLayout VirtualGamepad::edit_sliders_layout(
         const Geometry &g) const {
         const int16_t width = Constants::Constants::get().get_ui_viewwidth();
         const int16_t height = Constants::Constants::get().get_ui_viewheight();
-        const float bar_width = 120.0f;
-        const float bar_height = 38.0f;
         const float clock_half_h = static_cast<float>(kClockHeight) * 0.5f;
 
-        ClockAlphaLayout layout{};
-        layout.width = bar_width;
-        layout.height = bar_height;
-        layout.left = std::clamp(static_cast<float>(g.clock.x()) - bar_width * 0.5f,
-                                 4.0f,
-                                 static_cast<float>(width) - bar_width - 4.0f);
-        layout.top = static_cast<float>(g.clock.y()) + clock_half_h + 8.0f;
+        auto make_bar = [](float left, float top) {
+            SliderBar bar{};
+            bar.left = left;
+            bar.top = top;
+            bar.width = kSliderBarWidth;
+            bar.height = kSliderBarHeight;
+            bar.track_left = bar.left + 12.0f;
+            bar.track_right = bar.left + bar.width - 12.0f;
+            bar.track_top = bar.top + 22.0f;
+            bar.track_bottom = bar.top + 30.0f;
+            return bar;
+        };
 
-        if (layout.top + bar_height > static_cast<float>(height) - 4.0f) {
-            layout.top = static_cast<float>(g.clock.y()) - clock_half_h - 8.0f - bar_height;
+        float clock_top = static_cast<float>(g.clock.y()) + clock_half_h + 8.0f;
+
+        if (clock_top + kSliderBarHeight > static_cast<float>(height) - 4.0f) {
+            clock_top = static_cast<float>(g.clock.y()) - clock_half_h - 8.0f
+                        - kSliderBarHeight;
         }
 
-        layout.top = std::clamp(layout.top,
-                                4.0f,
-                                static_cast<float>(height) - bar_height - 4.0f);
-        layout.track_left = layout.left + 12.0f;
-        layout.track_right = layout.left + bar_width - 12.0f;
-        layout.track_top = layout.top + 22.0f;
-        layout.track_bottom = layout.top + 30.0f;
+        clock_top = std::clamp(
+            clock_top, 4.0f, static_cast<float>(height) - kSliderBarHeight - 4.0f);
+        const float clock_left =
+            std::clamp(static_cast<float>(g.clock.x()) - kSliderBarWidth * 0.5f,
+                       4.0f,
+                       static_cast<float>(width) - kSliderBarWidth - 4.0f);
+
+        // The volume sliders sit fixed under the edit hint header at the top centre.
+        const float hint_bottom = 10.0f + static_cast<float>(edit_hint_.height()) + 6.0f;
+        const float volume_left =
+            static_cast<float>(width) * 0.5f - kSliderBarWidth * 0.5f;
+        const float bgm_top = hint_bottom + 8.0f;
+        const float sfx_top = bgm_top + kSliderBarHeight + kSliderBarGap;
+
+        EditSlidersLayout layout{};
+        layout.clock = make_bar(clock_left, clock_top);
+        layout.bgm = make_bar(volume_left, bgm_top);
+        layout.sfx = make_bar(volume_left, sfx_top);
 
         return layout;
     }
@@ -994,13 +1019,62 @@ namespace ms {
         update_popup_texts();
     }
 
-    void VirtualGamepad::set_clock_opacity(const ClockAlphaLayout &layout, float x) {
-        const float span = layout.track_right - layout.track_left;
+    void VirtualGamepad::set_clock_opacity(const SliderBar &bar, float x) {
+        const float span = bar.track_right - bar.track_left;
         const float t = span > 0.0f
-                            ? std::clamp((x - layout.track_left) / span, 0.0f, 1.0f)
+                            ? std::clamp((x - bar.track_left) / span, 0.0f, 1.0f)
                             : 0.0f;
         opacity_[CONTROL_CLOCK] = t;
         update_clock_alpha_text();
+    }
+
+    void VirtualGamepad::set_bgm_volume(const SliderBar &bar, float x) {
+        const float span = bar.track_right - bar.track_left;
+        const float t = span > 0.0f
+                            ? std::clamp((x - bar.track_left) / span, 0.0f, 1.0f)
+                            : 0.0f;
+        const uint8_t volume =
+            static_cast<uint8_t>(std::lround(t * 100.0f));
+
+        if (volume == bgm_volume_) {
+            return;
+        }
+
+        bgm_volume_ = volume;
+        Setting<BGMVolume>::get().save(bgm_volume_);
+        Music::set_bgmvolume(bgm_volume_);
+        update_audio_texts();
+    }
+
+    void VirtualGamepad::set_sfx_volume(const SliderBar &bar, float x) {
+        const float span = bar.track_right - bar.track_left;
+        const float t = span > 0.0f
+                            ? std::clamp((x - bar.track_left) / span, 0.0f, 1.0f)
+                            : 0.0f;
+        const uint8_t volume =
+            static_cast<uint8_t>(std::lround(t * 100.0f));
+
+        if (volume == sfx_volume_) {
+            return;
+        }
+
+        sfx_volume_ = volume;
+        Setting<SFXVolume>::get().save(sfx_volume_);
+        Sound::set_sfxvolume(sfx_volume_);
+        update_audio_texts();
+    }
+
+    void VirtualGamepad::update_audio_texts() {
+        bgm_volume_label_.change_text(
+            "BGM 音量 " + std::to_string(bgm_volume_) + "%");
+        sfx_volume_label_.change_text(
+            "效果音量 " + std::to_string(sfx_volume_) + "%");
+    }
+
+    void VirtualGamepad::save_audio_settings() const {
+        Setting<BGMVolume>::get().save(bgm_volume_);
+        Setting<SFXVolume>::get().save(sfx_volume_);
+        Configuration::get().save();
     }
 
     void VirtualGamepad::update_clock_alpha_text() {
@@ -1541,6 +1615,12 @@ namespace ms {
             const Text::VerticalInk clock_alpha_ink = clock_alpha_label_.ink_vertical();
             clock_alpha_offset_ =
                 static_cast<int16_t>(-(clock_alpha_ink.top + clock_alpha_ink.bottom) / 2);
+            const Text::VerticalInk bgm_volume_ink = bgm_volume_label_.ink_vertical();
+            bgm_volume_offset_ =
+                static_cast<int16_t>(-(bgm_volume_ink.top + bgm_volume_ink.bottom) / 2);
+            const Text::VerticalInk sfx_volume_ink = sfx_volume_label_.ink_vertical();
+            sfx_volume_offset_ =
+                static_cast<int16_t>(-(sfx_volume_ink.top + sfx_volume_ink.bottom) / 2);
             label_offsets_ready_ = true;
         }
 
@@ -1759,46 +1839,58 @@ namespace ms {
         }
 
         if (editing_) {
-            const ClockAlphaLayout c = clock_alpha_layout(g);
+            const EditSlidersLayout s = edit_sliders_layout(g);
 
-            fill_rect(c.left - 1.2f,
-                      c.top - 1.2f,
-                      c.left + c.width + 1.2f,
-                      c.top + c.height + 1.2f,
-                      kRim);
-            fill_rect(c.left,
-                      c.top,
-                      c.left + c.width,
-                      c.top + c.height,
-                      kFace);
+            auto draw_bar = [](const SliderBar &bar, float t) {
+                fill_rect(bar.left - 1.2f,
+                          bar.top - 1.2f,
+                          bar.left + bar.width + 1.2f,
+                          bar.top + bar.height + 1.2f,
+                          kRim);
+                fill_rect(bar.left,
+                          bar.top,
+                          bar.left + bar.width,
+                          bar.top + bar.height,
+                          kFace);
+                fill_rect(bar.track_left - 1.0f,
+                          bar.track_top - 1.0f,
+                          bar.track_right + 1.0f,
+                          bar.track_bottom + 1.0f,
+                          kRim);
+                fill_rect(bar.track_left,
+                          bar.track_top,
+                          bar.track_right,
+                          bar.track_bottom,
+                          kTrack);
 
-            clock_alpha_label_.draw(Point<int16_t>(
-                static_cast<int16_t>(c.left + c.width * 0.5f),
-                static_cast<int16_t>(c.top + 12.0f + clock_alpha_offset_)));
+                const float knob_x =
+                    bar.track_left + std::clamp(t, 0.0f, 1.0f)
+                                         * (bar.track_right - bar.track_left);
+                const float mid_y = (bar.track_top + bar.track_bottom) * 0.5f;
 
-            fill_rect(c.track_left - 1.0f,
-                      c.track_top - 1.0f,
-                      c.track_right + 1.0f,
-                      c.track_bottom + 1.0f,
-                      kRim);
-            fill_rect(c.track_left,
-                      c.track_top,
-                      c.track_right,
-                      c.track_bottom,
-                      kTrack);
+                if (knob_x > bar.track_left) {
+                    fill_rect(bar.track_left, bar.track_top, knob_x, bar.track_bottom, kSky);
+                }
 
-            const float knob_x =
-                c.track_left
-                + std::clamp(opacity_[CONTROL_CLOCK], 0.0f, 1.0f)
-                      * (c.track_right - c.track_left);
-            const float mid_y = (c.track_top + c.track_bottom) * 0.5f;
+                fill_rect(knob_x - 4.2f, mid_y - 7.2f, knob_x + 4.2f, mid_y + 7.2f, kRim);
+                fill_rect(knob_x - 3.0f, mid_y - 6.0f, knob_x + 3.0f, mid_y + 6.0f, kFace);
+            };
+            auto draw_label = [](const Text &label,
+                                 const SliderBar &bar,
+                                 int16_t offset) {
+                label.draw(Point<int16_t>(
+                    static_cast<int16_t>(bar.left + bar.width * 0.5f),
+                    static_cast<int16_t>(bar.top + 12.0f + offset)));
+            };
 
-            if (knob_x > c.track_left) {
-                fill_rect(c.track_left, c.track_top, knob_x, c.track_bottom, kSky);
-            }
+            draw_bar(s.clock, opacity_[CONTROL_CLOCK]);
+            draw_label(clock_alpha_label_, s.clock, clock_alpha_offset_);
 
-            fill_rect(knob_x - 4.2f, mid_y - 7.2f, knob_x + 4.2f, mid_y + 7.2f, kRim);
-            fill_rect(knob_x - 3.0f, mid_y - 6.0f, knob_x + 3.0f, mid_y + 6.0f, kFace);
+            draw_bar(s.bgm, static_cast<float>(bgm_volume_) / 100.0f);
+            draw_label(bgm_volume_label_, s.bgm, bgm_volume_offset_);
+
+            draw_bar(s.sfx, static_cast<float>(sfx_volume_) / 100.0f);
+            draw_label(sfx_volume_label_, s.sfx, sfx_volume_offset_);
         }
 
         if (editing_ && is_stick_dir_popup(popup_control_)) {
@@ -1985,8 +2077,16 @@ namespace ms {
                         }
                     } else if (touch.kind == TouchKind::CLOCK_SLIDER && editing_
                                && in_game()) {
-                        const ClockAlphaLayout c = clock_alpha_layout(geometry());
-                        set_clock_opacity(c, static_cast<float>(position.x()));
+                        const EditSlidersLayout s = edit_sliders_layout(geometry());
+                        set_clock_opacity(s.clock, static_cast<float>(position.x()));
+                    } else if (touch.kind == TouchKind::BGM_SLIDER && editing_
+                               && in_game()) {
+                        const EditSlidersLayout s = edit_sliders_layout(geometry());
+                        set_bgm_volume(s.bgm, static_cast<float>(position.x()));
+                    } else if (touch.kind == TouchKind::SFX_SLIDER && editing_
+                               && in_game()) {
+                        const EditSlidersLayout s = edit_sliders_layout(geometry());
+                        set_sfx_volume(s.sfx, static_cast<float>(position.x()));
                     } else if (touch.kind == TouchKind::CLOCK && in_game()) {
                         const int dx = position.x() - touch.origin_x;
                         const int dy = position.y() - touch.origin_y;
@@ -2108,14 +2208,30 @@ namespace ms {
         }
 
         if (editing_) {
-            const ClockAlphaLayout c = clock_alpha_layout(g);
+            const EditSlidersLayout s = edit_sliders_layout(g);
             const float px = static_cast<float>(position.x());
             const float py = static_cast<float>(position.y());
 
-            if (px >= c.left - 1.2f && px <= c.left + c.width + 1.2f
-                && py >= c.top - 1.2f && py <= c.top + c.height + 1.2f) {
+            auto hit_bar = [px, py](const SliderBar &bar) {
+                return px >= bar.left - 1.2f && px <= bar.left + bar.width + 1.2f
+                       && py >= bar.top - 1.2f && py <= bar.top + bar.height + 1.2f;
+            };
+
+            if (hit_bar(s.clock)) {
                 touches_[touch_id] = {TouchKind::CLOCK_SLIDER, 0};
-                set_clock_opacity(c, px);
+                set_clock_opacity(s.clock, px);
+                return true;
+            }
+
+            if (hit_bar(s.bgm)) {
+                touches_[touch_id] = {TouchKind::BGM_SLIDER, 0};
+                set_bgm_volume(s.bgm, px);
+                return true;
+            }
+
+            if (hit_bar(s.sfx)) {
+                touches_[touch_id] = {TouchKind::SFX_SLIDER, 0};
+                set_sfx_volume(s.sfx, px);
                 return true;
             }
         }
@@ -2518,13 +2634,16 @@ namespace ms {
                 || entry.second.kind == TouchKind::PENDING
                 || entry.second.kind == TouchKind::SLIDER
                 || entry.second.kind == TouchKind::SIZE_SLIDER
-                || entry.second.kind == TouchKind::CLOCK_SLIDER) {
+                || entry.second.kind == TouchKind::CLOCK_SLIDER
+                || entry.second.kind == TouchKind::BGM_SLIDER
+                || entry.second.kind == TouchKind::SFX_SLIDER) {
                 entry.second.kind = TouchKind::IGNORE;
             }
         }
 
         save_layout();
         save_style();
+        save_audio_settings();
     }
 
     void VirtualGamepad::move_drag(const TouchState &touch, Point<int16_t> position) {
@@ -2717,6 +2836,8 @@ namespace ms {
                 || entry.second.kind == TouchKind::SLIDER
                 || entry.second.kind == TouchKind::SIZE_SLIDER
                 || entry.second.kind == TouchKind::CLOCK_SLIDER
+                || entry.second.kind == TouchKind::BGM_SLIDER
+                || entry.second.kind == TouchKind::SFX_SLIDER
                 || entry.second.kind == TouchKind::DRAG) {
                 entry.second.kind = TouchKind::IGNORE;
             }
@@ -2734,6 +2855,10 @@ namespace ms {
             case TouchKind::SIZE_SLIDER:
             case TouchKind::CLOCK_SLIDER:
                 save_style();
+                break;
+            case TouchKind::BGM_SLIDER:
+            case TouchKind::SFX_SLIDER:
+                save_audio_settings();
                 break;
             case TouchKind::CLOCK: {
                 clock_held_ = false;

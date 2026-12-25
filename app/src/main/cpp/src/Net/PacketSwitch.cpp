@@ -404,7 +404,10 @@ enum Opcode : uint16_t {
     /// MapObject
     SPAWN_PET = 168,
     MOVE_PET = 170,
+    PET_CHAT = 171,
+    PET_NAMECHANGE = 172,
     PET_EXCEPTION_LIST = 173,
+    PET_COMMAND = 174,
     SPAWN_SPECIAL_MAPOBJECT = 175,
     REMOVE_SPECIAL_MAPOBJECT = 176,
     MOVE_SUMMON = 177,
@@ -456,6 +459,8 @@ enum Opcode : uint16_t {
     OPEN_NPC_SHOP = 305,
     CONFIRM_SHOP_TRANSACTION = 306,
     KEYMAP = 335,
+    AUTO_HP_POT = 336,
+    AUTO_MP_POT = 337,
 
     /// Player Interaction
     CHAR_INFO = 61,
@@ -522,7 +527,10 @@ PacketSwitch::PacketSwitch() {
     emplace<REMOVE_CHAR, RemoveCharHandler>();
     emplace<SPAWN_PET, SpawnPetHandler>();
     emplace<MOVE_PET, MovePetHandler>();
+    emplace<PET_CHAT, PetChatHandler>();
+    emplace<PET_NAMECHANGE, PetNameChangeHandler>();
     emplace<PET_EXCEPTION_LIST, PetExceptionListHandler>();
+    emplace<PET_COMMAND, PetCommandResponseHandler>();
     emplace<SPAWN_NPC, SpawnNpcHandler>();
     emplace<SPAWN_NPC_C, SpawnNpcControllerHandler>();
     emplace<SET_NPC_SCRIPTABLE, SetNpcScriptableHandler>();
@@ -555,6 +563,8 @@ PacketSwitch::PacketSwitch() {
     // Player handlers
     emplace<CHANGE_CHANNEL, ChangeChannelHandler>();
     emplace<KEYMAP, KeymapHandler>();
+    emplace<AUTO_HP_POT, AutoHpPotHandler>();
+    emplace<AUTO_MP_POT, AutoMpPotHandler>();
     emplace<SKILL_MACROS, SkillMacrosHandler>();
     emplace<CHANGE_STATS, ChangeStatsHandler>();
     emplace<GIVE_BUFF, ApplyBuffHandler>();

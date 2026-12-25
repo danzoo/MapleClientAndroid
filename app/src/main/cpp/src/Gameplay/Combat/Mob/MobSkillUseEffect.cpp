@@ -18,39 +18,68 @@
 #include "../../MapleMap/Mob.h"
 
 namespace ms {
+MobUseEffectVisual::MobUseEffectVisual(const img::node &src) {
+    animation_ = src;
+    z_ = src["z"];
+}
+
+void MobUseEffectVisual::apply(Mob &mob,
+                               const std::vector<Point<int16_t>> &shifts,
+                               bool flip) const {
+    if (!animation_.is_animated() && animation_.get_total_delay() == 0) {
+        return;
+    }
+    for (const auto &shift : shifts) {
+        mob.show_effect(animation_, shift, z_, flip);
+    }
+}
+
 MobSingleUseEffect::MobSingleUseEffect(const img::node &src) :
     effect_(src["effect"]) {}
 
 void MobSingleUseEffect::apply(Mob &mob) const {
-    const auto func = [&mob](const Animation &a, int8_t b, int8_t c, bool d) {
-        mob.show_effect(a, b, c, d);
-    };
-    effect_.apply(func);
+    apply(mob, { Point<int16_t>(0, 0) }, false);
+}
+
+void MobSingleUseEffect::apply(Mob &mob,
+                               const std::vector<Point<int16_t>> &shifts,
+                               bool flip) const {
+    effect_.apply(mob, shifts, flip);
 }
 
 MobMultiUseEffect::MobMultiUseEffect(const img::node &src, bool area_warning) {
     if (area_warning) {
-        effects_.push_back(src["areaWarning"]);
+        warnings_.emplace_back(src["areaWarning"]);
     }
 
-    int8_t no = -1;
-    img::node sub = src["effect"];
-    effects_.push_back(sub);
+    effects_.emplace_back(src["effect"]);
 
-    while (sub) {
-        no++;
-        sub = src["effect" + std::to_string(no)];
-        effects_.push_back(sub[no]);
+    img::node effect0 = src["effect0"]["0"];
+    if (effect0.size() > 0) {
+        effects_.emplace_back(effect0);
     }
 }
 
 void MobMultiUseEffect::apply(Mob &mob) const {
-    const auto func = [&mob](const Animation &a, int8_t b, int8_t c, bool d) {
-        mob.show_effect(a, b, c, d);
-    };
+    const std::vector<Point<int16_t>> shift{ Point<int16_t>(0, 0) };
+    apply_warning(mob, shift, false);
+    apply(mob, shift, false);
+}
 
+void MobMultiUseEffect::apply(Mob &mob,
+                              const std::vector<Point<int16_t>> &shifts,
+                              bool flip) const {
     for (const auto &effect : effects_) {
-        effect.apply(func);
+        effect.apply(mob, shifts, flip);
+    }
+}
+
+void MobMultiUseEffect::apply_warning(
+    Mob &mob,
+    const std::vector<Point<int16_t>> &shifts,
+    bool flip) const {
+    for (const auto &warning : warnings_) {
+        warning.apply(mob, shifts, flip);
     }
 }
 }  // namespace ms

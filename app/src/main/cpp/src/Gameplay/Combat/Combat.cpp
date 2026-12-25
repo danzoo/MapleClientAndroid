@@ -58,6 +58,14 @@ uint64_t next_hit_token() {
     return token.fetch_add(1, std::memory_order_relaxed) + 1;
 }
 
+// Vertical gap between successive projectiles of one cast. 断魂箭's reworked 11+ double shot
+// leaves on a full arrow-height diagonal so the two shafts read as two separate arrows; every
+// other multi-hit shot keeps the tight ARROW_SPREAD_Y.
+int16_t projectile_spread_y(int32_t skill) {
+    return skill == SkillId::ARROW_BLOW ? Constants::ARROW_BLOW_SPREAD_Y
+                                        : Constants::ARROW_SPREAD_Y;
+}
+
 // Extra real-time delay inserted between the successive projectiles of one cast. The first
 // projectile keeps the afterimage's release frame; every later one moves back by this much,
 // which is what sets the front/back spacing of Double Throw's two stars in flight.
@@ -3344,7 +3352,7 @@ void Combat::extract_effects(const Char &user,
 
                     int16_t yoff = static_cast<int16_t>(
                         (static_cast<int32_t>(i) * 2 - static_cast<int32_t>(n) + 1)
-                        * Constants::ARROW_SPREAD_Y / 2);
+                        * projectile_spread_y(result.skill) / 2);
                     // Each star of the cast gets its own bow, so the two stars of Double
                     // Throw leave on opposite arcs instead of on top of each other.
                     const Point<int16_t> start = origin + Point<int16_t>(0, yoff);
@@ -3390,7 +3398,7 @@ void Combat::extract_effects(const Char &user,
                 for (int i = 0; i < result.hitcount; i++) {
                     DamageEffect effect { attack_user, {}, 0, false, 0, 0 };
                     int16_t yoff = static_cast<int16_t>(
-                        (i * 2 - result.hitcount + 1) * Constants::ARROW_SPREAD_Y / 2);
+                        (i * 2 - result.hitcount + 1) * projectile_spread_y(result.skill) / 2);
                     // Nothing to hit, so the star bows up and then holds its apex level to the
                     // end of the strip instead of arcing back onto the launch line (there is no
                     // impact to meet). A hit-seeking star above keeps the full arc that lands it

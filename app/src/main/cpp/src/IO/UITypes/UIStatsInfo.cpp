@@ -274,12 +274,16 @@ void UIStatsInfo::update_all_stats() {
     detail_values_[DetailLabel::STATUS_RESISTANCE].change_text(
         std::to_string(static_cast<int32_t>(stats_.get_resistance())));
     // Speed and jump potions arrive as timed buffs on top of the base 100.
-    update_buffed_percent(DetailLabel::SPEED,
-                          stats_.get_total(EquipStat::Id::SPEED),
-                          stats_.get_buffdelta(EquipStat::Id::SPEED));
-    update_buffed_percent(DetailLabel::JUMP,
-                          stats_.get_total(EquipStat::Id::JUMP),
-                          stats_.get_buffdelta(EquipStat::Id::JUMP));
+    update_buffed_percent(
+        DetailLabel::SPEED,
+        stats_.get_total(EquipStat::Id::SPEED),
+        stats_.get_buffdelta(EquipStat::Id::SPEED),
+        &stats_.get_buff_contributions(EquipStat::Id::SPEED));
+    update_buffed_percent(
+        DetailLabel::JUMP,
+        stats_.get_total(EquipStat::Id::JUMP),
+        stats_.get_buffdelta(EquipStat::Id::JUMP),
+        &stats_.get_buff_contributions(EquipStat::Id::JUMP));
     // Weapon mastery comes from the equipped weapon's mastery skill; with no weapon of a matching
     // type nothing applies it and the counter stays at zero.
     detail_values_[DetailLabel::WEAPON_MASTERY].change_text(
@@ -414,27 +418,46 @@ void UIStatsInfo::update_basevstotal(MainLabel label,
     main_values_[label].change_text(stattext);
 }
 
+namespace {
+std::string format_buff_contributions(const std::vector<int32_t> &contributions,
+                                      const char *suffix = "") {
+    std::string text = "(";
+
+    for (size_t i = 0; i < contributions.size(); i++) {
+        if (i > 0) {
+            text += " ";
+        }
+
+        const int32_t value = contributions[i];
+        if (value >= 0) {
+            text += "+";
+        }
+
+        text += std::to_string(value);
+        text += suffix;
+    }
+
+    text += ")";
+    return text;
+}
+}  // namespace
+
 void UIStatsInfo::update_buffed(DetailLabel label, EquipStat::Id stat) {
     int32_t total = stats_.get_total(stat);
     int32_t delta = stats_.get_buffdelta(stat);
+    const auto &contributions = stats_.get_buff_contributions(stat);
 
     std::string stattext = std::to_string(total);
     Color::Name color = Color::Name::EMPEROR;
 
-    if (delta) {
-        stattext += " (" + std::to_string(total - delta);
+    if (!contributions.empty()) {
+        stattext += format_buff_contributions(contributions);
 
         if (delta > 0) {
-            stattext += "+" + std::to_string(delta);
-
             color = Color::Name::RED;
-        } else {
-            stattext += "-" + std::to_string(-delta);
-
+        } else if (delta < 0) {
             color = Color::Name::BLUE;
         }
-
-        stattext += ")";
     }
 
     detail_values_[label].change_text(stattext);
@@ -445,24 +468,27 @@ void UIStatsInfo::update_buffed(DetailLabel label, EquipStat::Id stat) {
 
 void UIStatsInfo::update_buffed_percent(DetailLabel label,
                                         int32_t value,
-                                        int32_t delta) {
+                                        int32_t delta,
+                                        const std::vector<int32_t> *contributions) {
     std::string stattext = std::to_string(value) + "%";
     Color::Name color = Color::Name::EMPEROR;
 
-    if (delta) {
-        stattext += " (";
+    if (contributions != nullptr && !contributions->empty()) {
+        stattext += format_buff_contributions(*contributions, "%");
 
         if (delta > 0) {
-            stattext += "+" + std::to_string(delta);
-
             color = Color::Name::RED;
-        } else {
-            stattext += "-" + std::to_string(-delta);
-
+        } else if (delta < 0) {
             color = Color::Name::BLUE;
         }
+    } else if (delta) {
+        stattext += format_buff_contributions({ delta }, "%");
 
-        stattext += "%)";
+        if (delta > 0) {
+            color = Color::Name::RED;
+        } else {
+            color = Color::Name::BLUE;
+        }
     }
 
     detail_values_[label].change_text(stattext);

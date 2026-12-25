@@ -420,7 +420,26 @@ public final class NativeChat {
             }
 
             if (followNewest) {
-                scroller.post(() -> scroller.fullScroll(View.FOCUS_DOWN));
+                scrollToNewest();
+            }
+        });
+    }
+
+    /**
+     * Scrolls the list to the newest line. The window is torn down and rebuilt when the game
+     * replaces its interface, so a scroll queued against the old view must not follow the static
+     * field, which hide() has already cleared by the time the callback runs.
+     */
+    private static void scrollToNewest() {
+        final ScrollView view = scroller;
+
+        if (view == null) {
+            return;
+        }
+
+        view.post(() -> {
+            if (view == scroller) {
+                view.fullScroll(View.FOCUS_DOWN);
             }
         });
     }
@@ -981,7 +1000,11 @@ public final class NativeChat {
 
         if ((params.flags & WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0) {
             windows.updateViewLayout(host, params);
-            host.post(() -> keyboard().showSoftInput(chatInput, InputMethodManager.SHOW_IMPLICIT));
+            host.post(() -> {
+                if (chatInput != null) {
+                    keyboard().showSoftInput(chatInput, InputMethodManager.SHOW_IMPLICIT);
+                }
+            });
             return;
         }
 
@@ -1387,6 +1410,10 @@ public final class NativeChat {
      * arrive in the same composition, so neither one of the pair has to draw again.
      */
     private static void applyShown(View view, WindowManager.LayoutParams params, boolean worn) {
+        if (view == null || params == null || windows == null) {
+            return;
+        }
+
         style(params, worn);
 
         windows.updateViewLayout(view, params);
@@ -1615,7 +1642,7 @@ public final class NativeChat {
         }
 
         if (!rowViews.isEmpty()) {
-            scroller.post(() -> scroller.fullScroll(View.FOCUS_DOWN));
+            scrollToNewest();
         }
     }
 

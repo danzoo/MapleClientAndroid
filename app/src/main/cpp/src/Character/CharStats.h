@@ -74,6 +74,8 @@ public:
 
     int32_t get_buffdelta(EquipStat::Id stat) const;
 
+    const std::vector<int32_t> &get_buff_contributions(EquipStat::Id stat) const;
+
     Rectangle<int16_t> get_range() const;
 
     void set_mapid(int32_t id);
@@ -146,6 +148,7 @@ private:
     EnumMap<MapleStat::Id, uint16_t> base_stats_;
     EnumMap<EquipStat::Id, int32_t> total_stats_;
     EnumMap<EquipStat::Id, int32_t> buff_deltas_;
+    EnumMap<EquipStat::Id, std::vector<int32_t>> buff_contributions_;
     EnumMap<EquipStat::Id, float> percentages_;
     int32_t max_damage_;
     int32_t min_damage_;

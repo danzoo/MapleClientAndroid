@@ -17,6 +17,7 @@
 
 #include <imgwz/wz.hpp>
 
+#include "../../Character/Inventory/Inventory.h"
 #include "../../Gameplay/Stage.h"
 #include "../Constants.h"
 #include "../Data/ItemData.h"
@@ -55,6 +56,8 @@ ItemTooltip::ItemTooltip() {
 
     item_id_ = 0;
     req_level_ = 0;
+    reqlevel_h_ = 0;
+    has_petinfo_ = false;
 }
 
 bool ItemTooltip::set_item(int32_t iid) {
@@ -152,8 +155,46 @@ bool ItemTooltip::set_item(int32_t iid) {
         reqlevel_ = Text();
     }
 
+    has_petinfo_ = false;
+
+    if (item_id_ / 10000 == 500) {
+        const Inventory &inventory = Stage::get().get_player().get_inventory();
+        const uint8_t slotmax = inventory.get_slotmax(InventoryType::Id::CASH);
+
+        for (int16_t slot = 1; slot <= slotmax; ++slot) {
+            if (inventory.get_item_id(InventoryType::Id::CASH, slot) != item_id_) {
+                continue;
+            }
+
+            if (auto pet = inventory.get_pet(InventoryType::Id::CASH, slot)) {
+                const Pet &p = pet->get();
+                std::string pettext =
+                    "等级：Lv. " + std::to_string(p.get_level())
+                    + "  亲密度：" + std::to_string(p.get_closeness())
+                    + "  饱食度：" + std::to_string(p.get_fullness());
+
+                if (!p.get_name().empty()) {
+                    pettext = "名字：" + p.get_name() + "\n" + pettext;
+                }
+
+                petinfo_ = Text(Text::Font::A12M,
+                                Text::Alignment::LEFT,
+                                Color::Name::WHITE,
+                                pettext,
+                                desc_w);
+                has_petinfo_ = true;
+            }
+
+            break;
+        }
+    }
+
+    reqlevel_h_ = reqlevel_h;
+    int16_t petinfo_h =
+        has_petinfo_ ? petinfo_.height() + REQLEVEL_GAP : 0;
+
     fill_height_ = 83 + name_.height();
-    desc_delta_ = desc_.height() + reqlevel_h - 80;
+    desc_delta_ = desc_.height() + reqlevel_h + petinfo_h - 80;
 
     if (desc_delta_ > 0) {
         fill_height_ += desc_delta_;
@@ -224,6 +265,13 @@ bool ItemTooltip::build(NativeTooltip::List &list, Point<int16_t> pos) const {
         list.text(reqlevel_,
                   pos + Point<int16_t>(DESC_X - ICON_X,
                                        -6 + desc_.height() + REQLEVEL_GAP));
+    }
+
+    if (has_petinfo_) {
+        const int16_t pet_y = -6 + desc_.height()
+            + (reqlevel_h_ > 0 ? reqlevel_h_ : REQLEVEL_GAP);
+        list.text(petinfo_,
+                  pos + Point<int16_t>(DESC_X - ICON_X, pet_y));
     }
 
     build_actions(list,

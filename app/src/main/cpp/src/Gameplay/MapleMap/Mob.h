@@ -316,9 +316,18 @@ public:
 
     bool is_flipped() const { return flip_; }
 
+    // True when the sprite is actually drawn mirrored, i.e. noFlip mobs never are.
+    bool is_mirrored() const { return flip_ && !no_flip_; }
+
     // World-space point at the far end of a special attack's hit range on the side the mob
     // faces, used as the impact point for attacks with no player target on this client.
     Point<int16_t> get_attack_target_point(const MobSpecialAttack &attack) const;
+
+    // Play the starting sound/warning of an attack and queue its effect for effectAfter.
+    void play_attack_use(const MobSpecialAttack &attack);
+
+    // Queue (or immediately play) a skill's use effect after its skill entry's effectAfter.
+    void play_skill_use(const MobSkill &skill);
 
 private:
     // True while a fire skill's burn (the poison status it applies) is ticking on this mob.
@@ -402,8 +411,22 @@ private:
 
     enum class ActiveAction : uint8_t { NONE, ATTACK, SKILL };
 
+    struct PendingUseEffect {
+        bool skill = false;
+        int32_t id = 0;
+        uint8_t level = 0;
+        int32_t delay_ms = 0;
+    };
+
     Rectangle<int16_t> get_world_range(const Rectangle<int16_t> &local,
                                        bool mirrored) const;
+
+    // Circle ranges, tiled type 3/4 rows and ordinary rectangles all resolve through here.
+    bool attack_overlaps(const MobSpecialAttack &attack,
+                         const Rectangle<int16_t> &target,
+                         bool mirrored) const;
+
+    void update_pending_use_effects();
 
     void update_active_action(bool aniend);
     void update_auto_aggro();
@@ -436,7 +459,7 @@ private:
     int32_t active_damage_ = 0;
     bool active_magic_ = false;
     int16_t active_recovery_ms_ = 0;
-    Rectangle<int16_t> active_range_;
+    std::vector<PendingUseEffect> pending_use_effects_;
     int32_t max_mp_ = 0;
     int32_t mp_ = 0;
     bool has_hp_percent_ = false;
@@ -531,6 +554,10 @@ private:
     // only once the body has retreated a full margin back inside the platform, so a downhill
     // push that keeps it against the same edge cannot re-arm the turn and make it jitter.
     int8_t edge_side_ = 0;
+    // True from the tick the mob's own hop leaves the ground until it lands again. The JUMP
+    // stance is left on the take-off tick, so the platform-edge drop guard needs this to keep
+    // bounding the hop in flight; a knockback or handoff clears it.
+    bool hop_airborne_ = false;
     bool can_fly_;
     bool can_hit_;
     bool is_boss_;

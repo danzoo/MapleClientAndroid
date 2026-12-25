@@ -50,9 +50,10 @@ void add_pet(InPacket &recv,
              Inventory &inventory) {
     // Read all pet stats
     bool cash = recv.read_bool();
+    int64_t uniqueid = 0;
 
     if (cash) {
-        recv.skip(8);  // unique id
+        uniqueid = recv.read_long();
     }
 
     int64_t expire = recv.read_long();
@@ -72,7 +73,8 @@ void add_pet(InPacket &recv,
                       petname,
                       petlevel,
                       closeness,
-                      fullness);
+                      fullness,
+                      uniqueid);
 }
 
 // Parse an equip from a packet

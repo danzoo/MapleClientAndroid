@@ -91,6 +91,10 @@ public:
 
     void stop();
 
+    // Freeze on the last frame until reset(). Used when an attack's WZ attackAfter outlasts its
+    // animation, so the run does not wrap back to frame 0 while the mob holds the pose.
+    void hold_last_frame();
+
     // Play the run back and forth (0,1,2,1,0,…) instead of wrapping. The archive flags this per
     // node, but idle stands are meant to breathe even where the flag is absent.
     void set_zigzag(bool on);
@@ -132,6 +136,7 @@ private:
     std::vector<Frame> frames_;
     bool animated_;
     bool zigzag_;
+    bool held_ = false;
 
     Nominal<int16_t> frame_;
     Linear<float> opacity_;

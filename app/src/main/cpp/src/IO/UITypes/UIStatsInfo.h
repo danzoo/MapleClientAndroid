@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <vector>
+
 #include "../../Character/CharStats.h"
 #include "../../Graphics/SpecialText.h"
 #include "../UIDragElement.h"
@@ -95,7 +97,10 @@ private:
 
     void update_buffed(DetailLabel label, EquipStat::Id stat);
 
-    void update_buffed_percent(DetailLabel label, int32_t value, int32_t delta);
+    void update_buffed_percent(DetailLabel label,
+                               int32_t value,
+                               int32_t delta,
+                               const std::vector<int32_t> *contributions = nullptr);
 
     void send_apup(MapleStat::Id stat) const;
 

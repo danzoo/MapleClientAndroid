@@ -26,6 +26,8 @@
 #include "MapObjects.h"
 
 namespace ms {
+class Drop;
+
 class MapDrops {
 public:
     MapDrops();
@@ -72,8 +74,18 @@ public:
     void note_magnet_start();
 
     // Filter pet equipment and ignored types before registering a request. INT32_MAX means mesos.
+    struct PetOwnership {
+        int32_t cid = 0;
+        int32_t party_id = 0;
+        bool pickup_others = false;
+    };
+
     Loot find_pet_loot(Point<int16_t> petpos, int32_t height, bool can_meso, bool can_item,
-                       const std::vector<int32_t> &excluded);
+                       const std::vector<int32_t> &excluded, const PetOwnership &owner);
+
+    // A drop a Wing Boots pet should walk toward. Does not claim the frame pickup gate.
+    Loot find_pet_target(Point<int16_t> petpos, int32_t range, bool can_meso, bool can_item,
+                         const std::vector<int32_t> &excluded, const PetOwnership &owner);
 
 private:
     using PickupClock = std::chrono::steady_clock;
@@ -81,7 +93,9 @@ private:
 
     // Manual and pet pickup share geometry, retry/type cooldowns, priority and the frame gate.
     Loot find_loot(Point<int16_t> looterpos, int32_t height, bool can_meso, bool can_item,
-                   const std::vector<int32_t> &excluded);
+                   const std::vector<int32_t> &excluded, const PetOwnership *pet = nullptr);
+
+    bool pet_eligible(const Drop &drop, const PetOwnership &owner, PickupTime now) const;
 
     // A server rejection holds back every drop of that item type (mesos are one type, key 0),
     // not just the one instance the request was sent for; other types stay pickable.

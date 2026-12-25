@@ -65,6 +65,9 @@ public:
 
         virtual void set_count(int16_t) = 0;
 
+        // The item this icon stands for, or 0 when it does not stand for one.
+        virtual int32_t item_id() const { return 0; }
+
         virtual IconType get_type() = 0;
     };
 
@@ -151,6 +154,8 @@ public:
     void set_show_count(bool show);
 
     IconType get_type();
+
+    int32_t get_item_id() const;
 
     void draw(Point<int16_t> position, float alpha = 1.0f) const;
 

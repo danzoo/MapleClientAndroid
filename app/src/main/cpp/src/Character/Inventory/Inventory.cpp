@@ -21,7 +21,12 @@
 #include "../../Data/EquipData.h"
 
 namespace ms {
-Inventory::Inventory() : running_uid_(0), meso_(0), bullet_slot_(0) {
+Inventory::Inventory() :
+    running_uid_(0),
+    meso_(0),
+    bullet_slot_(0),
+    selected_bullet_slot_(0),
+    selected_bullet_id_(0) {
     slot_maxima_[InventoryType::Id::EQUIPPED] = EquipSlot::Id::LENGTH;
 }
 
@@ -32,6 +37,8 @@ void Inventory::clear_items() {
     pets_.clear();
     total_stats_.clear();
     bullet_slot_ = 0;
+    selected_bullet_slot_ = 0;
+    selected_bullet_id_ = 0;
 }
 
 void Inventory::recalc_stats(Weapon::Type type, uint16_t level) {
@@ -57,39 +64,97 @@ void Inventory::recalc_stats(Weapon::Type type, uint16_t level) {
     }
 }
 
-int16_t Inventory::find_bulletslot(Weapon::Type type, uint16_t level) const {
-    int32_t prefix = 0;
+bool Inventory::is_selectable_projectile(int32_t item_id) {
+    const int32_t group = item_id / 1000;
+    const int32_t category = item_id / 10000;
 
-    switch (type) {
-        case Weapon::Type::BOW: prefix = 2060; break;
-        case Weapon::Type::CROSSBOW: prefix = 2061; break;
-        case Weapon::Type::CLAW: prefix = 2070; break;
-        case Weapon::Type::GUN: prefix = 2330; break;
-        default: prefix = 0; break;
+    return group == 2060 || group == 2061 || category == 207 || category == 233;
+}
+
+bool Inventory::projectile_matches_weapon(int32_t item_id, Weapon::Type weapontype) {
+    const int32_t category = item_id / 10000;
+
+    if (category == 207) {
+        return weapontype == Weapon::Type::CLAW;
     }
 
-    if (prefix) {
+    if (category == 233) {
+        return weapontype == Weapon::Type::GUN;
+    }
+
+    const int32_t group = item_id / 1000;
+
+    if (group == 2060) {
+        return weapontype == Weapon::Type::BOW;
+    }
+
+    if (group == 2061) {
+        return weapontype == Weapon::Type::CROSSBOW;
+    }
+
+    return false;
+}
+
+bool Inventory::projectile_usable_at_level(int32_t item_id, uint16_t level) {
+    return ItemData::get(item_id).get_reqlevel() <= level;
+}
+
+int16_t Inventory::find_bulletslot(Weapon::Type type, uint16_t level) const {
+    if (type != Weapon::Type::BOW && type != Weapon::Type::CROSSBOW
+        && type != Weapon::Type::CLAW && type != Weapon::Type::GUN) {
+        return 0;
+    }
+
+    auto matches_type = [&](int32_t item_id) {
+        switch (type) {
+            case Weapon::Type::BOW: return item_id / 1000 == 2060;
+            case Weapon::Type::CROSSBOW: return item_id / 1000 == 2061;
+            case Weapon::Type::CLAW: return item_id / 10000 == 207;
+            case Weapon::Type::GUN: return item_id / 10000 == 233;
+            default: return false;
+        }
+    };
+
+    auto eligible = [&](const Slot &slot) {
+        if (!slot.count || !matches_type(slot.item_id)) {
+            return false;
+        }
+
+        // Skip any projectile whose reqLevel the character has not reached: the server drops
+        // throwing stars that fail this gate and applies no damage, and the tooltip hides 使用 on
+        // every under-leveled star, arrow or bullet.
+        return projectile_usable_at_level(slot.item_id, level);
+    };
+
+    if (selected_bullet_id_) {
+        auto iter = inventories_[InventoryType::Id::USE].find(selected_bullet_slot_);
+        if (iter != inventories_[InventoryType::Id::USE].end()
+            && iter->second.item_id == selected_bullet_id_
+            && eligible(iter->second)) {
+            return iter->first;
+        }
+
+        // Sorting or dragging can move the chosen stack; follow the item id to its new slot.
         for (const auto &iter : inventories_[InventoryType::Id::USE]) {
-            const Slot &slot = iter.second;
-
-            if (slot.count && slot.item_id / 1000 == prefix) {
-                // The server drops a throwing star whose reqLevel the character has not reached
-                // (月牙镖/平衡之怒 70, 水晶飞镖 50) and then applies no damage and spends no ammo,
-                // while the client would still show the throw. Skipping it here empties the
-                // projectile slot, so the attack degenerates to a melee swing with the usual warning
-                // exactly as running out of stars does. Scoped to the claw: bow/crossbow ammo carries
-                // no server-side level gate to mirror.
-                if (type == Weapon::Type::CLAW
-                    && ItemData::get(slot.item_id).get_reqlevel() > level) {
-                    continue;
-                }
-
+            if (iter.second.item_id == selected_bullet_id_
+                && eligible(iter.second)) {
                 return iter.first;
             }
         }
     }
 
+    for (const auto &iter : inventories_[InventoryType::Id::USE]) {
+        if (eligible(iter.second)) {
+            return iter.first;
+        }
+    }
+
     return 0;
+}
+
+void Inventory::select_bulletslot(int16_t slot, int32_t item_id) {
+    selected_bullet_slot_ = slot;
+    selected_bullet_id_ = item_id;
 }
 
 void Inventory::set_meso(int64_t m) {
@@ -122,7 +187,8 @@ void Inventory::add_pet(InventoryType::Id invtype,
                         const std::string &name,
                         int8_t level,
                         int16_t closeness,
-                        int8_t fullness) {
+                        int8_t fullness,
+                        int64_t unique_id) {
     pets_.emplace(
         std::piecewise_construct,
         std::forward_as_tuple(add_slot(invtype, slot, item_id, 1, cash)),
@@ -131,7 +197,8 @@ void Inventory::add_pet(InventoryType::Id invtype,
                               name,
                               level,
                               closeness,
-                              fullness));
+                              fullness,
+                              unique_id));
 }
 
 void Inventory::add_equip(InventoryType::Id invtype,
@@ -317,6 +384,23 @@ EquipSlot::Id Inventory::find_equipslot(int32_t itemid) const {
 
         return EquipSlot::Id::RING1;
     }
+
+    if (eqslot == EquipSlot::Id::PET_EQUIP1) {
+        if (!has_equipped(EquipSlot::Id::PET_EQUIP1)) {
+            return EquipSlot::Id::PET_EQUIP1;
+        }
+
+        if (!has_equipped(EquipSlot::Id::PET_EQUIP2)) {
+            return EquipSlot::Id::PET_EQUIP2;
+        }
+
+        if (!has_equipped(EquipSlot::Id::PET_EQUIP3)) {
+            return EquipSlot::Id::PET_EQUIP3;
+        }
+
+        return EquipSlot::Id::PET_EQUIP1;
+    }
+
     return eqslot;
 }
 
@@ -399,6 +483,50 @@ std::optional<std::reference_wrapper<const Equip>> Inventory::get_equip(
     }
 
     return equip_iter->second;
+}
+
+std::optional<std::reference_wrapper<const Pet>> Inventory::get_pet(
+    InventoryType::Id type,
+    int16_t slot) const {
+    if (type != InventoryType::Id::CASH) {
+        return {};
+    }
+
+    auto slot_iter = inventories_[type].find(slot);
+
+    if (slot_iter == inventories_[type].end()) {
+        return {};
+    }
+
+    auto pet_iter = pets_.find(slot_iter->second.unique_id);
+
+    if (pet_iter == pets_.end()) {
+        return {};
+    }
+
+    return pet_iter->second;
+}
+
+std::optional<std::reference_wrapper<Pet>> Inventory::get_pet(
+    InventoryType::Id type,
+    int16_t slot) {
+    if (type != InventoryType::Id::CASH) {
+        return {};
+    }
+
+    auto slot_iter = inventories_[type].find(slot);
+
+    if (slot_iter == inventories_[type].end()) {
+        return {};
+    }
+
+    auto pet_iter = pets_.find(slot_iter->second.unique_id);
+
+    if (pet_iter == pets_.end()) {
+        return {};
+    }
+
+    return pet_iter->second;
 }
 
 Inventory::Movement Inventory::movementbyvalue(int8_t value) {

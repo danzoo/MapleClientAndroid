@@ -15,14 +15,18 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "UICharInfo.h"
 
+#include <algorithm>
 #include <imgwz/wz.hpp>
 
 #include "../../Data/ItemData.h"
 #include "../../Gameplay/Stage.h"
+#include "../../Graphics/GraphicsGL.h"
 #include "../../Net/Packets/GameplayPackets.h"
 #include "../../Net/Packets/PlayerInteractionPackets.h"
 #include "../Components/MapleButton.h"
+#include "../Components/TwoSpriteButton.h"
 #include "../UI.h"
+#include "UINotice.h"
 
 namespace ms {
 namespace {
@@ -43,6 +47,42 @@ constexpr int16_t ITEM_LV_X = 85;
 constexpr int16_t ITEM_LV_DY = 16;
 constexpr uint16_t ITEM_NAME_W = 94;
 constexpr uint16_t ITEM_LV_W = 72;
+
+constexpr int16_t PET_PORTRAIT_X = 14;
+constexpr int16_t PET_PORTRAIT_Y = 33;
+constexpr int16_t PET_NAME_X = 13;
+constexpr int16_t PET_NAME_Y = 80;
+constexpr uint16_t PET_NAME_W = 92;
+constexpr int16_t PET_ACTION_X = 14;
+constexpr int16_t PET_ACTION_Y = 125;
+constexpr int16_t PET_ACTION_W = 88;
+constexpr int16_t PET_ACTION_H = 18;
+constexpr int16_t PET_ACTION_TEXT_Y = 128;
+constexpr int16_t PET_ROW_Y = 30;
+constexpr int16_t PET_ROW_PITCH = 42;
+constexpr int16_t PET_EQUIP_X = 111;
+constexpr int16_t PET_EQUIP_NAME_X = 152;
+constexpr int16_t PET_EQUIP_REQLV_X = 183;
+constexpr uint16_t PET_EQUIP_NAME_W = 92;
+constexpr uint16_t PET_EQUIP_REQLV_W = 53;
+constexpr int16_t PET_VALUE_X1 = 51;
+constexpr int16_t PET_VALUE_X2 = 150;
+constexpr int16_t PET_VALUE_Y1 = 153;
+constexpr int16_t PET_VALUE_Y2 = 171;
+constexpr uint16_t PET_VALUE_W = 53;
+
+constexpr int16_t EXC_LIST_X1 = 6;
+constexpr int16_t EXC_LIST_Y1 = 23;
+constexpr int16_t EXC_LIST_X2 = 164;
+constexpr int16_t EXC_LIST_Y2 = 126;
+constexpr int16_t EXC_GRID_X = 12;
+constexpr int16_t EXC_GRID_Y = 26;
+constexpr int16_t EXC_CELL = 32;
+constexpr int16_t EXC_PITCH_X = 38;
+constexpr int16_t EXC_PITCH_Y = 33;
+constexpr int EXC_COLUMNS = 4;
+constexpr int EXC_MAX = 12;
+constexpr int32_t EXC_MESOS = 2147483647;
 
 // The canonical top-to-bottom order of the pieces the item panel lists. This is the single
 // source of truth for both the rows and the equip snapshot in update(): a slot that is not
@@ -81,7 +121,13 @@ UICharInfo::UICharInfo(int32_t cid) :
     collect_enabled_(false),
     damage_enabled_(false),
     item_enabled_(false),
-    item_scroll_row_(0) {
+    item_scroll_row_(0),
+    pet_enabled_(false),
+    pet_available_(false),
+    pet_tab_(0),
+    pet_portrait_item_(0),
+    pet_exception_enabled_(false),
+    pet_exception_selected_(-1) {
     img::node close = img::wz::ui["Basic.img"]["BtClose3"];
     img::node UserInfo = img::wz::ui["UIWindow2.img"]["UserInfo"];
     img::node character = UserInfo["character"];
@@ -200,6 +246,115 @@ UICharInfo::UICharInfo(int32_t cid) :
     damage_dimensions_ = Texture(damage_backgrnd).get_dimensions();
 #pragma endregion
 
+#pragma region Pet
+    img::node pet = UserInfo["pet"];
+    img::node pet_backgrnd = pet["backgrnd"];
+
+    pet_sprites_.emplace_back(pet_backgrnd, bottom_window_adj_);
+    pet_sprites_.emplace_back(pet["backgrnd2"], bottom_window_adj_);
+    pet_sprites_.emplace_back(pet["backgrnd3"], bottom_window_adj_);
+    pet_dimensions_ = Texture(pet_backgrnd).get_dimensions();
+
+    for (int i = 0; i < 3; i++) {
+        pet_action_sprites_.emplace_back(pet["ActionPet"][i][0],
+                                         bottom_window_adj_);
+
+        uint16_t tabid = static_cast<uint16_t>(Buttons::BT_PET_TAB0 + i);
+        buttons_[tabid] = std::make_unique<TwoSpriteButton>(
+            pet["Tab"]["disabled"][i],
+            pet["Tab"]["enabled"][i],
+            bottom_window_adj_);
+        buttons_[tabid]->set_active(false);
+        buttons_[tabid]->set_state(Button::State::DISABLED);
+    }
+
+    buttons_[Buttons::BT_PET_EXCEPTION] =
+        std::make_unique<MapleButton>(pet["BtException"], bottom_window_adj_);
+    buttons_[Buttons::BT_PET_EXCEPTION]->set_active(false);
+    buttons_[Buttons::BT_PET_EXCEPTION]->set_state(Button::State::DISABLED);
+
+    pet_name_ = Text(Text::Font::A11M,
+                     Text::Alignment::CENTER,
+                     Color::Name::BLACK,
+                     "",
+                     PET_NAME_W);
+    pet_action_ = Text(Text::Font::A11_PUHUI,
+                       Text::Alignment::CENTER,
+                       Color::Name::WHITE,
+                       "",
+                       PET_ACTION_W);
+    pet_type_ = Text(Text::Font::A11M,
+                     Text::Alignment::LEFT,
+                     Color::Name::BLACK,
+                     "",
+                     PET_VALUE_W);
+    pet_level_ = Text(Text::Font::A11M,
+                      Text::Alignment::LEFT,
+                      Color::Name::BLACK,
+                      "",
+                      PET_VALUE_W);
+    pet_exp_ = Text(Text::Font::A11M,
+                    Text::Alignment::LEFT,
+                    Color::Name::BLACK,
+                    "",
+                    PET_VALUE_W);
+    pet_fullness_ = Text(Text::Font::A11M,
+                         Text::Alignment::LEFT,
+                         Color::Name::BLACK,
+                         "",
+                         PET_VALUE_W);
+
+    for (int row = 0; row < 3; row++) {
+        pet_equip_names_[row] = Text(Text::Font::A11M,
+                                     Text::Alignment::LEFT,
+                                     Color::Name::EMPEROR,
+                                     "",
+                                     PET_EQUIP_NAME_W);
+        pet_equip_reqlvs_[row] = Text(Text::Font::A11M,
+                                      Text::Alignment::LEFT,
+                                      Color::Name::DARKGREY,
+                                      "",
+                                      PET_EQUIP_REQLV_W);
+        pet_equip_ids_[row] = 0;
+    }
+
+    /// Pet exception list
+    img::node exception = UserInfo["exception"];
+    img::node exception_backgrnd = exception["backgrnd"];
+
+    pet_exception_adj_ =
+        bottom_window_adj_ + Point<int16_t>(pet_dimensions_.x(), 0);
+    pet_exception_sprites_.emplace_back(exception_backgrnd,
+                                        pet_exception_adj_);
+    pet_exception_sprites_.emplace_back(exception["backgrnd2"],
+                                        pet_exception_adj_);
+    pet_exception_dimensions_ =
+        Texture(exception_backgrnd).get_dimensions();
+
+    buttons_[Buttons::BT_PET_EXC_DELETE] =
+        std::make_unique<MapleButton>(exception["BtDelete"],
+                                      pet_exception_adj_);
+    buttons_[Buttons::BT_PET_EXC_MESO] =
+        std::make_unique<MapleButton>(exception["BtMeso"],
+                                      pet_exception_adj_);
+    buttons_[Buttons::BT_PET_EXC_ADD] =
+        std::make_unique<MapleButton>(exception["BtRegist"],
+                                      pet_exception_adj_);
+
+    for (uint16_t id :
+         { Buttons::BT_PET_EXC_DELETE, Buttons::BT_PET_EXC_MESO,
+           Buttons::BT_PET_EXC_ADD }) {
+        buttons_[id]->set_active(false);
+        buttons_[id]->set_state(Button::State::DISABLED);
+    }
+
+    pet_exception_meso_ = Text(Text::Font::A11M,
+                               Text::Alignment::CENTER,
+                               Color::Name::BLACK,
+                               "M",
+                               EXC_CELL);
+#pragma endregion
+
 #pragma region RightWindow
     right_window_adj_ = Point<int16_t>(backgrnd_dim.x(), 0);
 
@@ -243,6 +398,7 @@ UICharInfo::UICharInfo(int32_t cid) :
     target_character_ = &Stage::get().get_character(cid)->get();
 
     load_equips();
+    refresh_pets();
 
     fn_char_info_request(cid);
 }
@@ -319,7 +475,7 @@ void UICharInfo::draw(float inter) const {
             sprite.draw(position_, inter);
         }
 
-        for (size_t i = Buttons::BT_FAQ; i < buttons_.size(); i++) {
+        for (size_t i = Buttons::BT_FAQ; i <= Buttons::BT_REGIST; i++) {
             if (auto *const button = buttons_.at(i).get()) {
                 button->draw(position_);
             }
@@ -358,6 +514,15 @@ void UICharInfo::draw(float inter) const {
 
         item_slider_.draw(position_ + right_window_adj_);
     }
+
+    /// Pet
+    if (pet_enabled_) {
+        draw_pet_panel(inter);
+    }
+
+    if (pet_exception_enabled_) {
+        draw_pet_exception_panel(inter);
+    }
 }
 
 void UICharInfo::update() {
@@ -381,6 +546,8 @@ void UICharInfo::update() {
             load_equips();
         }
     }
+
+    refresh_pets();
 }
 
 Button::State UICharInfo::button_pressed(uint16_t buttonid) {
@@ -405,6 +572,28 @@ Button::State UICharInfo::button_pressed(uint16_t buttonid) {
         case Buttons::BT_DAMAGE:
             show_bottom_window(buttonid);
             return Button::State::NORMAL;
+        case Buttons::BT_PET_TAB0:
+        case Buttons::BT_PET_TAB1:
+        case Buttons::BT_PET_TAB2:
+            select_pet_tab(buttonid - Buttons::BT_PET_TAB0);
+            return Button::State::IDENTITY;
+        case Buttons::BT_PET_EXCEPTION:
+            if (pet_enabled_ && selected_pet_look()) {
+                pet_exception_enabled_ = !pet_exception_enabled_;
+                pet_exception_selected_ = -1;
+                clear_item_tooltip();
+                update_pet_buttons();
+            }
+            return Button::State::IDENTITY;
+        case Buttons::BT_PET_EXC_DELETE:
+            remove_selected_excluded();
+            return Button::State::IDENTITY;
+        case Buttons::BT_PET_EXC_MESO:
+            toggle_mesos_excluded();
+            return Button::State::IDENTITY;
+        case Buttons::BT_PET_EXC_ADD:
+            prompt_add_excluded();
+            return Button::State::IDENTITY;
         case Buttons::BT_POP_DOWN:
             fn_give_fame(target_character_->get_oid(),
                          GiveFamePacket::mode::DECREASE);
@@ -423,39 +612,53 @@ Button::State UICharInfo::button_pressed(uint16_t buttonid) {
 bool UICharInfo::is_in_range(Point<int16_t> cursorpos) const {
     Rectangle<int16_t> bounds =
         Rectangle<int16_t>(position_, position_ + dimension_);
-
-    Rectangle<int16_t> bottom_bounds =
-        Rectangle<int16_t>(Point<int16_t>(0, 0), Point<int16_t>(0, 0));
-    Rectangle<int16_t> right_bounds =
-        Rectangle<int16_t>(Point<int16_t>(0, 0), Point<int16_t>(0, 0));
+    bool in_range = bounds.contains(cursorpos);
 
     if (personality_enabled_) {
-        bottom_bounds =
+        Rectangle<int16_t> panel =
             Rectangle<int16_t>(position_, position_ + personality_dimensions_);
-        bottom_bounds.shift(bottom_window_adj_);
+        panel.shift(bottom_window_adj_);
+        in_range = in_range || panel.contains(cursorpos);
     }
 
     if (collect_enabled_) {
-        bottom_bounds =
+        Rectangle<int16_t> panel =
             Rectangle<int16_t>(position_, position_ + collect_dimensions_);
-        bottom_bounds.shift(bottom_window_adj_);
+        panel.shift(bottom_window_adj_);
+        in_range = in_range || panel.contains(cursorpos);
     }
 
     if (damage_enabled_) {
-        bottom_bounds =
+        Rectangle<int16_t> panel =
             Rectangle<int16_t>(position_, position_ + damage_dimensions_);
-        bottom_bounds.shift(bottom_window_adj_);
+        panel.shift(bottom_window_adj_);
+        in_range = in_range || panel.contains(cursorpos);
     }
 
     if (item_enabled_) {
-        right_bounds =
+        Rectangle<int16_t> panel =
             Rectangle<int16_t>(position_, position_ + item_dimensions_);
-        right_bounds.shift(right_window_adj_);
+        panel.shift(right_window_adj_);
+        in_range = in_range || panel.contains(cursorpos);
     }
 
-    return bounds.contains(cursorpos)
-           || bottom_bounds.contains(cursorpos)
-           || right_bounds.contains(cursorpos);
+    if (pet_enabled_) {
+        Rectangle<int16_t> panel =
+            Rectangle<int16_t>(position_ + bottom_window_adj_,
+                               position_ + bottom_window_adj_
+                                   + pet_dimensions_);
+        in_range = in_range || panel.contains(cursorpos);
+    }
+
+    if (pet_exception_enabled_) {
+        Rectangle<int16_t> panel =
+            Rectangle<int16_t>(position_ + pet_exception_adj_,
+                               position_ + pet_exception_adj_
+                                   + pet_exception_dimensions_);
+        in_range = in_range || panel.contains(cursorpos);
+    }
+
+    return in_range;
 }
 
 void UICharInfo::send_key(int32_t keycode, bool pressed, bool escape) {
@@ -467,6 +670,54 @@ void UICharInfo::send_key(int32_t keycode, bool pressed, bool escape) {
 
 UIElement::Type UICharInfo::get_type() const {
     return TYPE;
+}
+
+bool UICharInfo::is_for(int32_t cid) const {
+    return cid_ == cid;
+}
+
+void UICharInfo::open_pet_exception() {
+    if (!is_self()) {
+        return;
+    }
+
+    makeactive();
+    refresh_pets();
+
+    if (!pet_available_) {
+        return;
+    }
+
+    if (!pet_enabled_) {
+        show_bottom_window(Buttons::BT_PET);
+    }
+
+    if (!pet_enabled_) {
+        return;
+    }
+
+    bool selected_summoned = false;
+
+    for (int i = 0; i < 3; i++) {
+        if (pet_views_[i].item_id != 0 && pet_views_[i].summoned) {
+            if (pet_tab_ != i) {
+                pet_tab_ = i;
+                rebuild_pet_display();
+            }
+            selected_summoned = true;
+            break;
+        }
+    }
+
+    if (!selected_summoned) {
+        update_pet_buttons();
+        return;
+    }
+
+    pet_exception_enabled_ = true;
+    pet_exception_selected_ = -1;
+    clear_item_tooltip();
+    update_pet_buttons();
 }
 
 void UICharInfo::update_stats(int32_t character_id,
@@ -498,15 +749,18 @@ void UICharInfo::update_stats(int32_t character_id,
 
     clear_item_tooltip();
     load_equips();
+    refresh_pets();
 }
 
 void UICharInfo::show_bottom_window(uint16_t buttonid) {
     bool was_personality_enabled = personality_enabled_;
     bool was_collect_enabled = collect_enabled_;
     bool was_damage_enabled = damage_enabled_;
+    bool was_pet_enabled = pet_enabled_;
     personality_enabled_ = false;
     collect_enabled_ = false;
     damage_enabled_ = false;
+    pet_enabled_ = false;
 
     switch (buttonid) {
         case Buttons::BT_PERSONALITY:
@@ -516,7 +770,22 @@ void UICharInfo::show_bottom_window(uint16_t buttonid) {
             collect_enabled_ = !was_collect_enabled;
             break;
         case Buttons::BT_DAMAGE: damage_enabled_ = !was_damage_enabled; break;
+        case Buttons::BT_PET:
+            if (pet_available_ && is_self()) {
+                pet_enabled_ = !was_pet_enabled;
+            }
+            break;
     }
+
+    if (!pet_enabled_) {
+        pet_exception_enabled_ = false;
+        pet_exception_selected_ = -1;
+    } else {
+        rebuild_pet_display();
+    }
+
+    clear_item_tooltip();
+    update_pet_buttons();
 }
 
 void UICharInfo::show_right_window(uint16_t buttonid) {
@@ -682,11 +951,111 @@ Cursor::State UICharInfo::send_cursor(bool pressed, Point<int16_t> cursorpos) {
         return Cursor::State::IDLE;
     }
 
-    if (item_enabled_ && is_in_range(cursorpos)) {
+    if (pet_enabled_) {
+        if (pet_action_hit(cursorpos)) {
+            if (!pressed) {
+                return Cursor::State::CAN_CLICK;
+            }
+
+            toggle_pet_action();
+            return Cursor::State::IDLE;
+        }
+
+        int eq_row = pet_equip_row_at(cursorpos);
+        if (eq_row >= 0 && pet_equip_ids_[eq_row] > 0) {
+            if (!pressed) {
+                return Cursor::State::CAN_CLICK;
+            }
+
+            const Point<int16_t> centre =
+                position_ + bottom_window_adj_
+                + Point<int16_t>(PET_EQUIP_X + 16,
+                                 PET_ROW_Y + PET_ROW_PITCH * eq_row + 16);
+            UI::get().show_equip(
+                Tooltip::Parent::CHAR_INFO,
+                static_cast<int16_t>(EquipSlot::Id::PET_EQUIP1 + eq_row),
+                centre);
+            return Cursor::State::IDLE;
+        }
+    }
+
+    if (pet_exception_enabled_ && selected_pet_look()) {
+        int cell = pet_exception_cell_at(cursorpos);
+        if (cell >= 0) {
+            const auto &items =
+                selected_pet_look()->get_excluded_items();
+            if (cell < static_cast<int>(items.size())) {
+                if (!pressed) {
+                    return Cursor::State::CAN_CLICK;
+                }
+
+                pet_exception_selected_ = cell;
+                clear_item_tooltip();
+
+                int32_t item_id = items[cell];
+                if (item_id != EXC_MESOS) {
+                    const Point<int16_t> centre =
+                        position_ + pet_exception_cell_origin(cell)
+                        + Point<int16_t>(EXC_CELL / 2, EXC_CELL / 2);
+                    UI::get().show_item(Tooltip::Parent::CHAR_INFO,
+                                        item_id,
+                                        centre);
+                }
+
+                update_pet_buttons();
+                return Cursor::State::IDLE;
+            }
+        }
+    }
+
+    if ((pet_enabled_ || pet_exception_enabled_ || item_enabled_)
+        && is_in_range(cursorpos)) {
         clear_item_tooltip();
     }
 
     return dstate;
+}
+
+bool UICharInfo::send_icon(const Icon &icon, Point<int16_t> cursorpos) {
+    if (pet_exception_enabled_ && selected_pet_look()
+        && pet_exception_list_contains(cursorpos)) {
+        int32_t item_id = icon.get_item_id();
+        const PetLook *look = selected_pet_look();
+        std::vector<int32_t> items = look->get_excluded_items();
+
+        if (item_id > 0 && static_cast<int>(items.size()) < EXC_MAX
+            && std::find(items.begin(), items.end(), item_id) == items.end()) {
+            items.push_back(item_id);
+            send_exclusions(pet_views_[pet_tab_].unique_id, std::move(items));
+        }
+        return true;
+    }
+
+    if (pet_enabled_ && is_self()) {
+        bool has_summoned = false;
+        for (const PetView &view : pet_views_) {
+            if (view.item_id != 0 && view.summoned) {
+                has_summoned = true;
+                break;
+            }
+        }
+
+        const int32_t item_id = icon.get_item_id();
+        Point<int16_t> local = cursorpos - position_ - bottom_window_adj_;
+        const bool on_pet_panel = local.x() >= 0 && local.x() < pet_dimensions_.x()
+                                  && local.y() >= 0 && local.y() < pet_dimensions_.y();
+
+        if (has_summoned && on_pet_panel && item_id / 10000 == 212) {
+            Inventory &inventory = Stage::get().get_player().get_inventory();
+            const int16_t slot =
+                inventory.find_item(InventoryType::Id::USE, item_id);
+            if (slot > 0) {
+                PetFoodPacket(slot, item_id).dispatch();
+            }
+        }
+    }
+
+    return true;
 }
 
 void UICharInfo::send_scroll(double yoffset) {
@@ -702,6 +1071,598 @@ void UICharInfo::send_scroll(double yoffset) {
 
     if (panel.contains(UI::get().get_cursor_position())) {
         item_slider_.send_scroll(yoffset);
+    }
+}
+
+bool UICharInfo::is_self() const {
+    return cid_ == Stage::get().get_player().get_oid();
+}
+
+PetLook *UICharInfo::find_pet_look(int64_t unique_id) {
+    if (!is_self()) {
+        return nullptr;
+    }
+
+    for (PetLook &look : Stage::get().get_player().get_pets()) {
+        if (look.get_itemid() != 0
+            && static_cast<int64_t>(look.get_uniqueid()) == unique_id) {
+            return &look;
+        }
+    }
+
+    return nullptr;
+}
+
+PetLook *UICharInfo::selected_pet_look() {
+    if (!pet_enabled_ || pet_tab_ < 0 || pet_tab_ >= 3) {
+        return nullptr;
+    }
+
+    const PetView &view = pet_views_[pet_tab_];
+    if (view.item_id == 0) {
+        return nullptr;
+    }
+
+    return find_pet_look(view.unique_id);
+}
+
+const PetLook *UICharInfo::selected_pet_look() const {
+    return const_cast<UICharInfo *>(this)->selected_pet_look();
+}
+
+void UICharInfo::refresh_pets() {
+    std::array<PetView, 3> views {};
+    int count = 0;
+
+    if (is_self() && target_character_) {
+        const Inventory &inventory =
+            Stage::get().get_player().get_inventory();
+        int16_t slotmax = inventory.get_slotmax(InventoryType::Id::CASH);
+
+        for (int16_t slot = 1; slot <= slotmax && count < 3; ++slot) {
+            auto pet = inventory.get_pet(InventoryType::Id::CASH, slot);
+            if (!pet) {
+                continue;
+            }
+
+            const Pet &data = pet->get();
+            PetView &view = views[count];
+            view.cash_slot = slot;
+            view.item_id = data.get_item_id();
+            view.unique_id = data.get_unique_id();
+            view.name = data.get_name();
+            view.level = data.get_level();
+            view.closeness = data.get_closeness();
+            view.fullness = data.get_fullness();
+
+            for (const PetLook &look :
+                 Stage::get().get_player().get_pets()) {
+                if (look.get_itemid() == view.item_id
+                    && static_cast<int64_t>(look.get_uniqueid())
+                           == view.unique_id) {
+                    view.summoned = true;
+                    if (!look.get_name().empty()) {
+                        view.name = look.get_name();
+                    }
+                    break;
+                }
+            }
+
+            ++count;
+        }
+    }
+
+    int old_tab = pet_tab_;
+    int64_t old_uid = (old_tab >= 0 && old_tab < 3)
+                          ? pet_views_[old_tab].unique_id
+                          : 0;
+    bool old_summoned = (old_tab >= 0 && old_tab < 3)
+                            ? pet_views_[old_tab].summoned
+                            : false;
+
+    pet_views_ = std::move(views);
+    pet_available_ = count > 0;
+
+    if (!pet_available_) {
+        pet_enabled_ = false;
+        pet_tab_ = 0;
+        pet_exception_enabled_ = false;
+        pet_exception_selected_ = -1;
+    } else if (pet_tab_ < 0 || pet_tab_ >= 3
+               || pet_views_[pet_tab_].item_id == 0) {
+        pet_tab_ = 0;
+        for (int i = 0; i < 3; i++) {
+            if (pet_views_[i].item_id != 0) {
+                pet_tab_ = i;
+                break;
+            }
+        }
+        pet_exception_enabled_ = false;
+        pet_exception_selected_ = -1;
+        clear_item_tooltip();
+    } else if (old_tab != pet_tab_
+               || old_uid != pet_views_[pet_tab_].unique_id
+               || old_summoned != pet_views_[pet_tab_].summoned) {
+        pet_exception_enabled_ = false;
+        pet_exception_selected_ = -1;
+        clear_item_tooltip();
+    }
+
+    update_pet_equips();
+    rebuild_pet_display();
+    update_pet_buttons();
+}
+
+void UICharInfo::rebuild_pet_display() {
+    if (!pet_available_ || pet_tab_ < 0 || pet_tab_ >= 3) {
+        pet_portrait_.reset();
+        pet_portrait_item_ = 0;
+        pet_name_.change_text("");
+        pet_action_.change_text("");
+        pet_type_.change_text("");
+        pet_level_.change_text("");
+        pet_exp_.change_text("");
+        pet_fullness_.change_text("");
+        return;
+    }
+
+    const PetView &view = pet_views_[pet_tab_];
+
+    if (view.item_id > 0 && ItemData::get(view.item_id).is_valid()) {
+        const ItemData &data = ItemData::get(view.item_id);
+        if (pet_portrait_item_ != view.item_id || !pet_portrait_) {
+            pet_portrait_item_ = view.item_id;
+            pet_portrait_ =
+                std::make_unique<Icon>(std::make_unique<Icon::NullType>(),
+                                       data.get_icon(false),
+                                       -1);
+        }
+        pet_type_.change_text(data.get_name());
+    } else {
+        pet_portrait_.reset();
+        pet_portrait_item_ = 0;
+        pet_type_.change_text("");
+    }
+
+    pet_name_.change_text(view.name);
+    pet_action_.change_text(view.summoned ? "召回" : "召唤");
+    pet_level_.change_text(std::to_string(view.level));
+    pet_exp_.change_text(std::to_string(view.closeness));
+    pet_fullness_.change_text(std::to_string(view.fullness));
+}
+
+void UICharInfo::update_pet_equips() {
+    const bool self = is_self();
+    const Inventory *inventory =
+        self ? &Stage::get().get_player().get_inventory() : nullptr;
+
+    for (int row = 0; row < 3; row++) {
+        int32_t item_id = 0;
+        if (inventory) {
+            item_id = inventory->get_item_id(
+                InventoryType::Id::EQUIPPED,
+                static_cast<int16_t>(EquipSlot::Id::PET_EQUIP1 + row));
+        }
+
+        if (item_id == pet_equip_ids_[row]
+            && (item_id == 0 || pet_equip_icons_[row])) {
+            continue;
+        }
+
+        pet_equip_ids_[row] = item_id;
+
+        if (item_id > 0 && ItemData::get(item_id).is_valid()) {
+            const ItemData &data = ItemData::get(item_id);
+            pet_equip_icons_[row] =
+                std::make_unique<Icon>(std::make_unique<Icon::NullType>(),
+                                       data.get_icon(true),
+                                       -1);
+            pet_equip_names_[row].change_text(data.get_name());
+            pet_equip_reqlvs_[row].change_text(
+                std::to_string(data.get_reqlevel()));
+        } else {
+            pet_equip_icons_[row].reset();
+            pet_equip_names_[row].change_text("");
+            pet_equip_reqlvs_[row].change_text("");
+        }
+    }
+}
+
+void UICharInfo::update_pet_buttons() {
+    if (auto *button = buttons_[Buttons::BT_PET].get()) {
+        button->set_state(pet_available_ && is_self()
+                              ? Button::State::NORMAL
+                              : Button::State::DISABLED);
+    }
+
+    const bool show_tabs = pet_enabled_ && pet_available_;
+    for (int i = 0; i < 3; i++) {
+        auto *tab = buttons_[static_cast<uint16_t>(Buttons::BT_PET_TAB0 + i)]
+                        .get();
+        if (!tab) {
+            continue;
+        }
+
+        tab->set_active(show_tabs);
+        if (!show_tabs || pet_views_[i].item_id == 0) {
+            tab->set_state(Button::State::DISABLED);
+        } else if (i == pet_tab_) {
+            tab->set_state(Button::State::PRESSED);
+        } else {
+            tab->set_state(Button::State::NORMAL);
+        }
+    }
+
+    const bool has_look = selected_pet_look() != nullptr;
+    const bool show_exception_button = pet_enabled_;
+
+    if (auto *button = buttons_[Buttons::BT_PET_EXCEPTION].get()) {
+        button->set_active(show_exception_button);
+        if (!show_exception_button || !has_look) {
+            button->set_state(Button::State::DISABLED);
+        } else {
+            button->set_state(pet_exception_enabled_
+                                  ? Button::State::SELECTED
+                                  : Button::State::NORMAL);
+        }
+    }
+
+    const bool exc_open = pet_exception_enabled_ && has_look;
+    const PetLook *look = exc_open ? selected_pet_look() : nullptr;
+    static const std::vector<int32_t> empty_items;
+    const auto &items =
+        look ? look->get_excluded_items() : empty_items;
+    const int item_count = static_cast<int>(items.size());
+
+    if (pet_exception_selected_ >= item_count) {
+        pet_exception_selected_ = -1;
+    }
+
+    const bool has_meso =
+        std::find(items.begin(), items.end(), EXC_MESOS) != items.end();
+    const bool can_delete = look && pet_exception_selected_ >= 0
+                            && pet_exception_selected_ < item_count;
+    const bool can_add = look && item_count < EXC_MAX;
+
+    auto *delete_button = buttons_[Buttons::BT_PET_EXC_DELETE].get();
+    if (delete_button) {
+        delete_button->set_active(exc_open);
+        delete_button->set_state(exc_open && can_delete
+                                     ? Button::State::NORMAL
+                                     : Button::State::DISABLED);
+    }
+
+    auto *meso_button = buttons_[Buttons::BT_PET_EXC_MESO].get();
+    if (meso_button) {
+        meso_button->set_active(exc_open);
+        if (!exc_open || (!has_meso && !can_add)) {
+            meso_button->set_state(Button::State::DISABLED);
+        } else {
+            meso_button->set_state(has_meso ? Button::State::SELECTED
+                                            : Button::State::NORMAL);
+        }
+    }
+
+    auto *add_button = buttons_[Buttons::BT_PET_EXC_ADD].get();
+    if (add_button) {
+        add_button->set_active(exc_open);
+        add_button->set_state(exc_open && can_add ? Button::State::NORMAL
+                                                  : Button::State::DISABLED);
+    }
+}
+
+void UICharInfo::select_pet_tab(int tab) {
+    if (!pet_enabled_ || tab < 0 || tab >= 3 || tab == pet_tab_
+        || pet_views_[tab].item_id == 0) {
+        return;
+    }
+
+    pet_tab_ = tab;
+    pet_exception_enabled_ = false;
+    pet_exception_selected_ = -1;
+    clear_item_tooltip();
+    rebuild_pet_display();
+    update_pet_buttons();
+}
+
+void UICharInfo::toggle_pet_action() {
+    if (!pet_enabled_ || pet_tab_ < 0 || pet_tab_ >= 3) {
+        return;
+    }
+
+    const PetView &view = pet_views_[pet_tab_];
+    if (view.item_id == 0) {
+        return;
+    }
+
+    SpawnPetPacket(static_cast<uint8_t>(view.cash_slot), false).dispatch();
+}
+
+void UICharInfo::send_exclusions(int64_t unique_id,
+                                 std::vector<int32_t> items) {
+    if (static_cast<int>(items.size()) > EXC_MAX) {
+        items.resize(EXC_MAX);
+    }
+
+    if (PetLook *look = find_pet_look(unique_id)) {
+        look->set_excluded_items(items);
+    }
+
+    PetExcludeItemsPacket(static_cast<int32_t>(unique_id), items).dispatch();
+    pet_exception_selected_ = -1;
+    update_pet_buttons();
+}
+
+void UICharInfo::add_excluded_number(int64_t unique_id, int32_t number) {
+    if (number <= 0) {
+        return;
+    }
+
+    PetLook *look = find_pet_look(unique_id);
+    if (!look) {
+        return;
+    }
+
+    std::vector<int32_t> items = look->get_excluded_items();
+    if (static_cast<int>(items.size()) >= EXC_MAX
+        || std::find(items.begin(), items.end(), number) != items.end()) {
+        return;
+    }
+
+    if (number != EXC_MESOS && !ItemData::get(number).is_valid()) {
+        return;
+    }
+
+    items.push_back(number);
+    send_exclusions(unique_id, std::move(items));
+}
+
+void UICharInfo::toggle_mesos_excluded() {
+    if (!pet_exception_enabled_) {
+        return;
+    }
+
+    PetLook *look = selected_pet_look();
+    if (!look) {
+        return;
+    }
+
+    std::vector<int32_t> items = look->get_excluded_items();
+    auto iter = std::find(items.begin(), items.end(), EXC_MESOS);
+
+    if (iter != items.end()) {
+        items.erase(iter);
+    } else {
+        if (static_cast<int>(items.size()) >= EXC_MAX) {
+            return;
+        }
+        items.push_back(EXC_MESOS);
+    }
+
+    send_exclusions(pet_views_[pet_tab_].unique_id, std::move(items));
+}
+
+void UICharInfo::remove_selected_excluded() {
+    if (!pet_exception_enabled_) {
+        return;
+    }
+
+    PetLook *look = selected_pet_look();
+    if (!look) {
+        return;
+    }
+
+    std::vector<int32_t> items = look->get_excluded_items();
+    if (pet_exception_selected_ < 0
+        || pet_exception_selected_ >= static_cast<int>(items.size())) {
+        pet_exception_selected_ = -1;
+        update_pet_buttons();
+        return;
+    }
+
+    items.erase(items.begin() + pet_exception_selected_);
+    send_exclusions(pet_views_[pet_tab_].unique_id, std::move(items));
+}
+
+void UICharInfo::prompt_add_excluded() {
+    if (!pet_exception_enabled_) {
+        return;
+    }
+
+    PetLook *look = selected_pet_look();
+    if (!look
+        || static_cast<int>(look->get_excluded_items().size()) >= EXC_MAX) {
+        return;
+    }
+
+    const int64_t unique_id = pet_views_[pet_tab_].unique_id;
+    auto callback = [unique_id](int32_t number) {
+        if (auto element = UI::get().get_element<UICharInfo>()) {
+            element->get().add_excluded_number(unique_id, number);
+        }
+    };
+
+    UI::get().emplace<UIEnterNumber>("请输入要忽略的道具ID",
+                                     callback,
+                                     99999999,
+                                     0);
+}
+
+bool UICharInfo::pet_action_hit(Point<int16_t> cursorpos) const {
+    Point<int16_t> local = cursorpos - position_ - bottom_window_adj_;
+
+    return local.x() >= PET_ACTION_X
+           && local.x() < PET_ACTION_X + PET_ACTION_W
+           && local.y() >= PET_ACTION_Y
+           && local.y() < PET_ACTION_Y + PET_ACTION_H;
+}
+
+int UICharInfo::pet_equip_row_at(Point<int16_t> cursorpos) const {
+    Point<int16_t> local = cursorpos - position_ - bottom_window_adj_;
+
+    for (int row = 0; row < 3; row++) {
+        int16_t top = static_cast<int16_t>(PET_ROW_Y + PET_ROW_PITCH * row);
+        if (local.x() >= PET_EQUIP_X && local.x() <= PET_EQUIP_X + 133
+            && local.y() >= top && local.y() <= top + 32) {
+            return row;
+        }
+    }
+
+    return -1;
+}
+
+bool UICharInfo::pet_exception_list_contains(Point<int16_t> cursorpos) const {
+    Point<int16_t> local = cursorpos - position_ - pet_exception_adj_;
+
+    return local.x() >= EXC_LIST_X1 && local.x() <= EXC_LIST_X2
+           && local.y() >= EXC_LIST_Y1 && local.y() <= EXC_LIST_Y2;
+}
+
+int UICharInfo::pet_exception_cell_at(Point<int16_t> cursorpos) const {
+    const PetLook *look = selected_pet_look();
+    if (!look) {
+        return -1;
+    }
+
+    const int count = std::min(
+        static_cast<int>(look->get_excluded_items().size()),
+        EXC_MAX);
+    Point<int16_t> local = cursorpos - position_ - pet_exception_adj_;
+
+    for (int i = 0; i < count; i++) {
+        int16_t x = static_cast<int16_t>(EXC_GRID_X
+                                         + (i % EXC_COLUMNS) * EXC_PITCH_X);
+        int16_t y = static_cast<int16_t>(EXC_GRID_Y
+                                         + (i / EXC_COLUMNS) * EXC_PITCH_Y);
+        if (local.x() >= x && local.x() < x + EXC_CELL && local.y() >= y
+            && local.y() < y + EXC_CELL) {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+Point<int16_t> UICharInfo::pet_exception_cell_origin(int index) const {
+    return pet_exception_adj_
+           + Point<int16_t>(
+               static_cast<int16_t>(EXC_GRID_X
+                                    + (index % EXC_COLUMNS) * EXC_PITCH_X),
+               static_cast<int16_t>(EXC_GRID_Y
+                                    + (index / EXC_COLUMNS) * EXC_PITCH_Y));
+}
+
+void UICharInfo::draw_pet_panel(float inter) const {
+    for (const Sprite &sprite : pet_sprites_) {
+        sprite.draw(position_, inter);
+    }
+
+    if (pet_tab_ < 0 || pet_tab_ >= 3
+        || static_cast<size_t>(pet_tab_) >= pet_action_sprites_.size()) {
+        return;
+    }
+
+    pet_action_sprites_[pet_tab_].draw(position_, inter);
+
+    for (int i = 0; i < 3; i++) {
+        if (auto *button =
+                buttons_.at(static_cast<uint16_t>(Buttons::BT_PET_TAB0 + i))
+                    .get()) {
+            button->draw(position_);
+        }
+    }
+
+    Point<int16_t> origin = position_ + bottom_window_adj_;
+
+    if (pet_portrait_) {
+        pet_portrait_->draw(origin
+                            + Point<int16_t>(PET_PORTRAIT_X, PET_PORTRAIT_Y));
+    }
+
+    pet_name_.draw(origin + Point<int16_t>(PET_NAME_X, PET_NAME_Y));
+    pet_action_.draw(origin
+                     + Point<int16_t>(PET_ACTION_X, PET_ACTION_TEXT_Y));
+
+    for (int row = 0; row < 3; row++) {
+        Point<int16_t> rowpos =
+            origin
+            + Point<int16_t>(PET_EQUIP_X,
+                             static_cast<int16_t>(PET_ROW_Y
+                                                  + PET_ROW_PITCH * row));
+
+        if (pet_equip_icons_[row]
+            && pet_equip_icons_[row]->get_texture().is_valid()) {
+            pet_equip_icons_[row]->draw(rowpos);
+        }
+
+        pet_equip_names_[row].draw(
+            DrawArgument(rowpos
+                         + Point<int16_t>(PET_EQUIP_NAME_X - PET_EQUIP_X, 1)));
+        pet_equip_reqlvs_[row].draw(
+            DrawArgument(rowpos
+                         + Point<int16_t>(PET_EQUIP_REQLV_X - PET_EQUIP_X, 20)));
+    }
+
+    pet_type_.draw(origin + Point<int16_t>(PET_VALUE_X1, PET_VALUE_Y1));
+    pet_level_.draw(origin + Point<int16_t>(PET_VALUE_X2, PET_VALUE_Y1));
+    pet_exp_.draw(origin + Point<int16_t>(PET_VALUE_X1, PET_VALUE_Y2));
+    pet_fullness_.draw(origin
+                       + Point<int16_t>(PET_VALUE_X2, PET_VALUE_Y2));
+
+    if (auto *button = buttons_.at(Buttons::BT_PET_EXCEPTION).get()) {
+        button->draw(position_);
+    }
+}
+
+void UICharInfo::draw_pet_exception_panel(float inter) const {
+    for (const Sprite &sprite : pet_exception_sprites_) {
+        sprite.draw(position_, inter);
+    }
+
+    const PetLook *look = selected_pet_look();
+    if (look) {
+        const auto &items = look->get_excluded_items();
+        const int count =
+            std::min(static_cast<int>(items.size()), EXC_MAX);
+
+        for (int i = 0; i < count; i++) {
+            Point<int16_t> cell =
+                position_ + pet_exception_cell_origin(i);
+            int32_t item_id = items[i];
+
+            if (item_id == EXC_MESOS) {
+                pet_exception_meso_.draw(cell + Point<int16_t>(0, 10));
+            } else if (ItemData::get(item_id).is_valid()) {
+                const Texture &texture = ItemData::get(item_id).get_icon(false);
+                if (texture.is_valid()) {
+                    texture.draw(DrawArgument(cell
+                                              + Point<int16_t>(0, EXC_CELL)));
+                }
+            }
+
+            if (i == pet_exception_selected_) {
+                auto &gl = GraphicsGL::get();
+                const float r = 1.0f;
+                const float g = 0.65f;
+                const float b = 0.0f;
+                gl.draw_rectangle(cell.x(), cell.y(), EXC_CELL, 2, r, g, b,
+                                  1.0f);
+                gl.draw_rectangle(cell.x(), cell.y() + EXC_CELL - 2, EXC_CELL,
+                                  2, r, g, b, 1.0f);
+                gl.draw_rectangle(cell.x(), cell.y(), 2, EXC_CELL, r, g, b,
+                                  1.0f);
+                gl.draw_rectangle(cell.x() + EXC_CELL - 2, cell.y(), 2,
+                                  EXC_CELL, r, g, b, 1.0f);
+            }
+        }
+    }
+
+    for (uint16_t id :
+         { Buttons::BT_PET_EXC_DELETE, Buttons::BT_PET_EXC_MESO,
+           Buttons::BT_PET_EXC_ADD }) {
+        if (auto *button = buttons_.at(id).get()) {
+            button->draw(position_);
+        }
     }
 }
 

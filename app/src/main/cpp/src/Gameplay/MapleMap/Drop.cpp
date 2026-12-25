@@ -334,6 +334,10 @@ int32_t Drop::itemid() const {
     return 0;
 }
 
+int32_t Drop::owner() const {
+    return owner_;
+}
+
 bool Drop::auto_collect() const {
     return auto_collect_;
 }

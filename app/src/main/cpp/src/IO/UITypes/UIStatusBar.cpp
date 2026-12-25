@@ -1147,9 +1147,14 @@ void UIStatusBar::refresh_quickslots() {
 
     for (int16_t slot = 0; slot < QuickSlots::LENGTH; ++slot) {
         const Keyboard::Mapping mapping = QuickSlots::at(slot);
+        const int32_t skill_level =
+            mapping.type == KeyType::Id::SKILL
+                ? Stage::get().get_player().get_skills().get_level(mapping.action)
+                : 0;
 
-        if (mapping != quickslot_drawn_[slot]) {
+        if (mapping != quickslot_drawn_[slot] || skill_level != quickslot_skill_levels_[slot]) {
             quickslot_drawn_[slot] = mapping;
+            quickslot_skill_levels_[slot] = skill_level;
 
             if (mapping.type == KeyType::Id::NONE) {
                 quickslot_icons_[slot].reset();

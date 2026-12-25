@@ -64,7 +64,7 @@ namespace ms {
             case Slot::Y:
                 return {KeyType::Id::ACTION, Action::PICKUP};
             case Slot::SELECT:
-                return {KeyType::Id::MENU, Action::MAIN_MENU};
+                return {KeyType::Id::MENU, Action::ESCAPE};
             default:
                 return {};
         }

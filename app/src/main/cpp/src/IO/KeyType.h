@@ -27,6 +27,7 @@ enum Id {
     MENU = 4,
     ACTION = 5,
     FACE = 6,
+    AUTOPOT = 7,
     MACRO = 8,
     TEXT = 9,
     LENGTH

@@ -22,13 +22,17 @@
 #include <algorithm>
 #include <array>
 #include <ctime>
+#include <string>
 #include <vector>
+
+#include <imgwz/wz.hpp>
 
 #include "../Audio/Audio.h"
 #include "../Constants.h"
 #include "../Gameplay/Stage.h"
 #include "../Template/EnumMap.h"
-#include "../../Net/Packets/MessagingPackets.h"
+#include "../Net/Packets/GameplayPackets.h"
+#include "../Net/Packets/MessagingPackets.h"
 #include "Gamepad.h"
 #include "KeyAction.h"
 #include "Window.h"
@@ -293,6 +297,259 @@ namespace ms {
             }
         }
 
+        std::string trim_space(const std::string &text) {
+            const auto start = text.find_first_not_of(" \t\r\n");
+
+            if (start == std::string::npos) {
+                return {};
+            }
+
+            const auto end = text.find_last_not_of(" \t\r\n");
+            return text.substr(start, end - start + 1);
+        }
+
+        bool ascii_iequals(const std::string &a, const std::string &b) {
+            if (a.size() != b.size()) {
+                return false;
+            }
+
+            for (size_t i = 0; i < a.size(); ++i) {
+                unsigned char ca = static_cast<unsigned char>(a[i]);
+                unsigned char cb = static_cast<unsigned char>(b[i]);
+
+                if (ca >= 'A' && ca <= 'Z') {
+                    ca = ca - 'A' + 'a';
+                }
+
+                if (cb >= 'A' && cb <= 'Z') {
+                    cb = cb - 'A' + 'a';
+                }
+
+                if (ca != cb) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        bool alias_matches(const std::string &text, const std::string &aliases) {
+            size_t start = 0;
+
+            while (start <= aliases.size()) {
+                size_t end = aliases.find_first_of("|/", start);
+
+                if (end == std::string::npos) {
+                    end = aliases.size();
+                }
+
+                size_t first = start;
+                size_t last = end;
+
+                while (first < last
+                       && (aliases[first] == ' ' || aliases[first] == '\t')) {
+                    ++first;
+                }
+
+                while (last > first
+                       && (aliases[last - 1] == ' '
+                           || aliases[last - 1] == '\t')) {
+                    --last;
+                }
+
+                if (last > first
+                    && ascii_iequals(aliases.substr(first, last - first), text)) {
+                    return true;
+                }
+
+                if (end == aliases.size()) {
+                    break;
+                }
+
+                start = end + 1;
+            }
+
+            return false;
+        }
+
+        uint8_t pet_level_for(const Inventory &inventory, const PetLook &look) {
+            const int16_t slotmax =
+                static_cast<int16_t>(inventory.get_slotmax(InventoryType::Id::CASH));
+            uint8_t fallback = 1;
+            bool have_fallback = false;
+
+            for (int16_t slot = 1; slot <= slotmax; ++slot) {
+                auto pet = inventory.get_pet(InventoryType::Id::CASH, slot);
+
+                if (!pet) {
+                    continue;
+                }
+
+                const Pet &data = pet->get();
+
+                if (data.get_unique_id()
+                    == static_cast<int64_t>(look.get_uniqueid())) {
+                    const uint8_t level = data.get_level();
+                    return level ? level : 1;
+                }
+
+                if (!have_fallback && data.get_item_id() == look.get_itemid()) {
+                    fallback = data.get_level() ? data.get_level() : 1;
+                    have_fallback = true;
+                }
+            }
+
+            return fallback;
+        }
+
+        // Pet commands and the pet chat prefix are typed into the same bar as ordinary speech, so
+        // they are recognized here before the line is sent as general chat.
+        bool try_pet_input(const std::string &text) {
+            const std::string line = trim_space(text);
+
+            if (line.empty()) {
+                return false;
+            }
+
+            std::array<PetLook, 3> &pets = Stage::get().get_player().get_pets();
+            bool has_pet = false;
+
+            for (const PetLook &look : pets) {
+                if (look.get_itemid() && look.get_uniqueid()) {
+                    has_pet = true;
+                    break;
+                }
+            }
+
+            if (!has_pet) {
+                return false;
+            }
+
+            static constexpr const char *PET_PREFIXES[] = { "/pet", "@pet" };
+
+            for (const char *prefix : PET_PREFIXES) {
+                const size_t len = std::char_traits<char>::length(prefix);
+
+                if (line.size() < len
+                    || !ascii_iequals(line.substr(0, len), prefix)) {
+                    continue;
+                }
+
+                if (line.size() > len && line[len] != ' '
+                    && line[len] != '\t') {
+                    continue;
+                }
+
+                const std::string message = trim_space(line.substr(len));
+
+                if (message.empty()) {
+                    NativeChat::send_line("用法：/pet 内容",
+                                          NativeChat::LineType::RED,
+                                          NativeChat::GENERAL);
+                    return true;
+                }
+
+                PetLook *lead = nullptr;
+
+                for (PetLook &look : pets) {
+                    if (look.get_itemid() && look.get_uniqueid()) {
+                        lead = &look;
+                        break;
+                    }
+                }
+
+                if (!lead) {
+                    return false;
+                }
+
+                if (message.size() > 127) {
+                    NativeChat::send_line("宠物聊天内容过长。",
+                                          NativeChat::LineType::RED,
+                                          NativeChat::GENERAL);
+                    return true;
+                }
+
+                PetChatPacket(lead->get_uniqueid(), 0, message).dispatch();
+                return true;
+            }
+
+            const Inventory &inventory =
+                Stage::get().get_player().get_inventory();
+            bool handled = false;
+
+            for (PetLook &look : pets) {
+                const int32_t item_id = look.get_itemid();
+
+                if (!item_id || !look.get_uniqueid()) {
+                    continue;
+                }
+
+                const std::string pet_key = std::to_string(item_id);
+                img::node interact =
+                    img::wz::item["Pet"][pet_key + ".img"]["interact"];
+
+                if (!interact) {
+                    continue;
+                }
+
+                img::node dialog = img::wz::string["PetDialog.img"][pet_key];
+                const uint8_t level = pet_level_for(inventory, look);
+
+                for (img::node entry : interact) {
+                    const std::string indexstr = entry.name();
+
+                    if (indexstr.empty()
+                        || indexstr.find_first_not_of("0123456789")
+                               != std::string::npos) {
+                        continue;
+                    }
+
+                    const std::string command =
+                        entry["command"].get_string();
+
+                    if (command.empty()) {
+                        continue;
+                    }
+
+                    img::node l0node = entry["l0"];
+                    img::node l1node = entry["l1"];
+                    const int32_t l0 = l0node
+                        ? static_cast<int32_t>(l0node.get_integer())
+                        : 1;
+                    const int32_t l1 = l1node
+                        ? static_cast<int32_t>(l1node.get_integer())
+                        : 255;
+
+                    if (level < l0 || level > l1) {
+                        continue;
+                    }
+
+                    const std::string aliases = dialog[command].get_string();
+
+                    if (aliases.empty() || !alias_matches(line, aliases)) {
+                        continue;
+                    }
+
+                    int32_t index = 0;
+
+                    for (char c : indexstr) {
+                        index = index * 10 + (c - '0');
+                    }
+
+                    if (index > 255) {
+                        break;
+                    }
+
+                    PetCommandPacket(look.get_uniqueid(),
+                                     static_cast<uint8_t>(index)).dispatch();
+                    handled = true;
+                    break;
+                }
+            }
+
+            return handled;
+        }
+
         // Lines typed into the window, taken in the order they were typed and put on the wire from
         // here - which is the thread that owns the connection, not the one that answered the
         // keyboard.
@@ -364,7 +621,9 @@ namespace ms {
                                     SpouseChatPacket("", text).dispatch();
                                     break;
                                 default:
-                                    GeneralChatPacket(text, true).dispatch();
+                                    if (!try_pet_input(text)) {
+                                        GeneralChatPacket(text, true).dispatch();
+                                    }
                                     break;
                             }
                         }

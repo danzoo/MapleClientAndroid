@@ -397,4 +397,12 @@ void KeymapHandler::handle(InPacket &recv) const {
         VirtualGamepad::get().finish_keymap();
     }
 }
+
+void AutoHpPotHandler::handle(InPacket &recv) const {
+    UI::get().get_keyboard().set_autopot(91, recv.read_int());
+}
+
+void AutoMpPotHandler::handle(InPacket &recv) const {
+    UI::get().get_keyboard().set_autopot(92, recv.read_int());
+}
 }  // namespace ms

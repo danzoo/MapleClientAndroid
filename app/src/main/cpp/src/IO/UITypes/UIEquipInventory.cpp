@@ -19,11 +19,17 @@
 
 #include "../../Audio/Audio.h"
 #include "../../Data/ItemData.h"
+#include "../../Gameplay/Stage.h"
+#include "../../Net/Packets/GameplayPackets.h"
 #include "../../Net/Packets/InventoryPackets.h"
+#include "../../Net/Packets/PlayerPackets.h"
 #include "../Components/MapleButton.h"
+#include "../Keyboard.h"
 #include "../UI.h"
 #include "../Window.h"
+#include "../UITypes/UICharInfo.h"
 #include "../UITypes/UIItemInventory.h"
+#include "../UITypes/UINotice.h"
 
 namespace ms {
 namespace {
@@ -33,6 +39,91 @@ auto fn_equip_item = []<typename... T>(T && ...args) {
 auto fn_unequip_item = []<typename... T>(T && ...args) {
     UnequipItemPacket(std::forward<T>(args)...).dispatch();
 };
+
+bool has_autopot_pack(bool hp) {
+    const int32_t item_id = hp ? 1812002 : 1812003;
+    return Stage::get().get_player().get_inventory().find_item(
+               InventoryType::Id::EQUIPPED, item_id)
+           != 0;
+}
+
+void prompt_autopot_setting(bool hp) {
+    if (!has_autopot_pack(hp)) {
+        if (hp) {
+            prompt_autopot_setting(false);
+        }
+        return;
+    }
+
+    const int32_t row = hp ? 91 : 92;
+    const int32_t current =
+        UI::get().get_keyboard().get_maple_mapping(row).action;
+    std::string message =
+        std::string("设置自动恢复") + (hp ? "HP" : "MP") + "药水道具ID（输入0清除";
+    if (current > 0) {
+        message += "，当前:" + std::to_string(current);
+    }
+    message += "）";
+
+    UI::get().emplace<UIEnterString>(
+        message,
+        [hp](std::string text) {
+            int32_t item_id = 0;
+            bool digits = !text.empty() && text.size() <= 9;
+
+            for (char c : text) {
+                if (c < '0' || c > '9') {
+                    digits = false;
+                    break;
+                }
+                item_id = item_id * 10 + (c - '0');
+            }
+
+            if (!digits) {
+                UI::get().emplace<UIOk>(
+                    "请输入0或9位以内的道具ID。",
+                    [](bool) {});
+                return;
+            }
+
+            const int32_t row = hp ? 91 : 92;
+
+            if (item_id != 0 && !has_autopot_pack(hp)) {
+                UI::get().emplace<UIOk>(
+                    hp ? "请先在宠物装备栏装备自动服用HP药水包。"
+                       : "请先在宠物装备栏装备自动服用MP药水包。",
+                    [](bool) {});
+                return;
+            }
+
+            if (item_id == 0) {
+                AutoPotKeyMapPacket(hp, 0).dispatch();
+                UI::get().get_keyboard().set_autopot(row, 0);
+            } else {
+                Inventory &inventory =
+                    Stage::get().get_player().get_inventory();
+                const int16_t slot =
+                    inventory.find_item(InventoryType::Id::USE, item_id);
+
+                if (item_id < 2000000 || item_id >= 3000000 || slot <= 0
+                    || !ItemData::get(item_id).is_valid()) {
+                    UI::get().emplace<UIOk>(
+                        "道具ID无效，或背包中没有该消耗品。",
+                        [](bool) {});
+                    return;
+                }
+
+                AutoPotKeyMapPacket(hp, item_id).dispatch();
+                UI::get().get_keyboard().set_autopot(row, item_id);
+                PetAutoPotPacket(slot, item_id).dispatch();
+            }
+
+            if (hp && has_autopot_pack(false)) {
+                prompt_autopot_setting(false);
+            }
+        },
+        9);
+}
 }  // namespace
 
 UIEquipInventory::UIEquipInventory(const Inventory &invent) :
@@ -81,6 +172,11 @@ UIEquipInventory::UIEquipInventory(const Inventory &invent) :
     icon_positions_[EquipSlot::Id::SHIELD] = Point<int16_t>(178, 173);
     icon_positions_[EquipSlot::Id::CAPE] = Point<int16_t>(178, 214);
     icon_positions_[EquipSlot::Id::HEART] = Point<int16_t>(178, 255);
+
+    // Pet tab: one accessory slot per pet row.
+    icon_positions_[EquipSlot::Id::PET_EQUIP1] = Point<int16_t>(71, 57);
+    icon_positions_[EquipSlot::Id::PET_EQUIP2] = Point<int16_t>(71, 106);
+    icon_positions_[EquipSlot::Id::PET_EQUIP3] = Point<int16_t>(71, 155);
 
     // icon_positions_[EquipSlot::Id::TAMEDMOB] = Point<int16_t>(142, 91);
     // icon_positions_[EquipSlot::Id::SADDLE] = Point<int16_t>(76, 124);
@@ -183,7 +279,7 @@ void UIEquipInventory::draw(float alpha) const {
         }
 
         for (auto [eq_slot, icon] : icons_) {
-            if (icon) {
+            if (icon && eq_slot < EquipSlot::Id::PET_EQUIP1) {
                 icon->draw(position_ + icon_positions_[eq_slot]
                            + Point<int16_t>(4, 4));
             }
@@ -192,6 +288,17 @@ void UIEquipInventory::draw(float alpha) const {
         disabled2_.draw(position_ + Point<int16_t>(113, 57));
         disabled2_.draw(position_ + Point<int16_t>(113, 106));
         disabled2_.draw(position_ + Point<int16_t>(113, 155));
+
+        draw_pet_portraits();
+
+        for (auto eq_slot : { EquipSlot::Id::PET_EQUIP1,
+                              EquipSlot::Id::PET_EQUIP2,
+                              EquipSlot::Id::PET_EQUIP3 }) {
+            if (auto *icon = icons_[eq_slot].get()) {
+                icon->draw(position_ + icon_positions_[eq_slot]
+                           + Point<int16_t>(4, 4));
+            }
+        }
     }
 }
 
@@ -202,6 +309,36 @@ Button::State UIEquipInventory::button_pressed(uint16_t id) {
         case Buttons::BT_TAB1:
         case Buttons::BT_TAB2:
         case Buttons::BT_TAB3: change_tab(id); return Button::State::IDENTITY;
+        case Buttons::BT_CONSUMESETTING:
+            if (!has_autopot_pack(true) && !has_autopot_pack(false)) {
+                UI::get().emplace<UIOk>(
+                    "请先为宠物装备自动服用HP药水包或MP药水包。",
+                    [](bool) {});
+                return Button::State::NORMAL;
+            }
+
+            prompt_autopot_setting(true);
+            return Button::State::NORMAL;
+        case Buttons::BT_EXCEPTION: {
+            const int32_t cid = Stage::get().get_player().get_oid();
+            auto charinfo = UI::get().get_element<UICharInfo>();
+
+            if (charinfo) {
+                if (charinfo->get().is_for(cid)) {
+                    charinfo->get().open_pet_exception();
+                } else {
+                    UI::get().remove(UICharInfo::TYPE);
+
+                    if (auto created = UI::get().emplace<UICharInfo>(cid)) {
+                        created->get().open_pet_exception();
+                    }
+                }
+            } else if (auto created = UI::get().emplace<UICharInfo>(cid)) {
+                created->get().open_pet_exception();
+            }
+
+            return Button::State::NORMAL;
+        }
         default: break;
     }
 
@@ -217,7 +354,7 @@ void UIEquipInventory::update_slot(EquipSlot::Id slot) {
                                               texture,
                                               -1);
     } else if (icons_[slot]) {
-        icons_[slot].release();
+        icons_[slot].reset();
     }
 
     clear_tooltip();
@@ -374,11 +511,17 @@ void UIEquipInventory::clear_tooltip() {
 
 EquipSlot::Id UIEquipInventory::slot_by_position(
     Point<int16_t> cursorpos) const {
-    if (tab_ != Buttons::BT_TAB0) {
+    if (tab_ != Buttons::BT_TAB0 && tab_ != Buttons::BT_TAB2) {
         return EquipSlot::Id::NONE;
     }
 
+    const bool pet_tab = tab_ == Buttons::BT_TAB2;
+
     for (auto [eq_slot, icon_pos] : icon_positions_) {
+        if ((eq_slot >= EquipSlot::Id::PET_EQUIP1) != pet_tab) {
+            continue;
+        }
+
         Rectangle<int16_t> iconrect =
             Rectangle<int16_t>(position_ + icon_pos,
                                position_ + icon_pos + Point<int16_t>(32, 32));
@@ -389,6 +532,25 @@ EquipSlot::Id UIEquipInventory::slot_by_position(
     }
 
     return EquipSlot::Id::NONE;
+}
+
+void UIEquipInventory::draw_pet_portraits() const {
+    size_t row = 0;
+
+    for (int16_t slot = 1;
+         slot <= inventory_.get_slotmax(InventoryType::Id::CASH) && row < 3;
+         ++slot) {
+        auto pet = inventory_.get_pet(InventoryType::Id::CASH, slot);
+        if (!pet) {
+            continue;
+        }
+
+        const Texture &icon =
+            ItemData::get(pet->get().get_item_id()).get_icon(false);
+        icon.draw(position_ + Point<int16_t>(25, 61 + row * 49)
+                  + icon.get_origin());
+        ++row;
+    }
 }
 
 void UIEquipInventory::change_tab(uint16_t tabid) {

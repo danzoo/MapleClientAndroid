@@ -382,9 +382,15 @@ int8_t Mob::update(const Physics &physics) {
 
     if (active_action_ != ActiveAction::NONE) {
         update_active_action(aniend);
+        if (active_action_ != ActiveAction::NONE && aniend
+            && stance_ == Stance::SKILL) {
+            animations_.at(stance_).hold_last_frame();
+        }
     } else if (aniend && stance_ == Stance::SKILL) {
         set_stance(Stance::STAND);
     }
+
+    update_pending_use_effects();
 
     for (auto it = attack_cooldowns_.begin(); it != attack_cooldowns_.end();) {
         it->second -= Constants::TIMESTEP;
@@ -864,6 +870,7 @@ int8_t Mob::update(const Physics &physics) {
                 // lasts for one tick, so the speed the hop starts with over that tick is what is
                 // asked for.
                 phobj_.vforce = -Constants::MOB_HOP_SPEED / Constants::TICK_SECONDS;
+                hop_airborne_ = true;
                 break;
             case Stance::SKILL:
                 phobj_.hforce = 0.0;
@@ -887,9 +894,10 @@ int8_t Mob::update(const Physics &physics) {
         // than a hop can cover (or there is none): without that, a wanderer or a hop drifting over
         // the edge drops from any height onto whatever platform lies far below. A short drop stays
         // allowed so low ledges can still be stepped off. Only the mob's own hop is guarded in the
-        // air; a knockback is meant to put it wherever the blow sends it.
+        // air; a knockback is meant to put it wherever the blow sends it. The stance leaves JUMP
+        // on the take-off tick, so hop_airborne_ keeps the guard on for the rest of the flight.
         const bool drop_guarded = !can_fly_ && phobj_.fhid && phobj_.is_ground_type()
-            && (phobj_.onground || (stance_ == Stance::JUMP && can_jump_));
+            && (phobj_.onground || hop_airborne_);
 
         if (held_to_platform || drop_guarded) {
             double bound_left = -std::numeric_limits<double>::infinity();
@@ -951,9 +959,10 @@ int8_t Mob::update(const Physics &physics) {
                     // after the turn as well would pin a slow mob to a sloped end foothold it
                     // has no chance to walk back up. The wall flag still stops a real wall.
                     const double outward = past_right ? 1.0 : -1.0;
-                    const bool driving_out = phobj_.hforce != 0.0
-                        ? phobj_.hforce * outward > 0.0
-                        : phobj_.hspeed * outward > 0.0;
+                    // Momentum and steering are read separately: an inward-facing air steer must
+                    // not hide the outward speed the hop still carries across the edge.
+                    const bool driving_out = phobj_.hforce * outward > 0.0
+                        || phobj_.hspeed * outward > 0.0;
 
                     if (driving_out) {
                         phobj_.hforce = 0.0;
@@ -990,6 +999,10 @@ int8_t Mob::update(const Physics &physics) {
         const double push_before_x = pushing_ ? phobj_.crnt_x() : 0.0;
 
         physics.move_object(phobj_);
+
+        if (phobj_.onground) {
+            hop_airborne_ = false;
+        }
 
         if (pushing_) {
             // Arrived at the far end, or the step was walled off (foothold edge, terrain).
@@ -1735,6 +1748,7 @@ void Mob::set_control(int8_t mode) {
     set_aggro(mode == 2);
     // A handoff can place the body anywhere; an edge hold belongs to the old controller's path.
     edge_side_ = 0;
+    hop_airborne_ = false;
 
     if (control_) {
         remote_position_ = false;
@@ -1837,6 +1851,7 @@ void Mob::adopt_spawn_state(Point<int16_t> position,
     }
 
     edge_side_ = 0;
+    hop_airborne_ = false;
     remote_x_ = phobj_.crnt_x();
     remote_y_ = phobj_.crnt_y();
     remote_position_ = false;
@@ -2243,6 +2258,12 @@ void Mob::apply_damage(int32_t damage,
                                      / 100.0f))
             || same_attack);
 
+    // A knockback overrides the mob's own hop: the arc is meant to put it wherever the blow
+    // sends it, so the drop guard must not pull it back to the platform.
+    if (knockback_hit) {
+        hop_airborne_ = false;
+    }
+
     // A multi-hit skill delivers its lines as separate blows in quick succession. Every
     // line keeps the flinch up so the mob only starts recovering after the whole attack
     // has landed; only the first qualifying line knocks it back and slides it, or the
@@ -2364,6 +2385,7 @@ void Mob::apply_death() {
     pushing_ = false;
     push_target_x_ = 0;
     push_speed_ = 0.0;
+    hop_airborne_ = false;
     cancel_stun();
     cancel_freeze();
 
@@ -2550,14 +2572,131 @@ Rectangle<int16_t> Mob::get_world_range(const Rectangle<int16_t> &local,
 }
 
 Point<int16_t> Mob::get_attack_target_point(const MobSpecialAttack &attack) const {
+    const Point<int16_t> pos = get_position();
+    const bool mirrored = is_mirrored();
+    if (attack.is_circle()) {
+        const Point<int16_t> local = attack.get_circle_center();
+        const int32_t cx = pos.x() + (mirrored ? -local.x() : local.x());
+        const int32_t cy = pos.y() + local.y();
+        const int32_t r = attack.get_circle_radius();
+        return { static_cast<int16_t>(cx + (mirrored ? r : -r)),
+                 static_cast<int16_t>(cy) };
+    }
     const Rectangle<int16_t> local = attack.has_range()
         ? attack.get_range()
         : Rectangle<int16_t>(-120, 120, -120, 20);
-    const Rectangle<int16_t> world = get_world_range(local, flip_);
-    const int32_t x = flip_ ? world.right() : world.left();
+    const Rectangle<int16_t> world = get_world_range(local, mirrored);
+    const int32_t x = mirrored ? world.right() : world.left();
     const int32_t y = (world.top() + world.bottom()) / 2;
 
     return { static_cast<int16_t>(x), static_cast<int16_t>(y) };
+}
+
+bool Mob::attack_overlaps(const MobSpecialAttack &attack,
+                          const Rectangle<int16_t> &target,
+                          bool mirrored) const {
+    if (attack.is_circle()) {
+        const Point<int16_t> pos = get_position();
+        const Point<int16_t> local = attack.get_circle_center();
+        const bool flip = mirrored && !no_flip_;
+        const int32_t cx = pos.x() + (flip ? -local.x() : local.x());
+        const int32_t cy = pos.y() + local.y();
+        const int32_t r = attack.get_circle_radius();
+        const int32_t nx =
+            std::clamp<int32_t>(cx, target.left(), target.right());
+        const int32_t ny =
+            std::clamp<int32_t>(cy, target.top(), target.bottom());
+        const int64_t dx = static_cast<int64_t>(cx - nx);
+        const int64_t dy = static_cast<int64_t>(cy - ny);
+        return dx * dx + dy * dy <= static_cast<int64_t>(r) * r;
+    }
+
+    if (attack.has_area()) {
+        const Rectangle<int16_t> &local = attack.get_range();
+        const int32_t left = local.left();
+        const int32_t right = local.right();
+        const int32_t width = right - left;
+        if (width <= 0) {
+            return false;
+        }
+        for (int32_t i = attack.get_area_start();
+             i < attack.get_area_start() + attack.get_area_count();
+             i++) {
+            const Rectangle<int16_t> tile(
+                static_cast<int16_t>(left + i * width),
+                static_cast<int16_t>(left + (i + 1) * width),
+                local.top(),
+                local.bottom());
+            if (get_world_range(tile, mirrored).overlaps(target)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    const Rectangle<int16_t> local = attack.has_range()
+        ? attack.get_range()
+        : Rectangle<int16_t>(-120, 120, -120, 20);
+    return get_world_range(local, mirrored).overlaps(target);
+}
+
+void Mob::play_attack_use(const MobSpecialAttack &attack) {
+    attack.play_use_sound();
+    attack.apply_use_warning(*this);
+
+    const int32_t delay = attack.get_effect_after();
+    if (delay <= 0) {
+        attack.apply_use_effects(*this);
+        return;
+    }
+    pending_use_effects_.push_back({ false, attack.get_id(), 0, delay });
+}
+
+void Mob::play_skill_use(const MobSkill &skill) {
+    int32_t delay = 0;
+    for (const auto &entry : skill_entries_) {
+        if (entry.skill_id != skill.get_id()) {
+            continue;
+        }
+        delay = entry.effect_after;
+        if (entry.level == skill.get_level()) {
+            break;
+        }
+    }
+
+    if (delay <= 0) {
+        skill.apply_useeffects(*this);
+        return;
+    }
+    pending_use_effects_.push_back(
+        { true, skill.get_id(), skill.get_level(), delay });
+}
+
+void Mob::update_pending_use_effects() {
+    if (pending_use_effects_.empty()) {
+        return;
+    }
+    if (!is_alive() || dying_ || dead_) {
+        pending_use_effects_.clear();
+        return;
+    }
+
+    for (auto it = pending_use_effects_.begin();
+         it != pending_use_effects_.end();) {
+        it->delay_ms -= Constants::TIMESTEP;
+        if (it->delay_ms > 0) {
+            ++it;
+            continue;
+        }
+
+        const PendingUseEffect pending = *it;
+        it = pending_use_effects_.erase(it);
+        if (pending.skill) {
+            get_move(pending.id, pending.level).apply_useeffects(*this);
+        } else {
+            get_move(pending.id).apply_use_effects(*this);
+        }
+    }
 }
 
 void Mob::update_active_action(bool aniend) {
@@ -2684,7 +2823,7 @@ void Mob::start_active_skill(const SkillEntry &entry, const MobSkill &skill) {
     if (skill.is_buff() && !buff_active_) {
         give_buff(skill.get_buff());
     }
-    skill.apply_useeffects(*this);
+    play_skill_use(skill);
 
     phobj_.hforce = 0.0;
     phobj_.hspeed = 0.0;
@@ -2749,11 +2888,7 @@ bool Mob::try_start_active_attack() {
         if (mp_ < attack.get_con_mp()) {
             continue;
         }
-        const Rectangle<int16_t> local = attack.has_range()
-            ? attack.get_range()
-            : Rectangle<int16_t>(-120, 120, -120, 20);
-        const Rectangle<int16_t> range = get_world_range(local, face_right);
-        if (!range.overlaps(player_bounds)) {
+        if (!attack_overlaps(attack, player_bounds, face_right)) {
             continue;
         }
         eligible.push_back(attack_id);
@@ -2778,18 +2913,14 @@ bool Mob::start_active_attack(int32_t attack_id, const MobSpecialAttack &attack)
     Player &player = Stage::get().get_player();
     flip_ = player.get_position().x() > phobj_.crnt_x();
 
-    const Rectangle<int16_t> local = attack.has_range()
-        ? attack.get_range()
-        : Rectangle<int16_t>(-120, 120, -120, 20);
-    active_range_ = get_world_range(local, flip_);
-    if (!active_range_.overlaps(player.get_hurt_bounds())) {
+    if (!attack_overlaps(attack, player.get_hurt_bounds(), flip_)) {
         return false;
     }
 
     animations_[Stance::SKILL] = stand->second;
     animations_[Stance::SKILL].reset();
     set_stance(Stance::SKILL);
-    attack.apply_useeffects(*this);
+    play_attack_use(attack);
 
     phobj_.hforce = 0.0;
     phobj_.hspeed = 0.0;
@@ -2894,13 +3025,21 @@ void Mob::apply_active_attack_impact() {
     if (player.is_invincible()) {
         return;
     }
-    if (!active_range_.overlaps(player.get_hurt_bounds())) {
+    if (!attack_overlaps(special, player.get_hurt_bounds(), flip_)) {
         return;
     }
 
+    const int32_t hits = special.has_area()
+        ? std::max<int32_t>(1, special.get_attack_count())
+        : 1;
     MobAttack attack = build_active_attack();
-    MobAttackResult result = player.damage(attack);
-    TakeDamagePacket(result, static_cast<int8_t>(result.index)).dispatch();
+    for (int32_t i = 0; i < hits; i++) {
+        if (player.is_dead()) {
+            break;
+        }
+        MobAttackResult result = player.damage(attack);
+        TakeDamagePacket(result, static_cast<int8_t>(result.index)).dispatch();
+    }
     special.get_char_dam_sound().play();
 }
 
@@ -2924,6 +3063,7 @@ void Mob::cancel_active_action() {
     if (active_action_ == ActiveAction::NONE) {
         return;
     }
+    pending_use_effects_.clear();
     finish_active_action();
 }
 }  // namespace ms

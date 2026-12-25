@@ -255,12 +255,71 @@ MapDrops::Loot MapDrops::find_auto_meso(Point<int16_t> playerpos) {
 }
 
 MapDrops::Loot MapDrops::find_pet_loot(Point<int16_t> petpos, int32_t height, bool can_meso,
-                                     bool can_item, const std::vector<int32_t> &excluded) {
-    return find_loot(petpos, height, can_meso, can_item, excluded);
+                                     bool can_item, const std::vector<int32_t> &excluded,
+                                     const PetOwnership &owner) {
+    return find_loot(petpos, height, can_meso, can_item, excluded, &owner);
+}
+
+MapDrops::Loot MapDrops::find_pet_target(Point<int16_t> petpos, int32_t range, bool can_meso,
+                                         bool can_item, const std::vector<int32_t> &excluded,
+                                         const PetOwnership &owner) {
+    if (!loot_enabled_ || range <= 0) {
+        return { 0, {} };
+    }
+
+    const PickupTime now = PickupClock::now();
+
+    for (auto oid : drops_.draw_order()) {
+        auto drop = drops_.get<const Drop>(oid);
+
+        if (!drop) {
+            continue;
+        }
+
+        const Drop &candidate = drop->get();
+        const int32_t itemid = candidate.itemid();
+        const bool meso = itemid == 0;
+        const int32_t excluded_id = meso ? std::numeric_limits<int32_t>::max() : itemid;
+
+        if ((meso ? !can_meso : !can_item)
+            || std::find(excluded.begin(), excluded.end(), excluded_id) != excluded.end()
+            || !candidate.landed() || !candidate.can_request_pickup(now)
+            || !type_pickup_ready(itemid, now)
+            || !pet_eligible(candidate, owner, now)) {
+            continue;
+        }
+
+        const Point<int16_t> pos = candidate.get_pickup_position();
+        const int32_t deltax = static_cast<int32_t>(pos.x()) - petpos.x();
+        const int32_t deltay = static_cast<int32_t>(pos.y()) - petpos.y();
+
+        if (std::abs(deltax) > range
+            || std::abs(deltay) > Constants::PET_SWEEP_VERTICAL_RANGE) {
+            continue;
+        }
+
+        return { oid, pos };
+    }
+
+    return { 0, {} };
+}
+
+bool MapDrops::pet_eligible(const Drop &drop, const PetOwnership &owner, PickupTime now) const {
+    const int32_t drop_owner = drop.owner();
+
+    if (drop_owner <= 0 || drop_owner == owner.cid
+        || (owner.party_id > 0 && drop_owner == owner.party_id)) {
+        return true;
+    }
+
+    return owner.pickup_others
+        && now - drop.spawned_at()
+               >= std::chrono::milliseconds(Constants::PET_PICKUP_OTHERS_DELAY_MS);
 }
 
 MapDrops::Loot MapDrops::find_loot(Point<int16_t> looterpos, int32_t height, bool can_meso,
-                                 bool can_item, const std::vector<int32_t> &excluded) {
+                                 bool can_item, const std::vector<int32_t> &excluded,
+                                 const PetOwnership *pet) {
     if (!loot_enabled_ || height <= 0) {
         return { 0, {} };
     }
@@ -285,7 +344,8 @@ MapDrops::Loot MapDrops::find_loot(Point<int16_t> looterpos, int32_t height, boo
 
         // A filtered pet candidate must not consume the frame gate or start its pickup retry.
         if ((meso ? !can_meso : !can_item)
-            || std::find(excluded.begin(), excluded.end(), excluded_id) != excluded.end()) {
+            || std::find(excluded.begin(), excluded.end(), excluded_id) != excluded.end()
+            || (pet && !pet_eligible(drop->get(), *pet, now))) {
             continue;
         }
 

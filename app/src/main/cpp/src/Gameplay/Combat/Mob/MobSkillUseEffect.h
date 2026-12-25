@@ -16,41 +16,49 @@
 #pragma once
 
 #include <cstdint>
-#include <functional>
 #include <imgwz/wz.hpp>
 #include <vector>
 
 #include "../../../Graphics/Animation.h"
+#include "../../../Template/Point.h"
 
 namespace ms {
 class Mob;
+
+class MobUseEffectVisual {
+public:
+    MobUseEffectVisual(const img::node &src);
+
+    void apply(Mob &mob,
+               const std::vector<Point<int16_t>> &shifts,
+               bool flip) const;
+
+private:
+    Animation animation_;
+    int8_t z_ = 0;
+};
+
 class MobSkillUseEffect {
 public:
     virtual ~MobSkillUseEffect() = default;
 
     virtual void apply(Mob &mob) const = 0;
 
-protected:
-    class Effect {
-    public:
-        Effect(const img::node &src) {
-            animation_ = src;
-            z_ = src["z"];
-        }
+    // Area attacks repeat each effect over every tile of the attack row. `shifts` are the tile
+    // centres in the mob's feet-local frame, already mirrored to match its facing.
+    virtual void apply(Mob &mob,
+                       const std::vector<Point<int16_t>> &shifts,
+                       bool flip) const = 0;
 
-        void apply(const std::function<void(Animation, int8_t, int8_t, bool)>
-                       &func_show_effect) const {
-            if (!animation_.is_animated() && animation_.get_total_delay() == 0) {
-                return;
-            }
-            func_show_effect(animation_, 1, z_, false);
-            // mob.show_effect(animation_, 0, z_, true);
-        }
-
-    private:
-        Animation animation_;
-        int8_t z_;
-    };
+    // Telegraphed attacks (areaWarning) show their warning at attack start, while the damaging
+    // effect waits for WZ effectAfter.
+    virtual void apply_warning(Mob &mob,
+                               const std::vector<Point<int16_t>> &shifts,
+                               bool flip) const {
+        (void)mob;
+        (void)shifts;
+        (void)flip;
+    }
 };
 
 // An effect which displays an animation over the mob's position
@@ -60,8 +68,12 @@ public:
 
     void apply(Mob &mob) const override;
 
+    void apply(Mob &mob,
+               const std::vector<Point<int16_t>> &shifts,
+               bool flip) const override;
+
 private:
-    Effect effect_;
+    MobUseEffectVisual effect_;
 };
 
 // An effect which displays multiple animations over the mob's position
@@ -71,7 +83,16 @@ public:
 
     void apply(Mob &mob) const override;
 
+    void apply(Mob &mob,
+               const std::vector<Point<int16_t>> &shifts,
+               bool flip) const override;
+
+    void apply_warning(Mob &mob,
+                       const std::vector<Point<int16_t>> &shifts,
+                       bool flip) const override;
+
 private:
-    std::vector<Effect> effects_;
+    std::vector<MobUseEffectVisual> warnings_;
+    std::vector<MobUseEffectVisual> effects_;
 };
 }  // namespace ms

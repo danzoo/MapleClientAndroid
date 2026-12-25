@@ -85,7 +85,7 @@ namespace ms {
                     }
 
                     if (mark == 'k' || mark == 'b' || mark == 'r' || mark == 'c'
-                        || mark == 'l') {
+                        || mark == 'g' || mark == 'l') {
                         return pos + 2;
                     }
 
@@ -810,7 +810,7 @@ namespace ms {
 // failed to resolve.
     std::string UINpcTalk::format_text(const std::string &tx,
                                        const int32_t &npcid) {
-        static constexpr std::string_view LAYOUT_MARKS = "bkrcLl";
+        static constexpr std::string_view LAYOUT_MARKS = "bkrcgLl";
         // The kinds the archive can answer. Anything else is left exactly as it was, because a
         // letter with no known meaning is not permission to swallow the text up to its next hash.
         static constexpr std::string_view NAMED_KINDS = "pmotivqsh";
@@ -1263,6 +1263,11 @@ namespace ms {
                     }
                     if (mark == 'c') {
                         color = Color::Name::ORANGE;
+                        k += 2;
+                        continue;
+                    }
+                    if (mark == 'g') {
+                        color = Color::Name::GREEN;
                         k += 2;
                         continue;
                     }

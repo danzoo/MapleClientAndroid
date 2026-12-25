@@ -162,7 +162,9 @@ namespace ms {
             DRAG,
             SLIDER,
             SIZE_SLIDER,
-            CLOCK_SLIDER
+            CLOCK_SLIDER,
+            BGM_SLIDER,
+            SFX_SLIDER
         };
 
         struct TouchState {
@@ -201,7 +203,7 @@ namespace ms {
             float size_slider_bottom;
         };
 
-        struct ClockAlphaLayout {
+        struct SliderBar {
             float left;
             float top;
             float width;
@@ -210,6 +212,12 @@ namespace ms {
             float track_right;
             float track_top;
             float track_bottom;
+        };
+
+        struct EditSlidersLayout {
+            SliderBar clock;
+            SliderBar bgm;
+            SliderBar sfx;
         };
 
         Geometry geometry() const;
@@ -242,7 +250,7 @@ namespace ms {
         int16_t base_control_radius(int control) const;
         int16_t control_radius(int control) const;
         PopupLayout popup_layout(const Geometry &g) const;
-        ClockAlphaLayout clock_alpha_layout(const Geometry &g) const;
+        EditSlidersLayout edit_sliders_layout(const Geometry &g) const;
 
         void toggle();
         void toggle_view_mode();
@@ -259,9 +267,13 @@ namespace ms {
         void clear_popup_binding();
         void set_popup_opacity(const PopupLayout &layout, float x);
         void set_popup_size(const PopupLayout &layout, float x);
-        void set_clock_opacity(const ClockAlphaLayout &layout, float x);
+        void set_clock_opacity(const SliderBar &bar, float x);
+        void set_bgm_volume(const SliderBar &bar, float x);
+        void set_sfx_volume(const SliderBar &bar, float x);
         void update_popup_texts();
         void update_clock_alpha_text();
+        void update_audio_texts();
+        void save_audio_settings() const;
         void load_layout(const std::string &stored);
         void save_layout() const;
         void send_layout() const;
@@ -315,6 +327,10 @@ namespace ms {
         Text popup_opacity_;
         Text popup_size_;
         Text clock_alpha_label_;
+        Text bgm_volume_label_;
+        Text sfx_volume_label_;
+        uint8_t bgm_volume_ = 50;
+        uint8_t sfx_volume_ = 50;
         StrokeOutlinedText clock_date_;
         StrokeOutlinedText clock_time_;
         StrokeOutlinedText clock_latency_;
@@ -336,6 +352,8 @@ namespace ms {
         mutable int16_t popup_opacity_offset_ = 0;
         mutable int16_t popup_size_offset_ = 0;
         mutable int16_t clock_alpha_offset_ = 0;
+        mutable int16_t bgm_volume_offset_ = 0;
+        mutable int16_t sfx_volume_offset_ = 0;
         mutable bool label_offsets_ready_ = false;
         std::array<Keyboard::Mapping, BUTTON_COUNT> button_mapping_;
         std::array<std::unique_ptr<Icon>, BUTTON_COUNT> button_icons_;

@@ -45,6 +45,7 @@ MobSpecialAttack::MobSpecialAttack(int32_t mob_id, int32_t move_id) :
 
     img::node src = mob["attack" + std::to_string(move_id)]["info"];
 
+    type_ = static_cast<int32_t>(src["type"].get_integer(0));
     magic_ = src["magic"].get_integer(0) != 0;
     pad_damage_ = static_cast<int32_t>(src["PADamage"].get_integer(0));
     if (pad_damage_ <= 0) {
@@ -80,11 +81,28 @@ MobSpecialAttack::MobSpecialAttack(int32_t mob_id, int32_t move_id) :
             static_cast<int16_t>(std::min(lt_y, rb_y)),
             static_cast<int16_t>(std::max(lt_y, rb_y)));
         has_range_ = true;
+
+        if (type_ == 3 || type_ == 4) {
+            area_start_ = static_cast<int32_t>(range["start"].get_integer(0));
+            area_count_ = static_cast<int32_t>(range["areaCount"].get_integer(0));
+            attack_count_ = static_cast<int32_t>(
+                range["attackCount"].get_integer(1));
+            if (attack_count_ <= 0) {
+                attack_count_ = 1;
+            }
+            if (area_count_ > 0 && range_.right() > range_.left()) {
+                has_area_ = true;
+            }
+        }
     } else if (range["sp"]) {
         const int32_t radius = static_cast<int32_t>(range["r"].get_integer(0));
         if (radius > 0) {
             const int32_t sp_x = range["sp"].x();
             const int32_t sp_y = range["sp"].y();
+            circle_center_ = Point<int16_t>(
+                static_cast<int16_t>(sp_x), static_cast<int16_t>(sp_y));
+            circle_radius_ = radius;
+            is_circle_ = true;
             range_ = Rectangle<int16_t>(
                 static_cast<int16_t>(sp_x - radius),
                 static_cast<int16_t>(sp_x + radius),
@@ -114,6 +132,11 @@ MobSpecialAttack::MobSpecialAttack(int32_t mob_id, int32_t move_id) :
         has_hit_ = true;
     }
 
+    // The structured effect0 (8200011) carries its own spawn delay when effectAfter is absent.
+    if (effect_after_ <= 0 && src["effect0"]["delay"]) {
+        effect_after_ = static_cast<int32_t>(src["effect0"]["delay"].get_integer(0));
+    }
+
     img::node soundsrc = img::wz::sound["Mob.img"][strid];
     use_sound_ = soundsrc["Attack" + std::to_string(move_id_)];
     char_dam_sound_ = soundsrc["CharDam" + std::to_string(move_id_)];
@@ -139,9 +162,37 @@ MobSpecialAttack::MobSpecialAttack(int32_t mob_id, int32_t move_id) :
     // action_ = std::make_unique<NoAction>();
 }
 
-void MobSpecialAttack::apply_useeffects(Mob &mob) const {
-    use_effect_->apply(mob);
+std::vector<Point<int16_t>> MobSpecialAttack::effect_shifts(
+    const Mob &mob) const {
+    if (!has_area_) {
+        return { Point<int16_t>(0, 0) };
+    }
+
+    const bool mirrored = mob.is_mirrored();
+    const int32_t width = range_.right() - range_.left();
+    const int32_t center = (range_.left() + range_.right()) / 2;
+    std::vector<Point<int16_t>> shifts;
+    shifts.reserve(static_cast<size_t>(area_count_));
+    for (int32_t i = area_start_; i < area_start_ + area_count_; i++) {
+        const int32_t x = center + i * width;
+        shifts.push_back(
+            Point<int16_t>(static_cast<int16_t>(mirrored ? -x : x), 0));
+    }
+    return shifts;
+}
+
+void MobSpecialAttack::play_use_sound() const {
     use_sound_.play();
+}
+
+void MobSpecialAttack::apply_use_warning(Mob &mob) const {
+    const std::vector<Point<int16_t>> shifts = effect_shifts(mob);
+    use_effect_->apply_warning(mob, shifts, mob.is_mirrored());
+}
+
+void MobSpecialAttack::apply_use_effects(Mob &mob) const {
+    const std::vector<Point<int16_t>> shifts = effect_shifts(mob);
+    use_effect_->apply(mob, shifts, mob.is_mirrored());
 }
 
 void MobSpecialAttack::apply_hiteffects(Mob &mob) const {

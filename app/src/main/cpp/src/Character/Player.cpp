@@ -51,6 +51,23 @@ auto fn_use_chair = [](auto&&... args) {
     UseChairPacket(std::forward<decltype(args)>(args)...).dispatch();
 };
 
+// Additive stat buffs that combine across sources: skills stack with each other and with the
+// strongest item buff, while items of the same stat still override each other.
+bool is_stackable_buffstat(Buffstat::Id stat) {
+    switch (stat) {
+        case Buffstat::Id::WATK:
+        case Buffstat::Id::WDEF:
+        case Buffstat::Id::MATK:
+        case Buffstat::Id::MDEF:
+        case Buffstat::Id::ACC:
+        case Buffstat::Id::AVOID:
+        case Buffstat::Id::SPEED:
+        case Buffstat::Id::JUMP:
+            return true;
+        default: return false;
+    }
+}
+
 constexpr int16_t OAK_BARREL_MORPH_START_FRAME = 2;
 
 // 突进 stops when the leftover distance is within this many pixels: the capped last tick ends
@@ -246,7 +263,36 @@ void Player::recalc_stats(bool equipchanged) {
         passive_buffs_.apply_buff(stats_, skill_id, skill_level);
     }
 
-    for (const Buff &buff : buffs_.values()) {
+    for (Buffstat::Id stat :
+         { Buffstat::Id::WATK, Buffstat::Id::WDEF, Buffstat::Id::MATK,
+           Buffstat::Id::MDEF, Buffstat::Id::ACC, Buffstat::Id::AVOID,
+           Buffstat::Id::SPEED, Buffstat::Id::JUMP }) {
+        bool has_item = false;
+        int16_t item_value = 0;
+
+        for (const Buff &buff : buffs_) {
+            if (buff.stat != stat) {
+                continue;
+            }
+
+            if (buff.skillid > 0) {
+                active_buffs_.apply_buff(stats_, stat, buff.value);
+            } else if (!has_item || buff.value >= item_value) {
+                has_item = true;
+                item_value = buff.value;
+            }
+        }
+
+        if (has_item) {
+            active_buffs_.apply_buff(stats_, stat, item_value);
+        }
+    }
+
+    for (const Buff &buff : buffs_) {
+        if (is_stackable_buffstat(buff.stat)) {
+            continue;
+        }
+
         active_buffs_.apply_buff(stats_, buff.stat, buff.value);
     }
 
@@ -295,7 +341,13 @@ void Player::use_item(int32_t itemid) {
 
     if (int16_t slot = inventory_.find_item(type, itemid)) {
         if (type == InventoryType::Id::USE) {
-            fn_use_item(slot, itemid);
+            if (Inventory::is_selectable_projectile(itemid)) {
+                select_projectile(slot, itemid);
+            } else if (itemid / 10000 == 212) {
+                PetFoodPacket(slot, itemid).dispatch();
+            } else {
+                fn_use_item(slot, itemid);
+            }
         } else if (type == InventoryType::Id::SETUP && itemid / 10000 == 301
                    && can_use_chair()) {
             // A chair bound to a key or quick slot uses the chair packet and the sit pose, not the
@@ -305,6 +357,18 @@ void Player::use_item(int32_t itemid) {
             set_state(Char::State::SIT);
         }
     }
+}
+
+void Player::select_projectile(int16_t slot, int32_t item_id) {
+    if (!Inventory::is_selectable_projectile(item_id)
+        || !Inventory::projectile_matches_weapon(item_id, get_weapontype())
+        || !Inventory::projectile_usable_at_level(item_id, get_level())) {
+        return;
+    }
+
+    inventory_.select_bulletslot(slot, item_id);
+    recalc_stats(true);
+    fn_use_item(slot, item_id);
 }
 
 void Player::draw(Layer::Id layer,
@@ -1038,7 +1102,27 @@ MobAttackResult Player::damage(const MobAttack &attack) {
 }
 
 void Player::give_buff(Buff buff) {
-    buffs_[buff.stat] = buff;
+    if (is_stackable_buffstat(buff.stat)) {
+        bool replaced = false;
+        for (Buff &existing : buffs_) {
+            if (existing.stat == buff.stat && existing.skillid == buff.skillid) {
+                existing = buff;
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced) {
+            buffs_.push_back(buff);
+        }
+    } else {
+        buffs_.erase(std::remove_if(buffs_.begin(),
+                                    buffs_.end(),
+                                    [&](const Buff &existing) {
+                                        return existing.stat == buff.stat;
+                                    }),
+                     buffs_.end());
+        buffs_.push_back(buff);
+    }
 
     if (buff.stat == Buffstat::Id::ENERGY_CHARGE) {
         set_energy_charge(buff.value);
@@ -1081,8 +1165,19 @@ void Player::give_buff(Buff buff) {
 }
 
 int32_t Player::cancel_buff(Buffstat::Id stat) {
-    const int32_t skillid = buffs_[stat].skillid;
-    buffs_[stat] = {};
+    int32_t skillid = 0;
+    bool found = false;
+    for (size_t i = 0; i < buffs_.size();) {
+        if (buffs_[i].stat == stat) {
+            if (!found) {
+                skillid = buffs_[i].skillid;
+                found = true;
+            }
+            buffs_.erase(buffs_.begin() + static_cast<std::ptrdiff_t>(i));
+        } else {
+            i++;
+        }
+    }
 
     if (stat == Buffstat::Id::ENERGY_CHARGE) {
         clear_energy_charge();
@@ -1146,24 +1241,40 @@ void Player::clear_buffs() {
 }
 
 bool Player::has_buff(Buffstat::Id stat) const {
-    return buffs_[stat].value > 0;
+    for (const Buff &buff : buffs_) {
+        if (buff.stat == stat && buff.value > 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+const Buff *Player::find_buff(Buffstat::Id stat) const {
+    for (const Buff &buff : buffs_) {
+        if (buff.stat == stat) {
+            return &buff;
+        }
+    }
+    return nullptr;
 }
 
 bool Player::is_transformed() const {
-    const Buff &morph = buffs_[Buffstat::Id::MORPH];
-    return morph.value > 0
-           && (morph.skillid == SkillId::TRANSFORMATION
-               || morph.skillid == SkillId::SUPER_TRANSFORMATION);
+    const Buff *morph = find_buff(Buffstat::Id::MORPH);
+    return morph != nullptr && morph->value > 0
+           && (morph->skillid == SkillId::TRANSFORMATION
+               || morph->skillid == SkillId::SUPER_TRANSFORMATION);
 }
 
 bool Player::is_super_transformed() const {
-    const Buff &morph = buffs_[Buffstat::Id::MORPH];
-    return morph.value > 0 && morph.skillid == SkillId::SUPER_TRANSFORMATION;
+    const Buff *morph = find_buff(Buffstat::Id::MORPH);
+    return morph != nullptr && morph->value > 0
+           && morph->skillid == SkillId::SUPER_TRANSFORMATION;
 }
 
 bool Player::is_normal_transformed() const {
-    const Buff &morph = buffs_[Buffstat::Id::MORPH];
-    return morph.value > 0 && morph.skillid == SkillId::TRANSFORMATION;
+    const Buff *morph = find_buff(Buffstat::Id::MORPH);
+    return morph != nullptr && morph->value > 0
+           && morph->skillid == SkillId::TRANSFORMATION;
 }
 
 bool Player::is_riding_battleship() const {
@@ -1270,7 +1381,8 @@ int32_t Player::get_battleship_max_hp() const {
 }
 
 int16_t Player::get_buff_value(Buffstat::Id stat) const {
-    return buffs_[stat].value;
+    const Buff *buff = find_buff(stat);
+    return buff != nullptr ? buff->value : 0;
 }
 
 void Player::change_skill(int32_t skill_id,

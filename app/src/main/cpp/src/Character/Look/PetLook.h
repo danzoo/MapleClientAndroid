@@ -15,6 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -22,6 +23,7 @@
 #include "../../Gameplay/Physics/Physics.h"
 #include "../../Graphics/Animation.h"
 #include "../../Graphics/Text.h"
+#include "../../IO/Components/ChatBalloon.h"
 #include "../../Template/EnumMap.h"
 
 namespace ms {
@@ -79,14 +81,27 @@ public:
 
     // Called only for the local player's pets, never from shared look updates.
     std::optional<Movement> take_movement(bool force);
+    void set_pickup_target(std::optional<Point<int16_t>> target);
     void reset_movement();
 
     void set_excluded_items(std::vector<int32_t> items);
     const std::vector<int32_t> &get_excluded_items() const;
 
+    void set_name(std::string name);
+    const std::string &get_name() const { return name_; }
+
+    void show_chat(const std::string &text);
+    void show_command(uint8_t command, bool success);
+    void show_food(bool success);
+    void play_levelup(const Animation &effect);
+
+private:
+    void play_action(const std::string &actname);
+
 private:
     std::optional<Movement> last_sent_move_;
     int32_t sync_elapsed_ = 0;
+    std::optional<Point<int16_t>> pickup_target_;
     std::vector<int32_t> excluded_items_;
 
     int32_t item_id_;
@@ -99,5 +114,12 @@ private:
     EnumMap<Stance, Animation> animations_;
     PhysicsObject phobj_;
     Text name_label_;
+
+    std::unique_ptr<ChatBalloon> chat_balloon_;
+    Animation action_;
+    uint32_t action_timer_ = 0;
+    bool action_active_ = false;
+    Animation levelup_effect_;
+    bool levelup_active_ = false;
 };
 }  // namespace ms

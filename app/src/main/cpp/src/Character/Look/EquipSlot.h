@@ -54,6 +54,9 @@ enum Id : int16_t {
     HEART,		// TODO: What is the proper value for this?
     TOP_DEFAULT,
     BOTTOM_DEFAULT,
+    PET_EQUIP1 = 62,
+    PET_EQUIP2,
+    PET_EQUIP3,
     LENGTH
 };
 

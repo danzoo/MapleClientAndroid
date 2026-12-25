@@ -161,11 +161,12 @@ void SkillTooltip::set_skill(int32_t id,
                              int32_t level,
                              int32_t mlevel,
                              int64_t expiration) {
-    if (skill_id_ == id) {
+    if (skill_id_ == id && level_ == level) {
         return;
     }
 
     skill_id_ = id;
+    level_ = level;
 
     if (skill_id_ == 0) {
         return;
@@ -253,7 +254,7 @@ void SkillTooltip::set_skill(int32_t id,
                                            width_,
                                            1);
 
-    icon_ = data.get_icon(SkillData::Icon::NORMAL);
+    icon_ = data.get_icon(SkillData::Icon::NORMAL, level);
 
     text_x_ = box.left + Tooltip::TEXT_MARGIN;
 

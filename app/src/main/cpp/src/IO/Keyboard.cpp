@@ -231,6 +231,14 @@ namespace ms {
         maple_keys_[key] = mapping;
     }
 
+    void Keyboard::set_autopot(int32_t key, int32_t item_id) {
+        if (item_id > 0) {
+            maple_keys_[key] = Mapping(KeyType::Id::AUTOPOT, item_id);
+        } else {
+            maple_keys_.erase(key);
+        }
+    }
+
     void Keyboard::map_virtual(int32_t keycode, const Keyboard::Mapping &mapping) {
         keymap_[keycode] = mapping;
     }

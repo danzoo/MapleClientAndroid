@@ -52,6 +52,9 @@ public:
     // The item type this drop belongs to for the shared rejection cooldown; mesos are one type (0).
     virtual int32_t itemid() const;
 
+    // The character or party id that owns this drop, or 0 when it has no owner.
+    int32_t owner() const;
+
     // Whether this meso came off a mob the player killed, so the meso-magnet buff may request its
     // pickup without a manual grab. Set once at spawn; mesos the player threw down never carry it.
     bool auto_collect() const;

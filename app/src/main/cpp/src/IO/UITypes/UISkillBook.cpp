@@ -50,9 +50,9 @@ UISkillBook::SkillDisplayMeta::SkillDisplayMeta(int32_t i, int32_t l) :
     level_(l) {
     const SkillData &data = SkillData::get(id_);
 
-    Texture ntx = data.get_icon(SkillData::Icon::NORMAL);
-    Texture dtx = data.get_icon(SkillData::Icon::DISABLED);
-    Texture motx = data.get_icon(SkillData::Icon::MOUSEOVER);
+    Texture ntx = data.get_icon(SkillData::Icon::NORMAL, level_);
+    Texture dtx = data.get_icon(SkillData::Icon::DISABLED, level_);
+    Texture motx = data.get_icon(SkillData::Icon::MOUSEOVER, level_);
     icon_ = std::make_unique<StatefulIcon>(std::make_unique<SkillIcon>(id_),
                                            ntx,
                                            dtx,

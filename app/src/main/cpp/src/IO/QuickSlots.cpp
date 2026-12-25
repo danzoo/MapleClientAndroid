@@ -24,6 +24,7 @@
 #include "../Constants.h"
 #include "../Data/ItemData.h"
 #include "../Data/SkillData.h"
+#include "../Gameplay/Stage.h"
 #include "Components/Icon.h"
 #include "Components/SystemButtonStyle.h"
 #include "KeyConfig.h"
@@ -178,10 +179,14 @@ namespace ms {
     Texture QuickSlots::icon(Keyboard::Mapping mapping) {
         switch (mapping.type) {
             case KeyType::Id::ITEM:
+            case KeyType::Id::AUTOPOT:
                 return ItemData::get(mapping.action).get_icon(false);
-            case KeyType::Id::SKILL:
+            case KeyType::Id::SKILL: {
+                const SkillBook &skills = Stage::get().get_player().get_skills();
                 return SkillData::get(mapping.action).get_icon(
-                    SkillData::Icon::NORMAL);
+                    SkillData::Icon::NORMAL,
+                    skills.get_level(mapping.action));
+            }
             default:
                 return Texture();
         }

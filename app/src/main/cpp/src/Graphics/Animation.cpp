@@ -165,12 +165,27 @@ void Animation::reset(int16_t start_frame) {
     xyscale_.set(frames_[start_frame].start_scale());
     delay_ = frames_[start_frame].get_delay();
     frame_step_ = 1;
+    held_ = false;
 }
 
 void Animation::stop() {
     auto lastframe = static_cast<int16_t>(frames_.size() - 1);
     frame_.set(lastframe);
     frame_step_ = -1;
+}
+
+void Animation::hold_last_frame() {
+    if (frames_.empty()) {
+        return;
+    }
+
+    const auto lastframe = static_cast<int16_t>(frames_.size() - 1);
+    frame_.set(lastframe);
+    opacity_.set(frames_[lastframe].start_opacity());
+    xyscale_.set(frames_[lastframe].start_scale());
+    delay_ = frames_[lastframe].get_delay();
+    frame_step_ = 1;
+    held_ = true;
 }
 
 void Animation::set_zigzag(bool on) {
@@ -224,6 +239,10 @@ bool Animation::update() {
 }
 
 bool Animation::update(uint16_t timestep, bool finish_static) {
+    if (held_) {
+        return false;
+    }
+
     // Static backdrops hold their first value by default; one-shot effects opt into finishing so
     // single-frame fades play through instead of repeating indefinitely.
     if (!animated_ && !finish_static) {

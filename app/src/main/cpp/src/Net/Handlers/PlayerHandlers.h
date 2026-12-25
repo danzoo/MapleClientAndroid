@@ -106,4 +106,16 @@ class AddCooldownHandler : public PacketHandler {
 class KeymapHandler : public PacketHandler {
     void handle(InPacket &recv) const override;
 };
+
+// Updates the auto HP potion item bound to key row 91
+// Opcode: AUTO_HP_POT(336)
+class AutoHpPotHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+// Updates the auto MP potion item bound to key row 92
+// Opcode: AUTO_MP_POT(337)
+class AutoMpPotHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
 }  // namespace ms

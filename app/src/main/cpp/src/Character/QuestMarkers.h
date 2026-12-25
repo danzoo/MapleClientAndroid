@@ -17,6 +17,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace ms {
 // Evaluates quest availability for the player and caches the result per NPC until invalidated.
@@ -31,8 +32,16 @@ public:
 
     static State state_for_npc(int32_t npc_id);
 
+    // Quest ids the player can accept right now, in quest id order. Only quests marked npcIcon=1
+    // (the ones an NPC actually offers) are considered.
+    static std::vector<int32_t> available_quests();
+
     // Called whenever quest status, inventory, level or job changes.
     static void invalidate();
+
+    static uint32_t get_revision() {
+        return revision_;
+    }
 
 private:
     static uint32_t revision_;

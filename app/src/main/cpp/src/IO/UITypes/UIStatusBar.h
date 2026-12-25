@@ -149,6 +149,9 @@ private:
     std::array<std::unique_ptr<Icon>, QuickSlots::LENGTH> quickslot_icons_;
     // The binding each of those icons was made from, so a slot is only rebuilt when it changes.
     std::array<Keyboard::Mapping, QuickSlots::LENGTH> quickslot_drawn_;
+    // Skill level each skill icon was built at, so an icon variant change (level-gated art)
+    // rebuilds the slot even though the binding is the same.
+    std::array<int32_t, QuickSlots::LENGTH> quickslot_skill_levels_{};
     std::array<Texture, 5> menu_title_;
     std::array<Texture, 3> menu_background_;
     OutlinedText name_label_;

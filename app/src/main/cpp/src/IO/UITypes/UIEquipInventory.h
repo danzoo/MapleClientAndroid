@@ -56,6 +56,7 @@ private:
     void update_slot(EquipSlot::Id slot);
     EquipSlot::Id slot_by_position(Point<int16_t> position) const;
     void change_tab(uint16_t tabid);
+    void draw_pet_portraits() const;
 
     // Every part of the window is a handle to move it by, except the buttons and the slots that have
     // something worn in them.

@@ -579,6 +579,14 @@ namespace ms {
             return;
         }
 
+        // Rows 91 and 92 are the server's dedicated auto HP/MP potion bindings. They have no
+        // physical key, so keep them in the maple-key table only instead of folding them onto
+        // Keytable[91/92] (which both resolve to 0 and would overwrite each other).
+        if (no == 91 || no == 92) {
+            keyboard_.set_autopot(no, type == KeyType::Id::AUTOPOT ? action : 0);
+            return;
+        }
+
         // The controller's 24 slots ride in the same positional packet, above every key Keytable
         // knows about, and their live table belongs to GamepadConfig rather than to the keyboard.
         // The on-screen pad's own layout/style rows sit above those, owned by VirtualGamepad.

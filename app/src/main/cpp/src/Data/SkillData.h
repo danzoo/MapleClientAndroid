@@ -158,9 +158,9 @@ public:
     // If there is no description for this level, a warning message is returned.
     const std::string &get_level_desc(int32_t level) const;
 
-    // Return one of the skill icons.
-    // Cannot fail if type is a valid enum.
-    const Texture &get_icon(Icon icon) const;
+    // Return one of the skill icons for the given learned level.
+    // Skills carrying `iconLevel` + `iconHigh*` switch to the high icon from that level on.
+    const Texture &get_icon(Icon icon, int32_t level = 0) const;
 
     // Return id and level of all required skills.
     const std::unordered_map<int32_t, int32_t> &get_reqskills() const;
@@ -198,5 +198,8 @@ private:
     std::unordered_map<int32_t, int32_t> req_skills_;
 
     std::array<Texture, Icon::NUM_ICONS> icons_;
+    std::array<Texture, Icon::NUM_ICONS> high_icons_;
+    // WZ `iconLevel`: the level from which the `iconHigh*` set replaces the base icons.
+    int32_t icon_level_ = 0;
 };
 }  // namespace ms

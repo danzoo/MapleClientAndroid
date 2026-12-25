@@ -244,6 +244,11 @@ constexpr uint16_t MULTI_HIT_SPREAD_MS = 100;
 // a few pixels tall. The front-back stagger comes from MULTI_HIT_SPREAD_MS.
 constexpr int16_t ARROW_SPREAD_Y = 2;
 
+// 重做后的 断魂箭 (3001004) 11级以上：两支箭要读成明显的一上一下斜列——第一支在瞄准线
+// 上方、第二支在下方，间隔一整个箭头贴图高度（40px）；前后间隔仍由 MULTI_HIT_SPREAD_MS
+// 提供（100ms × BULLET_SPEED = 75px，第二支落后第一支）。
+constexpr int16_t ARROW_BLOW_SPREAD_Y = 40;
+
 // A claw throw of several stars fans its impact points into a small cluster on the victim
 // instead of stacking every star on the body centre: neighbouring stars step this far
 // sideways and alternate this far above/below the aim line, so each star's own hit sprite
@@ -451,6 +456,15 @@ constexpr int32_t DASH_DOUBLE_TAP_MS = 250;
 // (a quarter of a pixel a tick). The background scroll is per point of the map's own rx/ry speed.
 constexpr double PET_WALK_SPEED = 328.125;
 constexpr double PET_FLY_ACCEL = 3125.0;
+// Pet Wing Boots / Telescope sweep ranges (px from the pet) and the owner leash before the pet
+// gives up chasing a drop. The vertical tolerance keeps a pet on its own platform.
+constexpr int32_t PET_SWEEP_RANGE = 160;
+constexpr int32_t PET_SWEEP_RANGE_LONG = 320;
+constexpr int32_t PET_SWEEP_LEASH = 340;
+constexpr int32_t PET_SWEEP_VERTICAL_RANGE = 40;
+constexpr int16_t PET_SWEEP_STOP_X = 16;
+// Magic Scales only collects drops that have been unowned for over 30 seconds.
+constexpr int64_t PET_PICKUP_OTHERS_DELAY_MS = 30000;
 constexpr double DAMAGE_NUMBER_RISE = 31.25;
 constexpr double BACKGROUND_SCROLL_PER_POINT = 7.8125;
 

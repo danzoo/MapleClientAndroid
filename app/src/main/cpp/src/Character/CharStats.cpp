@@ -38,6 +38,7 @@ CharStats::CharStats() = default;
 void CharStats::init_totalstats() {
     total_stats_.clear();
     buff_deltas_.clear();
+    buff_contributions_.clear();
     percentages_.clear();
 
     total_stats_[EquipStat::Id::HP] = get_stat(MapleStat::Id::MAXHP);
@@ -166,6 +167,7 @@ void CharStats::add_buff(EquipStat::Id stat, int32_t value) {
     int32_t current = get_total(stat);
     set_total(stat, current + value);
     buff_deltas_[stat] += value;
+    buff_contributions_[stat].push_back(value);
 }
 
 void CharStats::add_value(EquipStat::Id stat, int32_t value) {
@@ -257,6 +259,11 @@ int32_t CharStats::get_total(EquipStat::Id stat) const {
 
 int32_t CharStats::get_buffdelta(EquipStat::Id stat) const {
     return buff_deltas_[stat];
+}
+
+const std::vector<int32_t> &CharStats::get_buff_contributions(
+    EquipStat::Id stat) const {
+    return buff_contributions_[stat];
 }
 
 Rectangle<int16_t> CharStats::get_range() const {

@@ -18,6 +18,7 @@
 #include <imgwz/wz.hpp>
 
 #include <cstdlib>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -217,6 +218,27 @@ bool can_complete(img::node complete, Player &player) {
 
     return true;
 }
+
+bool quest_available(int32_t qid, Player &player) {
+    if (player.get_quests().get_status(static_cast<int16_t>(qid)) != 0) {
+        return false;
+    }
+
+    const std::string key = std::to_string(qid);
+    img::node info = img::wz::quest["QuestInfo.img"][key];
+
+    if (!info || info["autoStart"].get_integer(0) == 1) {
+        return false;
+    }
+
+    img::node check = img::wz::quest["Check.img"][key];
+
+    if (!check) {
+        return false;
+    }
+
+    return can_start(check["0"], player);
+}
 }  // namespace
 
 uint32_t QuestMarkers::revision_ = 0;
@@ -250,13 +272,7 @@ QuestMarkers::State QuestMarkers::state_for_npc(int32_t npc_id) {
                 static_cast<int16_t>(entry.qid));
 
             if (status == 0 && entry.start_npc == npc_id) {
-                const bool auto_start =
-                    img::wz::quest["QuestInfo.img"][std::to_string(entry.qid)]
-                                   ["autoStart"]
-                                       .get_integer(0)
-                    == 1;
-
-                if (!auto_start && can_start(check["0"], player)) {
+                if (quest_available(entry.qid, player)) {
                     available = true;
                 }
             } else if (status == 1) {
@@ -284,5 +300,36 @@ QuestMarkers::State QuestMarkers::state_for_npc(int32_t npc_id) {
 
     cache[npc_id] = { revision_, state };
     return state;
+}
+
+std::vector<int32_t> QuestMarkers::available_quests() {
+    static uint32_t cached_revision = 0;
+    static bool cache_valid = false;
+    static std::vector<int32_t> cache;
+
+    if (cache_valid && cached_revision == revision_) {
+        return cache;
+    }
+
+    cache.clear();
+    cached_revision = revision_;
+    cache_valid = true;
+
+    Player &player = Stage::get().get_player();
+    std::set<int32_t> quest_ids;
+
+    for (const auto &[npc_id, entries] : npc_index()) {
+        for (const QuestEntry &entry : entries) {
+            quest_ids.insert(entry.qid);
+        }
+    }
+
+    for (int32_t qid : quest_ids) {
+        if (quest_available(qid, player)) {
+            cache.push_back(qid);
+        }
+    }
+
+    return cache;
 }
 }  // namespace ms

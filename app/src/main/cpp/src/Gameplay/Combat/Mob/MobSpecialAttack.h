@@ -16,6 +16,7 @@
 #pragma once
 
 #include <memory>
+#include <vector>
 
 #include "../../../Audio/Audio.h"
 #include "../../../Graphics/Animation.h"
@@ -31,7 +32,13 @@ class MobSpecialAttack {
 public:
     MobSpecialAttack(int32_t mob_id, int32_t move_id);
 
-    void apply_useeffects(Mob &mob) const;
+    void play_use_sound() const;
+
+    // areaWarning is the telegraph shown from the first frame of the attack.
+    void apply_use_warning(Mob &mob) const;
+
+    // The damaging effect, delayed by WZ effectAfter.
+    void apply_use_effects(Mob &mob) const;
 
     void apply_hiteffects(Mob &mob) const;
 
@@ -47,6 +54,24 @@ public:
     bool has_range() const { return has_range_; }
 
     const Rectangle<int16_t> &get_range() const { return range_; }
+
+    int32_t get_type() const { return type_; }
+
+    // Type 1/2 attacks store their range as an sp/r circle instead of an lt/rb rectangle.
+    bool is_circle() const { return is_circle_; }
+
+    Point<int16_t> get_circle_center() const { return circle_center_; }
+
+    int32_t get_circle_radius() const { return circle_radius_; }
+
+    // Type 3/4 attacks tile range/lt..rb horizontally areaCount times from index start.
+    bool has_area() const { return has_area_; }
+
+    int32_t get_area_start() const { return area_start_; }
+
+    int32_t get_area_count() const { return area_count_; }
+
+    int32_t get_attack_count() const { return attack_count_; }
 
     bool is_magic() const { return magic_; }
 
@@ -85,12 +110,22 @@ public:
     const Animation &get_hit() const { return hit_; }
 
 private:
+    std::vector<Point<int16_t>> effect_shifts(const Mob &mob) const;
+
     std::unique_ptr<MobSkillUseEffect> use_effect_;
     std::unique_ptr<MobSkillHitEffect> hit_effect_;
 
     int32_t move_id_;
+    int32_t type_ = 0;
     bool has_range_ = false;
     Rectangle<int16_t> range_;
+    bool is_circle_ = false;
+    Point<int16_t> circle_center_;
+    int32_t circle_radius_ = 0;
+    bool has_area_ = false;
+    int32_t area_start_ = 0;
+    int32_t area_count_ = 0;
+    int32_t attack_count_ = 1;
     bool magic_ = false;
     int32_t pad_damage_ = 0;
     int32_t mad_damage_ = 0;

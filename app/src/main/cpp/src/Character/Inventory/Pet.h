@@ -17,6 +17,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 
 namespace ms {
 class Pet {
@@ -26,14 +27,30 @@ public:
         std::string name,
         uint8_t level,
         uint16_t closeness,
-        uint8_t fullness);
+        uint8_t fullness,
+        int64_t unique_id = 0);
+
+    int32_t get_item_id() const { return item_id_; }
+    int64_t get_unique_id() const { return unique_id_; }
+    void set_unique_id(int64_t unique_id) { unique_id_ = unique_id; }
+    int64_t get_expiration() const { return expiration_; }
+    const std::string &get_name() const { return pet_name_; }
+    uint8_t get_level() const { return pet_level_; }
+    uint16_t get_closeness() const { return closeness_; }
+    uint8_t get_fullness() const { return fullness_; }
+
+    void set_name(std::string name) { pet_name_ = std::move(name); }
+    void set_level(uint8_t level) { pet_level_ = level; }
+    void set_closeness(uint16_t closeness) { closeness_ = closeness; }
+    void set_fullness(uint8_t fullness) { fullness_ = fullness; }
 
 private:
-//    int32_t item_id_;
-//    int64_t expiration_;
+    int32_t item_id_;
+    int64_t expiration_;
     std::string pet_name_;
-//    uint8_t pet_level_;
-//    uint16_t closeness_;
-//    uint8_t fullness_;
+    uint8_t pet_level_;
+    uint16_t closeness_;
+    uint8_t fullness_;
+    int64_t unique_id_;
 };
 }  // namespace ms

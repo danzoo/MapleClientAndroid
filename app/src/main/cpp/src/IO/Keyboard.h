@@ -52,6 +52,10 @@ public:
 
     void remove(uint8_t key);
 
+    // Store one of the server's reserved auto-potion rows (91 HP / 92 MP) without touching the
+    // physical keymap; those rows have no platform key and are read back by row id.
+    void set_autopot(int32_t key, int32_t item_id);
+
     // Bind a code that no physical key produces. A controller slot is dispatched under one of
     // these, so a press of it travels the whole keyboard path and a window sees it as the key the
     // binding stands for.

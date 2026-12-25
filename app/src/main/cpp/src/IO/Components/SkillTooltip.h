@@ -33,6 +33,7 @@ public:
 
 private:
     int32_t skill_id_;
+    int32_t level_ = 0;
     int16_t height_;
     int16_t width_;
 

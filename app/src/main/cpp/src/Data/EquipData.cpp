@@ -103,6 +103,9 @@ EquipData::EquipData(int32_t id) : item_data_(ItemData::get(id)) {
         size_t weaponindex = index - WEAPON_OFFSET;
         type_ = types[weaponindex];
         eq_slot_ = EquipSlot::Id::WEAPON;
+    } else if (index >= 80 && index <= 83) {
+        type_ = "宠物装备";
+        eq_slot_ = EquipSlot::Id::PET_EQUIP1;
     } else {
         type_ = "商城道具";
         eq_slot_ = EquipSlot::Id::NONE;

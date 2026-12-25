@@ -1127,6 +1127,7 @@ namespace ms {
                         case 'b': color = Color::Name::BLUE; len = 2; break;
                         case 'r': color = Color::Name::RED; len = 2; break;
                         case 'c': color = Color::Name::ORANGE; len = 2; break;
+                        case 'g': color = Color::Name::GREEN; len = 2; break;
                         case 'l': len = 2; break;
                         case 'L': {
                             size_t j = i + 2;
@@ -1602,6 +1603,10 @@ namespace ms {
                                 break;
                             case 'c':
                                 color_ = Color::Name::ORANGE;
+                                skip++;
+                                break;
+                            case 'g':
+                                color_ = Color::Name::GREEN;
                                 skip++;
                                 break;
                             case 'L':

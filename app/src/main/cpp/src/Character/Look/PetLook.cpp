@@ -18,6 +18,7 @@
 #include <imgwz/wz.hpp>
 #include <utility>
 
+#include "../../Constants.h"
 #include "../../Gameplay/Physics/PhysicsParams.h"
 
 namespace ms {
@@ -69,10 +70,41 @@ void PetLook::draw(double viewx, double viewy, float alpha, float opacity) const
     Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
 
     animations_[stance_].draw(DrawArgument(absp, flip_, opacity), alpha);
+
+    if (action_active_) {
+        action_.draw(DrawArgument(absp, flip_, opacity), alpha);
+    }
+
+    if (levelup_active_) {
+        levelup_effect_.draw(DrawArgument(absp, opacity), alpha);
+    }
+
     name_label_.draw(DrawArgument(absp, opacity));
+
+    if (chat_balloon_) {
+        chat_balloon_->draw(absp
+                            - Point<int16_t>(0, get_sprite_height() + 6));
+    }
 }
 
 void PetLook::update(const Physics &physics, Point<int16_t> charpos) {
+    if (chat_balloon_) {
+        chat_balloon_->update();
+    }
+
+    if (action_active_) {
+        action_.update();
+        if (action_timer_ > Constants::TIMESTEP) {
+            action_timer_ -= Constants::TIMESTEP;
+        } else {
+            action_active_ = false;
+        }
+    }
+
+    if (levelup_active_ && levelup_effect_.update()) {
+        levelup_active_ = false;
+    }
+
     if (remote_) {
         animations_[stance_].update();
         return;
@@ -86,19 +118,27 @@ void PetLook::update(const Physics &physics, Point<int16_t> charpos) {
     const double flydrive = Constants::PET_FLY_ACCEL;
 
     Point<int16_t> curpos = phobj_.get_position();
+    const bool chase_target = pickup_target_
+        && std::abs(static_cast<int32_t>(pickup_target_->x()) - charpos.x())
+               <= Constants::PET_SWEEP_LEASH
+        && std::abs(static_cast<int32_t>(pickup_target_->y()) - curpos.y())
+               <= Constants::PET_SWEEP_VERTICAL_RANGE;
+    const Point<int16_t> target = chase_target ? *pickup_target_ : charpos;
 
     switch (stance_) {
         case Stance::STAND:
         case Stance::MOVE:
-            if (curpos.distance(charpos) > 150) {
+            if (!chase_target && curpos.distance(charpos) > 150) {
                 set_position(charpos.x(), charpos.y());
             } else {
-                if (charpos.x() - curpos.x() > 50) {
+                const int16_t stop = chase_target ? Constants::PET_SWEEP_STOP_X : 50;
+
+                if (target.x() - curpos.x() > stop) {
                     phobj_.hforce = walkdrive;
                     flip_ = true;
 
                     set_stance(Stance::MOVE);
-                } else if (charpos.x() - curpos.x() < -50) {
+                } else if (target.x() - curpos.x() < -stop) {
                     phobj_.hforce = -walkdrive;
                     flip_ = false;
 
@@ -118,22 +158,24 @@ void PetLook::update(const Physics &physics, Point<int16_t> charpos) {
             phobj_.set_flag(PhysicsObject::Flag::NO_GRAVITY);
             break;
         case Stance::FLY:
-            if ((charpos - curpos).length() > 250) {
+            if (!chase_target && (charpos - curpos).length() > 250) {
                 set_position(charpos.x(), charpos.y());
             } else {
-                if (charpos.x() - curpos.x() > 50) {
+                const int16_t stop = chase_target ? Constants::PET_SWEEP_STOP_X : 50;
+
+                if (target.x() - curpos.x() > stop) {
                     phobj_.hforce = flydrive;
                     flip_ = true;
-                } else if (charpos.x() - curpos.x() < -50) {
+                } else if (target.x() - curpos.x() < -stop) {
                     phobj_.hforce = -flydrive;
                     flip_ = false;
                 } else {
                     phobj_.hforce = 0.0f;
                 }
 
-                if (charpos.y() - curpos.y() > 50.0f) {
+                if (target.y() - curpos.y() > stop) {
                     phobj_.vforce = flydrive;
-                } else if (charpos.y() - curpos.y() < -50.0f) {
+                } else if (target.y() - curpos.y() < -stop) {
                     phobj_.vforce = -flydrive;
                 } else {
                     phobj_.vforce = 0.0f;
@@ -247,8 +289,13 @@ std::optional<Movement> PetLook::take_movement(bool force) {
     return movement;
 }
 
+void PetLook::set_pickup_target(std::optional<Point<int16_t>> target) {
+    pickup_target_ = target;
+}
+
 void PetLook::reset_movement() {
     last_sent_move_.reset();
+    pickup_target_.reset();
     sync_elapsed_ = 0;
 }
 
@@ -258,5 +305,70 @@ void PetLook::set_excluded_items(std::vector<int32_t> items) {
 
 const std::vector<int32_t> &PetLook::get_excluded_items() const {
     return excluded_items_;
+}
+
+void PetLook::set_name(std::string name) {
+    name_ = std::move(name);
+    name_label_.change_text(name_);
+}
+
+void PetLook::show_chat(const std::string &text) {
+    if (!chat_balloon_) {
+        chat_balloon_ = std::make_unique<ChatBalloon>(0);
+    }
+
+    chat_balloon_->change_text(text);
+    play_action("chat");
+}
+
+void PetLook::show_command(uint8_t command, bool success) {
+    if (!item_id_) {
+        return;
+    }
+
+    img::node src = img::wz::item["Pet"][std::to_string(item_id_) + ".img"];
+    img::node entry = src["interact"][std::to_string(command)]
+                          [success ? "success" : "fail"]["0"];
+    if (!entry) {
+        return;
+    }
+
+    play_action(entry["act"].get_string());
+}
+
+void PetLook::show_food(bool success) {
+    if (!item_id_) {
+        return;
+    }
+
+    img::node src = img::wz::item["Pet"][std::to_string(item_id_) + ".img"];
+    img::node entry = src["food"]["0"][success ? "success" : "fail"]["0"];
+    if (!entry) {
+        return;
+    }
+
+    play_action(entry["act"].get_string());
+}
+
+void PetLook::play_levelup(const Animation &effect) {
+    levelup_effect_ = effect;
+    levelup_effect_.reset();
+    levelup_active_ = true;
+}
+
+void PetLook::play_action(const std::string &actname) {
+    if (actname.empty() || !item_id_) {
+        return;
+    }
+
+    img::node src =
+        img::wz::item["Pet"][std::to_string(item_id_) + ".img"][actname];
+    if (!src) {
+        return;
+    }
+
+    action_ = Animation(src);
+    action_timer_ = std::max<uint32_t>(action_.get_total_delay(), 500);
+    action_active_ = true;
 }
 }  // namespace ms

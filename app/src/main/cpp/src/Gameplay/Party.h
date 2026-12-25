@@ -26,6 +26,14 @@ public:
 
     void reset();
 
+    void set_id(int32_t id) {
+        id_ = id;
+    }
+
+    int32_t id() const {
+        return id_;
+    }
+
     void set_status(std::vector<PartyMember> members, int32_t leader_id);
 
     void set_leader(int32_t leader_id);
@@ -56,6 +64,7 @@ public:
 
 private:
     std::vector<PartyMember> members_;
+    int32_t id_ = 0;
     int32_t leader_id_ = 0;
     uint32_t revision_ = 0;
 };

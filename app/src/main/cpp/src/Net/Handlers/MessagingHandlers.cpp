@@ -480,8 +480,9 @@ void PartyOperationHandler::handle(InPacket &recv) const {
             return;
         }
         case 8: {  // created
-            recv.read_int();               // party id
+            const int32_t party_id = recv.read_int();
             recv.skip(4 * sizeof(int32_t));  // party door
+            Party::get().set_id(party_id);
 
             const Player &player = Stage::get().get_player();
             const CharStats &stats = player.get_stats();
@@ -504,12 +505,12 @@ void PartyOperationHandler::handle(InPacket &recv) const {
             return;
         }
         case 0x07: {  // silent update / log on-off
-            recv.read_int();
+            Party::get().set_id(recv.read_int());
             parse_party_status(recv);
             return;
         }
         case 0x0F: {  // join
-            recv.read_int();
+            Party::get().set_id(recv.read_int());
             const std::string joined_name = recv.read_string();
             parse_party_status(recv);
 
@@ -811,6 +812,17 @@ void ShowItemGainInChatHandler::handle(InPacket &recv) const {
             NativeChat::send_line(message,
                                          NativeChat::LineType::BLUE,
                                          NativeChat::BATTLE);
+        }
+    } else if (mode1 == 4)  // own pet level up
+    {
+        if (recv.length() < 2) {
+            return;
+        }
+        recv.read_byte();
+        const uint8_t index = recv.read_ubyte();
+        auto &pets = Stage::get().get_player().get_pets();
+        if (index < pets.size() && pets[index].get_itemid()) {
+            pets[index].play_levelup(Char::char_effect(CharEffect::LEVEL_UP));
         }
     } else if (mode1 == 13)  // card effect
     {

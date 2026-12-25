@@ -70,4 +70,15 @@ public:
         }
     }
 };
+
+// Sets or clears the pet auto-potion binding for key 91 (HP) or 92 (MP).
+// Opcode: CHANGE_KEYMAP(135)
+class AutoPotKeyMapPacket : public OutPacket {
+public:
+    AutoPotKeyMapPacket(bool hp, int32_t item_id) :
+        OutPacket(OutPacket::Opcode::CHANGE_KEYMAP) {
+        write_int(hp ? 1 : 2);  // mode 1 HP, mode 2 MP
+        write_int(item_id);
+    }
+};
 }  // namespace ms

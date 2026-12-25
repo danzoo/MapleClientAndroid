@@ -191,6 +191,10 @@ Icon::IconType Icon::get_type() {
     return type_->get_type();
 }
 
+int32_t Icon::get_item_id() const {
+    return type_ ? type_->item_id() : 0;
+}
+
 int16_t Icon::get_count() const {
     return count_;
 }

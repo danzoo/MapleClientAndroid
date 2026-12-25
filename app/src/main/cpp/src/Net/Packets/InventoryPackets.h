@@ -89,6 +89,28 @@ public:
     }
 };
 
+// Packet which requests using a cash item. The server reads the position and item id directly
+// without a timestamp.
+// Opcode: USE_CASH_ITEM(79)
+class UseCashItemPacket : public OutPacket {
+public:
+    UseCashItemPacket(int16_t position, int32_t itemid) :
+        OutPacket(OutPacket::Opcode::USE_CASH_ITEM) {
+        write_short(position);
+        write_int(itemid);
+    }
+};
+
+// Packet which requests renaming a pet with a cash name tag.
+// Opcode: USE_CASH_ITEM(79)
+class PetNameChangePacket : public UseCashItemPacket {
+public:
+    PetNameChangePacket(int16_t position, int32_t itemid, const std::string &name) :
+        UseCashItemPacket(position, itemid) {
+        write_string(name);
+    }
+};
+
 // A packet which requests to sit on a chair item. The server reads only the item id.
 // Opcode: USE_CHAIR(43)
 class UseChairPacket : public OutPacket {

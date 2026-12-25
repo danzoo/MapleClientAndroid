@@ -17,6 +17,7 @@
 
 #include <chrono>
 #include <optional>
+#include <vector>
 
 #include "../Audio/Audio.h"
 #include "../Gameplay/Combat/Skill/Skill.h"
@@ -82,6 +83,9 @@ public:
     // Use the item from the player's inventory with the given id.
     void use_item(int32_t itemid);
 
+    // Make the given projectile stack the active ammo when it matches the equipped weapon.
+    void select_projectile(int16_t slot, int32_t item_id);
+
     // Return if the player is attacking (a held skill charge or channel counts as busy).
     bool is_attacking() const;
 
@@ -140,6 +144,8 @@ public:
 
     // Check whether the player is invincible
     bool is_invincible() const override;
+
+    bool is_dead() const { return state_ == Char::State::DIED; }
 
     // Handle an attack to the player.
     MobAttackResult damage(const MobAttack &attack);
@@ -314,6 +320,8 @@ public:
     int32_t get_cid() const;
 
 private:
+    const Buff *find_buff(Buffstat::Id stat) const;
+
     void update_rope_cast();
 
     // Apply/release the placement prone pose around the attack action it rides on.
@@ -340,7 +348,9 @@ private:
     TeleportRock teleport_rock_;
     MonsterBook monster_book_;
 
-    EnumMap<Buffstat::Id, Buff> buffs_;
+    // Multiple sources may coexist per additive stat: skills stack with each other and with the
+    // strongest item buff, while items of the same stat still override each other.
+    std::vector<Buff> buffs_;
     ActiveBuffs active_buffs_;
     PassiveBuffs passive_buffs_;
 

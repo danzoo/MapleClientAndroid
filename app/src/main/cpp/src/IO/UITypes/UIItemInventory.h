@@ -123,6 +123,8 @@ private:
 
         void set_count(int16_t count) override;
 
+        int32_t item_id() const override { return item_id_; }
+
         Icon::IconType get_type() override;
 
     private:

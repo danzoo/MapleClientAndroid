@@ -21,8 +21,10 @@
 #include <utility>
 
 #include "../Character/Buff.h"
+#include "../Character/Inventory/Inventory.h"
 #include "../Character/SkillId.h"
 #include "../Configuration.h"
+#include "Party.h"
 #include "../Constants.h"
 #include "../IO/UI.h"
 #include "../IO/UITypes/UIStatusBar.h"
@@ -495,6 +497,16 @@ void Stage::update_pet_pickup() {
     const bool can_meso = inventory.find_item(InventoryType::Id::EQUIPPED, 1812000) != 0;
     const bool can_item = inventory.find_item(InventoryType::Id::EQUIPPED, 1812001) != 0;
     const bool use_ignore = inventory.find_item(InventoryType::Id::EQUIPPED, 1812007) != 0;
+    const bool sweep = inventory.find_item(InventoryType::Id::EQUIPPED, 1812004) != 0;
+    const bool long_range = inventory.find_item(InventoryType::Id::EQUIPPED, 1812005) != 0;
+    const bool pickup_others = inventory.find_item(InventoryType::Id::EQUIPPED, 1812006) != 0;
+    const MapDrops::PetOwnership owner{ player_.get_oid(),
+                                        Party::get().id(),
+                                        pickup_others };
+    const int32_t sweep_range =
+        sweep && (can_meso || can_item)
+            ? (long_range ? Constants::PET_SWEEP_RANGE_LONG : Constants::PET_SWEEP_RANGE)
+            : 0;
     std::vector<int32_t> excluded;
     if (use_ignore) {
         // The server applies the union of all summoned pets' exception lists.
@@ -506,14 +518,29 @@ void Stage::update_pet_pickup() {
         }
     }
 
+    const bool alive = player_.get_stats().get_stat(MapleStat::Id::HP) > 0;
+
     for (auto &pet : player_.get_pets()) {
         if (!pet.get_itemid() || !pet.get_uniqueid()) {
             continue;
         }
         int32_t oid = 0;
-        if (player_.get_stats().get_stat(MapleStat::Id::HP) > 0 && (can_meso || can_item)) {
+        if (alive && (can_meso || can_item)) {
             oid = drops_.find_pet_loot(pet.get_position(), pet.get_sprite_height(),
-                                       can_meso, can_item, excluded).first;
+                                       can_meso, can_item, excluded, owner).first;
+        }
+        if (oid || !alive || sweep_range <= 0) {
+            pet.set_pickup_target(std::nullopt);
+        } else {
+            auto target = drops_.find_pet_target(pet.get_position(), sweep_range,
+                                                 can_meso, can_item, excluded, owner);
+            // Drop bounds span destination.x..+32; walk to the icon center so the pet's
+            // zero-width pickup line overlaps it.
+            pet.set_pickup_target(target.first
+                                      ? std::optional<Point<int16_t>>(Point<int16_t>(
+                                            target.second.x() + 16,
+                                            target.second.y()))
+                                      : std::nullopt);
         }
         // Always synchronize this exact foot position before its loot request.
         // Both packets use the same ordered connection; server validation never
@@ -626,6 +653,16 @@ void Stage::send_key(KeyType::Id type, int32_t action, bool down) {
         case KeyType::Id::ITEM:
             if (down) {
                 player_.use_item(action);
+            }
+            break;
+        case KeyType::Id::AUTOPOT:
+            if (down) {
+                const int16_t slot = player_.get_inventory().find_item(
+                    InventoryType::Id::USE,
+                    action);
+                if (slot > 0) {
+                    PetAutoPotPacket(slot, action).dispatch();
+                }
             }
             break;
         case KeyType::Id::FACE:

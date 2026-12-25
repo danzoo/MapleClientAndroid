@@ -54,6 +54,18 @@ public:
     // character cannot yet use, mirroring what the server will accept.
     int16_t find_bulletslot(Weapon::Type weapontype, uint16_t level) const;
 
+    // Return whether the item id is a projectile the player can pick as current ammo.
+    static bool is_selectable_projectile(int32_t item_id);
+
+    // Return whether the projectile belongs to the given weapon (star for claw, arrow for bow).
+    static bool projectile_matches_weapon(int32_t item_id, Weapon::Type weapontype);
+
+    // Return whether the character level meets the projectile's required level.
+    static bool projectile_usable_at_level(int32_t item_id, uint16_t level);
+
+    // Mark the given USE stack as the projectile to prefer; recalc_stats re-validates it.
+    void select_bulletslot(int16_t slot, int32_t item_id);
+
     // Set the meso amount.
     void set_meso(int64_t meso);
 
@@ -86,7 +98,8 @@ public:
                  const std::string &name,
                  int8_t level,
                  int16_t closeness,
-                 int8_t fullness);
+                 int8_t fullness,
+                 int64_t unique_id);
 
     // Add an equip item.
     void add_equip(InventoryType::Id type,
@@ -151,6 +164,13 @@ public:
         InventoryType::Id type,
         int16_t slot) const;
 
+    // Return a pointer to a pet stored in a CASH slot.
+    std::optional<std::reference_wrapper<const Pet>> get_pet(
+        InventoryType::Id type,
+        int16_t slot) const;
+    std::optional<std::reference_wrapper<Pet>> get_pet(InventoryType::Id type,
+                                                      int16_t slot);
+
 private:
     // Add an inventory slot and return the unique_id
     int32_t add_slot(InventoryType::Id type,
@@ -188,5 +208,7 @@ private:
     EnumMap<InventoryType::Id, uint8_t> slot_maxima_;
     int64_t meso_;
     int16_t bullet_slot_;
+    int16_t selected_bullet_slot_;
+    int32_t selected_bullet_id_;
 };
 }  // namespace ms

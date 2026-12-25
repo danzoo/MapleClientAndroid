@@ -10,6 +10,7 @@ Party &Party::get() {
 
 void Party::reset() {
     members_.clear();
+    id_ = 0;
     leader_id_ = 0;
     revision_++;
 }

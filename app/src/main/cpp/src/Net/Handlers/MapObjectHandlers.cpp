@@ -397,6 +397,122 @@ void PetExceptionListHandler::handle(InPacket &recv) const {
     }
 }
 
+namespace {
+PetLook *pet_at(Char &character, uint8_t index) {
+    auto &pets = character.get_pets();
+    if (index >= pets.size() || !pets[index].get_itemid()) {
+        return nullptr;
+    }
+    return &pets[index];
+}
+}  // namespace
+
+void PetChatHandler::handle(InPacket &recv) const {
+    require_pet_bytes(recv, 8);
+    const int32_t cid = recv.read_int();
+    const uint8_t index = recv.read_ubyte();
+    recv.read_byte();
+    recv.read_ubyte();  // act
+    const std::string text = recv.read_string();
+    if (recv.available()) {
+        recv.read_byte();
+    }
+    if (auto character = Stage::get().get_character(cid)) {
+        if (PetLook *pet = pet_at(character->get(), index)) {
+            pet->show_chat(text);
+        }
+    }
+}
+
+void PetNameChangeHandler::handle(InPacket &recv) const {
+    require_pet_bytes(recv, 7);
+    const int32_t cid = recv.read_int();
+    recv.read_byte();
+    const std::string name = recv.read_string();
+    if (recv.available()) {
+        recv.read_byte();
+    }
+    if (auto character = Stage::get().get_character(cid)) {
+        auto &pets = character->get().get_pets();
+        for (auto &pet : pets) {
+            if (pet.get_itemid()) {
+                pet.set_name(name);
+
+                if (Stage::get().is_player(cid)) {
+                    Inventory &inventory =
+                        Stage::get().get_player().get_inventory();
+                    const int16_t slotmax =
+                        inventory.get_slotmax(InventoryType::Id::CASH);
+                    int64_t renamed_uid = 0;
+
+                    for (int16_t slot = 1; slot <= slotmax; ++slot) {
+                        auto pet_data =
+                            inventory.get_pet(InventoryType::Id::CASH, slot);
+                        if (!pet_data) {
+                            continue;
+                        }
+
+                        Pet &data = pet_data->get();
+                        if (static_cast<int64_t>(pet.get_uniqueid())
+                            == data.get_unique_id()) {
+                            data.set_name(name);
+                            renamed_uid = data.get_unique_id();
+                            break;
+                        }
+                    }
+
+                    if (!renamed_uid) {
+                        for (int16_t slot = 1; slot <= slotmax; ++slot) {
+                            auto pet_data =
+                                inventory.get_pet(InventoryType::Id::CASH, slot);
+                            if (!pet_data) {
+                                continue;
+                            }
+
+                            Pet &data = pet_data->get();
+                            if (data.get_item_id() == pet.get_itemid()) {
+                                data.set_name(name);
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                break;
+            }
+        }
+    }
+}
+
+void PetCommandResponseHandler::handle(InPacket &recv) const {
+    require_pet_bytes(recv, 6);
+    const int32_t cid = recv.read_int();
+    const uint8_t index = recv.read_ubyte();
+    const int8_t mode = recv.read_byte();
+    auto character = Stage::get().get_character(cid);
+    if (!character) {
+        return;
+    }
+    PetLook *pet = pet_at(character->get(), index);
+    if (!pet) {
+        return;
+    }
+    if (mode == 1) {
+        const bool success = recv.read_bool();
+        if (recv.available()) {
+            recv.read_bool();  // balloonType
+        }
+        pet->show_food(success);
+    } else {
+        const uint8_t animation = recv.read_ubyte();
+        const bool success = recv.read_bool();
+        if (recv.available()) {
+            recv.read_bool();  // balloonType
+        }
+        pet->show_command(animation, success);
+    }
+}
+
 void CharMovedHandler::handle(InPacket &recv) const {
     int32_t cid = recv.read_int();
     recv.skip(4);
@@ -430,6 +546,15 @@ void ShowForeignEffectHandler::handle(InPacket &recv) const {
     } else if (effect == 13)  // card effect
     {
         Stage::get().show_character_effect(cid, CharEffect::MONSTER_CARD);
+    } else if (effect == 4)  // pet level up
+    {
+        recv.read_byte();
+        const uint8_t index = recv.read_ubyte();
+        if (auto character = Stage::get().get_character(cid)) {
+            if (PetLook *pet = pet_at(character->get(), index)) {
+                pet->play_levelup(Char::char_effect(CharEffect::LEVEL_UP));
+            }
+        }
     } else if (recv.available())  // skill
     {
         int32_t skillid = recv.read_int();
