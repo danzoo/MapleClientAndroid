@@ -91,6 +91,8 @@ public:
 
     // Note whether the server still has this mob on the player's tail. Chasing only leans the
     // direction picked at the next wander roll; it does not change which platform the mob can leave.
+    // A grant arriving while a locally predicted blow is still in flight waits for that blow's
+    // damage number instead, so the mob cannot cast or chase before the hit visibly lands.
     void set_aggro(bool aggro);
 
     // Send movement to the mob.
@@ -280,6 +282,9 @@ public:
 
     // Start a showdown marker that was waiting for its local blow.
     void reveal_showdown();
+
+    // Activate a server aggro grant that was waiting for the locally predicted blow to land.
+    void reveal_aggro();
 
     // Clear an active showdown, e.g. when the server cancels the status.
     void cancel_showdown();
@@ -554,10 +559,6 @@ private:
     // only once the body has retreated a full margin back inside the platform, so a downhill
     // push that keeps it against the same edge cannot re-arm the turn and make it jitter.
     int8_t edge_side_ = 0;
-    // True from the tick the mob's own hop leaves the ground until it lands again. The JUMP
-    // stance is left on the take-off tick, so the platform-edge drop guard needs this to keep
-    // bounding the hop in flight; a knockback or handoff clears it.
-    bool hop_airborne_ = false;
     bool can_fly_;
     bool can_hit_;
     bool is_boss_;
@@ -596,6 +597,9 @@ private:
     bool dead_;
     bool control_;
     bool aggro_ = false;
+    // Server aggro waiting for the local blow that earned it to show its damage.
+    bool aggro_pending_ = false;
+    int32_t aggro_pending_wait_ = 0;
     int16_t auto_aggro_retry_ = 0;
     Stance stance_ = Stance::STAND;
     bool flip_;

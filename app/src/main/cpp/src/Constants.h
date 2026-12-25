@@ -244,10 +244,9 @@ constexpr uint16_t MULTI_HIT_SPREAD_MS = 100;
 // a few pixels tall. The front-back stagger comes from MULTI_HIT_SPREAD_MS.
 constexpr int16_t ARROW_SPREAD_Y = 2;
 
-// 重做后的 断魂箭 (3001004) 11级以上：两支箭要读成明显的一上一下斜列——第一支在瞄准线
-// 上方、第二支在下方，间隔一整个箭头贴图高度（40px）；前后间隔仍由 MULTI_HIT_SPREAD_MS
-// 提供（100ms × BULLET_SPEED = 75px，第二支落后第一支）。
-constexpr int16_t ARROW_BLOW_SPREAD_Y = 40;
+// 重做后的 断魂箭 (3001004) 11级以上：沿用原版光箭贴图（WZ ball），两支箭从弓口几乎
+// 并在一起同时射出，飞行中一上一下向两端微微散开，到达目标处上下共隔 20px（±10px）。
+constexpr int16_t ARROW_BLOW_SPREAD_Y = 20;
 
 // A claw throw of several stars fans its impact points into a small cluster on the victim
 // instead of stacking every star on the body centre: neighbouring stars step this far

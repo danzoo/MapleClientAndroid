@@ -22,6 +22,33 @@
 #include "Afterimage.h"
 
 namespace ms {
+    namespace {
+        // The bowstring is baked into the weapon texture (or a `string` part tagged with the
+        // weapon's z), so its z layer lands under the body's arm/head/hand sprites. Bows and
+        // crossbows draw these layers after every body layer instead.
+        constexpr Clothing::Layer BOW_FRONT_LAYERS[] = {
+            Clothing::Layer::WEAPON_BELOW_BODY,
+            Clothing::Layer::WEAPON_OVER_BODY,
+            Clothing::Layer::WEAPON_OVER_ARM_BELOW_HEAD,
+            Clothing::Layer::WEAPON,
+            Clothing::Layer::WEAPON_BELOW_ARM,
+            Clothing::Layer::WEAPON_OVER_ARM,
+            Clothing::Layer::WEAPON_OVER_HAND,
+            Clothing::Layer::WEAPON_OVER_GLOVE,
+            Clothing::Layer::WEAPON_WRIST_OVER_GLOVE,
+        };
+
+        bool is_bow_front_layer(Clothing::Layer layer) {
+            for (Clothing::Layer candidate: BOW_FRONT_LAYERS) {
+                if (candidate == layer) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     CharLook::CharLook(const LookEntry &entry) {
         reset();
 
@@ -320,8 +347,10 @@ namespace ms {
             const bool alert_shield =
                 interstance == Stance::Id::ALERT
                 && equips_.get_equip(EquipSlot::Id::SHIELD) != 0;
+            const bool bow_front = equips_.has_bow();
             auto draw_weapon = [&](Clothing::Layer layer) {
-                if (!alert_shield && !weapon_hidden_) {
+                if (!alert_shield && !weapon_hidden_
+                    && !(bow_front && is_bow_front_layer(layer))) {
                     equips_.draw(EquipSlot::Id::WEAPON,
                                  interstance,
                                  layer,
@@ -531,6 +560,15 @@ namespace ms {
                         Body::Layer::HAND_OVER_WEAPON,
                         interframe,
                         args);
+            if (bow_front && !alert_shield && !weapon_hidden_) {
+                for (Clothing::Layer layer: BOW_FRONT_LAYERS) {
+                    equips_.draw(EquipSlot::Id::WEAPON,
+                                 interstance,
+                                 layer,
+                                 interframe,
+                                 args);
+                }
+            }
             draw_equips(Clothing::Layer::CAPE_OVER_HEAD);
             draw_equips(Clothing::Layer::WEAPON_WRIST_OVER_GLOVE);
             draw_equips(Clothing::Layer::SHIELD_OVER_HAND);

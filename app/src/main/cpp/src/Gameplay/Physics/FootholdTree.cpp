@@ -216,7 +216,11 @@ void FootholdTree::limit_movement(PhysicsObject &phobj, double hmove, double vmo
             }
         }
 
-        if (!collision && !phobj.is_flying()
+        // The edge stop belongs to walking on the platform. A body that has just launched
+        // (move_normal already cleared onground for a take-off) or is falling/hopping is not
+        // walking, so the platform end must not clamp it back in mid-air; real walls are still
+        // caught above.
+        if (!collision && !phobj.is_flying() && phobj.onground
             && phobj.is_flag_set(PhysicsObject::Flag::TURN_AT_EDGES)) {
             wall = get_edge(phobj.fhid, left);
             collision = left ? crnt_x >= wall && next_x <= wall

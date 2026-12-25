@@ -86,11 +86,14 @@ void AccuracyAvoidBuff::apply_to(CharStats &stats, img::node level) const {
     stats.add_value(EquipStat::Id::AVOID, level["y"]);
 }
 
+bool CriticalShotBuff::is_applicable(CharStats &stats, img::node) const {
+    const Weapon::Type type = stats.get_weapontype();
+    return type == Weapon::Type::BOW || type == Weapon::Type::CROSSBOW;
+}
+
 void CriticalShotBuff::apply_to(CharStats &stats, img::node level) const {
-    // 强力箭's WZ damage is the final crit multiplier (105%..200%), unlike
-    // 强力投掷 whose value is the bonus on top of the base multiplier.
     stats.add_critical(static_cast<float>(level["prop"]) / 100);
-    stats.set_critdamage(static_cast<float>(level["damage"]) / 100);
+    stats.add_critdamage(static_cast<float>(level["damage"]) / 100);
 }
 
 void ShieldMasteryBuff::apply_to(CharStats &stats, img::node level) const {
@@ -119,6 +122,10 @@ bool BerserkBuff::is_applicable(CharStats &stats, img::node level) const {
 void BerserkBuff::apply_to(CharStats &stats, img::node level) const {
     float damagepercent = static_cast<float>(level["damage"]) / 100;
     stats.set_damagepercent(damagepercent);
+}
+
+bool CriticalThrowBuff::is_applicable(CharStats &stats, img::node) const {
+    return stats.get_weapontype() == Weapon::Type::CLAW;
 }
 
 void CriticalThrowBuff::apply_to(CharStats &stats, img::node level) const {

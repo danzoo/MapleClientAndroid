@@ -58,12 +58,20 @@ uint64_t next_hit_token() {
     return token.fetch_add(1, std::memory_order_relaxed) + 1;
 }
 
-// Vertical gap between successive projectiles of one cast. 断魂箭's reworked 11+ double shot
-// leaves on a full arrow-height diagonal so the two shafts read as two separate arrows; every
-// other multi-hit shot keeps the tight ARROW_SPREAD_Y.
+// Vertical gap between the parallel projectiles of one cast at the victim. 断魂箭's reworked
+// 11+ double shot launches its two glowing arrows tight on the aim line and fans them apart
+// toward the victim (ARROW_BLOW_SPREAD_Y), while every other multi-hit shot keeps the tight
+// ARROW_SPREAD_Y from muzzle to target.
 int16_t projectile_spread_y(int32_t skill) {
     return skill == SkillId::ARROW_BLOW ? Constants::ARROW_BLOW_SPREAD_Y
                                         : Constants::ARROW_SPREAD_Y;
+}
+
+// Vertical gap between the same projectiles at the muzzle. Only the reworked double shot
+// starts narrow and widens; everything else flies parallel to its spread line.
+int16_t projectile_launch_spread_y(int32_t skill) {
+    return skill == SkillId::ARROW_BLOW ? Constants::ARROW_SPREAD_Y
+                                        : projectile_spread_y(skill);
 }
 
 // Extra real-time delay inserted between the successive projectiles of one cast. The first
@@ -2107,6 +2115,11 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
     // 挑衅's show card waits for the same frame, so it never appears before the throw.
     mobs_.reveal_showdown(effect.target_oid);
 
+    // The server gives the attacker control with aggro the moment it reads the attack packet,
+    // which for a thrown shot is before the projectile has flown to the victim. Start the aggro
+    // on the same frame the hit lands and its damage number shows.
+    mobs_.reveal_aggro(effect.target_oid);
+
     if (marker_only) {
         // 挑衅 keeps the skill's hit sprite and sound, but never damages or staggers.
         mobs_.apply_hit_effects(effect.target_oid, effect.user, move, effect.flash);
@@ -3033,6 +3046,10 @@ void Combat::extract_effects(const Char &user,
     if (result.bullet && !SkillId::is_shotgun(result.skill)
         && !SkillId::is_stream_spray(result.skill)
         && !SkillId::is_aerial_strike(result.skill)) {
+        // 断魂箭 3001004 11级起的双箭沿用技能自带的光箭（WZ ball）贴图，两支同时离弦后
+        // 一上一下向两端微微散开（ARROW_BLOW_SPREAD_Y 是到达目标处的总间隔）。
+        const bool arrow_blow_double =
+            result.skill == SkillId::ARROW_BLOW && result.hitcount >= 2;
         const Bullet::Sprite &bullet_sprite = move.get_bullet_sprite();
         const int32_t bullet_rotate_period =
             bullet_sprite.rotate_period(user, result.bullet);
@@ -3343,19 +3360,25 @@ void Combat::extract_effects(const Char &user,
                             + static_cast<uint32_t>(i);
                     }
 
+                    // 双箭两支同时离弦，不分前后。
                     uint16_t hitdelay = static_cast<uint16_t>(
-                        muzzle_shot_delay(move, user, result.hitcount, i) + wait
+                        muzzle_shot_delay(move, user, result.hitcount,
+                                          arrow_blow_double ? 0 : i)
+                        + wait
                         + static_cast<uint16_t>(i)
                             * projectile_gap_extra_ms(result.skill));
                     effect.hit_token = reserve_hit(oid, i, hitdelay);
                     effect.attack_id = attack_id;
 
-                    int16_t yoff = static_cast<int16_t>(
-                        (static_cast<int32_t>(i) * 2 - static_cast<int32_t>(n) + 1)
-                        * projectile_spread_y(result.skill) / 2);
+                    const int32_t lane =
+                        static_cast<int32_t>(i) * 2 - static_cast<int32_t>(n) + 1;
+                    const int16_t launch_yoff = static_cast<int16_t>(
+                        lane * projectile_launch_spread_y(result.skill) / 2);
+                    const int16_t flight_yoff = static_cast<int16_t>(
+                        lane * projectile_spread_y(result.skill) / 2);
                     // Each star of the cast gets its own bow, so the two stars of Double
                     // Throw leave on opposite arcs instead of on top of each other.
-                    const Point<int16_t> start = origin + Point<int16_t>(0, yoff);
+                    const Point<int16_t> start = origin + Point<int16_t>(0, launch_yoff);
                     StraightBullet::Options options;
                     if (arc) {
                         options.arc_bow = star_arc(star, bullet_rotate_period);
@@ -3368,7 +3391,7 @@ void Combat::extract_effects(const Char &user,
                     // Desired flight line; the per-frame re-target re-clamps it into the
                     // victim's sprite as it animates. On arrival the hit flash is pinned to
                     // wherever the shot actually stopped, so both share one position.
-                    const int16_t flight_y = static_cast<int16_t>(aim_y + yoff);
+                    const int16_t flight_y = static_cast<int16_t>(aim_y + flight_yoff);
                     const Point<int16_t> scatter =
                         projectile_hit_scatter(arc, i, n);
                     const int16_t target_x = mobs_.clamp_mob_hit_x(
@@ -3397,13 +3420,16 @@ void Combat::extract_effects(const Char &user,
 
                 for (int i = 0; i < result.hitcount; i++) {
                     DamageEffect effect { attack_user, {}, 0, false, 0, 0 };
-                    int16_t yoff = static_cast<int16_t>(
-                        (i * 2 - result.hitcount + 1) * projectile_spread_y(result.skill) / 2);
+                    const int32_t lane = i * 2 - result.hitcount + 1;
+                    const int16_t launch_yoff = static_cast<int16_t>(
+                        lane * projectile_launch_spread_y(result.skill) / 2);
+                    const int16_t flight_yoff = static_cast<int16_t>(
+                        lane * projectile_spread_y(result.skill) / 2);
                     // Nothing to hit, so the star bows up and then holds its apex level to the
                     // end of the strip instead of arcing back onto the launch line (there is no
                     // impact to meet). A hit-seeking star above keeps the full arc that lands it
                     // on the victim, so its sprite and the flash converge.
-                    const Point<int16_t> start = origin + Point<int16_t>(0, yoff);
+                    const Point<int16_t> start = origin + Point<int16_t>(0, launch_yoff);
                     StraightBullet::Options options;
                     if (arc) {
                         options.arc_bow = star_arc(star, bullet_rotate_period);
@@ -3416,12 +3442,14 @@ void Combat::extract_effects(const Char &user,
                     star++;
                     bullet_effects_.emplace(
                         muzzle_shot_delay(move, user, result.hitcount,
-                                          static_cast<size_t>(i))
+                                          arrow_blow_double
+                                              ? 0
+                                              : static_cast<size_t>(i))
                             + static_cast<uint16_t>(i)
                                 * projectile_gap_extra_ms(result.skill),
                         std::move(effect),
                         std::move(hit_bullet),
-                        target + Point<int16_t>(0, yoff));
+                        target + Point<int16_t>(0, flight_yoff));
                 }
             }
         }
@@ -3533,6 +3561,16 @@ void Combat::show_buff(int32_t cid, int32_t skillid, int8_t level) {
         user.update_skill(skillid, level);
 
         const SpecialMove &move = get_move(skillid);
+
+        // 二段跳 (4111006): the caster draws the world-anchored Flying ring in
+        // apply_use_movement; other players get this echo instead.
+        if (skillid == SkillId::Id::FLASH_JUMP) {
+            explosions_.push_back({ Char::char_effect(CharEffect::Id::FLASH_JUMP),
+                                    user.get_position(),
+                                    user.getflip(),
+                                    1.0f });
+        }
+
         move.apply_useeffects(user);
         if (!user.is_climbing() || move.is_attack()) {
             move.apply_actions(user, Attack::Type::MAGIC);

@@ -71,8 +71,10 @@ public:
 };
 
 // Buff for 强力箭
-class CriticalShotBuff : public ConditionlessBuff {
+class CriticalShotBuff : public PassiveBuff {
 public:
+    bool is_applicable(CharStats &stats, img::node level) const override;
+
     void apply_to(CharStats &stats, img::node level) const override;
 };
 
@@ -98,8 +100,10 @@ public:
 };
 
 // Buff for Critical Throw
-class CriticalThrowBuff : public ConditionlessBuff {
+class CriticalThrowBuff : public PassiveBuff {
 public:
+    bool is_applicable(CharStats &stats, img::node level) const override;
+
     void apply_to(CharStats &stats, img::node level) const override;
 };
 

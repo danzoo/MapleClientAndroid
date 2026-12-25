@@ -55,6 +55,10 @@ constexpr float FADE_STEP = Constants::TIMESTEP / Constants::MOB_FADE_MS;
 // token whose effect was dropped and must not block the death animation.
 constexpr int16_t PENDING_HIT_STALE_MS = 600;
 
+// Upper bound on waiting for the local blow that gates a server aggro grant, matching the other
+// hit-gated statuses so a dropped effect still lets the mob fight.
+constexpr int32_t AGGRO_PENDING_WAIT_MS = 3000;
+
 // Upper bound on the post-kill fall. Almost every drop ends on a foothold well before this; the
 // timer only exists so a mob knocked off the bottom of the map still finishes its death animation.
 constexpr int16_t DEATH_FALL_TIMEOUT_MS = 3000;
@@ -418,6 +422,14 @@ int8_t Mob::update(const Physics &physics) {
         active_recovery_ms_ -= Constants::TIMESTEP;
         if (active_recovery_ms_ < 0) {
             active_recovery_ms_ = 0;
+        }
+    }
+
+    if (aggro_pending_) {
+        aggro_pending_wait_ -= Constants::TIMESTEP;
+
+        if (aggro_pending_wait_ <= 0) {
+            reveal_aggro();
         }
     }
 
@@ -870,7 +882,6 @@ int8_t Mob::update(const Physics &physics) {
                 // lasts for one tick, so the speed the hop starts with over that tick is what is
                 // asked for.
                 phobj_.vforce = -Constants::MOB_HOP_SPEED / Constants::TICK_SECONDS;
-                hop_airborne_ = true;
                 break;
             case Stance::SKILL:
                 phobj_.hforce = 0.0;
@@ -891,13 +902,14 @@ int8_t Mob::update(const Physics &physics) {
         const bool held_to_platform = !can_fly_ && !can_jump_
             && phobj_.onground && phobj_.fhid;
         // A ground mob's shelf edge is also a wall when the next surface below it is further down
-        // than a hop can cover (or there is none): without that, a wanderer or a hop drifting over
-        // the edge drops from any height onto whatever platform lies far below. A short drop stays
-        // allowed so low ledges can still be stepped off. Only the mob's own hop is guarded in the
-        // air; a knockback is meant to put it wherever the blow sends it. The stance leaves JUMP
-        // on the take-off tick, so hop_airborne_ keeps the guard on for the rest of the flight.
+        // than a hop can cover (or there is none): without that, a wanderer drifting over the edge
+        // drops from any height onto whatever platform lies far below. A short drop stays allowed
+        // so low ledges can still be stepped off. Jumpers are left out: a hop is how a jumping mob
+        // leaves its platform, so the guard drops on the take-off tick and never follows the
+        // flight (nor a knockback, which is meant to put the mob wherever the blow sends it).
+        const bool jumping = can_jump_ && stance_ == Stance::JUMP;
         const bool drop_guarded = !can_fly_ && phobj_.fhid && phobj_.is_ground_type()
-            && (phobj_.onground || hop_airborne_);
+            && phobj_.onground && !jumping;
 
         if (held_to_platform || drop_guarded) {
             double bound_left = -std::numeric_limits<double>::infinity();
@@ -959,8 +971,8 @@ int8_t Mob::update(const Physics &physics) {
                     // after the turn as well would pin a slow mob to a sloped end foothold it
                     // has no chance to walk back up. The wall flag still stops a real wall.
                     const double outward = past_right ? 1.0 : -1.0;
-                    // Momentum and steering are read separately: an inward-facing air steer must
-                    // not hide the outward speed the hop still carries across the edge.
+                    // Momentum and steering are read separately: an inward-facing turn must not
+                    // hide the outward speed the body still carries toward the edge.
                     const bool driving_out = phobj_.hforce * outward > 0.0
                         || phobj_.hspeed * outward > 0.0;
 
@@ -999,10 +1011,6 @@ int8_t Mob::update(const Physics &physics) {
         const double push_before_x = pushing_ ? phobj_.crnt_x() : 0.0;
 
         physics.move_object(phobj_);
-
-        if (phobj_.onground) {
-            hop_airborne_ = false;
-        }
 
         if (pushing_) {
             // Arrived at the far end, or the step was walled off (foothold edge, terrain).
@@ -1748,7 +1756,6 @@ void Mob::set_control(int8_t mode) {
     set_aggro(mode == 2);
     // A handoff can place the body anywhere; an edge hold belongs to the old controller's path.
     edge_side_ = 0;
-    hop_airborne_ = false;
 
     if (control_) {
         remote_position_ = false;
@@ -1851,7 +1858,6 @@ void Mob::adopt_spawn_state(Point<int16_t> position,
     }
 
     edge_side_ = 0;
-    hop_airborne_ = false;
     remote_x_ = phobj_.crnt_x();
     remote_y_ = phobj_.crnt_y();
     remote_position_ = false;
@@ -1863,21 +1869,47 @@ void Mob::adopt_spawn_state(Point<int16_t> position,
 
     // A kept, non-aggro grant is a fresh controller taking over an idle mob (map entry, first
     // spawn); set_control() just zeroed its wander clock, so waiting out MOB_WANDER_MS reads as
-    // a freeze. Aggro handoffs keep their current pose until the hit reaction plays.
-    if (control_ && stance_ == Stance::STAND && (!kept || !aggro_)) {
+    // a freeze. Aggro handoffs keep their current pose until the hit reaction plays, including
+    // ones held back for the incoming blow's damage number.
+    if (control_ && stance_ == Stance::STAND && (!kept || (!aggro_ && !aggro_pending_))) {
         next_move();
     }
 }
 
 void Mob::set_aggro(bool aggro) {
+    // The server hands the mob to its attacker when the attack packet arrives, which for a
+    // thrown shot is still in flight. Hold that aggro until the blow's damage number lands.
+    if (aggro && !aggro_ && has_pending_hits()) {
+        if (!aggro_pending_) {
+            aggro_pending_ = true;
+            aggro_pending_wait_ = AGGRO_PENDING_WAIT_MS;
+        }
+        return;
+    }
+
+    aggro_pending_ = false;
+    aggro_pending_wait_ = 0;
     aggro_ = aggro;
     if (!aggro_) {
         cancel_active_action();
     }
 }
 
+void Mob::reveal_aggro() {
+    if (!aggro_pending_) {
+        return;
+    }
+
+    aggro_pending_ = false;
+    aggro_pending_wait_ = 0;
+
+    if (control_ && is_alive() && !dying_ && !dead_) {
+        aggro_ = true;
+    }
+}
+
 void Mob::update_auto_aggro() {
-    if (!first_attack_ || aggro_ || !control_ || not_attack_ || !is_alive()
+    if (!first_attack_ || aggro_ || aggro_pending_ || !control_ || not_attack_ || !is_alive()
         || dying_ || dead_ || auto_aggro_retry_ > 0) {
         return;
     }
@@ -1976,6 +2008,8 @@ void Mob::kill(int8_t animation) {
             death_pending_ = false;
             death_falling_ = false;
             death_fall_time_ = 0;
+            aggro_pending_ = false;
+            aggro_pending_wait_ = 0;
             cancel_stun();
             cancel_freeze();
             deactivate();
@@ -2005,6 +2039,8 @@ void Mob::kill(int8_t animation) {
             death_pending_ = false;
             death_falling_ = false;
             death_fall_time_ = 0;
+            aggro_pending_ = false;
+            aggro_pending_wait_ = 0;
             cancel_stun();
             cancel_freeze();
             fading_ = true;
@@ -2258,12 +2294,6 @@ void Mob::apply_damage(int32_t damage,
                                      / 100.0f))
             || same_attack);
 
-    // A knockback overrides the mob's own hop: the arc is meant to put it wherever the blow
-    // sends it, so the drop guard must not pull it back to the platform.
-    if (knockback_hit) {
-        hop_airborne_ = false;
-    }
-
     // A multi-hit skill delivers its lines as separate blows in quick succession. Every
     // line keeps the flinch up so the mob only starts recovering after the whole attack
     // has landed; only the first qualifying line knocks it back and slides it, or the
@@ -2382,10 +2412,11 @@ void Mob::apply_death() {
     pending_hits_.clear();
     pending_hit_ = 0;
     pending_hit_stale_ = 0;
+    aggro_pending_ = false;
+    aggro_pending_wait_ = 0;
     pushing_ = false;
     push_target_x_ = 0;
     push_speed_ = 0.0;
-    hop_airborne_ = false;
     cancel_stun();
     cancel_freeze();
 

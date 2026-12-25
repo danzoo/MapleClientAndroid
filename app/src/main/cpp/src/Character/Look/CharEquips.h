@@ -62,6 +62,9 @@ public:
     // Return if there is a weapon equipped.
     bool has_weapon() const;
 
+    // Return whether the equipped weapon is a bow or crossbow.
+    bool has_bow() const;
+
     // Return whether the equipped weapon is twohanded.
     bool is_twohanded() const;
 

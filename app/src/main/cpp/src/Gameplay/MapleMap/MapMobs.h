@@ -127,6 +127,9 @@ public:
     // Reveal a pending showdown marker when 挑衅's locally predicted blow lands.
     void reveal_showdown(int32_t oid);
 
+    // Activate a server aggro grant held back for the locally predicted blow on this mob.
+    void reveal_aggro(int32_t oid);
+
     // Record damage a character dealt to a mob, mirroring the server's drop-ownership rule.
     void note_damage(int32_t oid, int32_t cid, int32_t damage);
 

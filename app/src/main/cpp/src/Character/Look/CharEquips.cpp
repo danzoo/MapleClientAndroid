@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "CharEquips.h"
 
+#include "../../Data/WeaponData.h"
+
 namespace ms {
 CharEquips::CharEquips() {
     for (auto iter : clothes_) {
@@ -110,6 +112,17 @@ bool CharEquips::has_overall() const {
 
 bool CharEquips::has_weapon() const {
     return get_weapon() != 0;
+}
+
+bool CharEquips::has_bow() const {
+    int32_t weapon_id = get_weapon();
+
+    if (weapon_id <= 0) {
+        return false;
+    }
+
+    Weapon::Type type = WeaponData::get(weapon_id).get_type();
+    return type == Weapon::Type::BOW || type == Weapon::Type::CROSSBOW;
 }
 
 bool CharEquips::is_twohanded() const {
