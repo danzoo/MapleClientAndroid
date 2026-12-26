@@ -115,36 +115,53 @@ class MapleActivity : NativeActivity() {
         android.util.Log.i("MapleActivity", "hostip.txt released to ${target.absolutePath}")
     }
 
-    // Runs on a worker thread with short timeouts because onCreate() waits for it before the
+    // Runs on worker threads with short timeouts because onCreate() waits for them before the
     // native side reads the file; an unreachable CDN must not hang startup.
     private fun fetchHostIp(target: File): Boolean {
-        val url = "https://cdn.jsdelivr.net/gh/danzoo/MapleClientAndroid/ServerAddr"
-        var address: String? = null
-        val worker = Thread({
-            var conn: HttpURLConnection? = null
-            try {
-                conn = URL(url).openConnection() as HttpURLConnection
-                conn.connectTimeout = 2500
-                conn.readTimeout = 2500
-                if (conn.responseCode == HttpURLConnection.HTTP_OK) {
-                    // The native reader copies the file into a 256-byte buffer.
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
-                    if (body.isNotEmpty() && body.length <= 255 &&
-                        body.matches(Regex("^[A-Za-z0-9._:\\[\\]%-]+$"))) {
-                        address = body
-                    } else {
-                        android.util.Log.w("MapleActivity", "hostip.txt rejected CDN content")
-                    }
-                }
-            } catch (e: Exception) {
-                android.util.Log.w("MapleActivity", "hostip.txt fetch failed: $e")
-            } finally {
-                conn?.disconnect()
+        // On mobile networks cdn.jsdelivr.net stalls or resolves to an unreachable Fastly edge
+        // depending on DNS, and its branch URL is edge-cached for 12 hours anyway. The GitHub
+        // contents API is reachable there and cached for only 60 seconds, so query both sources
+        // at once and take the first valid address; the jsDelivr path purges its cache first.
+        val githubUrl = "https://api.github.com/repos/danzoo/MapleClientAndroid/contents/ServerAddr?ref=main"
+        val purgeUrl = "https://purge.jsdelivr.net/gh/danzoo/MapleClientAndroid/ServerAddr"
+        val jsdelivrUrl = "https://cdn.jsdelivr.net/gh/danzoo/MapleClientAndroid/ServerAddr"
+        val found = java.util.concurrent.atomic.AtomicReference<String>()
+        val latch = java.util.concurrent.CountDownLatch(1)
+        fun publish(body: String) {
+            val addr = body.trim()
+            if (addr.isNotEmpty() && addr.length <= 255 &&
+                addr.matches(Regex("^[A-Za-z0-9._:\\[\\]%-]+$"))
+            ) {
+                if (found.compareAndSet(null, addr)) latch.countDown()
+            } else {
+                android.util.Log.w("MapleActivity", "hostip.txt rejected CDN content")
             }
-        }, "hostip-fetch")
-        worker.start()
-        worker.join(4000)
-        val addr = address ?: return false
+        }
+        val github = Thread({
+            try {
+                publish(requestText(githubUrl, 2500, 2500,
+                    mapOf("Accept" to "application/vnd.github.raw")))
+            } catch (e: Exception) {
+                android.util.Log.w("MapleActivity", "hostip.txt GitHub fetch failed: $e")
+            }
+        }, "hostip-github")
+        val jsdelivr = Thread({
+            try {
+                requestText(purgeUrl, 1200, 1200)
+            } catch (e: Exception) {
+                // Purge is best effort and can be rate limited; the fetch still runs.
+            }
+            try {
+                // The native reader copies the file into a 256-byte buffer.
+                publish(requestText(jsdelivrUrl, 3000, 2000))
+            } catch (e: Exception) {
+                android.util.Log.w("MapleActivity", "hostip.txt jsDelivr fetch failed: $e")
+            }
+        }, "hostip-jsdelivr")
+        github.start()
+        jsdelivr.start()
+        latch.await(5500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        val addr = found.get() ?: return false
         try {
             val tmp = File(target.parentFile, "hostip.txt.tmp")
             tmp.writeText(addr)
@@ -159,6 +176,27 @@ class MapleActivity : NativeActivity() {
         }
         android.util.Log.i("MapleActivity", "hostip.txt updated: $addr")
         return true
+    }
+
+    private fun requestText(
+        url: String,
+        connectMs: Int,
+        readMs: Int,
+        headers: Map<String, String> = emptyMap(),
+    ): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = connectMs
+            conn.readTimeout = readMs
+            conn.setRequestProperty("Cache-Control", "no-cache")
+            for ((name, value) in headers) conn.setRequestProperty(name, value)
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) {
+                throw java.io.IOException("HTTP ${conn.responseCode}")
+            }
+            return conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
