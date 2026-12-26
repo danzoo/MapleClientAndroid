@@ -15,6 +15,9 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <array>
+#include <map>
+
 #include "../../Character/Look/CharLook.h"
 #include "../../Template/BoolPair.h"
 #include "../Components/Textfield.h"
@@ -60,6 +63,18 @@ private:
 
     void show_hair_colors(bool show);
 
+    // A face id is its style plus one hundred times the eye colour (0..8). The face arrows step
+    // styles; the eye row steps the colours the current style has art for.
+    void set_face(size_t style_index);
+
+    void set_face_color(uint8_t color);
+
+    void update_eye_color_row();
+
+    bool eye_color_visible() const;
+
+    int32_t current_face_id() const;
+
     const std::string &get_equipname(EquipSlot::Id slot) const;
 
     bool check_name(const std::string &name) const;
@@ -93,7 +108,9 @@ private:
         BT_CHARC_HAIRC4,
         BT_CHARC_HAIRC5,
         BT_CHARC_HAIRC6,
-        BT_CHARC_HAIRC7
+        BT_CHARC_HAIRC7,
+        BT_CHARC_EYECOLORL,
+        BT_CHARC_EYECOLORR
     };
 
     enum GenderButtons : uint8_t {
@@ -126,7 +143,10 @@ private:
     Randomizer randomizer_;
 
     BoolPair<std::vector<uint8_t>> skins_;
-    BoolPair<std::vector<int32_t>> faces_;
+    BoolPair<std::vector<int32_t>> face_styles_;
+    std::array<std::map<int32_t, std::vector<uint8_t>>, 2> face_palettes_;
+    std::vector<uint8_t> face_offsets_;
+    uint8_t facecolor_;
     BoolPair<std::vector<int32_t>> hairs_;
     BoolPair<std::vector<int32_t>> tops_;
     BoolPair<std::vector<int32_t>> bots_;
@@ -150,6 +170,8 @@ private:
     size_t shoe_;
     size_t weapon_;
     Text facename_;
+    Text eyecolorname_;
+    std::array<Text, 8> rowlabels_;
     Text hairname_;
     Text bodyname_;
     Text topname_;

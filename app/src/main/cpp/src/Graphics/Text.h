@@ -43,6 +43,7 @@ public:
         A15B_OUTLINE,
         A12M_OUTLINE,
         A18M_OUTLINE,
+        A9M,
         NUM_FONTS
     };
 

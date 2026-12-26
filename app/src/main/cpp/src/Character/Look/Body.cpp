@@ -20,6 +20,7 @@
 #include <imgwz/wz.hpp>
 #include <string>
 
+#include "../../IO/UIStrings.h"
 #include "StringHandling.h"
 
 namespace ms {
@@ -81,13 +82,13 @@ Body::Body(int32_t skin, const BodyDrawInfo &drawinfo) {
         }
     }
 
-    const std::array<std::string, 12> skintypes = { "Light", "Tan",  "Dark",
-                                                    "Pale",  "Blue", "Green",
-                                                    "",      "",     "",
-                                                    "Grey",  "Pink", "Red" };
+    constexpr size_t skintype_count = sizeof(UIStrings::Skin::SKIN_COLORS)
+                                      / sizeof(UIStrings::Skin::SKIN_COLORS[0]);
 
     size_t index = skin;
-    name_ = (index < skintypes.size()) ? skintypes[index] : "";
+    name_ = (index < skintype_count)
+                ? UIStrings::text(UIStrings::Skin::SKIN_COLORS[index])
+                : "";
 }
 
 const Texture *Body::get_texture(Stance::Id stance, Layer layer, uint8_t frame) const {

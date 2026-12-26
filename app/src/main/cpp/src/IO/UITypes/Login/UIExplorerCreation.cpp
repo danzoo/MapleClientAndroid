@@ -25,6 +25,7 @@
 #include "../../Data/ItemData.h"
 #include "../../Graphics/PanelRenderer.h"
 #include "../../Net/Packets/CharCreationPackets.h"
+#include "../../UIStrings.h"
 #include "../Components/MapleButton.h"
 #include "../UI.h"
 #include "UICharSelect.h"
@@ -89,6 +90,23 @@ const std::vector<uint8_t> &hair_palette(int32_t style) {
 
     return palette != palettes.end() ? palette->second : empty;
 }
+
+int32_t face_style_of(int32_t id) {
+    return id - ((id / 100) % 10) * 100;
+}
+
+uint8_t face_color_of(int32_t id) {
+    return static_cast<uint8_t>((id / 100) % 10);
+}
+
+const char *face_color_name(uint8_t color) {
+    constexpr size_t count = sizeof(UIStrings::Creation::FACE_COLORS)
+                             / sizeof(UIStrings::Creation::FACE_COLORS[0]);
+
+    return color < count
+               ? UIStrings::text(UIStrings::Creation::FACE_COLORS[color])
+               : "";
+}
 }  // namespace
 
 auto fn_name_char = [](auto name) { NameCharPacket(name).dispatch(); };
@@ -109,6 +127,7 @@ UIExplorerCreation::UIExplorerCreation() :
     charset_ = false;
     named_ = false;
     haircolor_ = 0;
+    facecolor_ = 0;
 
     std::string version_text = Configuration::get().get_version();
     version_ = Text(Text::Font::A11M,
@@ -137,15 +156,14 @@ UIExplorerCreation::UIExplorerCreation() :
     sprites_lookboard_.emplace_back(CustomizeChar["charSet"],
                                     Point<int16_t>(486, 95));
 
-    for (size_t i = 0; i <= 5; i++) {
-        size_t f = i;
-
-        if (i >= 2) {
-            f++;
-        }
-
-        sprites_lookboard_.emplace_back(CustomizeChar["avatarSel"][i]["normal"],
-                                        Point<int16_t>(497, 197 + (f * 18)));
+    // Rows: FACE, EYE COLOR, HAIR STYLE, hair-colour chips (no bar), SKIN, OUTFIT,
+    // SHOES, WEAPON. Every bar is the same blank sprite; the titles are drawn as text.
+    img::node avatarSel = CustomizeChar["avatarSel"];
+    img::node blankbar = avatarSel["6"]["normal"];
+    constexpr size_t BAR_ROWS[] = {0, 1, 2, 4, 5, 6, 7};
+    for (size_t row : BAR_ROWS) {
+        sprites_lookboard_.emplace_back(blankbar,
+                                        Point<int16_t>(497, 197 + (row * 18)));
     }
 
     buttons_[Buttons::BT_CHARC_GENDER_M] =
@@ -162,39 +180,46 @@ UIExplorerCreation::UIExplorerCreation() :
                                       Point<int16_t>(684, 198 + (0 * 18)));
     buttons_[Buttons::BT_CHARC_HAIRL] =
         std::make_unique<MapleButton>(CustomizeChar["BtLeft"],
-                                      Point<int16_t>(552, 198 + (1 * 18)));
+                                      Point<int16_t>(552, 198 + (2 * 18)));
     buttons_[Buttons::BT_CHARC_HAIRR] =
         std::make_unique<MapleButton>(CustomizeChar["BtRight"],
-                                      Point<int16_t>(684, 198 + (1 * 18)));
+                                      Point<int16_t>(684, 198 + (2 * 18)));
     buttons_[Buttons::BT_CHARC_SKINL] =
         std::make_unique<MapleButton>(CustomizeChar["BtLeft"],
-                                      Point<int16_t>(552, 198 + (3 * 18)));
+                                      Point<int16_t>(552, 198 + (4 * 18)));
     buttons_[Buttons::BT_CHARC_SKINR] =
         std::make_unique<MapleButton>(CustomizeChar["BtRight"],
-                                      Point<int16_t>(684, 198 + (3 * 18)));
+                                      Point<int16_t>(684, 198 + (4 * 18)));
     buttons_[Buttons::BT_CHARC_TOPL] =
         std::make_unique<MapleButton>(CustomizeChar["BtLeft"],
-                                      Point<int16_t>(552, 198 + (4 * 18)));
+                                      Point<int16_t>(552, 198 + (5 * 18)));
     buttons_[Buttons::BT_CHARC_TOPR] =
         std::make_unique<MapleButton>(CustomizeChar["BtRight"],
-                                      Point<int16_t>(684, 198 + (4 * 18)));
+                                      Point<int16_t>(684, 198 + (5 * 18)));
     buttons_[Buttons::BT_CHARC_SHOESL] =
         std::make_unique<MapleButton>(CustomizeChar["BtLeft"],
-                                      Point<int16_t>(552, 198 + (5 * 18)));
+                                      Point<int16_t>(552, 198 + (6 * 18)));
     buttons_[Buttons::BT_CHARC_SHOESR] =
         std::make_unique<MapleButton>(CustomizeChar["BtRight"],
-                                      Point<int16_t>(684, 198 + (5 * 18)));
+                                      Point<int16_t>(684, 198 + (6 * 18)));
     buttons_[Buttons::BT_CHARC_WEPL] =
         std::make_unique<MapleButton>(CustomizeChar["BtLeft"],
-                                      Point<int16_t>(552, 198 + (6 * 18)));
+                                      Point<int16_t>(552, 198 + (7 * 18)));
     buttons_[Buttons::BT_CHARC_WEPR] =
         std::make_unique<MapleButton>(CustomizeChar["BtRight"],
-                                      Point<int16_t>(684, 198 + (6 * 18)));
+                                      Point<int16_t>(684, 198 + (7 * 18)));
+    buttons_[Buttons::BT_CHARC_EYECOLORL] =
+        std::make_unique<MapleButton>(CustomizeChar["BtLeft"],
+                                      Point<int16_t>(552, 198 + (1 * 18)));
+    buttons_[Buttons::BT_CHARC_EYECOLORR] =
+        std::make_unique<MapleButton>(CustomizeChar["BtRight"],
+                                      Point<int16_t>(684, 198 + (1 * 18)));
 
     for (size_t i = 0; i <= 7; i++) {
         buttons_[Buttons::BT_CHARC_HAIRC0 + i] =
             std::make_unique<MapleButton>(CustomizeChar["hairSelect"][i],
-                                          Point<int16_t>(549 + (i * 15), 234));
+                                          Point<int16_t>(549 + (i * 15),
+                                                         198 + (3 * 18)));
         buttons_[Buttons::BT_CHARC_HAIRC0 + i]->set_active(false);
     }
 
@@ -210,6 +235,8 @@ UIExplorerCreation::UIExplorerCreation() :
     buttons_[Buttons::BT_CHARC_SHOESR]->set_active(false);
     buttons_[Buttons::BT_CHARC_WEPL]->set_active(false);
     buttons_[Buttons::BT_CHARC_WEPR]->set_active(false);
+    buttons_[Buttons::BT_CHARC_EYECOLORL]->set_active(false);
+    buttons_[Buttons::BT_CHARC_EYECOLORR]->set_active(false);
 
     buttons_[Buttons::BT_CHARC_OK] =
         std::make_unique<MapleButton>(CustomizeChar["BtYes"],
@@ -250,6 +277,17 @@ UIExplorerCreation::UIExplorerCreation() :
 
     facename_ =
         Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
+    eyecolorname_ =
+        Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
+    static_assert(sizeof(UIStrings::Creation::ROW_TITLES)
+                      / sizeof(UIStrings::Creation::ROW_TITLES[0])
+                  == 8);
+    for (size_t r = 0; r < rowlabels_.size(); r++) {
+        rowlabels_[r] = Text(Text::Font::A9M,
+                             Text::Alignment::CENTER,
+                             Color::Name::OPTIONLABEL,
+                             UIStrings::text(UIStrings::Creation::ROW_TITLES[r]));
+    }
     hairname_ =
         Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
     bodyname_ =
@@ -261,10 +299,30 @@ UIExplorerCreation::UIExplorerCreation() :
     wepname_ =
         Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
 
+    // The faces come from the server as colour-resolved ids; the page turns them back into
+    // styles plus palettes so the face arrows step shapes and the eye row steps colours.
+    for (bool f : {false, true}) {
+        auto &palettes = face_palettes_[f ? 1 : 0];
+
+        for (int32_t id : available_faces_[f]) {
+            int32_t style = face_style_of(id);
+            uint8_t color = face_color_of(id);
+            auto &palette = palettes[style];
+
+            if (std::find(palette.begin(), palette.end(), color)
+                == palette.end()) {
+                palette.push_back(color);
+            }
+        }
+
+        for (auto &entry : palettes) {
+            std::sort(entry.second.begin(), entry.second.end());
+            face_styles_[f].push_back(entry.first);
+        }
+    }
+
     // The faces and hairs come from the server: which styles may be created is its decision, held in
     // two tables and sent with the character list. MakeCharInfo.img no longer has any say here.
-    faces_[false] = available_faces_[false];
-    faces_[true] = available_faces_[true];
     hairs_[false] = available_hairs_[false];
     hairs_[true] = available_hairs_[true];
 
@@ -361,12 +419,18 @@ void UIExplorerCreation::draw(float inter) const {
                 sprite.draw(position_, inter);
             }
 
+            for (size_t row = 0; row < rowlabels_.size(); row++) {
+                rowlabels_[row].draw(position_
+                                     + Point<int16_t>(525, 196 + (row * 18)));
+            }
+
             facename_.draw(position_ + Point<int16_t>(625, 193 + (0 * 18)));
-            hairname_.draw(position_ + Point<int16_t>(625, 193 + (1 * 18)));
-            bodyname_.draw(position_ + Point<int16_t>(625, 193 + (3 * 18)));
-            topname_.draw(position_ + Point<int16_t>(625, 193 + (4 * 18)));
-            shoename_.draw(position_ + Point<int16_t>(625, 193 + (5 * 18)));
-            wepname_.draw(position_ + Point<int16_t>(625, 193 + (6 * 18)));
+            eyecolorname_.draw(position_ + Point<int16_t>(625, 193 + (1 * 18)));
+            hairname_.draw(position_ + Point<int16_t>(625, 193 + (2 * 18)));
+            bodyname_.draw(position_ + Point<int16_t>(625, 193 + (4 * 18)));
+            topname_.draw(position_ + Point<int16_t>(625, 193 + (5 * 18)));
+            shoename_.draw(position_ + Point<int16_t>(625, 193 + (6 * 18)));
+            wepname_.draw(position_ + Point<int16_t>(625, 193 + (7 * 18)));
 
             newchar_.draw(Constants::to_panel_space(Point<int16_t>(394, 339)),
                           inter);
@@ -510,7 +574,7 @@ void UIExplorerCreation::send_naming_result(bool nameused) {
             named_ = true;
 
             std::string cname = namechar_.get_text();
-            int32_t cface = faces_[female_][face_];
+            int32_t cface = current_face_id();
             int32_t chair = hairs_[female_][hair_];
             uint8_t chairc = haircolor_;
             uint8_t cskin = skins_[female_][skin_];
@@ -581,6 +645,7 @@ Button::State UIExplorerCreation::button_pressed(uint16_t buttonid) {
                 buttons_[Buttons::BT_CHARC_WEPR]->set_active(true);
 
                 show_hair_colors(true);
+                update_eye_color_row();
 
                 buttons_[Buttons::BT_CHARC_OK]->set_position(
                     Point<int16_t>(523, 425));
@@ -607,6 +672,7 @@ Button::State UIExplorerCreation::button_pressed(uint16_t buttonid) {
                     buttons_[Buttons::BT_CHARC_WEPR]->set_active(false);
 
                     show_hair_colors(false);
+                    update_eye_color_row();
 
                     buttons_[Buttons::BT_CHARC_OK]->set_position(
                         Point<int16_t>(513, 273));
@@ -709,6 +775,7 @@ Button::State UIExplorerCreation::button_pressed(uint16_t buttonid) {
                 buttons_[Buttons::BT_CHARC_WEPR]->set_active(true);
 
                 show_hair_colors(true);
+                update_eye_color_row();
 
                 buttons_[Buttons::BT_CHARC_OK]->set_position(
                     Point<int16_t>(523, 425));
@@ -740,6 +807,7 @@ Button::State UIExplorerCreation::button_pressed(uint16_t buttonid) {
                     buttons_[Buttons::BT_CHARC_WEPR]->set_active(false);
 
                     show_hair_colors(false);
+                    update_eye_color_row();
 
                     buttons_[Buttons::BT_CHARC_OK]->set_position(
                         Point<int16_t>(514, 394));
@@ -753,18 +821,55 @@ Button::State UIExplorerCreation::button_pressed(uint16_t buttonid) {
 
                 return Button::State::NORMAL;
             }
-        case Buttons::BT_CHARC_FACEL:
-            face_ = (face_ > 0) ? face_ - 1 : faces_[female_].size() - 1;
-            newchar_.set_face(faces_[female_][face_]);
-            facename_.change_text(newchar_.get_face()->get_name());
+        case Buttons::BT_CHARC_FACEL: {
+            const size_t count = face_styles_[female_].size();
+
+            if (count > 0) {
+                set_face((face_ > 0) ? face_ - 1 : count - 1);
+            }
 
             return Button::State::NORMAL;
-        case Buttons::BT_CHARC_FACER:
-            face_ = (face_ < faces_[female_].size() - 1) ? face_ + 1 : 0;
-            newchar_.set_face(faces_[female_][face_]);
-            facename_.change_text(newchar_.get_face()->get_name());
+        }
+        case Buttons::BT_CHARC_FACER: {
+            const size_t count = face_styles_[female_].size();
+
+            if (count > 0) {
+                set_face((face_ < count - 1) ? face_ + 1 : 0);
+            }
 
             return Button::State::NORMAL;
+        }
+        case Buttons::BT_CHARC_EYECOLORL:
+        case Buttons::BT_CHARC_EYECOLORR: {
+            if (face_offsets_.empty()) {
+                return Button::State::NORMAL;
+            }
+
+            auto it = std::find(face_offsets_.begin(),
+                                face_offsets_.end(),
+                                facecolor_);
+
+            if (it == face_offsets_.end()) {
+                set_face_color(face_offsets_.front());
+                return Button::State::NORMAL;
+            }
+
+            if (buttonid == Buttons::BT_CHARC_EYECOLORL) {
+                it = (it == face_offsets_.begin())
+                         ? face_offsets_.end() - 1
+                         : it - 1;
+            } else {
+                ++it;
+
+                if (it == face_offsets_.end()) {
+                    it = face_offsets_.begin();
+                }
+            }
+
+            set_face_color(*it);
+
+            return Button::State::NORMAL;
+        }
         case Buttons::BT_CHARC_HAIRL:
             set_hair((hair_ > 0) ? hair_ - 1 : hairs_[female_].size() - 1);
 
@@ -867,7 +972,7 @@ Button::State UIExplorerCreation::button_pressed(uint16_t buttonid) {
 }
 
 void UIExplorerCreation::randomize_look() {
-    if (faces_[female_].empty() || hairs_[female_].empty()
+    if (face_styles_[female_].empty() || hairs_[female_].empty()
         || skins_[female_].empty()) {
         // A table emptied on purpose leaves nothing to offer; the page stays on whatever look it
         // already had rather than picking out of an empty list.
@@ -875,14 +980,14 @@ void UIExplorerCreation::randomize_look() {
     }
 
     skin_ = randomizer_.next_int(skins_[female_].size());
-    face_ = randomizer_.next_int(faces_[female_].size());
+    face_ = randomizer_.next_int(face_styles_[female_].size());
     top_ = randomizer_.next_int(tops_[female_].size());
     bot_ = 0;
     shoe_ = randomizer_.next_int(shoes_[female_].size());
     weapon_ = randomizer_.next_int(weapons_[female_].size());
 
     newchar_.set_body(skins_[female_][skin_]);
-    newchar_.set_face(faces_[female_][face_]);
+    set_face(face_);
     set_hair(randomizer_.next_int(hairs_[female_].size()));
     newchar_.add_equip(tops_[female_][top_]);
     newchar_.add_equip(bots_[female_][bot_]);
@@ -894,6 +999,78 @@ void UIExplorerCreation::randomize_look() {
     topname_.change_text(get_equipname(EquipSlot::Id::TOP));
     shoename_.change_text(get_equipname(EquipSlot::Id::SHOES));
     wepname_.change_text(get_equipname(EquipSlot::Id::WEAPON));
+}
+
+void UIExplorerCreation::set_face(size_t style_index) {
+    if (face_styles_[female_].empty()) {
+        face_ = 0;
+        face_offsets_.clear();
+        update_eye_color_row();
+        return;
+    }
+
+    if (style_index >= face_styles_[female_].size()) {
+        style_index = 0;
+    }
+
+    face_ = style_index;
+    int32_t style = face_styles_[female_][face_];
+    const auto &palettes = face_palettes_[female_ ? 1 : 0];
+    auto palette = palettes.find(style);
+
+    face_offsets_ = palette != palettes.end()
+                        ? palette->second
+                        : std::vector<uint8_t>{};
+
+    if (std::find(face_offsets_.begin(), face_offsets_.end(), facecolor_)
+        == face_offsets_.end()) {
+        facecolor_ = face_offsets_.empty() ? 0 : face_offsets_.front();
+    }
+
+    newchar_.set_face(style + (100 * facecolor_));
+    facename_.change_text(newchar_.get_face()->get_name());
+    eyecolorname_.change_text(face_offsets_.size() > 1
+                                  ? face_color_name(facecolor_)
+                                  : "");
+    update_eye_color_row();
+}
+
+void UIExplorerCreation::set_face_color(uint8_t color) {
+    if (std::find(face_offsets_.begin(), face_offsets_.end(), color)
+        == face_offsets_.end()) {
+        return;
+    }
+
+    facecolor_ = color;
+    int32_t style = face_styles_[female_][face_];
+    newchar_.set_face(style + (100 * facecolor_));
+    facename_.change_text(newchar_.get_face()->get_name());
+    eyecolorname_.change_text(face_color_name(facecolor_));
+}
+
+bool UIExplorerCreation::eye_color_visible() const {
+    return gender_ && !charset_ && face_offsets_.size() > 1;
+}
+
+void UIExplorerCreation::update_eye_color_row() {
+    bool visible = eye_color_visible();
+
+    for (uint16_t id : {static_cast<uint16_t>(Buttons::BT_CHARC_EYECOLORL),
+                        static_cast<uint16_t>(Buttons::BT_CHARC_EYECOLORR)}) {
+        auto button = buttons_.find(id);
+
+        if (button != buttons_.end() && button->second) {
+            button->second->set_active(visible);
+        }
+    }
+}
+
+int32_t UIExplorerCreation::current_face_id() const {
+    if (face_styles_[female_].empty()) {
+        return 0;
+    }
+
+    return face_styles_[female_][face_] + (100 * facecolor_);
 }
 
 void UIExplorerCreation::set_hair(size_t hair_index) {

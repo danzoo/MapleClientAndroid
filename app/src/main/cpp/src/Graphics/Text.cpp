@@ -96,6 +96,10 @@ void Text::metrics(Font id, float &px, bool &bold) {
             px = 18.0f;
             bold = false;
             break;
+        case Text::Font::A9M:
+            px = 9.0f;
+            bold = false;
+            break;
         case Text::Font::A11M:
         default:
             px = 11.0f;

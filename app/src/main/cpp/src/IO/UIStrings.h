@@ -3,6 +3,20 @@
 #pragma once
 
 namespace ms::UIStrings {
+// 双语文案：中文 + 英文，由 current_language 统一选择；后续语言切换功能直接改这个值。
+enum class Language { CHINESE, ENGLISH };
+
+struct Bilingual {
+    const char *zh;
+    const char *en;
+};
+
+inline Language current_language = Language::CHINESE;
+
+inline const char *text(const Bilingual &entry) {
+    return current_language == Language::ENGLISH ? entry.en : entry.zh;
+}
+
 namespace WindowTitle {
 inline constexpr const char *SYSTEM_WINDOW = "SYSTEM";
 inline constexpr const char *GAMEPAD_SETTINGS = "按钮设置";
@@ -164,4 +178,49 @@ inline constexpr const char *CURRENT_LEVEL_PREFIX = "[当前等级 : ";
 inline constexpr const char *NEXT_LEVEL_PREFIX = "[下一等级 : ";
 inline constexpr const char *MAX_LEVEL_TAG = "最高等级";
 }  // namespace Tooltip
+
+namespace Creation {
+// 顺序与 UIExplorerCreation 的选项行一一对应；索引 3 是发色色块行，没有标签。
+inline constexpr Bilingual ROW_TITLES[] = {
+    {"脸型", "FACE"},
+    {"眼色", "EYE COLOR"},
+    {"发型", "HAIR STYLE"},
+    {"", ""},
+    {"肤色", "SKIN COLOR"},
+    {"服装", "OUTFIT"},
+    {"鞋子", "SHOES"},
+    {"武器", "WEAPON"},
+};
+
+// 索引即脸型 ID 百位上的眼色编号。
+inline constexpr Bilingual FACE_COLORS[] = {
+    {"黑色", "Black"},
+    {"蓝色", "Blue"},
+    {"红色", "Red"},
+    {"绿色", "Green"},
+    {"褐色", "Brown"},
+    {"宝蓝色", "Sapphire"},
+    {"紫色", "Purple"},
+    {"淡紫色", "Lavender"},
+    {"白色", "White"},
+};
+}  // namespace Creation
+
+namespace Skin {
+// 顺序与 Body 的肤色编号 0..11 一一对应，空项表示没有该肤色的名称。
+inline constexpr Bilingual SKIN_COLORS[] = {
+    {"浅色", "Light"},
+    {"小麦色", "Tan"},
+    {"深色", "Dark"},
+    {"苍白", "Pale"},
+    {"蓝色", "Blue"},
+    {"绿色", "Green"},
+    {"", ""},
+    {"", ""},
+    {"", ""},
+    {"灰色", "Grey"},
+    {"粉色", "Pink"},
+    {"红色", "Red"},
+};
+}  // namespace Skin
 }  // namespace ms::UIStrings
