@@ -23,6 +23,7 @@
 #include "VirtualGamepad.h"
 #include "Window.h"
 #include "NativeChat.h"
+#include "../Graphics/OverlayRenderer.h"
 #include "UITypes/UIBuffList.h"
 #include "UITypes/UIChannel.h"
 #include "UITypes/UICharInfo.h"
@@ -203,8 +204,12 @@ namespace ms {
         }
 
         // Over every window: the pad's controls stay visible and tappable when a window is laid
-        // over them, and a touch on one of them is the pad's rather than the window's.
+        // over them, and a touch on one of them is the pad's rather than the window's. They draw
+        // into their own pass so the screen filter applies to the game and its interface, never to
+        // the touch controls.
+        OverlayRenderer::get().begin();
         VirtualGamepad::get().draw();
+        OverlayRenderer::get().end();
     }
 
     void UIStateGame::update() {
@@ -670,6 +675,13 @@ namespace ms {
     }
 
     bool UIStateGame::cursor_in_drag_area(Point<int16_t> pos) {
+        // A preview control lying over another window's drag strip owns the press: without this
+        // the touch layer starts dragging the window under the panel on the way down instead of
+        // letting the preview button take the tap.
+        if (tooltip_action_at(pos)) {
+            return false;
+        }
+
         if (auto *front = get_front(pos)) {
             return front->in_drag_range(pos);
         }
@@ -716,6 +728,20 @@ namespace ms {
 
     bool UIStateGame::has_tooltip(Tooltip::Parent parent) const {
         return parent != Tooltip::Parent::NONE && parent == tooltip_parent_;
+    }
+
+    bool UIStateGame::tooltip_action_at(Point<int16_t> pos) {
+        if (!tooltip_) {
+            return false;
+        }
+
+        const UIElement *notice = get(UIElement::Type::NOTICE);
+
+        if (notice && notice->is_active()) {
+            return false;
+        }
+
+        return tooltip_->get().action_at(pos);
     }
 
     void UIStateGame::show_equip(Tooltip::Parent parent,

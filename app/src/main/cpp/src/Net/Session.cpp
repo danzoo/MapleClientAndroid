@@ -40,7 +40,19 @@ constexpr size_t INBOX_LIMIT = 1024;
 
 // Stands for "no round-trip sample yet" in rtt_us_.
 constexpr uint32_t RTT_UNKNOWN = 0xFFFFFFFFu;
-constexpr auto RTT_SAMPLE_INTERVAL = std::chrono::seconds(1);
+// How often the readout is refreshed, and how long an unanswered probe is given before the next one
+// is allowed out.
+constexpr int64_t RTT_PROBE_INTERVAL_NS = 1000LL * 1000 * 1000;
+constexpr int64_t RTT_PROBE_TIMEOUT_NS = 2000LL * 1000 * 1000;
+// A server that has not echoed this many probes in a row is not going to: it predates the echo, and
+// the connection is better off without a probe every couple of seconds for the rest of its life.
+constexpr uint32_t RTT_PROBE_MAX_MISSES = 3;
+
+int64_t steady_now_ns() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
 
 bool is_space(unsigned char c) {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
@@ -145,6 +157,12 @@ Session::Session(std::unique_ptr<Forwarder> packet_forwarder) :
     had_connection_(false),
     epoch_(0),
     rtt_us_(RTT_UNKNOWN),
+    probe_seq_(0),
+    probe_inflight_seq_(0),
+    probe_sent_ns_(0),
+    probe_misses_(0),
+    last_probe_request_ns_(0),
+    probe_abandoned_(false),
     dropped_(0) {
     socket_.set_handlers(
         [this](const int8_t *handshake) { on_io_handshake(handshake); },
@@ -258,6 +276,12 @@ void Session::reset_streams() {
     // packet, and anything still in the queues belongs to a stream that is not coming back.
     epoch_.fetch_add(1);
     rtt_us_.store(RTT_UNKNOWN);
+    probe_seq_.store(0);
+    probe_inflight_seq_.store(0);
+    probe_sent_ns_.store(0);
+    probe_misses_.store(0);
+    last_probe_request_ns_.store(0);
+    probe_abandoned_.store(false);
     std::lock_guard<std::mutex> lock(data_mutex_);
     tx_.clear();
     rx_.clear();
@@ -328,14 +352,10 @@ void Session::on_io_handshake(const int8_t *handshake) {
     __android_log_print(ANDROID_LOG_INFO, "Session", "connected %s:%s held=%zu",
                         dial_host.c_str(), dial_port.c_str(), held);
 
-    last_rtt_sample_ = {};
-    sample_latency();
     pump_send();
 }
 
 void Session::on_io_bytes(const int8_t *bytes, size_t available) {
-    sample_latency();
-
     while (available > 0) {
         // A packet is only ever started from a fresh position, and only a complete header can say how
         // long it is.
@@ -361,6 +381,27 @@ void Session::on_io_bytes(const int8_t *bytes, size_t available) {
         const uint16_t opcode = packet_opcode(buffer_, length_);
         const PacketWeight weight = packet_weight(opcode);
 
+        // A PING carrying a probe number is the server echoing this client's latency probe; an empty
+        // one is the server asking whether this client still exists, and a queue is not an answer.
+        // Neither is game state, so both are dealt with here, straight off the decrypted body, and
+        // never join the inbox.
+        if (weight == PacketWeight::Keepalive) {
+            if (opcode == PING_OPCODE && length_ >= OPCODE_LENGTH + sizeof(int32_t)) {
+                const int32_t probe = static_cast<int32_t>(
+                    static_cast<uint32_t>(static_cast<uint8_t>(buffer_[OPCODE_LENGTH]))
+                    | (static_cast<uint32_t>(static_cast<uint8_t>(buffer_[OPCODE_LENGTH + 1])) << 8)
+                    | (static_cast<uint32_t>(static_cast<uint8_t>(buffer_[OPCODE_LENGTH + 2])) << 16)
+                    | (static_cast<uint32_t>(static_cast<uint8_t>(buffer_[OPCODE_LENGTH + 3])) << 24));
+                note_latency_echo(probe);
+            } else {
+                answer_keepalive();
+            }
+
+            pos_ = 0;
+            length_ = 0;
+            continue;
+        }
+
         // The handler that eventually takes this may point the session at another server, and that
         // throws away whatever this stream still had in it. Handing the packet over as a copy of its
         // own is what makes that safe: the bytes left here belong to a connection that no longer
@@ -369,13 +410,6 @@ void Session::on_io_bytes(const int8_t *bytes, size_t available) {
         std::vector<int8_t> packet(buffer_, buffer_ + length_);
         pos_ = 0;
         length_ = 0;
-
-        if (weight == PacketWeight::Keepalive) {
-            // The server is asking whether this client exists, and a queue is not an answer. This is
-            // the one packet read from the stream that never joins the others.
-            answer_keepalive();
-            continue;
-        }
 
         const size_t dropped_before = dropped_;
         const Room room = queue_incoming(std::move(packet), weight == PacketWeight::Droppable);
@@ -437,21 +471,90 @@ void Session::answer_keepalive() {
     write(bytes.data(), bytes.size());
 }
 
-void Session::sample_latency() {
-    const auto now = std::chrono::steady_clock::now();
-
-    if (last_rtt_sample_.time_since_epoch().count() != 0
-        && now - last_rtt_sample_ < RTT_SAMPLE_INTERVAL) {
+void Session::send_latency_probe() {
+    if (link_.load() != Link::Connected || probe_inflight_seq_.load(std::memory_order_relaxed) != 0) {
         return;
     }
 
-    last_rtt_sample_ = now;
-
-    uint32_t rtt_us = 0;
-
-    if (socket_.tcp_rtt_us(rtt_us)) {
-        rtt_us_.store(rtt_us);
+    // Numbered from 1 so that 0 keeps meaning "nothing in flight" and, should one ever wrap, the
+    // sequence simply skips it.
+    uint32_t seq = probe_seq_.load(std::memory_order_relaxed) + 1;
+    if (seq == 0) {
+        seq = 1;
     }
+    probe_seq_.store(seq, std::memory_order_relaxed);
+
+    probe_sent_ns_.store(steady_now_ns(), std::memory_order_relaxed);
+    probe_inflight_seq_.store(seq, std::memory_order_release);
+
+    PongPacket pong(static_cast<int32_t>(seq));
+    std::vector<int8_t> bytes = pong.build();
+    write(bytes.data(), bytes.size());
+}
+
+void Session::note_latency_echo(int32_t probe) {
+    if (probe <= 0
+        || probe_inflight_seq_.load(std::memory_order_acquire)
+               != static_cast<uint32_t>(probe)) {
+        return;
+    }
+
+    const int64_t sent_ns = probe_sent_ns_.load(std::memory_order_relaxed);
+    probe_inflight_seq_.store(0, std::memory_order_release);
+    probe_misses_.store(0, std::memory_order_relaxed);
+
+    const int64_t elapsed_ns = steady_now_ns() - sent_ns;
+    if (elapsed_ns <= 0) {
+        return;
+    }
+
+    const auto elapsed_us = static_cast<uint64_t>(elapsed_ns) / 1000;
+    const auto sample_us = static_cast<uint32_t>(std::min<uint64_t>(elapsed_us, RTT_UNKNOWN - 1));
+
+    // TCP-style smoothed RTT: keep 7/8 of the old estimate and weigh the new sample 1/8, so one
+    // Wi-Fi wake-up spike moves the readout by a fraction instead of replacing it. The first sample
+    // after a connection is taken as is, there being nothing to smooth against yet.
+    const uint32_t previous_us = rtt_us_.load(std::memory_order_relaxed);
+    const uint32_t smoothed_us =
+        previous_us == RTT_UNKNOWN
+            ? sample_us
+            : static_cast<uint32_t>((static_cast<uint64_t>(previous_us) * 7 + sample_us + 4) / 8);
+    rtt_us_.store(smoothed_us, std::memory_order_relaxed);
+}
+
+void Session::maybe_probe_latency() {
+    if (link_.load() != Link::Connected || probe_abandoned_.load(std::memory_order_relaxed)) {
+        return;
+    }
+
+    const int64_t now_ns = steady_now_ns();
+    const uint32_t inflight = probe_inflight_seq_.load(std::memory_order_acquire);
+
+    if (inflight != 0) {
+        if (now_ns - probe_sent_ns_.load(std::memory_order_relaxed) < RTT_PROBE_TIMEOUT_NS) {
+            return;
+        }
+
+        // Unanswered for long enough that its round trip no longer matters. Freeing the slot lets
+        // the next probe out; an echo turning up after this is not ours to time any more.
+        uint32_t expected = inflight;
+        if (!probe_inflight_seq_.compare_exchange_strong(expected, 0)) {
+            return;
+        }
+
+        if (probe_misses_.fetch_add(1, std::memory_order_relaxed) + 1 >= RTT_PROBE_MAX_MISSES) {
+            probe_abandoned_.store(true, std::memory_order_relaxed);
+            return;
+        }
+    }
+
+    const int64_t last_request_ns = last_probe_request_ns_.load(std::memory_order_relaxed);
+    if (last_request_ns != 0 && now_ns - last_request_ns < RTT_PROBE_INTERVAL_NS) {
+        return;
+    }
+
+    last_probe_request_ns_.store(now_ns, std::memory_order_relaxed);
+    socket_.post([this] { send_latency_probe(); });
 }
 
 void Session::pump_send() {
@@ -545,8 +648,10 @@ bool Session::link_lost() const {
     return had_connection_.load() && link_.load() == Link::Failed;
 }
 
-int32_t Session::latency_ms() const {
-    const uint32_t rtt_us = rtt_us_.load();
+int32_t Session::latency_ms() {
+    maybe_probe_latency();
+
+    const uint32_t rtt_us = rtt_us_.load(std::memory_order_relaxed);
 
     if (rtt_us == RTT_UNKNOWN) {
         return -1;

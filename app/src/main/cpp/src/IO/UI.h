@@ -114,6 +114,9 @@ namespace ms {
         // Whether a preview stands right now that a piece of the given window raised. See UIState.h.
         bool has_tooltip(Tooltip::Parent parent);
 
+        // Whether the raised preview has a control under the point. See UIState.h.
+        bool tooltip_action_at(Point<int16_t> pos);
+
         // Every one of these takes the point the preview is to stand at: the middle of the piece
         // that was touched, or the finger itself where there is no piece to be the middle of. See
         // UIState.h.

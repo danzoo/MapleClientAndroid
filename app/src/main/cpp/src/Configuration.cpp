@@ -71,6 +71,7 @@ Configuration::Configuration() {
     settings.emplace<PosCHARINFO>();
     settings.emplace<MiniMapSimpleMode>();
     settings.emplace<MiniMapDefaultHelpers>();
+    settings.emplace<SceneFilter>();
 
     load();
 }

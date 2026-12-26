@@ -33,6 +33,7 @@ namespace ms {
         // pass is the same arrangement a third time over.
         friend class UIRenderer;
         friend class PanelRenderer;
+        friend class OverlayRenderer;
 
     public:
         // A triangle vertex for solid-colour vector shapes. texpos stays zero so the shader takes
@@ -515,6 +516,11 @@ namespace ms {
         static const GLshort PANEL_ATLASW = 4096;
         static const GLshort PANEL_ATLASH = 4096;
 
+        // The on-screen controls carry only the pad's labels, badges, clock and popup, so their
+        // atlas is smaller than the interface's while still leaving the glyph strip its full height.
+        static const GLshort OVERLAY_ATLASW = 2048;
+        static const GLshort OVERLAY_ATLASH = 1024;
+
         // Height of the strip at the top of each atlas reserved for glyphs the platform renderer
         // rasterises on demand. Everything the shader sees at or above this row is treated as text;
         // sprites are packed below it.
@@ -531,7 +537,8 @@ namespace ms {
         enum class Batch {
             SCENE,
             UI,
-            PANEL
+            PANEL,
+            OVERLAY
         };
 
         Batch active_batch();
@@ -600,6 +607,12 @@ namespace ms {
         // Stretch a texture over whatever viewport is currently set, through the filter program.
         void draw_filter(GLuint source);
 
+        // Run the DLS sharpening program over the upscaled game picture in the current viewport.
+        void draw_dls(GLuint source);
+
+        // Make the target the scene is upscaled into before DLS sharpening match this box size.
+        void ensure_filter_target(int16_t width, int16_t height);
+
         std::vector<Quad> quads_;
         std::vector<Circle> circles_;
         std::vector<MeshVertex> mesh_;
@@ -635,11 +648,22 @@ namespace ms {
         GLint filter_attribute_coord_;
         GLint filter_uniform_scene_;
 
+        // DLS sharpening ([Settings] SceneFilter): the scene is upscaled into this target first so
+        // the filter sees one texel per displayed pixel, then drawn over the surface from it.
+        GLuint filter_target_fbo_;
+        GLuint filter_target_tex_;
+        int16_t filter_target_width_;
+        int16_t filter_target_height_;
+        GLint dls_program_;
+        GLint dls_attribute_coord_;
+        GLint dls_uniform_scene_;
+
         // Every pass packs its sprites and glyphs into its own texture, so no two of them share a
         // filter setting, a text density, or each other's eviction.
         AtlasState scene_atlas_;
         AtlasState ui_atlas_;
         AtlasState panel_atlas_;
+        AtlasState overlay_atlas_;
 
         // Scratch for the one-texel replicated border, kept at the size of the largest sprite so
         // that packing a picture never has to allocate and zero a fresh buffer for it.

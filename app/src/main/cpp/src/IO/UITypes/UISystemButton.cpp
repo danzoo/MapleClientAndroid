@@ -23,6 +23,7 @@
 #include "../Components/SystemButtonStyle.h"
 #include "../QuickSlots.h"
 #include "../UI.h"
+#include "../UIStrings.h"
 #include "../Window.h"
 
 namespace ms {
@@ -69,7 +70,7 @@ namespace ms {
                                     Text::Alignment::CENTER,
                                     Color::Name::WHITE,
                                     Color::Name::BLACK);
-        title_.change_text("SYSTEM");
+        title_.change_text(UIStrings::WindowTitle::SYSTEM_WINDOW);
 
         img::node close = img::wz::ui["Basic.img"]["BtClose3"];
         buttons_[Buttons::CLOSE_WINDOW] = std::make_unique<MapleButton>(
@@ -205,13 +206,8 @@ namespace ms {
             }
         }
 
-        if (slider_.isenabled()) {
-            if (Cursor::State new_state =
-                    slider_.send_cursor(cursorpos - position_, clicked)) {
-                return new_state;
-            }
-        }
-
+        // The slider is display-only: a press on the strip falls through to the page, so
+        // only a vertical swipe scrolls the grid and the thumb just follows it.
         uint16_t buttonid = 0;
         if (button_at(cursorpos, buttonid)) {
             // Closing plays the window's close sound, so the press must not add the generic

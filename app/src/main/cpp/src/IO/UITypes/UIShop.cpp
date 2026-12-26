@@ -27,6 +27,7 @@
 #include "../Data/ItemData.h"
 #include "../Net/Packets/NpcInteractionPackets.h"
 #include "../UI.h"
+#include "../UIStrings.h"
 #include "UINotice.h"
 
 namespace ms {
@@ -118,13 +119,13 @@ UIShop::UIShop(const CharLook &in_charlook,
     img::node big_blue = img::wz::ui["UIWindow2.img"]["BtBigBlue_104_36"];
 
     buttons_[Buttons::EXIT] = std::make_unique<BigButton>(
-        big_blue, 161, 12, "离开", Text::Font::A18M, Text::Font::A18M_OUTLINE,
+        big_blue, 161, 12, UIStrings::Shop::EXIT, Text::Font::A18M, Text::Font::A18M_OUTLINE,
         Color::Name::WHITE, Color::Name::BLACK);
     buttons_[Buttons::BUY_ITEM] = std::make_unique<BigButton>(
-        big_orange, 161, 52, "购买", Text::Font::A18M, Text::Font::A18M_OUTLINE,
+        big_orange, 161, 52, UIStrings::Shop::BUY, Text::Font::A18M, Text::Font::A18M_OUTLINE,
         Color::Name::WHITE, Color::Name::BLACK);
     buttons_[Buttons::SELL_ITEM] = std::make_unique<BigButton>(
-        big_orange, 478, 52, "出售", Text::Font::A18M, Text::Font::A18M_OUTLINE,
+        big_orange, 478, 52, UIStrings::Shop::SELL, Text::Font::A18M, Text::Font::A18M_OUTLINE,
         Color::Name::WHITE, Color::Name::BLACK);
 
     img::node buyen = src["TabBuy"]["enabled"];
@@ -828,7 +829,7 @@ UIShop::BuyItem::BuyItem(Texture cur,
 
     std::string mesostr = std::to_string(price_);
     string_format::split_number(mesostr);
-    price_label_.change_text(mesostr + " meso");
+    price_label_.change_text(mesostr + UIStrings::Shop::MESO_SUFFIX);
 }
 
 void UIShop::BuyItem::draw(Point<int16_t> pos) const {
@@ -878,7 +879,7 @@ UIShop::SellItem::SellItem(int32_t item_id,
     int32_t price = idata.get_price();
     std::string mesostr = std::to_string(price);
     string_format::split_number(mesostr);
-    price_label_.change_text(mesostr + " meso");
+    price_label_.change_text(mesostr + UIStrings::Shop::MESO_SUFFIX);
 }
 
 void UIShop::SellItem::draw(Point<int16_t> pos) const {
@@ -914,7 +915,8 @@ void UIShop::SellItem::set_recharge_price(int32_t price) {
 
     std::string text = std::to_string(price);
     string_format::split_number(text);
-    recharge_label_.change_text("补充：" + text + " meso");
+    recharge_label_.change_text(
+        std::string(UIStrings::Shop::RECHARGE_PREFIX) + text + UIStrings::Shop::MESO_SUFFIX);
 }
 
 int32_t UIShop::SellItem::get_id() const {

@@ -523,11 +523,20 @@ namespace ms {
             draw_equips(Clothing::Layer::CAP_ACC_BELOW_FACE_ACC);
             draw_equips(Clothing::Layer::FACE_ACC);
             draw_equips(Clothing::Layer::EYE_ACC);
-            hair_->draw(interstance, Hair::Layer::DEFAULT, interframe, args);
+            // A cap covering the crown (H1) replaces the front/top hair, and a full
+            // helmet (H1-H5) hides all of it; without that the front hair layer,
+            // which is where ponytail styles keep their tail, pokes out of the cap.
+            const CharEquips::CapType captype = equips_.getcaptype();
+            if (captype != CharEquips::CapType::FULL_COVER) {
+                hair_->draw(interstance, Hair::Layer::DEFAULT, interframe, args);
+            }
             draw_equips(Clothing::Layer::CAP);
             draw_equips(Clothing::Layer::CAP_ACCESSORY);
             draw_equips(Clothing::Layer::EYE_ACC_OVER_CAP);
-            hair_->draw(interstance, Hair::Layer::OVER_HEAD, interframe, args);
+            if (captype == CharEquips::CapType::NONE
+                || captype == CharEquips::CapType::HEADBAND) {
+                hair_->draw(interstance, Hair::Layer::OVER_HEAD, interframe, args);
+            }
             draw_equips(Clothing::Layer::CAP_OVER_HAIR);
             draw_equips(Clothing::Layer::FACE_ACC_OVER_CAP);
             draw_equips(Clothing::Layer::WEAPON_BELOW_ARM);

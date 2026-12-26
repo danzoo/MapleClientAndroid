@@ -70,6 +70,8 @@ public:
 
     bool has_tooltip(Tooltip::Parent parent) const override;
 
+    bool tooltip_action_at(Point<int16_t> pos) override;
+
     void show_equip(Tooltip::Parent parent,
                     int16_t slot,
                     Point<int16_t> anchor) override;

@@ -29,6 +29,8 @@
 #include "../Configuration.h"
 #include "AndroidText.h"
 #include "PanelRenderer.h"
+#include "OverlayRenderer.h"
+#include "SceneFilter.h"
 #include "UIRenderer.h"
 #include "Window.h"
 
@@ -42,6 +44,11 @@ namespace ms {
         scene_tex_ = 0;
         scene_width_ = 0;
         scene_height_ = 0;
+
+        filter_target_fbo_ = 0;
+        filter_target_tex_ = 0;
+        filter_target_width_ = 0;
+        filter_target_height_ = 0;
     }
 
     Error GraphicsGL::init(GLFMDisplay *pApp) {
@@ -244,6 +251,77 @@ namespace ms {
             return Error::Code::SHADER_VARS;
         }
 
+        // DLS sharpening ([Settings] SceneFilter DLS), ported from gu-native's shaders.c dls.frag
+        // (Winlator-Ludashi's applyDLS at full strength): stronger contrast and colour around the
+        // Rec. 601 luma, then an unsharp mask against the mean of the four nearest texels. The
+        // picture is read as the display's bytes (no sRGB decode) and its alpha kept.
+        const char *dlsFragmentSource =
+                "#version 320 es\n"
+                "precision highp float;"
+                "precision highp int;"
+                "in vec2 texpos;"
+                "out vec4 FragColor;"
+                "uniform sampler2D scene;"
+
+                "void main(void)"
+                "{"
+                "	ivec2 size = textureSize(scene, 0);"
+                "	ivec2 hi = size - ivec2(1);"
+                "	ivec2 sp = clamp(ivec2(texpos * vec2(size)), ivec2(0), hi);"
+                "	vec4 orig = texelFetch(scene, sp, 0);"
+                "	vec3 c = clamp((orig.rgb - 0.5) * 1.12 + 0.5, 0.0, 1.0);"
+                "	c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1.05);"
+                "	vec3 blur = (texelFetch(scene, clamp(sp + ivec2(0, -1), ivec2(0), hi), 0).rgb"
+                "	           + texelFetch(scene, clamp(sp + ivec2(0, 1), ivec2(0), hi), 0).rgb"
+                "	           + texelFetch(scene, clamp(sp + ivec2(-1, 0), ivec2(0), hi), 0).rgb"
+                "	           + texelFetch(scene, clamp(sp + ivec2(1, 0), ivec2(0), hi), 0).rgb) * 0.25;"
+                "	FragColor = vec4(clamp(c + (orig.rgb - blur) * 1.2, 0.0, 1.0), orig.a);"
+                "}";
+
+        GLuint dlsVertex = glCreateShader(GL_VERTEX_SHADER);
+        glShaderSource(dlsVertex, 1, &filterVertexSource, nullptr);
+        glCompileShader(dlsVertex);
+        glGetShaderiv(dlsVertex, GL_COMPILE_STATUS, &success);
+
+        if (success != GL_TRUE) {
+            glGetShaderInfoLog(dlsVertex, bufSize, nullptr, infoLog);
+
+            return Error(Error::Code::VERTEX_SHADER, infoLog);
+        }
+
+        GLuint dlsFragment = glCreateShader(GL_FRAGMENT_SHADER);
+        glShaderSource(dlsFragment, 1, &dlsFragmentSource, nullptr);
+        glCompileShader(dlsFragment);
+        glGetShaderiv(dlsFragment, GL_COMPILE_STATUS, &success);
+
+        if (success != GL_TRUE) {
+            glGetShaderInfoLog(dlsFragment, bufSize, nullptr, infoLog);
+
+            return Error(Error::Code::FRAGMENT_SHADER, infoLog);
+        }
+
+        dls_program_ = glCreateProgram();
+        glAttachShader(dls_program_, dlsVertex);
+        glAttachShader(dls_program_, dlsFragment);
+        glLinkProgram(dls_program_);
+        glGetProgramiv(dls_program_, GL_LINK_STATUS, &success);
+
+        if (success != GL_TRUE) {
+            glGetProgramInfoLog(dls_program_, bufSize, nullptr, infoLog);
+
+            return Error(Error::Code::SHADER_PROGRAM_LINK, infoLog);
+        }
+
+        glDeleteShader(dlsVertex);
+        glDeleteShader(dlsFragment);
+
+        dls_attribute_coord_ = glGetAttribLocation(dls_program_, "coord");
+        dls_uniform_scene_ = glGetUniformLocation(dls_program_, "scene");
+
+        if (dls_attribute_coord_ == -1 || dls_uniform_scene_ == -1) {
+            return Error::Code::SHADER_VARS;
+        }
+
         // One unit quad already covers clip space, so the scene only needs stretching to the view.
         static const GLfloat FULLSCREEN[] = {
                 -1.0f, -1.0f, 1.0f, -1.0f, 1.0f, 1.0f,
@@ -265,6 +343,7 @@ namespace ms {
         init_atlas(scene_atlas_, ATLASW, ATLASH, false);
         init_atlas(ui_atlas_, ATLASW, ATLASH, true);
         init_atlas(panel_atlas_, PANEL_ATLASW, PANEL_ATLASH, true);
+        init_atlas(overlay_atlas_, OVERLAY_ATLASW, OVERLAY_ATLASH, true);
 
         if (!AndroidText::init(pApp)) {
             __android_log_print(ANDROID_LOG_ERROR, "NativeText", "bridge init failed");
@@ -348,6 +427,8 @@ namespace ms {
         switch (active_batch()) {
             case Batch::PANEL:
                 return panel_atlas_;
+            case Batch::OVERLAY:
+                return overlay_atlas_;
             case Batch::UI:
                 return ui_atlas_;
             case Batch::SCENE:
@@ -396,6 +477,8 @@ namespace ms {
                              static_cast<float>(box_width) / static_cast<float>(layout_width));
         set_atlas_text_scale(panel_atlas_,
                              static_cast<float>(box_width) / static_cast<float>(panel_layout_width));
+        set_atlas_text_scale(overlay_atlas_,
+                             static_cast<float>(box_width) / static_cast<float>(layout_width));
     }
 
     int16_t GraphicsGL::font_linespace(Text::Font id) const {
@@ -609,12 +692,13 @@ namespace ms {
         clear_internal(scene_atlas_);
         clear_internal(ui_atlas_);
         clear_internal(panel_atlas_);
+        clear_internal(overlay_atlas_);
 
         bind_atlas(scene_atlas_);
     }
 
     void GraphicsGL::clear() {
-        for (AtlasState *atlas : {&scene_atlas_, &ui_atlas_, &panel_atlas_}) {
+        for (AtlasState *atlas : {&scene_atlas_, &ui_atlas_, &panel_atlas_, &overlay_atlas_}) {
             size_t used = atlas->width * atlas->border.y() + atlas->border.x() * atlas->y_range.second();
             double usedpercent = static_cast<double>(used) / (atlas->width * atlas->height);
 
@@ -639,7 +723,7 @@ namespace ms {
         // a plain occupancy threshold at the start of every frame would discard the whole offset
         // cache before the frame could use it and force every bitmap to be decoded and uploaded
         // again; an overflow is the only case that actually needs the atlas rewound.
-        for (AtlasState *atlas : {&scene_atlas_, &ui_atlas_, &panel_atlas_}) {
+        for (AtlasState *atlas : {&scene_atlas_, &ui_atlas_, &panel_atlas_, &overlay_atlas_}) {
             if (atlas->overflow_pending) {
                 clear_internal(*atlas);
             }
@@ -2351,6 +2435,9 @@ namespace ms {
         } else if (batch == Batch::PANEL) {
             runs = &PanelRenderer::get().mesh_runs();
             quads = PanelRenderer::get().quads().size();
+        } else if (batch == Batch::OVERLAY) {
+            runs = &OverlayRenderer::get().mesh_runs();
+            quads = OverlayRenderer::get().quads().size();
         }
 
         if (runs) {
@@ -2611,16 +2698,32 @@ namespace ms {
         glScissor(box_x, box_y, box_width, box_height);
         glEnable(GL_SCISSOR_TEST);
 
+        // DLS sharpens the whole game picture - the scene, its world lettering and the interface,
+        // panels included - at the resolution it is shown at. The picture is composited into the
+        // filter target first and sharpened onto the surface; the on-screen controls are the one
+        // pass left out, composited over the sharpened picture afterwards. Without DLS everything
+        // goes straight onto the surface in the same order.
+        const bool dls =
+            box_width > 0 && box_height > 0
+            && Setting<SceneFilter>::get().load() == static_cast<uint8_t>(SceneFilterId::DLS);
+        if (dls) {
+            ensure_filter_target(static_cast<int16_t>(box_width),
+                                 static_cast<int16_t>(box_height));
+            glDisable(GL_SCISSOR_TEST);
+            glBindFramebuffer(GL_FRAMEBUFFER, filter_target_fbo_);
+            glViewport(0, 0, box_width, box_height);
+        }
+
         // The scene is already blended into itself; blending it again over the black bars would
         // only wash out whatever alpha the last sprite left behind.
         glDisable(GL_BLEND);
         draw_filter(scene_tex_);
         glEnable(GL_BLEND);
 
-        // World lettering goes onto the surface, not into the picture that was just stretched over
-        // it: the scene has to be magnified to fit the box and text that rides along comes out of it
-        // soft. Its coordinates are the box's own pixels, so it is one texel per pixel and as sharp
-        // as the interface's.
+        // World lettering goes onto the picture, not into the scene texture itself: the scene has
+        // to be magnified to fit the box and text that rides along comes out of it soft. Its
+        // coordinates are the box's own pixels, so it is one texel per pixel and as sharp as the
+        // interface's.
         if (!text_quads_.empty()) {
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             set_scene_attribs();
@@ -2630,13 +2733,13 @@ namespace ms {
         }
 
         if (!UIRenderer::get().empty()) {
-            // The interface goes onto the surface through the same single stretch the scene just
-            // went through, never into the scene texture first - being resampled twice is what
-            // made the buttons softer than the picture behind them. Unlike the scene blit this one
-            // keeps blending, because it lies over a picture that is already there, and it blends
-            // as premultiplied: its target was cleared to nothing, so what it holds is already
-            // multiplied by its own alpha. Blending it as if it weren't would multiply twice and
-            // leave a grey line along every hard edge the interface draws.
+            // The interface goes through the same single stretch the scene just went through, never
+            // into the scene texture first - being resampled twice is what made the buttons softer
+            // than the picture behind them. Unlike the scene blit this one keeps blending, because
+            // it lies over a picture that is already there, and it blends as premultiplied: its
+            // target was cleared to nothing, so what it holds is already multiplied by its own
+            // alpha. Blending it as if it weren't would multiply twice and leave a grey line along
+            // every hard edge the interface draws.
             glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
             draw_filter(UIRenderer::get().texture());
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -2649,6 +2752,24 @@ namespace ms {
             // interface rather than to the screen the enlarged window is standing on.
             glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
             draw_filter(PanelRenderer::get().texture());
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        }
+
+        if (dls) {
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(box_x, box_y, box_width, box_height);
+            glScissor(box_x, box_y, box_width, box_height);
+            glEnable(GL_SCISSOR_TEST);
+            glDisable(GL_BLEND);
+            draw_dls(filter_target_tex_);
+            glEnable(GL_BLEND);
+        }
+
+        if (!OverlayRenderer::get().empty()) {
+            // The on-screen controls stay outside the filter: the game picture underneath is
+            // sharpened, the pad's buttons and its menu are not. Premultiplied like the interface.
+            glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            draw_filter(OverlayRenderer::get().texture());
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         }
 
@@ -2691,9 +2812,62 @@ namespace ms {
         glBindBuffer(GL_ARRAY_BUFFER, 0);
     }
 
+    void GraphicsGL::draw_dls(GLuint source) {
+        glUseProgram(dls_program_);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, source);
+        glUniform1i(dls_uniform_scene_, 0);
+
+        glBindBuffer(GL_ARRAY_BUFFER, filter_vbo_);
+        glEnableVertexAttribArray(dls_attribute_coord_);
+        glVertexAttribPointer(dls_attribute_coord_, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glDisableVertexAttribArray(dls_attribute_coord_);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+    }
+
+    void GraphicsGL::ensure_filter_target(int16_t width, int16_t height) {
+        if (width <= 0 || height <= 0) {
+            return;
+        }
+
+        if (filter_target_width_ == width && filter_target_height_ == height
+            && filter_target_fbo_) {
+            return;
+        }
+
+        if (filter_target_fbo_) {
+            glDeleteFramebuffers(1, &filter_target_fbo_);
+            glDeleteTextures(1, &filter_target_tex_);
+        }
+
+        glGenTextures(1, &filter_target_tex_);
+        glBindTexture(GL_TEXTURE_2D, filter_target_tex_);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, nullptr);
+
+        glGenFramebuffers(1, &filter_target_fbo_);
+        glBindFramebuffer(GL_FRAMEBUFFER, filter_target_fbo_);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                               filter_target_tex_, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+        filter_target_width_ = width;
+        filter_target_height_ = height;
+    }
+
     GraphicsGL::Batch GraphicsGL::active_batch() {
-        // The panel pass wins over the interface, and either over the scene, so one window can open
-        // it from inside the interface's own bracket and hand the rest of the screen straight back.
+        // The overlay (touch controls) wins over everything while it draws, so the pad keeps its
+        // own unfiltered pass even though it is drawn from inside the interface's bracket. The
+        // panel pass wins over the interface, and either over the scene.
+        if (OverlayRenderer::get().active()) {
+            return Batch::OVERLAY;
+        }
+
         if (PanelRenderer::get().active()) {
             return Batch::PANEL;
         }
@@ -2705,6 +2879,8 @@ namespace ms {
         switch (active_batch()) {
             case Batch::PANEL:
                 return PanelRenderer::get().quads();
+            case Batch::OVERLAY:
+                return OverlayRenderer::get().quads();
             case Batch::UI:
                 return UIRenderer::get().quads();
             case Batch::SCENE:
@@ -2717,6 +2893,8 @@ namespace ms {
         switch (active_batch()) {
             case Batch::PANEL:
                 return PanelRenderer::get().circles();
+            case Batch::OVERLAY:
+                return OverlayRenderer::get().circles();
             case Batch::UI:
                 return UIRenderer::get().circles();
             case Batch::SCENE:
@@ -2729,6 +2907,8 @@ namespace ms {
         switch (active_batch()) {
             case Batch::PANEL:
                 return PanelRenderer::get().mesh();
+            case Batch::OVERLAY:
+                return OverlayRenderer::get().mesh();
             case Batch::UI:
                 return UIRenderer::get().mesh();
             case Batch::SCENE:
@@ -2738,13 +2918,15 @@ namespace ms {
     }
 
     std::vector<GraphicsGL::Quad> &GraphicsGL::batch_text_quads() {
-        // The two magnified passes keep their lettering in the same ordered batch as their geometry,
+        // The magnified passes keep their lettering in the same ordered batch as their geometry,
         // so the two still cover each other the way they were drawn; the scene has to hold its
         // lettering aside because that one is not composited until the stretched picture is already on
         // the surface.
         switch (active_batch()) {
             case Batch::PANEL:
                 return PanelRenderer::get().quads();
+            case Batch::OVERLAY:
+                return OverlayRenderer::get().quads();
             case Batch::UI:
                 return UIRenderer::get().quads();
             case Batch::SCENE:
@@ -2935,6 +3117,7 @@ namespace ms {
         submit_mesh(mesh_.data(), mesh_.size(), VWIDTH, VHEIGHT);
         PanelRenderer::get().flush();
         UIRenderer::get().flush();
+        OverlayRenderer::get().flush();
     }
 
     void GraphicsGL::clear_scene() {
@@ -2945,6 +3128,7 @@ namespace ms {
             text_quads_.clear();
             PanelRenderer::get().clear();
             UIRenderer::get().clear();
+            OverlayRenderer::get().clear();
         }
     }
 }  // namespace ms

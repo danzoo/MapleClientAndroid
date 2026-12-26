@@ -19,6 +19,7 @@
 #include <utility>
 
 #include "../../Net/Packets/LoginPackets.h"
+#include "../../UIStrings.h"
 #include "../Components/MapleButton.h"
 #include "../Components/MapleComboBox.h"
 #include "../UI.h"
@@ -47,8 +48,8 @@ UIGender::UIGender(std::function<void()> oh) :
     sprites_.emplace_back(Gender["text"][0], Point<int16_t>(601, 326));
 
     std::vector<std::string> options;
-    options.push_back("Male");
-    options.push_back("Female");
+    options.push_back(UIStrings::Gender::MALE);
+    options.push_back(UIStrings::Gender::FEMALE);
 
     uint16_t default_option = 0;
 

@@ -575,6 +575,18 @@ namespace ms {
     }
 
     void UI::add_keymapping(uint8_t no, uint8_t type, int32_t action) {
+        // The controller's 24 slots ride in the same positional packet, above every key Keytable
+        // knows about, and their live table belongs to GamepadConfig rather than to the keyboard.
+        // The on-screen pad's own layout/style/settings rows sit above those, owned by
+        // VirtualGamepad; their action words are packed fields, not KeyActions, so they must be
+        // routed before the cash-shop filter below reads an action as one.
+        if ((no >= VirtualGamepad::LAYOUT_FIRST_KEY && no < VirtualGamepad::KEYMAP_END)
+            || (no >= VirtualGamepad::VISIBILITY_KEY
+                && no < VirtualGamepad::LAYOUT_FIRST_KEY)) {
+            VirtualGamepad::get().assign_key(no, type, action);
+            return;
+        }
+
         // The cash shop is gone; a stored binding that still points at it is dropped rather than
         // left to show up as an icon-less key in the editors.
         if (action == KeyAction::Id::CASHSHOP) {
@@ -586,16 +598,6 @@ namespace ms {
         // Keytable[91/92] (which both resolve to 0 and would overwrite each other).
         if (no == 91 || no == 92) {
             keyboard_.set_autopot(no, type == KeyType::Id::AUTOPOT ? action : 0);
-            return;
-        }
-
-        // The controller's 24 slots ride in the same positional packet, above every key Keytable
-        // knows about, and their live table belongs to GamepadConfig rather than to the keyboard.
-        // The on-screen pad's own layout/style rows sit above those, owned by VirtualGamepad.
-        if ((no >= VirtualGamepad::LAYOUT_FIRST_KEY && no < VirtualGamepad::KEYMAP_END)
-            || (no >= VirtualGamepad::VISIBILITY_KEY
-                && no < VirtualGamepad::LAYOUT_FIRST_KEY)) {
-            VirtualGamepad::get().assign_key(no, type, action);
             return;
         }
 
@@ -635,6 +637,10 @@ namespace ms {
 
     bool UI::has_tooltip(Tooltip::Parent parent) {
         return state_->has_tooltip(parent);
+    }
+
+    bool UI::tooltip_action_at(Point<int16_t> pos) {
+        return state_->tooltip_action_at(pos);
     }
 
     void UI::show_equip(Tooltip::Parent parent,

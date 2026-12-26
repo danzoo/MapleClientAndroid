@@ -18,6 +18,7 @@
 #include <imgwz/wz.hpp>
 
 #include "../Data/SkillData.h"
+#include "../UIStrings.h"
 #include "../../Util/StringHandling.h"
 
 namespace ms {
@@ -190,7 +191,7 @@ void SkillTooltip::set_skill(int32_t id,
         // tag is added beside it. The colon comes in both a full-width and a half-width form in the
         // files, so the number is found by scanning for digits inside the bracket instead of after
         // one particular colon.
-        const std::string mltag = "最高等级";
+        const std::string mltag = UIStrings::Tooltip::MAX_LEVEL_TAG;
         const std::string mlstr = std::to_string(masterlevel);
         const std::string digits = "0123456789";
 
@@ -229,7 +230,7 @@ void SkillTooltip::set_skill(int32_t id,
     bool next = level < masterlevel;
 
     if (current) {
-        levelstr += "[当前等级 : " + std::to_string(level) + "]\\n"
+        levelstr += UIStrings::Tooltip::CURRENT_LEVEL_PREFIX + std::to_string(level) + "]\\n"
                     + data.get_level_desc(level);
     }
 
@@ -238,7 +239,7 @@ void SkillTooltip::set_skill(int32_t id,
     }
 
     if (next) {
-        levelstr += "[下一等级 : " + std::to_string(level + 1) + "]\\n"
+        levelstr += UIStrings::Tooltip::NEXT_LEVEL_PREFIX + std::to_string(level + 1) + "]\\n"
                     + data.get_level_desc(level + 1);
     }
 

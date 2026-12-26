@@ -20,6 +20,7 @@
 #include "../../Character/Job.h"
 #include "../../Data/WeaponData.h"
 #include "../../Gameplay/Stage.h"
+#include "../UIStrings.h"
 
 namespace ms {
 namespace {
@@ -346,19 +347,19 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                 switch (prank_preview_) {
                     case Equip::Potential::POT_HIDDEN:
                         potcolor_preview = Color::Name::RED;
-                        potstr_preview = "（未知潜能）";
+                        potstr_preview = UIStrings::Tooltip::POTENTIAL_UNKNOWN;
                         break;
                     case Equip::Potential::POT_RARE:
-                        potstr_preview = "（稀有潜能）";
+                        potstr_preview = UIStrings::Tooltip::POTENTIAL_RARE;
                         break;
                     case Equip::Potential::POT_EPIC:
-                        potstr_preview = "（史诗潜能）";
+                        potstr_preview = UIStrings::Tooltip::POTENTIAL_EPIC;
                         break;
                     case Equip::Potential::POT_UNIQUE:
-                        potstr_preview = "（独特潜能）";
+                        potstr_preview = UIStrings::Tooltip::POTENTIAL_UNIQUE;
                         break;
                     case Equip::Potential::POT_LEGENDARY:
-                        potstr_preview = "（传说潜能）";
+                        potstr_preview = UIStrings::Tooltip::POTENTIAL_LEGENDARY;
                         break;
                     default: height_preview_ -= 16; break;
                 }
@@ -398,10 +399,10 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
 
                 switch (reqGender) {
                     case 0:  // Male
-                        namestr += "（男）";
+                        namestr += UIStrings::Tooltip::MALE_SUFFIX;
                         break;
                     case 1:  // Female
-                        namestr += "（女）";
+                        namestr += UIStrings::Tooltip::FEMALE_SUFFIX;
                         break;
                     case 2:  // Unisex
                     default: break;
@@ -439,7 +440,7 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                 category_preview_ = Text(Text::Font::A11M,
                                          Text::Alignment::LEFT,
                                          Color::Name::WHITE,
-                                         "类型：" + equipdata.get_type());
+                                         UIStrings::Tooltip::TYPE_PREFIX + equipdata.get_type());
 
                 is_weapon_preview_ = equipdata.is_weapon();
 
@@ -449,7 +450,7 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                         Text(Text::Font::A11M,
                              Text::Alignment::LEFT,
                              Color::Name::WHITE,
-                             "攻击速度：" + weapon.getspeedstring());
+                             UIStrings::Tooltip::ATTACK_SPEED_PREFIX + weapon.getspeedstring());
                 } else {
                     height_preview_ -= 18;
                 }
@@ -462,19 +463,19 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                         Text(Text::Font::A11M,
                              Text::Alignment::LEFT,
                              Color::Name::WHITE,
-                             "剩余强化次数："
+                             UIStrings::Tooltip::REMAINING_UPGRADES_PREFIX
                                  + std::to_string(equip.get_slots()));
 
                     std::string vicious = std::to_string(equip.get_vicious());
 
                     if (equip.get_vicious() > 1) {
-                        vicious.append("（上限）");
+                        vicious.append(UIStrings::Tooltip::VICIOUS_LIMIT_SUFFIX);
                     }
 
                     hammers_preview_ = Text(Text::Font::A11M,
                                             Text::Alignment::LEFT,
                                             Color::Name::WHITE,
-                                            "强化锤使用次数：" + vicious);
+                                            UIStrings::Tooltip::VICIOUS_HAMMER_PREFIX + vicious);
                 } else {
                     height_preview_ -= 36;
                 }
@@ -560,19 +561,19 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
     switch (prank_) {
         case Equip::Potential::POT_HIDDEN:
             potcolor = Color::Name::RED;
-            potstr = "（未知潜能）";
+            potstr = UIStrings::Tooltip::POTENTIAL_UNKNOWN;
             break;
         case Equip::Potential::POT_RARE:
-            potstr = "（稀有潜能）";
+            potstr = UIStrings::Tooltip::POTENTIAL_RARE;
             break;
         case Equip::Potential::POT_EPIC:
-            potstr = "（史诗潜能）";
+            potstr = UIStrings::Tooltip::POTENTIAL_EPIC;
             break;
         case Equip::Potential::POT_UNIQUE:
-            potstr = "（独特潜能）";
+            potstr = UIStrings::Tooltip::POTENTIAL_UNIQUE;
             break;
         case Equip::Potential::POT_LEGENDARY:
-            potstr = "（传说潜能）";
+            potstr = UIStrings::Tooltip::POTENTIAL_LEGENDARY;
             break;
         default: height_ -= 16; break;
     }
@@ -602,10 +603,10 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
 
     switch (reqGender) {
         case 0:  // Male
-            namestr += "（男）";
+            namestr += UIStrings::Tooltip::MALE_SUFFIX;
             break;
         case 1:  // Female
-            namestr += "（女）";
+            namestr += UIStrings::Tooltip::FEMALE_SUFFIX;
             break;
         case 2:  // Unisex
         default: break;
@@ -629,7 +630,7 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
     atkinc_ = Text(Text::Font::A11M,
                    Text::Alignment::RIGHT,
                    Color::Name::DUSTYGRAY,
-                   "攻击提升",
+                   UIStrings::Tooltip::ATTACK_INCREASE,
                    atkinc_w);
 
     std::string desctext = itemdata.get_desc();
@@ -647,7 +648,7 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
     category_ = Text(Text::Font::A11M,
                      Text::Alignment::LEFT,
                      Color::Name::WHITE,
-                     "类型：" + equipdata.get_type());
+                     UIStrings::Tooltip::TYPE_PREFIX + equipdata.get_type());
 
     is_weapon_ = equipdata.is_weapon();
 
@@ -656,7 +657,7 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
         wepspeed_ = Text(Text::Font::A11M,
                          Text::Alignment::LEFT,
                          Color::Name::WHITE,
-                         "攻击速度：" + weapon.getspeedstring());
+                         UIStrings::Tooltip::ATTACK_SPEED_PREFIX + weapon.getspeedstring());
     } else {
         height_ -= 18;
     }
@@ -668,18 +669,18 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
             Text::Font::A11M,
             Text::Alignment::LEFT,
             Color::Name::WHITE,
-            "剩余强化次数：" + std::to_string(equip.get_slots()));
+            UIStrings::Tooltip::REMAINING_UPGRADES_PREFIX + std::to_string(equip.get_slots()));
 
         std::string vicious = std::to_string(equip.get_vicious());
 
         if (equip.get_vicious() > 1) {
-            vicious.append("（上限）");
+            vicious.append(UIStrings::Tooltip::VICIOUS_LIMIT_SUFFIX);
         }
 
         hammers_ = Text(Text::Font::A11M,
                         Text::Alignment::LEFT,
                         Color::Name::WHITE,
-                        "强化锤使用次数：" + vicious);
+                        UIStrings::Tooltip::VICIOUS_HAMMER_PREFIX + vicious);
     } else {
         height_ -= 36;
     }

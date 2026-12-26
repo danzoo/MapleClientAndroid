@@ -20,6 +20,7 @@
 #include <utility>
 
 #include "../../Util/StringHandling.h"
+#include "../UIStrings.h"
 
 namespace ms {
     namespace {
@@ -184,53 +185,53 @@ namespace ms {
     const char *SystemButtonStyle::label_for(KeyAction::Id action) {
         switch (action) {
             case KeyAction::Id::ITEMS:
-                return "道具";
+                return UIStrings::SystemButton::ITEMS;
             case KeyAction::Id::STATS:
-                return "能力值";
+                return UIStrings::SystemButton::STATS;
             case KeyAction::Id::EQUIPMENT:
-                return "装备";
+                return UIStrings::SystemButton::EQUIPMENT;
             case KeyAction::Id::SKILLS:
-                return "技能";
+                return UIStrings::SystemButton::SKILLS;
             case KeyAction::Id::JUMP:
-                return "跳跃";
+                return UIStrings::SystemButton::JUMP;
             case KeyAction::Id::ATTACK:
-                return "攻击";
+                return UIStrings::SystemButton::ATTACK;
             case KeyAction::Id::PICKUP:
-                return "捡取";
+                return UIStrings::SystemButton::PICKUP;
             case KeyAction::Id::MAIN_MENU:
-                return "系统";
+                return UIStrings::SystemButton::MAIN_MENU;
             case KeyAction::Id::CHANGE_CHANNEL:
-                return "切换频道";
+                return UIStrings::SystemButton::CHANGE_CHANNEL;
             case KeyAction::Id::CHANGE_CHARACTER:
-                return "切换人物";
+                return UIStrings::SystemButton::CHANGE_CHARACTER;
             case KeyAction::Id::FRIENDS:
-                return "好友";
+                return UIStrings::SystemButton::FRIENDS;
             case KeyAction::Id::PARTY:
-                return "组队";
+                return UIStrings::SystemButton::PARTY;
             case KeyAction::Id::GUILD:
-                return "工会";
+                return UIStrings::SystemButton::GUILD;
             case KeyAction::Id::QUEST_LOG:
-                return "任务";
+                return UIStrings::SystemButton::QUEST_LOG;
             case KeyAction::Id::UP:
-                return "↑";
+                return UIStrings::Arrow::UP;
             case KeyAction::Id::DOWN:
-                return "↓";
+                return UIStrings::Arrow::DOWN;
             case KeyAction::Id::LEFT:
-                return "←";
+                return UIStrings::Arrow::LEFT;
             case KeyAction::Id::RIGHT:
-                return "→";
+                return UIStrings::Arrow::RIGHT;
             case KeyAction::Id::SAY:
-                return "对所有人";
+                return UIStrings::SystemButton::SAY;
             case KeyAction::Id::FRIENDS_CHAT:
-                return "对好友";
+                return UIStrings::SystemButton::FRIENDS_CHAT;
             case KeyAction::Id::PARTY_CHAT:
-                return "对组队";
+                return UIStrings::SystemButton::PARTY_CHAT;
             case KeyAction::Id::GUILD_CHAT:
-                return "对公会";
+                return UIStrings::SystemButton::GUILD_CHAT;
             case KeyAction::Id::ALLIANCE_CHAT:
-                return "对联盟";
+                return UIStrings::SystemButton::ALLIANCE_CHAT;
             case KeyAction::Id::WHISPER:
-                return "悄悄话";
+                return UIStrings::SystemButton::WHISPER;
             default:
                 return nullptr;
         }

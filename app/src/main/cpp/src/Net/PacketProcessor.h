@@ -54,7 +54,7 @@ public:
 
     bool link_lost() { return session_.link_lost(); }
 
-    int32_t latency_ms() const { return session_.latency_ms(); }
+    int32_t latency_ms() { return session_.latency_ms(); }
 
 private:
     Session session_;

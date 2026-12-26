@@ -41,6 +41,10 @@ enum class PacketWeight : uint8_t {
     Critical
 };
 
+// The opcode the server sends as a PING. An empty one asks whether the client still exists; one
+// carrying a probe number is the echo of a latency probe the client sent in a PONG.
+constexpr uint16_t PING_OPCODE = 17;
+
 // The opcode a decrypted packet carries, or 0xFFFF when it is too short to have one.
 uint16_t packet_opcode(const int8_t *bytes, size_t length);
 // How much a packet with this opcode matters.

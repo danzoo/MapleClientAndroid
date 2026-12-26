@@ -471,6 +471,12 @@ struct MiniMapDefaultHelpers : public Configuration::BoolEntry {
     MiniMapDefaultHelpers() : BoolEntry("MiniMapDefaultHelpers", "false") {}
 };
 
+// Post-processing filter for the game picture: 0 = off, 1 = DLS. Applied before the interface and
+// the on-screen controls are composited over the scene.
+struct SceneFilter : public Configuration::ByteEntry {
+    SceneFilter() : ByteEntry("SceneFilter", "0") {}
+};
+
 template<typename T>
 // Can be used to access settings.
 struct Setting {

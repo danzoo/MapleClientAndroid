@@ -21,6 +21,7 @@
 #include "../../Gameplay/Stage.h"
 #include "../Constants.h"
 #include "../Data/ItemData.h"
+#include "../UIStrings.h"
 
 namespace ms {
 namespace {
@@ -85,11 +86,11 @@ bool ItemTooltip::set_item(int32_t iid) {
     std::string quality = "";
 
     if (unique_ && untradable_) {
-        quality = "唯一，不可交易";
+        quality = UIStrings::Tooltip::QUALITY_UNIQUE_UNTRADABLE;
     } else if (unique_ && !untradable_) {
-        quality = "唯一道具";
+        quality = UIStrings::Tooltip::QUALITY_UNIQUE;
     } else if (!unique_ && untradable_) {
-        quality = "不可交易";
+        quality = UIStrings::Tooltip::QUALITY_UNTRADABLE;
     } else {
         quality = "";
     }
@@ -148,7 +149,7 @@ bool ItemTooltip::set_item(int32_t iid) {
         reqlevel_ = Text(Text::Font::A12M,
                          Text::Alignment::LEFT,
                          reqcolor,
-                         "需要等级：" + std::to_string(req_level_),
+                         UIStrings::Tooltip::REQUIRED_LEVEL_PREFIX + std::to_string(req_level_),
                          desc_w);
         reqlevel_h = reqlevel_.height() + REQLEVEL_GAP;
     } else {
@@ -169,12 +170,12 @@ bool ItemTooltip::set_item(int32_t iid) {
             if (auto pet = inventory.get_pet(InventoryType::Id::CASH, slot)) {
                 const Pet &p = pet->get();
                 std::string pettext =
-                    "等级：Lv. " + std::to_string(p.get_level())
-                    + "  亲密度：" + std::to_string(p.get_closeness())
-                    + "  饱食度：" + std::to_string(p.get_fullness());
+                    UIStrings::Tooltip::PET_LEVEL_PREFIX + std::to_string(p.get_level())
+                    + UIStrings::Tooltip::PET_CLOSENESS_PREFIX + std::to_string(p.get_closeness())
+                    + UIStrings::Tooltip::PET_FULLNESS_PREFIX + std::to_string(p.get_fullness());
 
                 if (!p.get_name().empty()) {
-                    pettext = "名字：" + p.get_name() + "\n" + pettext;
+                    pettext = UIStrings::Tooltip::PET_NAME_PREFIX + p.get_name() + "\n" + pettext;
                 }
 
                 petinfo_ = Text(Text::Font::A12M,

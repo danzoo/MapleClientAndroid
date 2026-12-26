@@ -21,6 +21,7 @@
 #include "../../Net/Packets/PlayerPackets.h"
 #include "../Components/MapleButton.h"
 #include "../UI.h"
+#include "../UIStrings.h"
 #include "UINotice.h"
 
 namespace ms {
@@ -97,12 +98,12 @@ UIStatsInfo::UIStatsInfo(const CharStats &st) :
     main_offsets_[MainLabel::INT] = Point<int16_t>(73, 293);
     main_offsets_[MainLabel::LUK] = Point<int16_t>(73, 311);
 
-    static const char *DETAIL_CAPTIONS[DetailLabel::NUM_DETAIL_LABELS] = {
-        "物理攻击力", "魔法攻击力", "最终伤害",   "暴击率",     "暴击伤害",
-        "首领伤害",   "无视防御力", "命中率",     "回避率",     "物理防御力",
-        "魔法防御力", "伤害抗性",   "击退抗性",   "状态抗性",   "移动速度",
-        "跳跃力",     "武器熟练度"
-    };
+    static_assert(
+        sizeof(UIStrings::Stats::DETAIL_CAPTIONS)
+                / sizeof(UIStrings::Stats::DETAIL_CAPTIONS[0])
+            == DetailLabel::NUM_DETAIL_LABELS,
+        "detail captions 与 DetailLabel 数量不一致");
+    const auto &DETAIL_CAPTIONS = UIStrings::Stats::DETAIL_CAPTIONS;
 
     for (size_t i = DetailLabel::PHYSICAL_ATTACK; i < DetailLabel::NUM_DETAIL_LABELS;
          i++) {

@@ -216,6 +216,7 @@ void Player::respawn(Point<int16_t> pos,
     wings_finish_playing_ = false;
     backstep_after_move_ = false;
     rushing_ = false;
+    dash_special_walking_ = false;
 
     if (wings_loop_channel_ != 0) {
         Sound::stop_channel(wings_loop_channel_);
@@ -378,6 +379,7 @@ void Player::draw(Layer::Id layer,
     if (layer == get_layer()) {
         // The wing streaks sit behind the body, like the 影分身 silhouette does.
         draw_wings(viewx, viewy, alpha);
+        draw_dash_special(viewx, viewy, alpha);
         Char::draw(viewx, viewy, alpha);
     }
 }
@@ -540,6 +542,7 @@ int8_t Player::update(const Physics &physics) {
         update_rope_cast();
 
         update_wings();
+        update_dash_special();
     }
 
     uint8_t stancebyte = facing_right_ ? state_ : state_ + 1;
@@ -1238,6 +1241,7 @@ void Player::clear_buffs() {
 
     wings_airborne_ = false;
     wings_finish_playing_ = false;
+    dash_special_walking_ = false;
 }
 
 bool Player::has_buff(Buffstat::Id stat) const {
@@ -1647,6 +1651,38 @@ void Player::draw_wings(double viewx, double viewy, float alpha) const {
     } else if (wings_finish_playing_) {
         wings_finish_.draw(args, alpha);
     }
+}
+
+void Player::update_dash_special() {
+    const bool walking =
+        has_buff(Buffstat::Id::DASH) && state_ == Char::State::WALK;
+
+    if (!walking) {
+        dash_special_walking_ = false;
+        return;
+    }
+
+    if (!dash_special_loaded_) {
+        dash_special_ = Animation(
+            img::wz::skill["500.img"]["skill"]["5001005"]["special"]);
+        dash_special_loaded_ = true;
+    }
+
+    if (!dash_special_walking_) {
+        dash_special_.reset();
+    }
+
+    dash_special_.update(Constants::TIMESTEP);
+    dash_special_walking_ = true;
+}
+
+void Player::draw_dash_special(double viewx, double viewy, float alpha) const {
+    if (!dash_special_loaded_ || !dash_special_walking_) {
+        return;
+    }
+
+    const Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
+    dash_special_.draw(DrawArgument(absp, facing_right_), alpha);
 }
 
 float Player::get_walkforce() const {

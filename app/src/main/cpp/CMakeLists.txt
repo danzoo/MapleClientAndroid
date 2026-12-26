@@ -209,6 +209,7 @@ add_library(OpenMapleClient SHARED
         src/Graphics/Geometry.cpp
         src/Graphics/GraphicsGL.cpp
         src/Graphics/PanelRenderer.cpp
+        src/Graphics/OverlayRenderer.cpp
         src/Graphics/UIRenderer.cpp
         src/Graphics/VectorPainter.cpp
         src/Graphics/RecurringEffect.cpp

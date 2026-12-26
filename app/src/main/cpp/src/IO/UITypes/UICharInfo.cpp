@@ -26,6 +26,7 @@
 #include "../Components/MapleButton.h"
 #include "../Components/TwoSpriteButton.h"
 #include "../UI.h"
+#include "../UIStrings.h"
 #include "UINotice.h"
 
 namespace ms {
@@ -1226,7 +1227,8 @@ void UICharInfo::rebuild_pet_display() {
     }
 
     pet_name_.change_text(view.name);
-    pet_action_.change_text(view.summoned ? "召回" : "召唤");
+    pet_action_.change_text(view.summoned ? UIStrings::Pet::RECALL
+                                          : UIStrings::Pet::SUMMON);
     pet_level_.change_text(std::to_string(view.level));
     pet_exp_.change_text(std::to_string(view.closeness));
     pet_fullness_.change_text(std::to_string(view.fullness));

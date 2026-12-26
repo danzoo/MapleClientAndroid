@@ -350,7 +350,7 @@ enum Opcode : uint16_t {
     CHARNAME_RESPONSE = 13,
     ADD_NEWCHAR_ENTRY = 14,
     DELCHAR_RESPONSE = 15,
-    PING = 17,
+    PING = PING_OPCODE,
 
     /// Login 2
     RECOMMENDED_WORLDS = 27,

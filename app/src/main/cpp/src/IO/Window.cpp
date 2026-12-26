@@ -19,6 +19,7 @@
 #include "../Audio/Audio.h"
 #include "../Graphics/GraphicsGL.h"
 #include "../Graphics/PanelRenderer.h"
+#include "../Graphics/OverlayRenderer.h"
 #include "../Graphics/UIRenderer.h"
 #include "../Timer.h"
 #include "../Util/StringHandling.h"
@@ -161,6 +162,8 @@ namespace ms {
                 std::max(12.0, SCROLL_SLOP_UNITS * Window::get().get_scale());
 
         if (UI::get().get_cursor_state() != Cursor::State::GRABBING
+            && !(phase == GLFMTouchPhaseBegan
+                 && UI::get().tooltip_action_at(ui_point))
             && VirtualGamepad::get().on_touch(touch, phase, ui_point)) {
             return true;
         }
@@ -678,6 +681,7 @@ namespace ms {
         // native pixel density instead of being drawn small and stretched over the box afterwards.
         UIRenderer::get().set_native_size(box_width, box_height);
         PanelRenderer::get().set_native_size(box_width, box_height);
+        OverlayRenderer::get().set_native_size(box_width, box_height);
 
         // Every pass magnifies by a ratio of this box to its own screen, and text has to be
         // rasterised at that ratio to reach the screen one texel per pixel.

@@ -29,6 +29,7 @@
 #include "../Components/BigButton.h"
 #include "../Components/MapleButton.h"
 #include "../UI.h"
+#include "../UIStrings.h"
 #include "../VirtualGamepad.h"
 #include "../Window.h"
 #include "UINotice.h"
@@ -729,7 +730,8 @@ void UIItemInventory::set_sort(bool enabled) {
     sort_enabled_ = enabled;
 
     static_cast<BigButton *>(buttons_[Buttons::BT_GATHER].get())
-        ->set_label(enabled ? "排序" : "集合");
+        ->set_label(enabled ? UIStrings::Inventory::SORT
+                            : UIStrings::Inventory::GATHER);
 }
 
 void UIItemInventory::change_tab(InventoryType::Id type) {
@@ -783,7 +785,7 @@ void UIItemInventory::show_item(int16_t slot) {
     if (tab == InventoryType::Id::EQUIP) {
         // Wearing straight from the preview, the same path a double-tap on the slot takes. It stands
         // left of the drop control, a thumb's width apart, so the two are not one mistaken press.
-        UI::get().add_tooltip_action("装备", [this, slot] {
+        UI::get().add_tooltip_action(UIStrings::Inventory::ACTION_EQUIP, [this, slot] {
             clear_tooltip();
 
             if (can_wear_equip(slot)) {
@@ -811,7 +813,7 @@ void UIItemInventory::show_item(int16_t slot) {
             // Consumables are used straight from the preview, the same path a double-tap on the
             // slot takes. Unlike wearing an equip the piece may still have another use left, so
             // the preview stays put and the server's removal of the last one takes it down.
-            UI::get().add_tooltip_action("使用", [this, slot, selectable_projectile] {
+            UI::get().add_tooltip_action(UIStrings::Inventory::ACTION_USE, [this, slot, selectable_projectile] {
                 if (int32_t use_id =
                         inventory_.get_item_id(InventoryType::Id::USE, slot)) {
                     if (selectable_projectile) {
@@ -827,12 +829,12 @@ void UIItemInventory::show_item(int16_t slot) {
     } else if (tab == InventoryType::Id::CASH) {
         switch (item_id / 10000) {
             case 500:
-                UI::get().add_tooltip_action("召唤/召回", [slot] {
+                UI::get().add_tooltip_action(UIStrings::Inventory::ACTION_PET, [slot] {
                     fn_spawn_pet(static_cast<uint8_t>(slot), false);
                 });
                 break;
             case 517:
-                UI::get().add_tooltip_action("改名", [slot, item_id] {
+                UI::get().add_tooltip_action(UIStrings::Inventory::ACTION_RENAME, [slot, item_id] {
                     UI::get().emplace<UIEnterString>(
                         "请输入宠物名字。",
                         [slot, item_id](std::string name) {
@@ -843,7 +845,7 @@ void UIItemInventory::show_item(int16_t slot) {
                 });
                 break;
             case 524:
-                UI::get().add_tooltip_action("使用", [slot, item_id] {
+                UI::get().add_tooltip_action(UIStrings::Inventory::ACTION_USE, [slot, item_id] {
                     fn_use_cash_item(slot, item_id);
                 });
                 break;
@@ -852,7 +854,7 @@ void UIItemInventory::show_item(int16_t slot) {
 
     // Resting the finger on 丢掉 keeps spending one piece of the stack until it is emptied or the
     // finger lifts; a tap still spends a single piece.
-    UI::get().add_tooltip_action("丢掉", [tab, slot, count, untradable, cashitem] {
+    UI::get().add_tooltip_action(UIStrings::Inventory::ACTION_DROP, [tab, slot, count, untradable, cashitem] {
         request_drop(tab, slot, count, untradable, cashitem, false);
     }, true);
 }

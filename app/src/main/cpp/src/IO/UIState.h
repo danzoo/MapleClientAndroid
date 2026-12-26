@@ -77,6 +77,11 @@ public:
     // ones this window never sees, takes the row back to needing a look first.
     virtual bool has_tooltip(Tooltip::Parent parent) const { return false; }
 
+    // Whether the raised preview has a control under the point. The touch layer and cursor
+    // routing ask this before offering a press to the on-screen gamepad or another window, so a
+    // preview button lying over a pad control, a UI button or a drag strip still gets the press.
+    virtual bool tooltip_action_at(Point<int16_t> pos) { return false; }
+
     // A preview stands at an anchor rather than at the finger: the window that raises one hands
     // over the centre of the piece that was touched, so that where inside it the finger landed
     // changes nothing about where the words appear. Passing the cursor itself is what a preview

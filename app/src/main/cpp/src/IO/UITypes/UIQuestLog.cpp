@@ -28,6 +28,7 @@
 #include "../../Graphics/GraphicsGL.h"
 #include "../../Util/GameInfo.h"
 #include "../Components/MapleButton.h"
+#include "../UIStrings.h"
 
 namespace ms {
 namespace {
@@ -879,9 +880,10 @@ void UIQuestLog::refresh_detail() {
     const int8_t status = questlog_.get_status(static_cast<int16_t>(qid));
 
     detail_title_.change_text(quest_name(qid));
-    detail_state_.change_text(status == 0 ? "AVAILABLE"
-                                          : (status == 1 ? "IN PROGRESS"
-                                                         : "COMPLETED"));
+    detail_state_.change_text(status == 0 ? UIStrings::Quest::STATE_AVAILABLE
+                                          : (status == 1
+                                                 ? UIStrings::Quest::STATE_IN_PROGRESS
+                                                 : UIStrings::Quest::STATE_COMPLETED));
 
     std::string meta = info["type"];
 
@@ -1118,7 +1120,8 @@ void UIQuestLog::refresh_detail() {
             if (lvmin > 1 || lvmax > 0) {
                 ensure_heading();
                 std::string line =
-                    "等级：Lv." + std::to_string(std::max<int32_t>(lvmin, 1));
+                    UIStrings::Quest::LEVEL_PREFIX
+                    + std::to_string(std::max<int32_t>(lvmin, 1));
 
                 if (lvmax > 0) {
                     line += " ~ " + std::to_string(lvmax);
@@ -1179,12 +1182,12 @@ void UIQuestLog::refresh_detail() {
 
             if (exp > 0) {
                 ensure_heading();
-                add_text("经验值 +" + std::to_string(exp));
+                add_text(UIStrings::Quest::EXP_REWARD_PREFIX + std::to_string(exp));
             }
 
             if (money > 0) {
                 ensure_heading();
-                add_text("金币 +" + std::to_string(money));
+                add_text(UIStrings::Quest::MESO_REWARD_PREFIX + std::to_string(money));
             }
 
             for (auto entry : act["item"]) {

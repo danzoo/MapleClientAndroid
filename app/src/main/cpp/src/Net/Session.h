@@ -96,9 +96,10 @@ public:
     // A connection that was up and then died, as distinct from one that never came up: the game can
     // sit out the second and has nothing left to draw through the first.
     bool link_lost() const;
-    // Round-trip time of the live connection in milliseconds, or -1 while no sample has been taken.
-    // Safe to call from the render thread.
-    int32_t latency_ms() const;
+    // Round-trip time of the live connection in milliseconds, or -1 while no probe has answered.
+    // Safe to call from the render thread; it also drives the probing, which is why this is not
+    // const.
+    int32_t latency_ms();
 
     std::string readHostIP(GLFMDisplay *pApp);
 
@@ -144,9 +145,15 @@ private:
     Room queue_incoming(std::vector<int8_t> &&packet, bool droppable);
     // Say that the connection is still there, without waiting for a frame to say it for us.
     void answer_keepalive();
-    // Reads the kernel's RTT measure for the live connection, at most once a second. Network thread
-    // only.
-    void sample_latency();
+    // Sends one numbered PONG for the server to echo in a PING, unless the connection is not up or a
+    // probe is already in flight. Network thread only.
+    void send_latency_probe();
+    // Sends the next probe once the previous one has answered or timed out and the interval has
+    // passed. Render thread only.
+    void maybe_probe_latency();
+    // Checks an echoed PING against the probe in flight and turns it into a round-trip sample.
+    // Network thread only.
+    void note_latency_echo(int32_t probe);
 
     Cryptography cryptography_;
     // Render thread only, and only from read().
@@ -169,10 +176,23 @@ private:
     // handlers can tell that a packet in the middle of it pointed the session elsewhere and stop
     // before the rest of a stream that no longer exists is read as game state.
     std::atomic<uint32_t> epoch_;
-    // Kernel-measured round-trip time in microseconds, or UINT32_MAX until a connection has been
-    // measured. Written by the network thread, read by the render thread.
+    // Smoothed application-measured round-trip time in microseconds, or UINT32_MAX until a probe has
+    // been answered. Smoothed TCP-style (7/8 old + 1/8 new). Written by the network thread, read by
+    // the render thread.
     std::atomic<uint32_t> rtt_us_;
-    std::chrono::steady_clock::time_point last_rtt_sample_{};
+    // Latency probes: a numbered PONG, echoed by the server in a PING, so the round trip is timed end
+    // to end by this side instead of being inferred from how the peers' TCP stacks happened to space
+    // their ACKs. At most one is in flight; its number is 0 when there is none, and probe_sent_ns_
+    // is the steady_clock instant it left. Sent and answered by the network thread, timed out by the
+    // render thread.
+    std::atomic<uint32_t> probe_seq_;
+    std::atomic<uint32_t> probe_inflight_seq_;
+    std::atomic<int64_t> probe_sent_ns_;
+    // How many probes in a row went unanswered, when the last one was asked for, and whether this
+    // connection gave up probing because the server never echoes them.
+    std::atomic<uint32_t> probe_misses_;
+    std::atomic<int64_t> last_probe_request_ns_;
+    std::atomic<bool> probe_abandoned_;
 
     // The two queues, and the two strings logged from both sides.
     std::mutex data_mutex_;

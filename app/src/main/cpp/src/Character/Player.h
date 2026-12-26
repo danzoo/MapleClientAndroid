@@ -338,6 +338,10 @@ private:
     void update_wings();
     void draw_wings(double viewx, double viewy, float alpha) const;
 
+    // Dash (5001005): loop the skill's `special` dust frames at the feet while walking.
+    void update_dash_special();
+    void draw_dash_special(double viewx, double viewy, float alpha) const;
+
     // An undrawn cast look uses the same frame delays/completion as a ground cast.
     std::optional<CharLook> rope_cast_;
 
@@ -429,6 +433,12 @@ private:
     Sound wings_loop_sound_;
     bool wings_sound_loaded_ = false;
     uint32_t wings_loop_channel_ = 0;
+
+    // Dash dust comes from Skill.wz/500.img/5001005/special and loads on the first walk under
+    // the buff; the run restarts from frame 0 whenever the walk begins.
+    Animation dash_special_;
+    bool dash_special_loaded_ = false;
+    bool dash_special_walking_ = false;
 
     // The speed the hop leaves with, the character's own run included, and whether the tick that
     // launches it is still owed. The launch tick is a ground tick, so it needs the drive that

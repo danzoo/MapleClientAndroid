@@ -40,14 +40,16 @@
 #include "QuickSlots.h"
 #include "UI.h"
 #include "UIStateGame.h"
+#include "UIStrings.h"
 #include "Window.h"
 
 namespace ms {
     namespace {
-        // Row markers for the pad's own keymap ids (160-197). Not real key types; the server only
+        // Row markers for the pad's own keymap ids (156-197). Not real key types; the server only
         // treats type 1 as a skill and stores anything else verbatim.
         constexpr uint8_t kLayoutRowType = 10;
         constexpr uint8_t kStyleRowType = 11;
+        constexpr uint8_t kSettingsRowType = 12;
 
         // Per-character layout/style settings pack "characterid:value|characterid:value|...".
         std::string character_setting_get(const std::string &stored, int32_t cid) {
@@ -156,6 +158,7 @@ namespace ms {
         constexpr float kSliderBarWidth = 120.0f;
         constexpr float kSliderBarHeight = 38.0f;
         constexpr float kSliderBarGap = 6.0f;
+        constexpr float kFilterMenuHeight = 44.0f;
 
         struct ButtonLayout {
             int16_t x;
@@ -226,15 +229,9 @@ namespace ms {
             0,  // View has its own action, never a key
         };
 
-        const char *const kButtonLabels[VirtualGamepad::BUTTON_COUNT] = {
-            "^", ">", "v", "<", "L1", "L2", "R1", "R2", "X", "Y", "A", "B", "Selct", "Start", "L3", "R3", "View",
-        };
-
-        const char *const kButtonBadgeLabels[VirtualGamepad::BUTTON_COUNT] = {
-            "^", ">", "v", "<", "L1", "L2", "R1", "R2", "X", "Y", "A", "B", "Selct", "ST", "L3", "R3", "View",
-        };
-
-        const char *const kStickDirLabels[4] = { "↑", "→", "↓", "←" };
+        const auto &kButtonLabels = UIStrings::Gamepad::BUTTON_LABELS;
+        const auto &kButtonBadgeLabels = UIStrings::Gamepad::BUTTON_BADGE_LABELS;
+        const auto &kStickDirLabels = UIStrings::Gamepad::STICK_DIR_LABELS;
         constexpr int16_t kStickDirRimInset = 8;
         constexpr int16_t kStickDirFadeMs = 160;
         constexpr int16_t kStickDirDx[4] = { 0, 1, 0, -1 };
@@ -489,7 +486,7 @@ namespace ms {
         edit_hint_ = Text(Text::Font::A15B,
                           Text::Alignment::CENTER,
                           Color::Name::WHITE,
-                          "拖拽摆放位置，点按钮选项，点时钟退出");
+                          UIStrings::Gamepad::EDIT_HINT);
         clock_date_ = StrokeOutlinedText(Text::Font::A13B,
                                          Text::Font::A13B_OUTLINE,
                                          Text::Alignment::CENTER,
@@ -508,41 +505,56 @@ namespace ms {
         popup_title_ = Text(Text::Font::A13B,
                             Text::Alignment::LEFT,
                             Color::Name::ENDEAVOUR,
-                            "按钮设置");
+                            UIStrings::WindowTitle::GAMEPAD_SETTINGS);
         popup_toggle_ = Text(Text::Font::A13B,
                              Text::Alignment::CENTER,
                              Color::Name::ENDEAVOUR,
-                             "显示中，点击隐藏");
+                             UIStrings::Gamepad::TOGGLE_SHOWN);
         popup_unbind_ = Text(Text::Font::A13B,
                              Text::Alignment::CENTER,
                              Color::Name::ENDEAVOUR,
-                             "取消绑定");
+                             UIStrings::Gamepad::UNBIND);
         popup_dirs_toggle_ = Text(Text::Font::A13B,
                                   Text::Alignment::CENTER,
                                   Color::Name::ENDEAVOUR,
-                                  "隐藏方位按钮：开");
+                                  UIStrings::Gamepad::HIDE_DIRS_ON);
         popup_opacity_ = Text(Text::Font::A13B,
                               Text::Alignment::LEFT,
                               Color::Name::TUNA,
-                              "透明度 100%");
+                              std::string(UIStrings::Gamepad::OPACITY_PREFIX) + "100%");
         popup_size_ = Text(Text::Font::A13B,
                            Text::Alignment::LEFT,
                            Color::Name::TUNA,
-                           "大小 100%");
+                           std::string(UIStrings::Gamepad::SIZE_PREFIX) + "100%");
         clock_alpha_label_ = Text(Text::Font::A11B,
                                   Text::Alignment::CENTER,
                                   Color::Name::ENDEAVOUR,
-                                  "时钟背景 50%");
+                                  std::string(UIStrings::Gamepad::CLOCK_ALPHA_PREFIX) + "50%");
         bgm_volume_label_ = Text(Text::Font::A11B,
                                  Text::Alignment::CENTER,
                                  Color::Name::ENDEAVOUR,
-                                 "BGM 音量 50%");
+                                 std::string(UIStrings::Gamepad::BGM_VOLUME_PREFIX) + "50%");
         sfx_volume_label_ = Text(Text::Font::A11B,
                                  Text::Alignment::CENTER,
                                  Color::Name::ENDEAVOUR,
-                                 "效果音量 50%");
-        bgm_volume_ = std::min<uint8_t>(Setting<BGMVolume>::get().load(), 100);
-        sfx_volume_ = std::min<uint8_t>(Setting<SFXVolume>::get().load(), 100);
+                                 std::string(UIStrings::Gamepad::SFX_VOLUME_PREFIX) + "50%");
+        filter_title_ = Text(Text::Font::A11B,
+                             Text::Alignment::CENTER,
+                             Color::Name::ENDEAVOUR,
+                             UIStrings::Gamepad::FILTER_TITLE);
+        for (size_t i = 0; i < SCENE_FILTER_COUNT; ++i) {
+            filter_labels_[i] = Text(Text::Font::A11B,
+                                     Text::Alignment::CENTER,
+                                     Color::Name::ENDEAVOUR,
+                                     UIStrings::Gamepad::FILTER_LABELS[i]);
+        }
+        default_bgm_volume_ = std::min<uint8_t>(Setting<BGMVolume>::get().load(), 100);
+        default_sfx_volume_ = std::min<uint8_t>(Setting<SFXVolume>::get().load(), 100);
+        default_scene_filter_ = std::min<uint8_t>(Setting<SceneFilter>::get().load(),
+                                                  SCENE_FILTER_COUNT - 1);
+        bgm_volume_ = default_bgm_volume_;
+        sfx_volume_ = default_sfx_volume_;
+        scene_filter_ = default_scene_filter_;
         reset_style();
         refresh_clock();
         clock_time_slot_width_ = clock_time_.width();
@@ -551,6 +563,7 @@ namespace ms {
         load_style(Setting<VirtualGamepadStyle>::get().load());
         update_clock_alpha_text();
         update_audio_texts();
+        update_filter_texts();
     }
 
     void VirtualGamepad::refresh_clock() {
@@ -745,21 +758,14 @@ namespace ms {
     }
 
     const char *VirtualGamepad::control_name(int control) {
-        static const char *const kNames[CONTROL_COUNT] = {
-            "十字键 上", "十字键 右", "十字键 下", "十字键 左",
-            "L1",       "L2",       "R1",       "R2",
-            "X",        "Y",        "A",        "B",
-            "选择键",
-            "左摇杆",   // CONTROL_LEFT_STICK
-            "开始键",   // CONTROL_START
-            "L3",       // CONTROL_L3
-            "R3",       // CONTROL_R3
-            "右摇杆",   // CONTROL_RIGHT_STICK
-            "",         // CONTROL_CLOCK
-            "视图",     // CONTROL_VIEW
-        };
+        static_assert(sizeof(UIStrings::Gamepad::CONTROL_NAMES)
+                          / sizeof(UIStrings::Gamepad::CONTROL_NAMES[0])
+                      == CONTROL_COUNT,
+                      "controls 与文案表数量不一致");
 
-        return control >= 0 && control < CONTROL_COUNT ? kNames[control] : "";
+        return control >= 0 && control < CONTROL_COUNT
+                   ? UIStrings::Gamepad::CONTROL_NAMES[control]
+                   : "";
     }
 
     Point<int16_t> VirtualGamepad::control_center(const Geometry &g, int control) const {
@@ -923,6 +929,27 @@ namespace ms {
         layout.bgm = make_bar(volume_left, bgm_top);
         layout.sfx = make_bar(volume_left, sfx_top);
 
+        const float filter_top = sfx_top + kSliderBarHeight + kSliderBarGap;
+        SelectorLayout filter{};
+        filter.left = volume_left;
+        filter.top = filter_top;
+        filter.width = kSliderBarWidth;
+        filter.height = kFilterMenuHeight;
+        filter.chip_top = filter_top + 20.0f;
+        filter.chip_bottom = filter_top + kFilterMenuHeight - 6.0f;
+        const float chip_left_edge = filter.left + 8.0f;
+        const float chip_right_edge = filter.left + filter.width - 8.0f;
+        const float chip_gap = 4.0f;
+        const float chip_width =
+            (chip_right_edge - chip_left_edge - chip_gap * (SCENE_FILTER_COUNT - 1))
+            / static_cast<float>(SCENE_FILTER_COUNT);
+        for (size_t i = 0; i < SCENE_FILTER_COUNT; ++i) {
+            filter.chip_left[i] =
+                chip_left_edge + static_cast<float>(i) * (chip_width + chip_gap);
+            filter.chip_right[i] = filter.chip_left[i] + chip_width;
+        }
+        layout.filter = filter;
+
         return layout;
     }
 
@@ -1064,22 +1091,80 @@ namespace ms {
         update_audio_texts();
     }
 
+    void VirtualGamepad::set_scene_filter(uint8_t filter) {
+        if (filter >= SCENE_FILTER_COUNT || filter == scene_filter_) {
+            return;
+        }
+
+        scene_filter_ = filter;
+        apply_scene_filter();
+        Configuration::get().save();
+        send_settings();
+    }
+
+    void VirtualGamepad::apply_audio_settings() {
+        Setting<BGMVolume>::get().save(bgm_volume_);
+        Setting<SFXVolume>::get().save(sfx_volume_);
+        Music::set_bgmvolume(bgm_volume_);
+        Sound::set_sfxvolume(sfx_volume_);
+        update_audio_texts();
+    }
+
+    void VirtualGamepad::apply_scene_filter() {
+        Setting<SceneFilter>::get().save(scene_filter_);
+        update_filter_texts();
+    }
+
+    void VirtualGamepad::reset_settings() {
+        bgm_volume_ = default_bgm_volume_;
+        sfx_volume_ = default_sfx_volume_;
+        scene_filter_ = default_scene_filter_;
+        settings_loaded_ = false;
+        apply_audio_settings();
+        apply_scene_filter();
+    }
+
+    void VirtualGamepad::update_filter_texts() {
+        for (size_t i = 0; i < SCENE_FILTER_COUNT; ++i) {
+            filter_labels_[i].change_color(
+                i == scene_filter_ ? Color::Name::WHITE : Color::Name::ENDEAVOUR);
+        }
+    }
+
     void VirtualGamepad::update_audio_texts() {
         bgm_volume_label_.change_text(
-            "BGM 音量 " + std::to_string(bgm_volume_) + "%");
+            UIStrings::Gamepad::BGM_VOLUME_PREFIX
+            + std::to_string(bgm_volume_) + "%");
         sfx_volume_label_.change_text(
-            "效果音量 " + std::to_string(sfx_volume_) + "%");
+            UIStrings::Gamepad::SFX_VOLUME_PREFIX
+            + std::to_string(sfx_volume_) + "%");
     }
 
     void VirtualGamepad::save_audio_settings() const {
         Setting<BGMVolume>::get().save(bgm_volume_);
         Setting<SFXVolume>::get().save(sfx_volume_);
         Configuration::get().save();
+        send_settings();
+    }
+
+    void VirtualGamepad::send_settings() const {
+        if (character_id_ == 0) {
+            return;
+        }
+
+        const uint32_t bits = static_cast<uint32_t>(bgm_volume_)
+                              | (static_cast<uint32_t>(sfx_volume_) << 8)
+                              | (static_cast<uint32_t>(scene_filter_) << 16);
+        std::vector<std::tuple<KeyConfig::Key, KeyType::Id, int32_t>> rows;
+        rows.emplace_back(KeyConfig::actionbyid(SETTINGS_KEY),
+                          static_cast<KeyType::Id>(kSettingsRowType),
+                          static_cast<int32_t>(bits));
+        ChangeKeyMapPacket(rows).dispatch();
     }
 
     void VirtualGamepad::update_clock_alpha_text() {
         clock_alpha_label_.change_text(
-            "时钟背景 "
+            UIStrings::Gamepad::CLOCK_ALPHA_PREFIX
             + std::to_string(
                 static_cast<int>(std::lround(opacity_[CONTROL_CLOCK] * 100.0f)))
             + "%");
@@ -1091,7 +1176,8 @@ namespace ms {
             const int stick = index / 4;
             const int dir = index % 4;
             popup_title_.change_text(
-                std::string(stick == 0 ? "左摇杆 " : "右摇杆 ")
+                std::string(stick == 0 ? UIStrings::Gamepad::STICK_LEFT_PREFIX
+                                       : UIStrings::Gamepad::STICK_RIGHT_PREFIX)
                 + kStickDirLabels[dir]);
 
             const bool bound =
@@ -1108,17 +1194,20 @@ namespace ms {
             return;
         }
 
-        popup_title_.change_text(std::string(control_name(popup_control_)) + " 设置");
+        popup_title_.change_text(std::string(control_name(popup_control_))
+                                 + UIStrings::WindowTitle::GAMEPAD_CONTROL_SUFFIX);
 
         const bool hidden = hidden_[popup_control_];
-        popup_toggle_.change_text(hidden ? "已隐藏，点击显示" : "显示中，点击隐藏");
+        popup_toggle_.change_text(hidden ? UIStrings::Gamepad::TOGGLE_HIDDEN
+                                         : UIStrings::Gamepad::TOGGLE_SHOWN);
         popup_toggle_.change_color(hidden ? Color::Name::WHITE : Color::Name::ENDEAVOUR);
 
         const int stick = stick_index_for_control(popup_control_);
         if (stick >= 0) {
             const bool hide_dirs = !stick_show_always_[stick];
-            popup_dirs_toggle_.change_text(hide_dirs ? "隐藏方位按钮：开"
-                                                     : "隐藏方位按钮：关");
+            popup_dirs_toggle_.change_text(hide_dirs
+                                               ? UIStrings::Gamepad::HIDE_DIRS_ON
+                                               : UIStrings::Gamepad::HIDE_DIRS_OFF);
             popup_dirs_toggle_.change_color(hide_dirs ? Color::Name::ENDEAVOUR
                                                       : Color::Name::TUNA);
         }
@@ -1130,11 +1219,11 @@ namespace ms {
         popup_unbind_.change_color(bound ? Color::Name::ENDEAVOUR
                                          : Color::Name::DUSTYGRAY);
         popup_opacity_.change_text(
-            "透明度 "
+            UIStrings::Gamepad::OPACITY_PREFIX
             + std::to_string(static_cast<int>(std::lround(opacity_[popup_control_] * 100.0f)))
             + "%");
         popup_size_.change_text(
-            "大小 "
+            UIStrings::Gamepad::SIZE_PREFIX
             + std::to_string(static_cast<int>(std::lround(scale_[popup_control_] * 100.0f)))
             + "%");
     }
@@ -1158,18 +1247,39 @@ namespace ms {
 
         character_id_ = cid;
         server_rows_ = 0;
+        settings_loaded_ = false;
         visible_ = false;
         view_mode_ = false;
         clear_view_tooltip();
         stick_dir_fade_.fill(0.0f);
         reset_layout();
         reset_style();
+        reset_settings();
         update_clock_alpha_text();
     }
 
     void VirtualGamepad::assign_key(int32_t key, uint8_t type, int32_t action) {
         if (key == VISIBILITY_KEY) {
             visible_ = type != 0 && (action & 1) != 0;
+            return;
+        }
+
+        if (key == SETTINGS_KEY) {
+            if (type == 0) {
+                return;
+            }
+
+            settings_loaded_ = true;
+            const uint32_t bits = static_cast<uint32_t>(action);
+            bgm_volume_ = static_cast<uint8_t>(
+                std::min<uint32_t>(bits & 0xFFu, 100u));
+            sfx_volume_ = static_cast<uint8_t>(
+                std::min<uint32_t>((bits >> 8) & 0xFFu, 100u));
+            scene_filter_ = static_cast<uint8_t>(
+                std::min<uint32_t>((bits >> 16) & 0xFFu,
+                                   SCENE_FILTER_COUNT - 1));
+            apply_audio_settings();
+            apply_scene_filter();
             return;
         }
 
@@ -1320,6 +1430,12 @@ namespace ms {
 
         if (legacy_cleared || new_layouts != layouts || new_styles != styles) {
             Configuration::get().save();
+        }
+
+        if (!settings_loaded_) {
+            // No row for this character yet: the sound and filter fields are already back on the
+            // device default from reset_settings, so upload them once to seed its own rows.
+            send_settings();
         }
     }
 
@@ -1621,6 +1737,15 @@ namespace ms {
             const Text::VerticalInk sfx_volume_ink = sfx_volume_label_.ink_vertical();
             sfx_volume_offset_ =
                 static_cast<int16_t>(-(sfx_volume_ink.top + sfx_volume_ink.bottom) / 2);
+            const Text::VerticalInk filter_title_ink = filter_title_.ink_vertical();
+            filter_title_offset_ =
+                static_cast<int16_t>(-(filter_title_ink.top + filter_title_ink.bottom) / 2);
+            for (size_t i = 0; i < SCENE_FILTER_COUNT; ++i) {
+                const Text::VerticalInk filter_label_ink =
+                    filter_labels_[i].ink_vertical();
+                filter_label_offsets_[i] =
+                    static_cast<int16_t>(-(filter_label_ink.top + filter_label_ink.bottom) / 2);
+            }
             label_offsets_ready_ = true;
         }
 
@@ -1712,6 +1837,95 @@ namespace ms {
                                 static_cast<float>(g.right_stick_radius) + 4.0f,
                                 1.3f,
                                 highlight(CONTROL_RIGHT_STICK));
+        }
+
+        // The edit-mode sliders sit under every button so a control placed over one still draws
+        // (and takes the touch) on top.
+        if (editing_) {
+            const EditSlidersLayout s = edit_sliders_layout(g);
+
+            auto draw_bar = [](const SliderBar &bar, float t) {
+                fill_rect(bar.left - 1.2f,
+                          bar.top - 1.2f,
+                          bar.left + bar.width + 1.2f,
+                          bar.top + bar.height + 1.2f,
+                          kRim);
+                fill_rect(bar.left,
+                          bar.top,
+                          bar.left + bar.width,
+                          bar.top + bar.height,
+                          kFace);
+                fill_rect(bar.track_left - 1.0f,
+                          bar.track_top - 1.0f,
+                          bar.track_right + 1.0f,
+                          bar.track_bottom + 1.0f,
+                          kRim);
+                fill_rect(bar.track_left,
+                          bar.track_top,
+                          bar.track_right,
+                          bar.track_bottom,
+                          kTrack);
+
+                const float knob_x =
+                    bar.track_left + std::clamp(t, 0.0f, 1.0f)
+                                         * (bar.track_right - bar.track_left);
+                const float mid_y = (bar.track_top + bar.track_bottom) * 0.5f;
+
+                if (knob_x > bar.track_left) {
+                    fill_rect(bar.track_left, bar.track_top, knob_x, bar.track_bottom, kSky);
+                }
+
+                fill_rect(knob_x - 4.2f, mid_y - 7.2f, knob_x + 4.2f, mid_y + 7.2f, kRim);
+                fill_rect(knob_x - 3.0f, mid_y - 6.0f, knob_x + 3.0f, mid_y + 6.0f, kFace);
+            };
+            auto draw_label = [](const Text &label,
+                                 const SliderBar &bar,
+                                 int16_t offset) {
+                label.draw(Point<int16_t>(
+                    static_cast<int16_t>(bar.left + bar.width * 0.5f),
+                    static_cast<int16_t>(bar.top + 12.0f + offset)));
+            };
+
+            draw_bar(s.clock, opacity_[CONTROL_CLOCK]);
+            draw_label(clock_alpha_label_, s.clock, clock_alpha_offset_);
+
+            draw_bar(s.bgm, static_cast<float>(bgm_volume_) / 100.0f);
+            draw_label(bgm_volume_label_, s.bgm, bgm_volume_offset_);
+
+            draw_bar(s.sfx, static_cast<float>(sfx_volume_) / 100.0f);
+            draw_label(sfx_volume_label_, s.sfx, sfx_volume_offset_);
+
+            const SelectorLayout &fm = s.filter;
+            fill_rect(fm.left - 1.2f,
+                      fm.top - 1.2f,
+                      fm.left + fm.width + 1.2f,
+                      fm.top + fm.height + 1.2f,
+                      kRim);
+            fill_rect(fm.left,
+                      fm.top,
+                      fm.left + fm.width,
+                      fm.top + fm.height,
+                      kFace);
+            filter_title_.draw(Point<int16_t>(
+                static_cast<int16_t>(fm.left + fm.width * 0.5f),
+                static_cast<int16_t>(fm.top + 11.0f + filter_title_offset_)));
+            for (size_t i = 0; i < SCENE_FILTER_COUNT; ++i) {
+                const bool selected = i == scene_filter_;
+                fill_rect(fm.chip_left[i] - 1.0f,
+                          fm.chip_top - 1.0f,
+                          fm.chip_right[i] + 1.0f,
+                          fm.chip_bottom + 1.0f,
+                          kRim);
+                fill_rect(fm.chip_left[i],
+                          fm.chip_top,
+                          fm.chip_right[i],
+                          fm.chip_bottom,
+                          selected ? kPressedFace : kRule);
+                filter_labels_[i].draw(Point<int16_t>(
+                    static_cast<int16_t>((fm.chip_left[i] + fm.chip_right[i]) * 0.5f),
+                    static_cast<int16_t>((fm.chip_top + fm.chip_bottom) * 0.5f
+                                         + filter_label_offsets_[i])));
+            }
         }
 
         const bool binding_drag =
@@ -1836,61 +2050,6 @@ namespace ms {
             edit_hint_.draw(Point<int16_t>(
                 static_cast<int16_t>(center_x),
                 static_cast<int16_t>((top + bottom) * 0.5f + edit_hint_offset_)));
-        }
-
-        if (editing_) {
-            const EditSlidersLayout s = edit_sliders_layout(g);
-
-            auto draw_bar = [](const SliderBar &bar, float t) {
-                fill_rect(bar.left - 1.2f,
-                          bar.top - 1.2f,
-                          bar.left + bar.width + 1.2f,
-                          bar.top + bar.height + 1.2f,
-                          kRim);
-                fill_rect(bar.left,
-                          bar.top,
-                          bar.left + bar.width,
-                          bar.top + bar.height,
-                          kFace);
-                fill_rect(bar.track_left - 1.0f,
-                          bar.track_top - 1.0f,
-                          bar.track_right + 1.0f,
-                          bar.track_bottom + 1.0f,
-                          kRim);
-                fill_rect(bar.track_left,
-                          bar.track_top,
-                          bar.track_right,
-                          bar.track_bottom,
-                          kTrack);
-
-                const float knob_x =
-                    bar.track_left + std::clamp(t, 0.0f, 1.0f)
-                                         * (bar.track_right - bar.track_left);
-                const float mid_y = (bar.track_top + bar.track_bottom) * 0.5f;
-
-                if (knob_x > bar.track_left) {
-                    fill_rect(bar.track_left, bar.track_top, knob_x, bar.track_bottom, kSky);
-                }
-
-                fill_rect(knob_x - 4.2f, mid_y - 7.2f, knob_x + 4.2f, mid_y + 7.2f, kRim);
-                fill_rect(knob_x - 3.0f, mid_y - 6.0f, knob_x + 3.0f, mid_y + 6.0f, kFace);
-            };
-            auto draw_label = [](const Text &label,
-                                 const SliderBar &bar,
-                                 int16_t offset) {
-                label.draw(Point<int16_t>(
-                    static_cast<int16_t>(bar.left + bar.width * 0.5f),
-                    static_cast<int16_t>(bar.top + 12.0f + offset)));
-            };
-
-            draw_bar(s.clock, opacity_[CONTROL_CLOCK]);
-            draw_label(clock_alpha_label_, s.clock, clock_alpha_offset_);
-
-            draw_bar(s.bgm, static_cast<float>(bgm_volume_) / 100.0f);
-            draw_label(bgm_volume_label_, s.bgm, bgm_volume_offset_);
-
-            draw_bar(s.sfx, static_cast<float>(sfx_volume_) / 100.0f);
-            draw_label(sfx_volume_label_, s.sfx, sfx_volume_offset_);
         }
 
         if (editing_ && is_stick_dir_popup(popup_control_)) {
@@ -2217,21 +2376,39 @@ namespace ms {
                        && py >= bar.top - 1.2f && py <= bar.top + bar.height + 1.2f;
             };
 
-            if (hit_bar(s.clock)) {
+            // The sliders are drawn under the button layer, so any control lying over one keeps
+            // the press for itself - the sliders must not swallow a tap meant for a button.
+            const bool on_control = hit_edit_control(g, position) >= 0;
+
+            if (!on_control && hit_bar(s.clock)) {
                 touches_[touch_id] = {TouchKind::CLOCK_SLIDER, 0};
                 set_clock_opacity(s.clock, px);
                 return true;
             }
 
-            if (hit_bar(s.bgm)) {
+            if (!on_control && hit_bar(s.bgm)) {
                 touches_[touch_id] = {TouchKind::BGM_SLIDER, 0};
                 set_bgm_volume(s.bgm, px);
                 return true;
             }
 
-            if (hit_bar(s.sfx)) {
+            if (!on_control && hit_bar(s.sfx)) {
                 touches_[touch_id] = {TouchKind::SFX_SLIDER, 0};
                 set_sfx_volume(s.sfx, px);
+                return true;
+            }
+
+            const SelectorLayout &fm = s.filter;
+            if (!on_control && px >= fm.left && px <= fm.left + fm.width
+                && py >= fm.chip_top - 4.0f && py <= fm.chip_bottom + 4.0f) {
+                for (uint8_t i = 0; i < SCENE_FILTER_COUNT; ++i) {
+                    if (px >= fm.chip_left[i] - 2.0f && px <= fm.chip_right[i] + 2.0f) {
+                        set_scene_filter(i);
+                        break;
+                    }
+                }
+
+                touches_[touch_id] = {TouchKind::IGNORE, 0};
                 return true;
             }
         }
@@ -2425,6 +2602,7 @@ namespace ms {
         popup_control_ = -1;
         character_id_ = 0;
         server_rows_ = 0;
+        settings_loaded_ = false;
         stick_dir_fade_.fill(0.0f);
 
         for (auto &entry : touches_) {

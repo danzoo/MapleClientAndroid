@@ -23,5 +23,10 @@ namespace ms {
 class PongPacket : public OutPacket {
 public:
     PongPacket() : OutPacket(PONG) {}
+    // Carries a latency probe number for the server to echo back in a PING. The client times the
+    // round trip itself, so the body is the only thing the echo has to return.
+    explicit PongPacket(int32_t probe) : OutPacket(PONG) {
+        write_int(probe);
+    }
 };
 }  // namespace ms
