@@ -52,6 +52,7 @@ namespace ms {
     CharLook::CharLook(const LookEntry &entry) {
         reset();
 
+        ear_ = entry.ear < 4 ? entry.ear : 0;
         set_body(entry.skin);
         set_hair(entry.hairid);
         set_face(entry.faceid);
@@ -142,6 +143,7 @@ namespace ms {
             body_->draw(interstance, Body::Layer::HEAD, interframe, args);
             hair_->draw(interstance, Hair::Layer::SHADE, interframe, args);
             face_->draw(interexpression, interexpframe, faceargs);
+            body_->draw(interstance, Body::Layer::EARS, interframe, args);
             equips_.draw(EquipSlot::Id::HAT,
                          interstance,
                          Clothing::Layer::CAP_ACC_BELOW_FACE_ACC,
@@ -517,6 +519,7 @@ namespace ms {
             // below-face layer has to land before the face itself.
             draw_equips(Clothing::Layer::FACE_ACC_BELOW_FACE);
             face_->draw(interexpression, interexpframe, faceargs);
+            body_->draw(interstance, Body::Layer::EARS, interframe, args);
             draw_equips(Clothing::Layer::FACE_ACC_OVER_FACE_BELOW_CAP);
             draw_equips(Clothing::Layer::CAP_BELOW_ACC);
             draw_equips(Clothing::Layer::EARRINGS);
@@ -852,17 +855,26 @@ namespace ms {
     }
 
     void CharLook::set_body(int32_t skin_id) {
-        auto iter = body_types_.find(skin_id);
+        skin_id_ = skin_id;
+        const int32_t key = (skin_id << 3) | ear_;
+        auto iter = body_types_.find(key);
 
         if (iter == body_types_.end()) {
             iter = body_types_
                     .emplace(std::piecewise_construct,
-                             std::forward_as_tuple(skin_id),
-                             std::forward_as_tuple(skin_id, draw_info_))
+                             std::forward_as_tuple(key),
+                             std::forward_as_tuple(skin_id,
+                                                   draw_info_,
+                                                   ear_))
                     .first;
         }
 
         body_ = &iter->second;
+    }
+
+    void CharLook::set_ear(uint8_t ear) {
+        ear_ = ear < 4 ? ear : 0;
+        set_body(skin_id_);
     }
 
     void CharLook::set_hair(int32_t hair_id) {

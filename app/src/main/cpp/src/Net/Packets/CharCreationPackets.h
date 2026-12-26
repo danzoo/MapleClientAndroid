@@ -38,6 +38,7 @@ public:
                      int32_t hair,
                      uint8_t hairc,
                      uint8_t skin,
+                     uint8_t ear,
                      int32_t top,
                      int32_t bot,
                      int32_t shoes,
@@ -50,6 +51,7 @@ public:
         write_int(hair);
         write_int(hairc);
         write_int(skin);
+        write_int(ear);
         write_int(top);
         write_int(bot);
         write_int(shoes);

@@ -65,6 +65,8 @@ public:
 
     void set_body(int32_t skinid);
 
+    void set_ear(uint8_t ear);
+
     void set_face(int32_t faceid);
 
     void add_equip(int32_t equipid);
@@ -206,6 +208,8 @@ private:
 
     Randomizer randomizer_;
     TimedBool alerted_;
+    int32_t skin_id_ = 0;
+    uint8_t ear_ = 0;
 
     static BodyDrawInfo draw_info_;
     static std::unordered_map<int32_t, Hair> hair_styles_;

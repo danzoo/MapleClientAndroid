@@ -187,9 +187,18 @@ inline constexpr Bilingual ROW_TITLES[] = {
     {"发型", "HAIR STYLE"},
     {"", ""},
     {"肤色", "SKIN COLOR"},
+    {"耳朵", "EARS"},
     {"服装", "OUTFIT"},
     {"鞋子", "SHOES"},
     {"武器", "WEAPON"},
+};
+
+// 顺序与 Body 的耳朵节点（humanEar / ear / lefEar / highlefEar）一一对应。
+inline constexpr Bilingual EAR_TYPES[] = {
+    {"普通耳", "Normal"},
+    {"长尖耳", "Pointed"},
+    {"精灵耳", "Elf"},
+    {"高等精灵耳", "High Elf"},
 };
 
 // 索引即脸型 ID 百位上的眼色编号。
@@ -207,7 +216,8 @@ inline constexpr Bilingual FACE_COLORS[] = {
 }  // namespace Creation
 
 namespace Skin {
-// 顺序与 Body 的肤色编号 0..11 一一对应，空项表示没有该肤色的名称。
+// 顺序与 Body 的肤色编号 0..51 一一对应；空项是官服没有素材/名称的编号（14、17、31）。
+// 12 起的名称取自官服 String/Eqp.img 的 Eqp/Skin/120xx/name。
 inline constexpr Bilingual SKIN_COLORS[] = {
     {"浅色", "Light"},
     {"小麦色", "Tan"},
@@ -215,12 +225,52 @@ inline constexpr Bilingual SKIN_COLORS[] = {
     {"苍白", "Pale"},
     {"蓝色", "Blue"},
     {"绿色", "Green"},
-    {"", ""},
-    {"", ""},
-    {"", ""},
+    {"金珠皮肤", "Gold Pearl Skin"},
+    {"银珠皮肤", "Silver Pearl Skin"},
+    {"铜珠皮肤", "Bronze Pearl Skin"},
     {"灰色", "Grey"},
     {"粉色", "Pink"},
     {"红色", "Red"},
+    {"精灵皮肤", "Elf Skin"},
+    {"恶魔皮肤", "Demon Skin"},
+    {"", ""},
+    {"松软花瓣皮肤", "Soft Petal Skin"},
+    {"红潮花瓣皮肤", "Flushed Petal Skin"},
+    {"", ""},
+    {"晶彩薰衣草皮肤", "Crystal Lavender Skin"},
+    {"红潮薰衣草皮肤", "Flushed Lavender Skin"},
+    {"黑色牛仔皮肤", "Black Denim Skin"},
+    {"粉色牛仔皮肤", "Pink Denim Skin"},
+    {"棕色牛仔皮肤", "Brown Denim Skin"},
+    {"米色牛仔皮肤", "Beige Denim Skin"},
+    {"玉珠皮肤", "Jade Pearl Skin"},
+    {"金珠皮肤", "Gold Pearl Skin"},
+    {"银珠皮肤", "Silver Pearl Skin"},
+    {"铜珠皮肤", "Bronze Pearl Skin"},
+    {"尖晶石皮肤", "Spinel Skin"},
+    {"紫水晶皮肤", "Amethyst Skin"},
+    {"健康肌肤", "Healthy Skin"},
+    {"", ""},
+    {"磷灰石皮肤", "Apatite Skin"},
+    {"杏色皮肤", "Apricot Skin"},
+    {"是夏天皮肤", "Summer Skin"},
+    {"怪物品克缤皮肤", "Monster Pink Bean Skin"},
+    {"怪物白雪人皮肤", "Monster Yeti Skin"},
+    {"怪物绿水灵皮肤", "Monster Slime Skin"},
+    {"怪物花蘑菇皮肤", "Monster Orange Mushroom Skin"},
+    {"怪物石精灵皮肤", "Monster Stone Golem Skin"},
+    {"怪物企鹅王皮肤", "Monster Pepe Skin"},
+    {"墨玄皮肤", "Mo Xuan Skin"},
+    {"鲜嫩薰衣草皮肤", "Fresh Lavender Skin"},
+    {"红晕薰衣草皮肤", "Blush Lavender Skin"},
+    {"自定义红晕桃子皮肤", "Custom Blush Peach Skin"},
+    {"自定义蓝色熊猫皮肤", "Custom Blue Panda Skin"},
+    {"自定义三色猫皮肤", "Custom Calico Cat Skin"},
+    {"自定义糖果紫皮肤", "Custom Candy Purple Skin"},
+    {"橙晶石皮肤", "Orange Crystal Skin"},
+    {"个性僵尸皮肤", "Unique Zombie Skin"},
+    {"晓月皮肤", "Dawn Moon Skin"},
+    {"神妙皮肤", "Mystic Skin"},
 };
 }  // namespace Skin
 }  // namespace ms::UIStrings

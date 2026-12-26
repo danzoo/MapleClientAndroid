@@ -37,10 +37,15 @@ public:
         HAND_OVER_HAIR,
         HAND_OVER_WEAPON,
         HEAD,
+        EARS,
         NUM_LAYERS
     };
 
-    Body(int32_t skin, const BodyDrawInfo &drawinfo);
+    Body(int32_t skin, const BodyDrawInfo &drawinfo, uint8_t ear = 0);
+
+    // Only the v229 head skins split the ears into selectable canvases (humanEar + elf
+    // variants); the older ones keep their ears baked into the head canvas.
+    static bool has_ear_options(int32_t skin);
 
     void draw(Stance::Id stance,
               Layer layer,

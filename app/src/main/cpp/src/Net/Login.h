@@ -61,6 +61,7 @@ struct StatsEntry {
 struct LookEntry {
     bool female;
     uint8_t skin;
+    uint8_t ear;
     int32_t faceid;
     int32_t hairid;
     std::map<int8_t, int32_t> equips;

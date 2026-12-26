@@ -157,6 +157,7 @@ LookEntry LoginParser::parse_look(InPacket &recv) {
 
     look.female = recv.read_bool();
     look.skin = recv.read_ubyte();
+    look.ear = recv.read_ubyte();
     look.faceid = recv.read_int();
 
     recv.read_bool();  // megaphone

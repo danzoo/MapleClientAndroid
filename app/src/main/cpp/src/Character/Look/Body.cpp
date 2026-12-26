@@ -24,10 +24,26 @@
 #include "StringHandling.h"
 
 namespace ms {
-Body::Body(int32_t skin, const BodyDrawInfo &drawinfo) {
+namespace {
+constexpr const char *EAR_NODE_NAMES[] = {"humanEar", "ear", "lefEar", "highlefEar"};
+constexpr size_t EAR_NODE_COUNT =
+    sizeof(EAR_NODE_NAMES) / sizeof(EAR_NODE_NAMES[0]);
+}  // namespace
+
+bool Body::has_ear_options(int32_t skin) {
+    std::string strid = string_format::extend_id(skin, 2);
+    img::node headnode = img::wz::character["000120" + strid + ".img"];
+
+    return static_cast<bool>(headnode["front"]["humanEar"]);
+}
+
+Body::Body(int32_t skin, const BodyDrawInfo &drawinfo, uint8_t ear) {
     std::string strid = string_format::extend_id(skin, 2);
     img::node bodynode = img::wz::character["000020" + strid + ".img"];
     img::node headnode = img::wz::character["000120" + strid + ".img"];
+    const bool split_ears = static_cast<bool>(headnode["front"]["humanEar"]);
+    const size_t ear_index = split_ears && ear < EAR_NODE_COUNT ? ear : 0;
+    const char *ear_name = EAR_NODE_NAMES[ear_index];
 
     for (const auto &[stance, stance_name] : Stance::names) {
         img::node stancenode = bodynode[stance_name];
@@ -77,6 +93,17 @@ Body::Body(int32_t skin, const BodyDrawInfo &drawinfo) {
 
                 stances_[stance][Body::Layer::HEAD]
                     .emplace(frame, headsfnode)
+                    .first->second.shift(shift);
+            }
+
+            // v229 head skins split normal ears out of the head canvas; drawn above the face
+            // layer so the face art does not cover them.
+            if (img::node earsfnode = headnode[stance_name][frame][ear_name]) {
+                Point<int16_t> shift =
+                    drawinfo.get_head_position(stance, frame);
+
+                stances_[stance][Body::Layer::EARS]
+                    .emplace(frame, earsfnode)
                     .first->second.shift(shift);
             }
         }

@@ -71,7 +71,13 @@ private:
 
     void update_eye_color_row();
 
-    bool eye_color_visible() const;
+    // Ear choice exists only for skins whose head art splits the ears out; the other skins
+    // keep their ears baked into the head canvas and get the row greyed out.
+    void update_ear_row();
+
+    bool skin_has_ear_options() const;
+
+    bool eye_color_selectable() const;
 
     int32_t current_face_id() const;
 
@@ -91,6 +97,8 @@ private:
         BT_CHARC_HAIRR,
         BT_CHARC_SKINL,
         BT_CHARC_SKINR,
+        BT_CHARC_EARL,
+        BT_CHARC_EARR,
         BT_CHARC_TOPL,
         BT_CHARC_TOPR,
         BT_CHARC_BOTL,
@@ -163,6 +171,7 @@ private:
     bool named_;
     bool female_;
     size_t skin_;
+    uint8_t ear_ = 0;
     size_t face_;
     size_t hair_;
     size_t top_;
@@ -171,9 +180,10 @@ private:
     size_t weapon_;
     Text facename_;
     Text eyecolorname_;
-    std::array<Text, 8> rowlabels_;
+    std::array<Text, 9> rowlabels_;
     Text hairname_;
     Text bodyname_;
+    Text earpair_;
     Text topname_;
     Text shoename_;
     Text wepname_;
