@@ -23,14 +23,14 @@ namespace ms {
 void CharacterParser::parse_inventory(InPacket &recv, Inventory &invent) {
     invent.clear_items();
     invent.set_meso(recv.read_int());
-    invent.set_slotmax(InventoryType::EQUIP, recv.read_ubyte());
-    invent.set_slotmax(InventoryType::USE, recv.read_ubyte());
-    invent.set_slotmax(InventoryType::SETUP, recv.read_ubyte());
-    invent.set_slotmax(InventoryType::ETC, recv.read_ubyte());
-    invent.set_slotmax(InventoryType::CASH, recv.read_ubyte());
+    invent.set_slotmax(InventoryType::EQUIP, static_cast<uint64_t>(recv.read_long()));
+    invent.set_slotmax(InventoryType::USE, static_cast<uint64_t>(recv.read_long()));
+    invent.set_slotmax(InventoryType::SETUP, static_cast<uint64_t>(recv.read_long()));
+    invent.set_slotmax(InventoryType::ETC, static_cast<uint64_t>(recv.read_long()));
+    invent.set_slotmax(InventoryType::CASH, static_cast<uint64_t>(recv.read_long()));
     // Custom dedicated inventories; the server writes these two limits right after CASH.
-    invent.set_slotmax(InventoryType::SCROLL, recv.read_ubyte());
-    invent.set_slotmax(InventoryType::ORE, recv.read_ubyte());
+    invent.set_slotmax(InventoryType::SCROLL, static_cast<uint64_t>(recv.read_long()));
+    invent.set_slotmax(InventoryType::ORE, static_cast<uint64_t>(recv.read_long()));
 
     recv.skip(8);
 

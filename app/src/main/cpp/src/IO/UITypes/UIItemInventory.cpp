@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "UIItemInventory.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <imgwz/wz.hpp>
 #include <string>
 
@@ -207,12 +209,14 @@ UIItemInventory::UIItemInventory(const Inventory &invent) :
                      // inside the slider leaves a row_max_ of 0 when the whole tab fits the grid
                      // (so it cannot scroll items out of view) and the exact number of scroll
                      // steps when it does not (CASH).
-                     static_cast<int16_t>((inventory_.get_slotmax(tab_) + COLUMNS_ - 1) / COLUMNS_),
+                     static_cast<int16_t>(std::min<uint64_t>(
+                         (inventory_.get_slotmax(tab_) + COLUMNS_ - 1) / COLUMNS_,
+                         INT16_MAX)),
                      [&](bool upwards) {
                          int16_t shift = upwards ? -COLUMNS_ : COLUMNS_;
                          bool above = slot_range_[tab_].first + shift > 0;
                          bool below =
-                             slot_range_[tab_].second + shift
+                             static_cast<uint64_t>(slot_range_[tab_].second + shift)
                              < inventory_.get_slotmax(tab_) + 1 + COLUMNS_;
 
                          if (above && below) {
@@ -254,7 +258,7 @@ void UIItemInventory::draw(float alpha) const {
 
     auto range = slot_range_.at(tab_);
 
-    size_t numslots = inventory_.get_slotmax(tab_);
+    uint64_t numslots = inventory_.get_slotmax(tab_);
 
     // Walk the grid cell by cell and resolve each cell to the slot the window puts there, so a
     // scrolled window (CASH) draws the slots it actually covers, not always slots 1..MAX_SLOTS_.
@@ -268,7 +272,7 @@ void UIItemInventory::draw(float alpha) const {
             if (icon->second) {
                 icon->second->draw(position_ + slotpos);
             }
-        } else if (static_cast<size_t>(slot) > numslots) {
+        } else if (static_cast<uint64_t>(slot) > numslots) {
             disabled_.draw(position_ + slotpos);
         }
     }
@@ -366,11 +370,11 @@ void UIItemInventory::load_icons() {
     icons_.clear();
 
     const auto range = slot_range_.at(tab_);
-    uint16_t numslots = inventory_.get_slotmax(tab_);
+    uint64_t numslots = inventory_.get_slotmax(tab_);
 
     // Only the slots the window currently covers need icons; scrolling reloads for the new window.
     for (int16_t slot = range.first; slot <= range.second; slot++) {
-        if (slot >= 0 && static_cast<uint16_t>(slot) <= numslots) {
+        if (slot >= 0 && static_cast<uint64_t>(slot) <= numslots) {
             update_slot(slot);
         }
     }
@@ -408,8 +412,9 @@ Button::State UIItemInventory::button_pressed(uint16_t buttonid) {
         uint16_t row = slot_range_.at(tab_).first / COLUMNS_;
         slider_.setrows(row,
                         ROWS_,
-                        static_cast<int16_t>((inventory_.get_slotmax(tab_) + COLUMNS_ - 1)
-                                             / COLUMNS_));
+                        static_cast<int16_t>(std::min<uint64_t>(
+                            (inventory_.get_slotmax(tab_) + COLUMNS_ - 1) / COLUMNS_,
+                            INT16_MAX)));
 
         buttons_[button_by_tab(oldtab)]->set_state(Button::State::NORMAL);
         buttons_[button_by_tab(tab_)]->set_state(Button::State::PRESSED);

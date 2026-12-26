@@ -1052,7 +1052,7 @@ void UIShop::SellState::change_tab(const Inventory &inventory,
 
     items.clear();
 
-    int16_t slots = inventory.get_slotmax(tab);
+    int16_t slots = static_cast<int16_t>(inventory.get_slotmax(tab));
 
     for (int i = 1; i <= slots; i++) {
         if (int32_t item_id = inventory.get_item_id(tab, i)) {

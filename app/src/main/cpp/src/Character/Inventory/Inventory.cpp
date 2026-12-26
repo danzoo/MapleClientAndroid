@@ -161,7 +161,7 @@ void Inventory::set_meso(int64_t m) {
     meso_ = m;
 }
 
-void Inventory::set_slotmax(InventoryType::Id type, uint8_t slotmax) {
+void Inventory::set_slotmax(InventoryType::Id type, uint64_t slotmax) {
     slot_maxima_[type] = slotmax;
 }
 
@@ -328,7 +328,7 @@ void Inventory::modify(InventoryType::Id type,
     }
 }
 
-uint8_t Inventory::get_slotmax(InventoryType::Id type) const {
+uint64_t Inventory::get_slotmax(InventoryType::Id type) const {
     return slot_maxima_[type];
 }
 
@@ -415,7 +415,7 @@ int16_t Inventory::find_free_slot(InventoryType::Id type) const {
         counter++;
     }
 
-    return counter <= slot_maxima_[type] ? counter : 0;
+    return static_cast<uint64_t>(counter) <= slot_maxima_[type] ? counter : 0;
 }
 
 int16_t Inventory::find_item(InventoryType::Id type, int32_t itemid) const {

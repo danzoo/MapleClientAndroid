@@ -1117,7 +1117,8 @@ void UICharInfo::refresh_pets() {
     if (is_self() && target_character_) {
         const Inventory &inventory =
             Stage::get().get_player().get_inventory();
-        int16_t slotmax = inventory.get_slotmax(InventoryType::Id::CASH);
+        int16_t slotmax =
+            static_cast<int16_t>(inventory.get_slotmax(InventoryType::Id::CASH));
 
         for (int16_t slot = 1; slot <= slotmax && count < 3; ++slot) {
             auto pet = inventory.get_pet(InventoryType::Id::CASH, slot);

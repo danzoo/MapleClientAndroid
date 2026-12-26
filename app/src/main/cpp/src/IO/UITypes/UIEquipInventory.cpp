@@ -538,7 +538,8 @@ void UIEquipInventory::draw_pet_portraits() const {
     size_t row = 0;
 
     for (int16_t slot = 1;
-         slot <= inventory_.get_slotmax(InventoryType::Id::CASH) && row < 3;
+         static_cast<uint64_t>(slot) <= inventory_.get_slotmax(InventoryType::Id::CASH)
+             && row < 3;
          ++slot) {
         auto pet = inventory_.get_pet(InventoryType::Id::CASH, slot);
         if (!pet) {

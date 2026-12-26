@@ -441,8 +441,8 @@ void PetNameChangeHandler::handle(InPacket &recv) const {
                 if (Stage::get().is_player(cid)) {
                     Inventory &inventory =
                         Stage::get().get_player().get_inventory();
-                    const int16_t slotmax =
-                        inventory.get_slotmax(InventoryType::Id::CASH);
+                    const int16_t slotmax = static_cast<int16_t>(
+                        inventory.get_slotmax(InventoryType::Id::CASH));
                     int64_t renamed_uid = 0;
 
                     for (int16_t slot = 1; slot <= slotmax; ++slot) {

@@ -159,7 +159,7 @@ bool ItemTooltip::set_item(int32_t iid) {
 
     if (item_id_ / 10000 == 500) {
         const Inventory &inventory = Stage::get().get_player().get_inventory();
-        const uint8_t slotmax = inventory.get_slotmax(InventoryType::Id::CASH);
+        const uint64_t slotmax = inventory.get_slotmax(InventoryType::Id::CASH);
 
         for (int16_t slot = 1; slot <= slotmax; ++slot) {
             if (inventory.get_item_id(InventoryType::Id::CASH, slot) != item_id_) {

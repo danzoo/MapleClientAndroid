@@ -15,6 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <unordered_map>
@@ -70,7 +71,7 @@ public:
     void set_meso(int64_t meso);
 
     // Set the number of slots for a given inventory.
-    void set_slotmax(InventoryType::Id type, uint8_t value);
+    void set_slotmax(InventoryType::Id type, uint64_t value);
 
     // Modify the inventory with info from a packet
     void modify(InventoryType::Id type,
@@ -132,7 +133,7 @@ public:
     int32_t get_bulletid() const;
 
     // Return the number of slots for the specified inventory.
-    uint8_t get_slotmax(InventoryType::Id type) const;
+    uint64_t get_slotmax(InventoryType::Id type) const;
 
     // Return a total stat.
     uint16_t get_stat(EquipStat::Id type) const;
@@ -205,7 +206,7 @@ private:
     int32_t running_uid_;
 
     EnumMap<EquipStat::Id, uint16_t> total_stats_;
-    EnumMap<InventoryType::Id, uint8_t> slot_maxima_;
+    EnumMap<InventoryType::Id, uint64_t> slot_maxima_;
     int64_t meso_;
     int16_t bullet_slot_;
     int16_t selected_bullet_slot_;
