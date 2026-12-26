@@ -48,11 +48,13 @@ public:
 private:
     bool has_trap_damage() const { return trap_damage_ > 0; }
 
+    // Current frame's world-space hitbox, or a straight box when the frame has no lt/rb.
+    Rectangle<int16_t> trap_box() const;
+
     Animation animation_;
     Point<int16_t> pos_;
     uint8_t z_;
     bool flip_;
     int16_t trap_damage_ = 0;
-    Rectangle<int16_t> trap_box_;
 };
 }  // namespace ms

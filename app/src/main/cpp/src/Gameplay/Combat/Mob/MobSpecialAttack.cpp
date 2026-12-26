@@ -112,6 +112,13 @@ MobSpecialAttack::MobSpecialAttack(int32_t mob_id, int32_t move_id) :
         }
     }
 
+    if (range["coneHalfHeight"] && range["coneTaper"]) {
+        cone_half_height_ =
+            static_cast<int16_t>(range["coneHalfHeight"].get_integer(0));
+        cone_taper_ = static_cast<int16_t>(range["coneTaper"].get_integer(0));
+        has_cone_ = cone_half_height_ > 0 && cone_taper_ > 0;
+    }
+
     img::node ball = src["ball"];
     if (ball.size() > 0) {
         ball_ = Animation(ball);

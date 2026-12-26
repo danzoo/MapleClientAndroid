@@ -128,6 +128,9 @@ constexpr double PICKUP_LIFT_SPEED = 625.0;
 // allowed to lag behind the packets (fifty updates).
 constexpr uint16_t DROP_SOUND_COOLDOWN_MS = 120;
 constexpr uint16_t PORTAL_COOLDOWN_MS = 384;
+// How long the hidden portal's ring takes to fade in when the player enters its bounds and to
+// fade out after walking away.
+constexpr uint16_t PORTAL_HIDDEN_FADE_MS = 300;
 constexpr uint16_t OTHERCHAR_BUFFER_MS = 400;
 
 // Pixels the 影分身 (Shadow Partner, 4111002) silhouette stands behind its caster, measured along

@@ -1087,13 +1087,14 @@ void UIQuestLog::refresh_detail() {
     const std::string summary = info["summary"];
     const std::string demand = info["demandSummary"];
     const std::string reward = info["rewardSummary"];
+    const bool show_details = status != 0;
 
     if (!summary.empty()) {
         add_heading(QuestDetailHeading::SUMMARY);
         add_summary_lines(summary);
     }
 
-    if (!demand.empty()) {
+    if (show_details && !demand.empty()) {
         add_heading(QuestDetailHeading::START);
         add_summary_lines(demand);
     } else {
@@ -1149,14 +1150,16 @@ void UIQuestLog::refresh_detail() {
                 }
             };
 
-            add_required_items(start["item"]);
-            add_required_items(check["1"]["item"]);
+            if (show_details) {
+                add_required_items(start["item"]);
+                add_required_items(check["1"]["item"]);
+            }
         }
     }
 
-    if (!reward.empty()) {
+    if (show_details && !reward.empty()) {
         add_reward_summary(reward);
-    } else {
+    } else if (show_details) {
         img::node act = img::wz::quest["Act.img"][key]["1"];
 
         if (act) {

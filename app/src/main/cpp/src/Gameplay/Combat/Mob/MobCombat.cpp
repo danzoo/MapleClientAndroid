@@ -134,12 +134,13 @@ void MobCombat::update() {
 
         const int32_t mob_oid = it->mob_oid;
         const int32_t attack_id = it->attack_id;
+        const ProjectilePlan plan = it->plan;
         it = pending_shots_.erase(it);
 
         auto mob = mobs_.get_mobs()->get<Mob>(mob_oid);
         if (mob && mob->get().is_alive() && !mob->get().is_frozen()
             && !mob->get().is_stunned()) {
-            show_attack_projectile(mob->get(), mob->get().get_move(attack_id), nullptr);
+            show_attack_projectile(mob->get().get_move(attack_id), nullptr, plan);
         }
     }
 
@@ -231,9 +232,45 @@ Rectangle<int16_t> MobCombat::player_hit_bounds() const {
              hurt.bottom() };
 }
 
-void MobCombat::show_attack_projectile(Mob &mob,
-                                       const MobSpecialAttack &attack,
-                                       const MobAttack *damage) {
+MobCombat::ProjectilePlan MobCombat::plan_attack_projectile(
+    const Mob &mob, const MobSpecialAttack &attack, bool aimed_at_player) const {
+    ProjectilePlan plan;
+    plan.start = mob.get_attack_start_point(attack, mob.is_flipped());
+    const Point<int16_t> range_end =
+        mob.get_attack_target_point(attack, mob.is_flipped());
+    if (!aimed_at_player) {
+        plan.target = range_end;
+        return plan;
+    }
+
+    const double reach = std::max(
+        1.0,
+        std::hypot(static_cast<double>(range_end.x() - plan.start.x()),
+                   static_cast<double>(range_end.y() - plan.start.y())));
+    const Point<int16_t> aim = player_target();
+    const double dx = static_cast<double>(aim.x() - plan.start.x());
+    const double dy = static_cast<double>(aim.y() - plan.start.y());
+    const double distance = std::hypot(dx, dy);
+    // The ball leaves the mouth along the attack's facing; a player behind the mob is missed
+    // instead of pulling the shot backwards through its body.
+    const bool in_front = mob.is_flipped() ? dx > 0.0 : dx < 0.0;
+    const double direction_x =
+        distance > 1.0 && in_front
+            ? dx / distance
+            : (mob.is_flipped() ? 1.0 : -1.0);
+    const double direction_y =
+        distance > 1.0 && in_front ? dy / distance : 0.0;
+    plan.target = Point<int16_t>(
+        static_cast<int16_t>(std::lround(
+            static_cast<double>(plan.start.x()) + direction_x * reach)),
+        static_cast<int16_t>(std::lround(
+            static_cast<double>(plan.start.y()) + direction_y * reach)));
+    return plan;
+}
+
+void MobCombat::show_attack_projectile(const MobSpecialAttack &attack,
+                                       const MobAttack *damage,
+                                       const ProjectilePlan &plan) {
     if (!attack.has_ball()) {
         return;
     }
@@ -245,50 +282,12 @@ void MobCombat::show_attack_projectile(Mob &mob,
         projectile.hit = attack.get_hit();
     }
 
-    if (attack.has_ball_start()) {
-        const Point<int16_t> offset = attack.get_ball_start();
-        projectile.start = mob.get_position();
-        projectile.start.shift_x(mob.is_flipped() ? -offset.x() : offset.x());
-        projectile.start.shift_y(offset.y());
-    } else {
-        projectile.start = mob.get_body_position();
-    }
-    const Point<int16_t> range_end = mob.get_attack_target_point(attack);
-    const double reach_x =
-        static_cast<double>(range_end.x() - projectile.start.x());
-    const double reach_y =
-        static_cast<double>(range_end.y() - projectile.start.y());
-    double reach = std::max(1.0, std::hypot(reach_x, reach_y));
-
+    projectile.start = plan.start;
+    projectile.target = plan.target;
     if (damage) {
-        // Aim once at where the player stands at launch. The shot keeps that direction to the
-        // edge of the attack range; it only hurts the player if it actually crosses them.
-        const Point<int16_t> aim = player_target();
-        const double dx = static_cast<double>(aim.x() - projectile.start.x());
-        const double dy = static_cast<double>(aim.y() - projectile.start.y());
-        const double distance = std::hypot(dx, dy);
-        // The ball leaves the mouth along the attack's facing; a player who moved behind the mob
-        // during the charge is missed instead of pulling the shot backwards through its body.
-        const bool in_front = mob.is_flipped() ? dx > 0.0 : dx < 0.0;
-        const double direction_x =
-            distance > 1.0 && in_front
-                ? dx / distance
-                : (mob.is_flipped() ? 1.0 : -1.0);
-        const double direction_y =
-            distance > 1.0 && in_front ? dy / distance : 0.0;
-
-        projectile.target = Point<int16_t>(
-            static_cast<int16_t>(std::lround(
-                static_cast<double>(projectile.start.x())
-                + direction_x * reach)),
-            static_cast<int16_t>(std::lround(
-                static_cast<double>(projectile.start.y())
-                + direction_y * reach)));
         projectile.damages_player = true;
         projectile.damage = *damage;
         projectile.char_dam_sound = attack.get_char_dam_sound();
-    } else {
-        projectile.target = range_end;
     }
 
     const double shot_dx =
@@ -346,13 +345,15 @@ void MobCombat::apply_move(const MobSpecialAttack &move, Mob &mob) {
     }
 
     // Remote replays only see the attack packet, which arrives as the animation starts. The ball
-    // leaves at the WZ attackAfter release frame; until then there is no projectile on the map.
+    // leaves at the WZ attackAfter release frame; the path is fixed here, when the action starts.
+    const ProjectilePlan plan = plan_attack_projectile(mob, move, false);
     const int32_t delay_ms = std::max(0, move.get_attack_after());
     if (delay_ms <= 0) {
-        show_attack_projectile(mob, move, nullptr);
+        show_attack_projectile(move, nullptr, plan);
         return;
     }
-    pending_shots_.push_back({ mob.get_oid(), move.get_id(), delay_ms });
+    pending_shots_.push_back(
+        { mob.get_oid(), move.get_id(), delay_ms, plan });
 }
 
 void MobCombat::use_some_attack(int oid) {

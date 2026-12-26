@@ -64,6 +64,14 @@ public:
 
     int32_t get_circle_radius() const { return circle_radius_; }
 
+    // Circle ranges open into a forward cone from the mob's feet; geometry comes from the
+    // range node's `coneHalfHeight` / `coneTaper` keys.
+    bool has_cone() const { return has_cone_; }
+
+    int16_t get_cone_half_height() const { return cone_half_height_; }
+
+    int16_t get_cone_taper() const { return cone_taper_; }
+
     // Type 3/4 attacks tile range/lt..rb horizontally areaCount times from index start.
     bool has_area() const { return has_area_; }
 
@@ -122,6 +130,9 @@ private:
     bool is_circle_ = false;
     Point<int16_t> circle_center_;
     int32_t circle_radius_ = 0;
+    bool has_cone_ = false;
+    int16_t cone_half_height_ = 0;
+    int16_t cone_taper_ = 0;
     bool has_area_ = false;
     int32_t area_start_ = 0;
     int32_t area_count_ = 0;

@@ -94,5 +94,7 @@ private:
     Point<int16_t> position_;
     WarpInfo warp_info_;
     bool touched_;
+    // Current ring opacity of a hidden portal, ramped between 0 and 1 by the proximity state.
+    float fade_;
 };
 }  // namespace ms

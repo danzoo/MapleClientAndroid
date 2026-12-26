@@ -205,7 +205,7 @@ public:
 
     const MobSkill &get_move(int32_t move_id, uint8_t level);
 
-    const MobSpecialAttack &get_move(int32_t move_id);
+    const MobSpecialAttack &get_move(int32_t move_id) const;
 
     void update_movement(int16_t type,
                          int8_t nibbles,
@@ -326,7 +326,12 @@ public:
 
     // World-space point at the far end of a special attack's hit range on the side the mob
     // faces, used as the impact point for attacks with no player target on this client.
-    Point<int16_t> get_attack_target_point(const MobSpecialAttack &attack) const;
+    Point<int16_t> get_attack_target_point(const MobSpecialAttack &attack,
+                                           bool flipped) const;
+
+    // World-space mouth anchor of a projectile attack in the given facing.
+    Point<int16_t> get_attack_start_point(const MobSpecialAttack &attack,
+                                          bool flipped) const;
 
     // Play the starting sound/warning of an attack and queue its effect for effectAfter.
     void play_attack_use(const MobSpecialAttack &attack);
@@ -427,6 +432,9 @@ private:
                                        bool mirrored) const;
 
     // Circle ranges, tiled type 3/4 rows and ordinary rectangles all resolve through here.
+    AttackHitbox get_attack_hitbox(const MobSpecialAttack &attack,
+                                   bool mirrored) const;
+
     bool attack_overlaps(const MobSpecialAttack &attack,
                          const Rectangle<int16_t> &target,
                          bool mirrored) const;
@@ -447,7 +455,7 @@ private:
 
     std::map<Stance, Animation> animations_;
     std::unordered_map<int64_t, MobSkill> skills_;
-    std::unordered_map<int32_t, MobSpecialAttack> attacks_;
+    mutable std::unordered_map<int32_t, MobSpecialAttack> attacks_;
     std::unordered_map<int64_t, Animation> skill_stands_;
     std::unordered_map<int64_t, int32_t> skill_actions_;
     std::unordered_map<int32_t, Animation> attack_stands_;
@@ -463,6 +471,9 @@ private:
     int32_t active_level_ = 0;
     int32_t active_damage_ = 0;
     bool active_magic_ = false;
+    bool active_has_shot_ = false;
+    Point<int16_t> active_shot_start_ {};
+    Point<int16_t> active_shot_target_ {};
     int16_t active_recovery_ms_ = 0;
     std::vector<PendingUseEffect> pending_use_effects_;
     int32_t max_mp_ = 0;

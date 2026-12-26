@@ -409,9 +409,10 @@ void Stage::update() {
             fn_take_damage(result, TakeDamagePacket::From::TOUCH);
         }
     } else {
-        // Terrain traps (thorns, spikes) carry their damage and hitbox in trap.img. Test the same
-        // swept body the mob touch uses so a fast fall cannot tunnel through a thin row. Mob touch
-        // wins the tick; the 2s i-frames show_damage sets then gate the trap to once per window.
+        // Terrain traps (thorns, spikes, steam columns) carry their damage and per-frame hitbox in
+        // trap.img. Test the same swept body the mob touch uses so a fast fall cannot tunnel through
+        // a thin row. Mob touch wins the tick; the 2s i-frames show_damage sets then gate the trap
+        // to once per window.
         if (int16_t trap_damage = tiles_objs_.trap_damage_at(player_rect)) {
             MobAttack attack(trap_damage, player_.get_position(), 0, 0, true);
             MobAttackResult result = player_.damage(attack);

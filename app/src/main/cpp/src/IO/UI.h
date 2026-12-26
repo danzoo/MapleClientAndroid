@@ -201,6 +201,10 @@ namespace ms {
         bool quitted_;
         bool caps_lock_enabled_;
 
+        // The world's channel count outlives the login screens, since a channel change rebuilds
+        // the game interface after UIWorldSelect is already gone.
+        uint8_t channel_count_ = 20;
+
         std::function<void()> fn_toggle_full_screen_;
         std::function<void()> fn_set_clipboard_;
         std::function<std::string()> fn_get_clipboard_;

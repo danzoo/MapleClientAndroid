@@ -2494,18 +2494,78 @@ void Mob::draw_debug_hitbox(double viewx, double viewy) const {
         return;
     }
 
-    // Reuse exactly the current WZ lt/rb + physical position used by is_in_range.
-    const auto bounds = get_hit_bounds();
-    const std::array<Point<double>, 4> corners {
-        Point<double>(bounds.left() + viewx, bounds.top() + viewy),
-        Point<double>(bounds.right() + viewx, bounds.top() + viewy),
-        Point<double>(bounds.right() + viewx, bounds.bottom() + viewy),
-        Point<double>(bounds.left() + viewx, bounds.bottom() + viewy)
+    const auto draw_outline = [viewx, viewy](const Rectangle<int16_t> &bounds,
+                                             const Color &color) {
+        const std::array<Point<double>, 4> corners {
+            Point<double>(bounds.left() + viewx, bounds.top() + viewy),
+            Point<double>(bounds.right() + viewx, bounds.top() + viewy),
+            Point<double>(bounds.right() + viewx, bounds.bottom() + viewy),
+            Point<double>(bounds.left() + viewx, bounds.bottom() + viewy)
+        };
+        for (size_t i = 0; i < corners.size(); ++i) {
+            GraphicsGL::get().draw_debug_line(
+                corners[i], corners[(i + 1) % corners.size()], color);
+        }
     };
-    const Color hit_color(0.15f, 1.0f, 0.25f, 0.9f);
-    for (size_t i = 0; i < corners.size(); ++i) {
-        GraphicsGL::get().draw_debug_line(
-            corners[i], corners[(i + 1) % corners.size()], hit_color);
+
+    // Reuse exactly the current WZ lt/rb + physical position used by is_in_range.
+    draw_outline(get_hit_bounds(), Color(0.15f, 1.0f, 0.25f, 0.9f));
+
+    // Active attacks pick their facing toward the local player, so draw the trigger range
+    // with that same facing; a ball attack's magenta line is the actual aim line.
+    const Player &player = Stage::get().get_player();
+    const Rectangle<int16_t> player_bounds = player.get_hurt_bounds();
+    const bool flipped = player.get_position().x() > phobj_.crnt_x();
+    const bool mirrored = flipped && !no_flip_;
+    const Color range_color(1.0f, 0.55f, 0.1f, 0.9f);
+    const Color shot_color(0.95f, 0.35f, 1.0f, 0.95f);
+    for (const auto &entry : attack_stands_) {
+        const MobSpecialAttack &attack = get_move(entry.first);
+        if (!attack.has_range()) {
+            continue;
+        }
+        if (attack.is_circle()) {
+            get_attack_hitbox(attack, flipped).for_each_outline_edge(
+                [viewx, viewy, &range_color](Point<int32_t> from,
+                                             Point<int32_t> to) {
+                    GraphicsGL::get().draw_debug_line(
+                        Point<double>(from.x() + viewx, from.y() + viewy),
+                        Point<double>(to.x() + viewx, to.y() + viewy),
+                        range_color);
+                });
+        } else if (attack.has_area()) {
+            const Rectangle<int16_t> &local = attack.get_range();
+            const int32_t width = local.right() - local.left();
+            for (int32_t i = attack.get_area_start();
+                 width > 0 && i < attack.get_area_start() + attack.get_area_count();
+                 i++) {
+                const Rectangle<int16_t> tile(
+                    static_cast<int16_t>(local.left() + i * width),
+                    static_cast<int16_t>(local.left() + (i + 1) * width),
+                    local.top(),
+                    local.bottom());
+                draw_outline(get_world_range(tile, mirrored), range_color);
+            }
+        } else {
+            draw_outline(get_world_range(attack.get_range(), mirrored),
+                         range_color);
+        }
+        if (attack.has_ball()) {
+            const Point<int16_t> start = get_attack_start_point(attack, flipped);
+            Point<int16_t> target = get_attack_target_point(attack, flipped);
+            if (attack_overlaps(attack, player_bounds, flipped)) {
+                target = {
+                    static_cast<int16_t>(
+                        (player_bounds.left() + player_bounds.right()) / 2),
+                    static_cast<int16_t>(
+                        (player_bounds.top() + player_bounds.bottom()) / 2)
+                };
+            }
+            GraphicsGL::get().draw_debug_line(
+                Point<double>(start.x() + viewx, start.y() + viewy),
+                Point<double>(target.x() + viewx, target.y() + viewy),
+                shot_color);
+        }
     }
 }
 #endif
@@ -2568,7 +2628,7 @@ const MobSkill &Mob::get_move(int32_t move_id, uint8_t level) {
     return iter->second;
 }
 
-const MobSpecialAttack &Mob::get_move(int32_t move_id) {
+const MobSpecialAttack &Mob::get_move(int32_t move_id) const {
     auto iter = attacks_.find(move_id);
 
     if (iter == attacks_.end()) {
@@ -2602,9 +2662,10 @@ Rectangle<int16_t> Mob::get_world_range(const Rectangle<int16_t> &local,
                               static_cast<int16_t>(pos.y() + bottom));
 }
 
-Point<int16_t> Mob::get_attack_target_point(const MobSpecialAttack &attack) const {
+Point<int16_t> Mob::get_attack_target_point(const MobSpecialAttack &attack,
+                                            bool flipped) const {
     const Point<int16_t> pos = get_position();
-    const bool mirrored = is_mirrored();
+    const bool mirrored = flipped && !no_flip_;
     if (attack.is_circle()) {
         const Point<int16_t> local = attack.get_circle_center();
         const int32_t cx = pos.x() + (mirrored ? -local.x() : local.x());
@@ -2623,23 +2684,53 @@ Point<int16_t> Mob::get_attack_target_point(const MobSpecialAttack &attack) cons
     return { static_cast<int16_t>(x), static_cast<int16_t>(y) };
 }
 
+Point<int16_t> Mob::get_attack_start_point(const MobSpecialAttack &attack,
+                                           bool flipped) const {
+    if (attack.has_ball_start()) {
+        const Point<int16_t> offset = attack.get_ball_start();
+        Point<int16_t> start = get_position();
+        start.shift_x(flipped ? -offset.x() : offset.x());
+        start.shift_y(offset.y());
+        return start;
+    }
+    return get_body_position();
+}
+
+AttackHitbox Mob::get_attack_hitbox(const MobSpecialAttack &attack,
+                                    bool mirrored) const {
+    const Point<int16_t> pos = get_position();
+    const bool flip = mirrored && !no_flip_;
+    if (attack.is_circle()) {
+        if (!attack.has_cone()) {
+            return AttackHitbox(get_world_range(attack.get_range(), mirrored));
+        }
+        const Point<int16_t> local = attack.get_circle_center();
+        const int32_t reach =
+            std::max<int32_t>(0, attack.get_circle_radius() - local.x());
+        const int32_t far_x = flip ? pos.x() + reach : pos.x() - reach;
+        const int16_t half_height = attack.get_cone_half_height();
+        const int16_t top = static_cast<int16_t>(pos.y() - half_height);
+        const int16_t bottom = static_cast<int16_t>(pos.y() + half_height);
+        const Rectangle<int16_t> range(
+            static_cast<int16_t>(std::min<int32_t>(pos.x(), far_x)),
+            static_cast<int16_t>(std::max<int32_t>(pos.x(), far_x)),
+            top,
+            bottom);
+        return AttackHitbox::cone_with_rectangular_tail(
+            range, pos, !flip, attack.get_cone_taper());
+    }
+
+    const Rectangle<int16_t> local = attack.has_range()
+        ? attack.get_range()
+        : Rectangle<int16_t>(-120, 120, -120, 20);
+    return AttackHitbox(get_world_range(local, mirrored));
+}
+
 bool Mob::attack_overlaps(const MobSpecialAttack &attack,
                           const Rectangle<int16_t> &target,
                           bool mirrored) const {
     if (attack.is_circle()) {
-        const Point<int16_t> pos = get_position();
-        const Point<int16_t> local = attack.get_circle_center();
-        const bool flip = mirrored && !no_flip_;
-        const int32_t cx = pos.x() + (flip ? -local.x() : local.x());
-        const int32_t cy = pos.y() + local.y();
-        const int32_t r = attack.get_circle_radius();
-        const int32_t nx =
-            std::clamp<int32_t>(cx, target.left(), target.right());
-        const int32_t ny =
-            std::clamp<int32_t>(cy, target.top(), target.bottom());
-        const int64_t dx = static_cast<int64_t>(cx - nx);
-        const int64_t dy = static_cast<int64_t>(cy - ny);
-        return dx * dx + dy * dy <= static_cast<int64_t>(r) * r;
+        return get_attack_hitbox(attack, mirrored).overlaps(target);
     }
 
     if (attack.has_area()) {
@@ -2665,10 +2756,7 @@ bool Mob::attack_overlaps(const MobSpecialAttack &attack,
         return false;
     }
 
-    const Rectangle<int16_t> local = attack.has_range()
-        ? attack.get_range()
-        : Rectangle<int16_t>(-120, 120, -120, 20);
-    return get_world_range(local, mirrored).overlaps(target);
+    return get_attack_hitbox(attack, mirrored).overlaps(target);
 }
 
 void Mob::play_attack_use(const MobSpecialAttack &attack) {
@@ -2948,6 +3036,16 @@ bool Mob::start_active_attack(int32_t attack_id, const MobSpecialAttack &attack)
         return false;
     }
 
+    active_has_shot_ = false;
+    if (attack.has_ball()) {
+        const MobCombat::ProjectilePlan plan =
+            Stage::get().get_mob_combat().plan_attack_projectile(
+                *this, attack, true);
+        active_shot_start_ = plan.start;
+        active_shot_target_ = plan.target;
+        active_has_shot_ = true;
+    }
+
     animations_[Stance::SKILL] = stand->second;
     animations_[Stance::SKILL].reset();
     set_stance(Stance::SKILL);
@@ -3045,10 +3143,16 @@ void Mob::apply_active_attack_impact() {
 
     const MobSpecialAttack &special = get_move(active_id_);
     if (special.has_ball()) {
-        // The ball leaves at the release frame and hits on contact in MobCombat; a player who
-        // stepped out of the range during the charge is simply missed, not skipped firing.
+        // The ball leaves at the release frame along the path fixed when the action started;
+        // a player who moved out of it during the charge is simply missed.
         const MobAttack attack = build_active_attack();
-        Stage::get().get_mob_combat().show_attack_projectile(*this, special, &attack);
+        MobCombat::ProjectilePlan plan { active_shot_start_, active_shot_target_ };
+        if (!active_has_shot_) {
+            plan = Stage::get().get_mob_combat().plan_attack_projectile(
+                *this, special, true);
+        }
+        Stage::get().get_mob_combat().show_attack_projectile(
+            special, &attack, plan);
         return;
     }
 
@@ -3084,6 +3188,9 @@ void Mob::finish_active_action() {
     active_level_ = 0;
     active_damage_ = 0;
     active_magic_ = false;
+    active_has_shot_ = false;
+    active_shot_start_ = {};
+    active_shot_target_ = {};
 
     if (stance_ == Stance::SKILL) {
         set_stance(Stance::STAND);

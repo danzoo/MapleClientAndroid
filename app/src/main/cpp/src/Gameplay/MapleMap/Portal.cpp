@@ -15,7 +15,10 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "Portal.h"
 
+#include <algorithm>
 #include <utility>
+
+#include "../../Constants.h"
 
 namespace ms {
 Portal::Portal(const Animation *a,
@@ -31,16 +34,32 @@ Portal::Portal(const Animation *a,
     name_(nm),
     position_(p),
     warp_info_(tid, intramap, std::move(tnm), nm, scripted),
-    touched_(false) {}
+    touched_(false),
+    fade_(0.0f) {}
 
 Portal::Portal() : Portal(nullptr, SPAWN, "", false, Point<int16_t>(), 0, "") {}
 
 void Portal::update(Point<int16_t> playerpos) {
     touched_ = bounds().contains(playerpos);
+
+    constexpr float STEP =
+        static_cast<float>(Constants::TIMESTEP) /
+        static_cast<float>(Constants::PORTAL_HIDDEN_FADE_MS);
+
+    fade_ = std::clamp(touched_ ? fade_ + STEP : fade_ - STEP, 0.0f, 1.0f);
 }
 
 void Portal::draw(Point<int16_t> viewpos, float inter) const {
-    if (!animation_ || (type_ == HIDDEN && !touched_)) {
+    if (!animation_) {
+        return;
+    }
+
+    if (type_ == HIDDEN) {
+        if (fade_ <= 0.0f) {
+            return;
+        }
+
+        animation_->draw(DrawArgument(position_ + viewpos, fade_), inter);
         return;
     }
 

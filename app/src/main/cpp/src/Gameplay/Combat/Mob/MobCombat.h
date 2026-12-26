@@ -43,14 +43,24 @@ public:
     // Clear field-local effects on map changes.
     void clear();
 
+    struct ProjectilePlan {
+        Point<int16_t> start;
+        Point<int16_t> target;
+    };
+
+    // Fix a ball attack's launch point and target at the moment the attack action starts.
+    // `aimed_at_player` is the controller's aimed shot; remote replays fire to the range edge.
+    ProjectilePlan plan_attack_projectile(const Mob &mob,
+                                          const MobSpecialAttack &attack,
+                                          bool aimed_at_player) const;
+
     // Launch the projectile of an attack whose WZ info carries a `ball` sprite. Called on the
-    // attack's release frame; the straight trajectory is fixed at launch and flight duration
-    // comes from the distance and the WZ bulletSpeed. When `damage` is non-null the shot belongs
-    // to the mob controller: it aims at the player's launch position and only deals damage on
-    // contact. Remote replays aim along the mob's facing at the far edge of the attack range.
-    void show_attack_projectile(Mob &mob,
-                                const MobSpecialAttack &attack,
-                                const MobAttack *damage);
+    // attack's release frame with the plan fixed when the action started; flight duration comes
+    // from the planned distance and the WZ bulletSpeed. When `damage` is non-null the shot
+    // belongs to the mob controller and only deals damage on contact.
+    void show_attack_projectile(const MobSpecialAttack &attack,
+                                const MobAttack *damage,
+                                const ProjectilePlan &plan);
 
     // Make the mob use a special move
     void use_move(int oid, int move_id, int skill_id, uint8_t level);
@@ -88,6 +98,7 @@ private:
         int32_t mob_oid = 0;
         int32_t attack_id = 0;
         int32_t delay_ms = 0;
+        ProjectilePlan plan;
     };
 
     Point<int16_t> player_target() const;

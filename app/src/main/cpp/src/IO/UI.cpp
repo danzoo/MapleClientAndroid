@@ -159,14 +159,16 @@ namespace ms {
             case State::GAME:
                 VirtualGamepad::get().select_character(
                         Stage::get().get_player().get_cid());
-                state_ = std::make_unique<UIStateGame>(
-                        UI::get().get_element<UIWorldSelect>()
-                        ? UI::get()
-                                .get_element<UIWorldSelect>()
-                                ->get()
-                                .get_channel_count(
-                                        Stage::get().get_player().get_world_id())
-                        : 20);
+                if (auto worldselect = UI::get().get_element<UIWorldSelect>()) {
+                    uint8_t count =
+                        worldselect->get().get_channel_count(
+                                Stage::get().get_player().get_world_id());
+
+                    if (count > 0) {
+                        channel_count_ = count;
+                    }
+                }
+                state_ = std::make_unique<UIStateGame>(channel_count_);
                 break;
         }
     }

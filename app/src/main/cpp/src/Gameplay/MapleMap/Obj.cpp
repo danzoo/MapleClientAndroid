@@ -32,20 +32,27 @@ Obj::Obj(const img::node &src) {
     flip_ = src["f"].get_bool();
     z_ = src["z"];
 
-    // Only the static traps (thorns/spikes, ice fixtures) carry a frame-0 lt/rb hitbox; the animated
-    // ice/laser sets define none, so leave those inert rather than build a zero-area box at the anchor.
-    if (src["oS"].get_string() == "trap" && node["0"]["lt"] && node["0"]["rb"]) {
+    // Trap hitboxes are per frame: a frame carries lt/rb only while it should hurt, so
+    // intermittent traps (steam columns, falling rocks, ice spikes) are inert on their
+    // idle/fade frames. Frames that define no box, such as the ice/laser sets, stay inert.
+    if (src["oS"].get_string() == "trap") {
         trap_damage_ = node["damage"];
-        Point<int16_t> lt = node["0"]["lt"];
-        Point<int16_t> rb = node["0"]["rb"];
-        int16_t left = flip_ ? pos_.x() - rb.x() : pos_.x() + lt.x();
-        int16_t right = flip_ ? pos_.x() - lt.x() : pos_.x() + rb.x();
-        trap_box_ = Rectangle<int16_t>(left, right, pos_.y() + lt.y(), pos_.y() + rb.y());
     }
 }
 
+Rectangle<int16_t> Obj::trap_box() const {
+    const Rectangle<int16_t> bounds = animation_.get_bounds();
+    if (!has_trap_damage() || bounds.straight()) {
+        return {};
+    }
+    int16_t left = flip_ ? pos_.x() - bounds.right() : pos_.x() + bounds.left();
+    int16_t right = flip_ ? pos_.x() - bounds.left() : pos_.x() + bounds.right();
+    return Rectangle<int16_t>(left, right, pos_.y() + bounds.top(), pos_.y() + bounds.bottom());
+}
+
 int16_t Obj::trap_damage_at(const Rectangle<int16_t> &body) const {
-    if (has_trap_damage() && trap_box_.overlaps(body)) {
+    const Rectangle<int16_t> box = trap_box();
+    if (!box.straight() && box.overlaps(body)) {
         return trap_damage_;
     }
     return 0;
@@ -53,15 +60,16 @@ int16_t Obj::trap_damage_at(const Rectangle<int16_t> &body) const {
 
 #ifdef MS_DEBUG_HITBOXES
 void Obj::draw_debug_trap_hitbox(Point<int16_t> viewpos) const {
-    if (!has_trap_damage()) {
+    const Rectangle<int16_t> box = trap_box();
+    if (box.straight()) {
         return;
     }
 
     // The collision box is already in world coordinates, with the object's flip applied.
-    const double left = trap_box_.left() + viewpos.x();
-    const double right = trap_box_.right() + viewpos.x();
-    const double top = trap_box_.top() + viewpos.y();
-    const double bottom = trap_box_.bottom() + viewpos.y();
+    const double left = box.left() + viewpos.x();
+    const double right = box.right() + viewpos.x();
+    const double top = box.top() + viewpos.y();
+    const double bottom = box.bottom() + viewpos.y();
     const std::array<Point<double>, 4> corners {
         Point<double>(left, top),
         Point<double>(right, top),
