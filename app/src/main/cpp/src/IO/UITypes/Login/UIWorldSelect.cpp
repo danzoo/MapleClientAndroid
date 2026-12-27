@@ -18,6 +18,7 @@
 #include <imgwz/wz.hpp>
 
 #include "../../Audio/Audio.h"
+#include "../../Constants.h"
 #include "../../Net/Packets/LoginPackets.h"
 #include "../../Util/Randomizer.h"
 #include "../Components/MapleButton.h"
@@ -39,6 +40,7 @@ auto fn_server_status_req = [](auto&&... args) {
 // The one entry of BtWorld/release/index the world buttons are built out of. Every world this client
 // talks to lives in it, so there is nothing left to choose between regions.
 constexpr uint8_t REGION_ID = 5;
+constexpr uint16_t BUTTON_PRESS_MS = 120;
 }  // namespace
 
 UIWorldSelect::UIWorldSelect() :
@@ -194,6 +196,20 @@ void UIWorldSelect::draw(float alpha) const {
 
     if (draw_chatballoon_) {
         chatballoon_.draw(position_ + Point<int16_t>(500, 80));
+    }
+}
+
+void UIWorldSelect::update() {
+    UIElement::update();
+
+    if (press_ms_ > 0) {
+        if (press_ms_ <= Constants::TIMESTEP) {
+            press_ms_ = 0;
+            buttons_[Buttons::BT_ENTER_WORLD]->set_state(Button::State::NORMAL);
+            enter_world();
+        } else {
+            press_ms_ -= Constants::TIMESTEP;
+        }
     }
 }
 
@@ -447,6 +463,9 @@ void UIWorldSelect::remove_selected() {
 
     Sound(Sound::Name::SCROLL_UP).play();
 
+    press_ms_ = 0;
+    buttons_[Buttons::BT_ENTER_WORLD]->set_state(Button::State::NORMAL);
+
     world_selected_ = false;
 
     clear_selected_world();
@@ -489,9 +508,20 @@ uint16_t UIWorldSelect::get_worldbyid(uint16_t worldid) {
 
 Button::State UIWorldSelect::button_pressed(uint16_t id) {
     if (id == Buttons::BT_ENTER_WORLD) {
-        enter_world();
+        if (press_ms_ > 0) {
+            return Button::State::PRESSED;
+        }
 
-        return Button::State::NORMAL;
+        press_ms_ = BUTTON_PRESS_MS;
+        buttons_[Buttons::BT_ENTER_WORLD]->set_state(Button::State::PRESSED);
+
+        return Button::State::PRESSED;
+    }
+
+    // Another tap answers the pending go-to-channel press instead of leaving with it.
+    if (press_ms_ > 0) {
+        press_ms_ = 0;
+        buttons_[Buttons::BT_ENTER_WORLD]->set_state(Button::State::NORMAL);
     }
 
     if (id == Buttons::BT_QUIT_GAME) {

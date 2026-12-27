@@ -49,21 +49,36 @@ const EnumMap<Expression::Id, std::string> Expression::names_ = {
 };
 
 Face::Face(int32_t faceid) {
+    const int32_t color = (faceid / 100) % 10;
     std::string strid = "000" + std::to_string(faceid);
     img::node facenode = img::wz::character["Face"][strid + ".img"];
+
+    if (!facenode) {
+        const int32_t style = faceid - color * 100;
+        facenode = img::wz::character["Face"]
+                               ["000" + std::to_string(style) + ".img"];
+    }
+
+    Texture::ColorLut tint;
+    if (facenode) {
+        img::node encoded = facenode["_palette"][color];
+        tint = Texture::decode_color_lut(encoded.get_string());
+    }
+    Texture::TintCache tinted;
 
     for (auto iter : Expression::names_) {
         Expression::Id exp = iter.first;
 
         if (exp == Expression::Id::DEFAULT) {
-            expressions_[Expression::Id::DEFAULT].emplace(0,
-                                                          facenode["default"]);
+            expressions_[Expression::Id::DEFAULT].emplace(
+                0, Frame(facenode["default"], tint, tinted));
         } else {
             const std::string &expname = iter.second;
             img::node expnode = facenode[expname];
 
             for (int frame = 0; img::node framenode = expnode[frame]; ++frame) {
-                expressions_[exp].emplace(frame, framenode);
+                expressions_[exp].emplace(frame,
+                                          Frame(framenode, tint, tinted));
             }
         }
     }

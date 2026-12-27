@@ -84,9 +84,17 @@ private:
 
     std::string get_infolabel(size_t index, StatsEntry character_stats) const;
 
-    void request_pic();
+    void request_pic(int32_t id);
 
-    void check_pic(const std::string &entered_pic) const;
+    void check_pic(const std::string &entered_pic, int32_t id) const;
+
+    void enter_character(int32_t id);
+
+    void activate_button(uint16_t buttonid);
+
+    void restore_button_states();
+
+    void cancel_pending_press();
 
     static constexpr uint8_t PAGESIZE_ = 8;
     // Sits in selected_character_ when no slot is chosen, which is where deleting the chosen
@@ -148,6 +156,12 @@ private:
     // squared up only when it is drawn.
     double charslot_y_;
     bool show_timestamp_;
+    static constexpr uint16_t NO_PENDING_BUTTON_ = 0xFFFF;
+    // Button wearing its pressed art while waiting out the press hold. Touch fires a button on
+    // the press edge, so without this held frame the click has no visible answer.
+    uint16_t pending_button_ = NO_PENDING_BUTTON_;
+    uint16_t press_ms_ = 0;
+    int32_t pending_char_id_ = 0;
 
     enum InfoLabel : uint8_t { JOB, STR, DEX, INT, LUK, NUM_LABELS };
 

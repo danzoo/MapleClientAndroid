@@ -55,6 +55,12 @@ protected:
 private:
     void randomize_look();
 
+    Button::State run_button_action(uint16_t buttonid);
+
+    void restore_button_states();
+
+    void cancel_pending_press();
+
     // Taking a style also takes its palette: the colours one style has art for are not the colours
     // the next has, and the chip buttons are numbered after the colour offset in the art's id.
     void set_hair(size_t hair_index);
@@ -170,6 +176,11 @@ private:
     bool charset_;
     bool named_;
     bool female_;
+    static constexpr uint16_t NO_PENDING_BUTTON_ = 0xFFFF;
+    // Button wearing its pressed art while waiting out the press hold. Touch fires a button on
+    // the press edge, so without this held frame the click has no visible answer.
+    uint16_t pending_button_ = NO_PENDING_BUTTON_;
+    uint16_t press_ms_ = 0;
     size_t skin_;
     uint8_t ear_ = 0;
     size_t face_;

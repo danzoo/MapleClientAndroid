@@ -15,6 +15,11 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
 #include <imgwz/bitmap.hpp>
 
 #include "DrawArgument.h"
@@ -23,7 +28,14 @@ namespace ms {
 // Represents a single image loaded from a of game data
 class Texture {
 public:
+    // Indexed by the class id stored in the master texture; lut[0] is the transparent class.
+    using ColorLut = std::vector<std::uint32_t>;
+    using TintCache = std::unordered_map<std::size_t, img::bitmap>;
+
+    static ColorLut decode_color_lut(const std::string &raw);
+
     Texture(img::node source);
+    Texture(img::node source, const ColorLut &lut, TintCache &cache);
 
     Texture();
 
@@ -50,6 +62,8 @@ public:
 
 private:
     static img::node find_child(const img::node &source, const std::string &link);
+
+    void init(img::node src, const ColorLut *lut, TintCache *cache);
 
     img::bitmap bitmap_;
     Point<int16_t> origin_;

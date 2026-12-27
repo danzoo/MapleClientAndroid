@@ -93,6 +93,21 @@ private:
                 delay = DEFAULT_EXPRESSION_DELAY;
             }
         }
+
+        Frame(const img::node &src,
+              const Texture::ColorLut &lut,
+              Texture::TintCache &cache) {
+            texture = Texture(src["face"], lut, cache);
+
+            Point<int16_t> shift = src["face"]["map"]["brow"];
+            texture.shift(-shift);
+
+            delay = src["delay"];
+
+            if (delay == 0) {
+                delay = DEFAULT_EXPRESSION_DELAY;
+            }
+        }
     };
 
     std::array<std::unordered_map<uint8_t, Frame>, Expression::Id::LENGTH>

@@ -172,23 +172,43 @@ bitmap::bitmap(void const* d, std::uint16_t w, std::uint16_t h)
 {
 }
 
+bitmap::bitmap(std::shared_ptr<std::vector<std::uint8_t>> pixels,
+               std::uint16_t w, std::uint16_t h)
+    : m_pixels(std::move(pixels)), m_width(w), m_height(h)
+{
+    // Canvas ids are raw pointers; the top bit keeps owned buffers apart from them.
+    m_id = (std::size_t(1) << (sizeof(std::size_t) * 8 - 1))
+           | reinterpret_cast<std::size_t>(m_pixels.get());
+}
+
+namespace
+{
+void const* identity(void const* data, std::shared_ptr<std::vector<std::uint8_t>> const& pixels)
+{
+    return pixels ? static_cast<void const*>(pixels.get()) : data;
+}
+} // namespace
+
 bool bitmap::operator<(bitmap const& o) const
 {
-    return m_data < o.m_data;
+    return identity(m_data, m_pixels) < identity(o.m_data, o.m_pixels);
 }
 
 bool bitmap::operator==(bitmap const& o) const
 {
-    return m_data == o.m_data;
+    return identity(m_data, m_pixels) == identity(o.m_data, o.m_pixels);
 }
 
 bitmap::operator bool() const
 {
-    return m_data != nullptr;
+    return m_data != nullptr || m_pixels != nullptr;
 }
 
 void const* bitmap::data() const
 {
+    if (m_pixels) {
+        return m_pixels->data();
+    }
     if (!m_data) {
         return nullptr;
     }
@@ -210,6 +230,14 @@ void const* bitmap::data() const
 
 std::size_t bitmap::decode_into(void *dst, std::size_t dst_size) const
 {
+    if (m_pixels) {
+        auto const total = static_cast<std::size_t>(length());
+        if (!dst || dst_size < total || m_pixels->size() < total) {
+            return 0;
+        }
+        std::memcpy(dst, m_pixels->data(), total);
+        return total;
+    }
     if (!m_data || !dst) {
         return 0;
     }
@@ -234,11 +262,17 @@ std::uint32_t bitmap::length() const
 
 std::uint32_t bitmap::compressed_length() const
 {
+    if (m_pixels) {
+        return 0;
+    }
     return m_data ? static_cast<canvas_data const*>(m_data)->csize : 0;
 }
 
 std::size_t bitmap::id() const
 {
+    if (m_pixels) {
+        return m_id;
+    }
     return reinterpret_cast<std::size_t>(m_data);
 }
 } // namespace img

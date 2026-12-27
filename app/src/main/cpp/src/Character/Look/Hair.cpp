@@ -19,11 +19,27 @@
 #include <iostream>
 #include <imgwz/wz.hpp>
 #include <string>
+#include <tuple>
+#include <unordered_map>
 
 namespace ms {
 Hair::Hair(int32_t hairid, const BodyDrawInfo &drawinfo) {
+    const int32_t color = hairid % 10;
     img::node hairnode =
         img::wz::character["Hair"]["000" + std::to_string(hairid) + ".img"];
+
+    if (!hairnode) {
+        const int32_t style = hairid - color;
+        hairnode =
+            img::wz::character["Hair"]["000" + std::to_string(style) + ".img"];
+    }
+
+    Texture::ColorLut tint;
+    if (hairnode) {
+        img::node encoded = hairnode["_palette"][color];
+        tint = Texture::decode_color_lut(encoded.get_string());
+    }
+    Texture::TintCache tinted;
 
     for (auto stance_iter : Stance::names) {
         Stance::Id stance = stance_iter.first;
@@ -52,9 +68,15 @@ Hair::Hair(int32_t hairid, const BodyDrawInfo &drawinfo) {
                 Point<int16_t> shift =
                     drawinfo.get_hair_pos(stance, frame) - brow;
 
-                stances_[stance][layer]
-                    .emplace(frame, layernode)
-                    .first->second.shift(shift);
+                auto &slot = stances_[stance][layer];
+                auto placed = tint.size() <= 1
+                    ? slot.emplace(std::piecewise_construct,
+                                   std::forward_as_tuple(frame),
+                                   std::forward_as_tuple(layernode))
+                    : slot.emplace(std::piecewise_construct,
+                                   std::forward_as_tuple(frame),
+                                   std::forward_as_tuple(layernode, tint, tinted));
+                placed.first->second.shift(shift);
             }
         }
     }

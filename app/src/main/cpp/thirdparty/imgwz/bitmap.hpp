@@ -4,6 +4,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <vector>
 
 namespace img
 {
@@ -14,6 +16,8 @@ public:
     bitmap(bitmap const&) = default;
     //! `d` points at the canvas' decoded-pixel descriptor, see canvas_data.
     bitmap(void const*, std::uint16_t, std::uint16_t);
+    //! In-memory BGRA8888 pixels that do not come from a canvas (runtime recolouring).
+    bitmap(std::shared_ptr<std::vector<std::uint8_t>> pixels, std::uint16_t, std::uint16_t);
 
     bitmap& operator=(bitmap const&) = default;
     // Comparison operators, useful for containers
@@ -43,8 +47,10 @@ public:
 
 private:
     void const* m_data = nullptr;
+    std::shared_ptr<std::vector<std::uint8_t>> m_pixels;
     std::uint16_t m_width = 0;
     std::uint16_t m_height = 0;
+    std::size_t m_id = 0;
     friend node;
 };
 } // namespace img

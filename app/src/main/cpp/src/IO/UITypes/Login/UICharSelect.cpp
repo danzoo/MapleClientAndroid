@@ -37,6 +37,10 @@
 
 namespace ms {
 namespace {
+// Same hold the shop's BigButton gives its pressed art, so a tapped button reads as pressed before
+// its action opens the next screen.
+constexpr uint16_t BUTTON_PRESS_MS = 120;
+
 auto fn_select_char_pic = []<typename... T>(T && ...args) {
     SelectCharPicPacket(std::forward<T>(args)...).dispatch();
 };
@@ -496,6 +500,18 @@ void UICharSelect::update() {
     }
 
     empty_slot_effect_.update();
+
+    if (pending_button_ != NO_PENDING_BUTTON_) {
+        if (press_ms_ <= Constants::TIMESTEP) {
+            const uint16_t buttonid = pending_button_;
+            pending_button_ = NO_PENDING_BUTTON_;
+            press_ms_ = 0;
+            restore_button_states();
+            activate_button(buttonid);
+        } else {
+            press_ms_ -= Constants::TIMESTEP;
+        }
+    }
 }
 
 void UICharSelect::doubleclick(Point<int16_t> cursorpos) {
@@ -547,7 +563,8 @@ Cursor::State UICharSelect::send_cursor(bool clicked,
 
     Button::State next_state = button_pressed(matched);
 
-    if (tab_active_ && matched == tab_map_[tab_index_]) {
+    if (tab_active_ && matched == tab_map_[tab_index_]
+        && next_state != Button::State::PRESSED) {
         next_state = Button::State::SELECTED;
     }
 
@@ -794,39 +811,107 @@ bool UICharSelect::update_character(int32_t id, const StatsEntry &stats) {
 }
 
 Button::State UICharSelect::button_pressed(uint16_t buttonid) {
+    if (buttonid >= Buttons::CHARACTER_SLOT0) {
+        cancel_pending_press();
+
+        const uint8_t index = buttonid - Buttons::CHARACTER_SLOT0
+                              + selected_page * PAGESIZE_;
+
+        if (index >= characters_count_
+            || is_fading_out(characters_[index].id)) {
+            return Button::State::NORMAL;
+        }
+
+        uint8_t previous_character = selected_character_;
+        selected_character_ = index;
+
+        if (previous_character != selected_character_) {
+            if (previous_character < characters_count_) {
+                char_looks_[previous_character].set_stance(Stance::Id::STAND1);
+                nametags_[previous_character].set_selected(false);
+            }
+
+            update_selected_character();
+            update_buttons();
+        }
+
+        return Button::State::NORMAL;
+    }
+
+    const bool has_selection =
+        selected_character_ < characters_count_
+        && !is_fading_out(characters_[selected_character_].id);
+
     switch (buttonid) {
-        case Buttons::CHARACTER_SELECT: {
-            if (selected_character_ >= characters_count_) {
-                break;
+        case Buttons::CHARACTER_SELECT:
+        case Buttons::CHARACTER_DELETE:
+            if (!has_selection) {
+                return Button::State::NORMAL;
             }
+            break;
+        case Buttons::CHARACTER_NEW:
+        case Buttons::PAGE_LEFT:
+        case Buttons::PAGE_RIGHT:
+        case Buttons::BACK: break;
+        default: return Button::State::NORMAL;
+    }
 
-            int32_t id = characters_[selected_character_].id;
+    if (pending_button_ == buttonid) {
+        return Button::State::PRESSED;
+    }
 
-            // Going into a character is the answer to "which one did you mean", so it is what gets
-            // put away for the next time through this screen. Written down as the app goes on rather
-            // than when it is quit, because a phone more often kills the process than closes it.
-            remember_character(Configuration::get().get_account(), id);
-            Configuration::get().save();
+    cancel_pending_press();
 
-            switch (require_pic_) {
-                case 0: {
-                    std::function<void()> onok = [&]() { request_pic(); };
+    pending_button_ = buttonid;
+    press_ms_ = BUTTON_PRESS_MS;
 
-                    UI::get().emplace<UILoginNotice>(
-                        UILoginNotice::Message::PIC_REQ,
-                        onok);
-                } break;
-                case 1: {
-                    std::function<void(const std::string &)> onok =
-                        [id](const std::string &pic) {
-                            fn_select_char_pic(pic, id);
-                        };
+    if (has_selection) {
+        pending_char_id_ = characters_[selected_character_].id;
+    }
 
-                    UI::get().emplace<UISoftKey>(onok);
-                } break;
-                case 2: fn_select_char(id); break;
+    buttons_[buttonid]->set_state(Button::State::PRESSED);
+
+    return Button::State::PRESSED;
+}
+
+void UICharSelect::cancel_pending_press() {
+    if (pending_button_ == NO_PENDING_BUTTON_) {
+        return;
+    }
+
+    pending_button_ = NO_PENDING_BUTTON_;
+    press_ms_ = 0;
+    restore_button_states();
+}
+
+void UICharSelect::restore_button_states() {
+    buttons_[Buttons::CHARACTER_SELECT]->set_state(Button::State::NORMAL);
+    buttons_[Buttons::CHARACTER_NEW]->set_state(Button::State::NORMAL);
+    buttons_[Buttons::CHARACTER_DELETE]->set_state(Button::State::NORMAL);
+    buttons_[Buttons::PAGE_LEFT]->set_state(Button::State::NORMAL);
+    buttons_[Buttons::PAGE_RIGHT]->set_state(Button::State::NORMAL);
+    buttons_[Buttons::BACK]->set_state(Button::State::NORMAL);
+
+    update_buttons();
+
+    if (tab_active_) {
+        auto tab = tab_map_.find(tab_index_);
+
+        if (tab != tab_map_.end()) {
+            Button &button = *buttons_[tab->second];
+
+            if (button.get_state() != Button::State::DISABLED) {
+                button.set_state(Button::State::SELECTED);
             }
-        } break;
+        }
+    }
+}
+
+void UICharSelect::activate_button(uint16_t buttonid) {
+    switch (buttonid) {
+        case Buttons::CHARACTER_SELECT:
+            enter_character(pending_char_id_);
+            break;
         case Buttons::CHARACTER_NEW:
             Sound(Sound::Name::SCROLL_UP).play();
 
@@ -840,11 +925,9 @@ Button::State UICharSelect::button_pressed(uint16_t buttonid) {
             UI::get().emplace<UIExplorerCreation>();
             break;
         case Buttons::CHARACTER_DELETE: {
-            if (selected_character_ >= characters_count_) {
-                break;
-            }
-
-            int32_t id = characters_[selected_character_].id;
+            const CharEntry &character = get_character(pending_char_id_);
+            const int32_t id = character.id;
+            const StatsEntry &character_stats = character.stats;
 
             switch (require_pic_) {
                 case 0: {
@@ -871,8 +954,6 @@ Button::State UICharSelect::button_pressed(uint16_t buttonid) {
                         UI::get().emplace<UISoftKey>(onok, oncancel);
                     };
 
-                    const StatsEntry &character_stats =
-                        characters_[selected_character_].stats;
                     uint16_t cjob = character_stats.stats[MapleStat::Id::JOB];
 
                     if (cjob < 1000) {
@@ -945,35 +1026,8 @@ Button::State UICharSelect::button_pressed(uint16_t buttonid) {
             }
 
             break;
-        default:
-            if (buttonid >= Buttons::CHARACTER_SLOT0) {
-                const uint8_t index = buttonid - Buttons::CHARACTER_SLOT0
-                                      + selected_page * PAGESIZE_;
-
-                if (index >= characters_count_
-                    || is_fading_out(characters_[index].id)) {
-                    break;
-                }
-
-                uint8_t previous_character = selected_character_;
-                selected_character_ = index;
-
-                if (previous_character != selected_character_) {
-                    if (previous_character < characters_count_) {
-                        char_looks_[previous_character].set_stance(
-                            Stance::Id::STAND1);
-                        nametags_[previous_character].set_selected(false);
-                    }
-
-                    update_selected_character();
-                    update_buttons();
-                }
-            }
-
-            break;
+        default: break;
     }
-
-    return Button::State::NORMAL;
 }
 
 void UICharSelect::update_buttons() {
@@ -1091,16 +1145,43 @@ std::string UICharSelect::get_infolabel(size_t index,
     return "";
 }
 
-void UICharSelect::request_pic() {
+void UICharSelect::enter_character(int32_t id) {
+    // Going into a character is the answer to "which one did you mean", so it is what gets
+    // put away for the next time through this screen. Written down as the app goes on rather
+    // than when it is quit, because a phone more often kills the process than closes it.
+    remember_character(Configuration::get().get_account(), id);
+    Configuration::get().save();
+
+    switch (require_pic_) {
+        case 0: {
+            std::function<void()> onok = [&, id]() { request_pic(id); };
+
+            UI::get().emplace<UILoginNotice>(
+                UILoginNotice::Message::PIC_REQ,
+                onok);
+        } break;
+        case 1: {
+            std::function<void(const std::string &)> onok =
+                [id](const std::string &pic) {
+                    fn_select_char_pic(pic, id);
+                };
+
+            UI::get().emplace<UISoftKey>(onok);
+        } break;
+        case 2: fn_select_char(id); break;
+    }
+}
+
+void UICharSelect::request_pic(int32_t id) {
     std::function<void(const std::string &)> enterpic =
-        [&](const std::string &entered_pic) {
+        [&, id](const std::string &entered_pic) {
             std::function<void(const std::string &)> verifypic =
-                [&, entered_pic](const std::string &verify_pic) {
+                [&, id, entered_pic](const std::string &verify_pic) {
                     if (entered_pic == verify_pic) {
-                        check_pic(entered_pic);
+                        check_pic(entered_pic, id);
                     } else {
-                        std::function<void()> onreturn = [&]() {
-                            request_pic();
+                        std::function<void()> onreturn = [&, id]() {
+                            request_pic(id);
                         };
 
                         UI::get().emplace<UILoginNotice>(
@@ -1123,7 +1204,7 @@ void UICharSelect::request_pic() {
         Point<int16_t>(24, 0));
 }
 
-void UICharSelect::check_pic(const std::string &entered_pic) const {
+void UICharSelect::check_pic(const std::string &entered_pic, int32_t id) const {
     const char *pStr = entered_pic.c_str();
 
     if (pStr == nullptr) {
@@ -1153,7 +1234,7 @@ void UICharSelect::check_pic(const std::string &entered_pic) const {
     if (reptitive) {
         UI::get().emplace<UILoginNotice>(UILoginNotice::Message::PIC_REPITIVE);
     } else {
-        fn_register_pic(characters_[selected_character_].id, entered_pic);
+        fn_register_pic(id, entered_pic);
     }
 }
 }  // namespace ms

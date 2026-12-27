@@ -38,6 +38,7 @@ public:
         HAND_OVER_WEAPON,
         HEAD,
         EARS,
+        EARS_OVER_HAIR,
         NUM_LAYERS
     };
 

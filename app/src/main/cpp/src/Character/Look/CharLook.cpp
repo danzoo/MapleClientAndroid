@@ -216,6 +216,10 @@ namespace ms {
                     break;
             }
 
+            body_->draw(interstance,
+                        Body::Layer::EARS_OVER_HAIR,
+                        interframe,
+                        args);
             return;
         }
 
@@ -540,6 +544,10 @@ namespace ms {
                 || captype == CharEquips::CapType::HEADBAND) {
                 hair_->draw(interstance, Hair::Layer::OVER_HEAD, interframe, args);
             }
+            body_->draw(interstance,
+                        Body::Layer::EARS_OVER_HAIR,
+                        interframe,
+                        args);
             draw_equips(Clothing::Layer::CAP_OVER_HAIR);
             draw_equips(Clothing::Layer::FACE_ACC_OVER_CAP);
             draw_equips(Clothing::Layer::WEAPON_BELOW_ARM);

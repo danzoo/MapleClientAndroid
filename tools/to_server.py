@@ -99,6 +99,31 @@ def manifest_xml(names):
     return "\n".join(lines) + "\n"
 
 
+PALETTE_STEPS = {"Character/Hair": 1, "Character/Face": 100}
+
+
+def palette_color_names(src_dir, names, step=1):
+    """Colour-template styles keep only their base image; `_palette` lists the other colour ids."""
+    import img2wz
+    extra = set()
+    for n in names:
+        stem = n[:-4]
+        if not stem.isdigit() or (int(stem) // step) % 10 != 0:
+            continue
+        try:
+            props = img2wz.read_img(os.path.join(src_dir, n))
+        except Exception:
+            continue
+        pal = next((p for p in props if p.name == "_palette"), None)
+        if pal is None or pal.kind != "sub":
+            continue
+        style = int(stem)
+        for entry in pal.props:
+            if entry.kind == "str" and entry.name.isdigit():
+                extra.add("%08d.img" % (style + int(entry.name) * step))
+    return extra
+
+
 def write_manifest(to_root, data_rel_dir):
     """按 Data 目录里现有的 img 文件名重写 List.img.xml，并清掉该目录旧的逐文件 XML。"""
     manifest_rel = MANIFEST_DIRS[data_rel_dir]
@@ -107,6 +132,11 @@ def write_manifest(to_root, data_rel_dir):
     if not names:
         print("  清单目录不存在或没有 img，跳过: %s" % data_rel_dir)
         return 0
+    if data_rel_dir in PALETTE_STEPS:
+        extra = palette_color_names(src_dir, names, PALETTE_STEPS[data_rel_dir]) - set(names)
+        if extra:
+            names = sorted(set(names) | extra)
+            print("  调色板式配色补记 %d 个文件名" % len(extra))
 
     dst = os.path.join(to_root, *manifest_rel.split("/"))
     os.makedirs(os.path.dirname(dst), exist_ok=True)

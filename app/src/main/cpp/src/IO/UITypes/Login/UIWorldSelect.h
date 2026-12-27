@@ -30,6 +30,8 @@ public:
 
     void draw(float alpha) const override;
 
+    void update() override;
+
     Cursor::State send_cursor(bool clicked, Point<int16_t> cursorpos) override;
 
     void send_key(int32_t keycode, bool pressed, bool escape) override;
@@ -162,6 +164,9 @@ private:
     bool use_recommended_;
     bool show_recommended_;
     bool draw_chatballoon_;
+    // Time left showing the go-to-channel button's pressed art before the request goes out. Touch
+    // fires a button on the press edge, so without this held frame the click has no visible answer.
+    uint16_t press_ms_ = 0;
 
     img::node world_select_;
     img::node world_src_;

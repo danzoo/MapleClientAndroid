@@ -15,10 +15,47 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "Texture.h"
 
+#include <memory>
+#include <utility>
+#include <vector>
+
 #include "GraphicsGL.h"
 
 namespace ms {
+Texture::ColorLut Texture::decode_color_lut(const std::string &raw) {
+    ColorLut lut;
+
+    auto hex32 = [&raw](std::size_t at) {
+        std::uint32_t value = 0;
+        for (std::size_t i = 0; i < 8; ++i) {
+            const char c = raw[at + i];
+            value <<= 4;
+            if (c >= '0' && c <= '9') {
+                value |= static_cast<std::uint32_t>(c - '0');
+            } else if (c >= 'a' && c <= 'f') {
+                value |= static_cast<std::uint32_t>(c - 'a' + 10);
+            } else if (c >= 'A' && c <= 'F') {
+                value |= static_cast<std::uint32_t>(c - 'A' + 10);
+            }
+        }
+        return value;
+    };
+
+    for (std::size_t i = 0; i + 8 <= raw.size(); i += 8) {
+        lut.push_back(hex32(i));
+    }
+    return lut;
+}
+
 Texture::Texture(img::node src) {
+    init(std::move(src), nullptr, nullptr);
+}
+
+Texture::Texture(img::node src, const ColorLut &lut, TintCache &cache) {
+    init(std::move(src), &lut, &cache);
+}
+
+void Texture::init(img::node src, const ColorLut *lut, TintCache *cache) {
     if (src.data_type() == img::node::type::bitmap) {
         origin_ = src["origin"];
 
@@ -52,6 +89,44 @@ Texture::Texture(img::node src) {
 
         bitmap_ = src;
         dimensions_ = Point<int16_t>(bitmap_.width(), bitmap_.height());
+
+        if (lut && lut->size() > 1) {
+            const std::size_t source_id = bitmap_.id();
+            bool already_tinted = false;
+            if (cache) {
+                auto cached = cache->find(source_id);
+                if (cached != cache->end()) {
+                    bitmap_ = cached->second;
+                    already_tinted = true;
+                }
+            }
+            if (!already_tinted) {
+                std::vector<uint8_t> pixels(bitmap_.length());
+                if (bitmap_.decode_into(pixels.data(), pixels.size()) == pixels.size()) {
+                    for (std::size_t i = 0; i + 3 < pixels.size(); i += 4) {
+                        const uint32_t key = static_cast<uint32_t>(pixels[i])
+                                             | (static_cast<uint32_t>(pixels[i + 1]) << 8)
+                                             | (static_cast<uint32_t>(pixels[i + 2]) << 16)
+                                             | (static_cast<uint32_t>(pixels[i + 3]) << 24);
+                        if (key >= lut->size()) {
+                            continue;
+                        }
+                        const uint32_t value = (*lut)[key];
+                        pixels[i] = static_cast<uint8_t>(value);
+                        pixels[i + 1] = static_cast<uint8_t>(value >> 8);
+                        pixels[i + 2] = static_cast<uint8_t>(value >> 16);
+                        pixels[i + 3] = static_cast<uint8_t>(value >> 24);
+                    }
+                    bitmap_ = img::bitmap(
+                        std::make_shared<std::vector<uint8_t>>(std::move(pixels)),
+                        dimensions_.x(),
+                        dimensions_.y());
+                    if (cache) {
+                        (*cache)[source_id] = bitmap_;
+                    }
+                }
+            }
+        }
 
         GraphicsGL::get().add_bitmap(bitmap_);
     }

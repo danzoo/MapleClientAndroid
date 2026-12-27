@@ -62,7 +62,7 @@ Point<int16_t> board_shift() {
 // palette. The server's tables decide which styles may be created; the colour is only a rendering
 // question, so it comes off the client's own files rather than a third table.
 const std::vector<uint8_t> &hair_palette(int32_t style) {
-    static const std::map<int32_t, std::vector<uint8_t>> palettes = [] {
+    static std::map<int32_t, std::vector<uint8_t>> palettes = [] {
         std::map<int32_t, std::vector<uint8_t>> found;
 
         for (const img::node &file : img::wz::character["Hair"]) {
@@ -83,12 +83,39 @@ const std::vector<uint8_t> &hair_palette(int32_t style) {
 
         return found;
     }();
+    // A colour-template style stores only its base image; the colour ids are listed under the
+    // `_palette` node of that image. Merge them the first time such a style is asked for.
+    static std::map<int32_t, bool> resolved;
 
     static const std::vector<uint8_t> empty;
 
     auto palette = palettes.find(style);
 
-    return palette != palettes.end() ? palette->second : empty;
+    if (palette == palettes.end()) {
+        return empty;
+    }
+
+    if (palette->second.size() == 1 && palette->second[0] == 0
+        && !resolved[style]) {
+        resolved[style] = true;
+        img::node base =
+            img::wz::character["Hair"]["000" + std::to_string(style) + ".img"];
+        img::node encoded = base["_palette"];
+        auto &colors = palette->second;
+
+        for (const img::node &entry : encoded) {
+            std::string name = entry.name();
+
+            if (name.size() == 1 && name[0] >= '0' && name[0] <= '9') {
+                colors.push_back(static_cast<uint8_t>(name[0] - '0'));
+            }
+        }
+
+        std::sort(colors.begin(), colors.end());
+        colors.erase(std::unique(colors.begin(), colors.end()), colors.end());
+    }
+
+    return palette->second;
 }
 
 int32_t face_style_of(int32_t id) {
@@ -119,6 +146,7 @@ constexpr size_t ROW_SHOES = 7;
 constexpr size_t ROW_WEAPON = 8;
 constexpr size_t ROW_COUNT = 9;
 constexpr size_t EAR_COUNT = 4;
+constexpr uint16_t BUTTON_PRESS_MS = 120;
 }  // namespace
 
 auto fn_name_char = [](auto name) { NameCharPacket(name).dispatch(); };
@@ -537,6 +565,18 @@ void UIExplorerCreation::update() {
 
     back_button_->update();
 
+    if (pending_button_ != NO_PENDING_BUTTON_) {
+        if (press_ms_ <= Constants::TIMESTEP) {
+            const uint16_t buttonid = pending_button_;
+            pending_button_ = NO_PENDING_BUTTON_;
+            press_ms_ = 0;
+            restore_button_states();
+            run_button_action(buttonid);
+        } else {
+            press_ms_ -= Constants::TIMESTEP;
+        }
+    }
+
     cloudfx_ += 0.25f;
 }
 
@@ -649,6 +689,58 @@ void UIExplorerCreation::send_naming_result(bool nameused) {
 }
 
 Button::State UIExplorerCreation::button_pressed(uint16_t buttonid) {
+    switch (buttonid) {
+        case Buttons::BT_CHARC_OK:
+        case Buttons::BT_CHARC_CANCEL:
+            if (buttons_[buttonid]->get_state() == Button::State::DISABLED) {
+                return Button::State::NORMAL;
+            }
+            break;
+        case Buttons::BT_BACK:
+        case Buttons::BT_CHARC_GENDER_M:
+        case Buttons::BT_CHARC_GEMDER_F: break;
+        default:
+            cancel_pending_press();
+            return run_button_action(buttonid);
+    }
+
+    if (pending_button_ == buttonid) {
+        return Button::State::PRESSED;
+    }
+
+    cancel_pending_press();
+
+    pending_button_ = buttonid;
+    press_ms_ = BUTTON_PRESS_MS;
+
+    if (buttonid == Buttons::BT_BACK) {
+        back_button_->set_state(Button::State::PRESSED);
+    } else {
+        buttons_[buttonid]->set_state(Button::State::PRESSED);
+    }
+
+    return Button::State::PRESSED;
+}
+
+void UIExplorerCreation::cancel_pending_press() {
+    if (pending_button_ == NO_PENDING_BUTTON_) {
+        return;
+    }
+
+    pending_button_ = NO_PENDING_BUTTON_;
+    press_ms_ = 0;
+    restore_button_states();
+}
+
+void UIExplorerCreation::restore_button_states() {
+    buttons_[Buttons::BT_CHARC_OK]->set_state(Button::State::NORMAL);
+    buttons_[Buttons::BT_CHARC_CANCEL]->set_state(Button::State::NORMAL);
+    buttons_[Buttons::BT_CHARC_GENDER_M]->set_state(Button::State::NORMAL);
+    buttons_[Buttons::BT_CHARC_GEMDER_F]->set_state(Button::State::NORMAL);
+    back_button_->set_state(Button::State::NORMAL);
+}
+
+Button::State UIExplorerCreation::run_button_action(uint16_t buttonid) {
     switch (buttonid) {
         case Buttons::BT_CHARC_OK:
             if (!gender_) {
@@ -856,7 +948,7 @@ Button::State UIExplorerCreation::button_pressed(uint16_t buttonid) {
                     return Button::State::NORMAL;
                 }
 
-                button_pressed(Buttons::BT_BACK);
+                run_button_action(Buttons::BT_BACK);
 
                 return Button::State::NORMAL;
             }
@@ -1033,8 +1125,18 @@ void UIExplorerCreation::randomize_look() {
     }
 
     skin_ = randomizer_.next_int(skins_[female_].size());
-    ear_ = 0;
+    ear_ = skin_has_ear_options()
+               ? static_cast<uint8_t>(randomizer_.next_int(EAR_COUNT))
+               : 0;
     face_ = randomizer_.next_int(face_styles_[female_].size());
+    const auto &palettes = face_palettes_[female_ ? 1 : 0];
+    auto palette = palettes.find(face_styles_[female_][face_]);
+
+    if (palette != palettes.end() && !palette->second.empty()) {
+        facecolor_ = palette->second[randomizer_.next_int(
+            palette->second.size())];
+    }
+
     top_ = randomizer_.next_int(tops_[female_].size());
     bot_ = 0;
     shoe_ = randomizer_.next_int(shoes_[female_].size());

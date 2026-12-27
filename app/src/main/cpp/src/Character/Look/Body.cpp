@@ -96,13 +96,19 @@ Body::Body(int32_t skin, const BodyDrawInfo &drawinfo, uint8_t ear) {
                     .first->second.shift(shift);
             }
 
-            // v229 head skins split normal ears out of the head canvas; drawn above the face
-            // layer so the face art does not cover them.
+            // v229 head skins split ears out of the head canvas. The ear canvas's own
+            // z tag picks the slot: humanEar is tagged hairShade (above the face), while
+            // the elf variants are tagged accessoryOverHair and stay above the hair.
             if (img::node earsfnode = headnode[stance_name][frame][ear_name]) {
                 Point<int16_t> shift =
                     drawinfo.get_head_position(stance, frame);
 
-                stances_[stance][Body::Layer::EARS]
+                Body::Layer ear_layer =
+                    std::string(earsfnode["z"]) == "accessoryOverHair"
+                        ? Body::Layer::EARS_OVER_HAIR
+                        : Body::Layer::EARS;
+
+                stances_[stance][ear_layer]
                     .emplace(frame, earsfnode)
                     .first->second.shift(shift);
             }
