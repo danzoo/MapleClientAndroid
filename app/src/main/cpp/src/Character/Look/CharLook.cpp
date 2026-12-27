@@ -511,10 +511,6 @@ namespace ms {
             draw_equips(Clothing::Layer::WEAPON_OVER_ARM_BELOW_HEAD);
             draw_equips(Clothing::Layer::SHIELD_BELOW_ARM);
             draw_equips(Clothing::Layer::SHIELD);
-            body_->draw(interstance, Body::Layer::ARM, interframe, args);
-            draw_equips(Clothing::Layer::GLOVE);
-            draw_equips(Clothing::Layer::MAILARM);
-            draw_equips(Clothing::Layer::WRIST);
             draw_equips(Clothing::Layer::CAPE);
             body_->draw(interstance, Body::Layer::HEAD, interframe, args);
             hair_->draw(interstance, Hair::Layer::SHADE, interframe, args);
@@ -549,8 +545,15 @@ namespace ms {
                         args);
             draw_equips(Clothing::Layer::CAP_OVER_HAIR);
             draw_equips(Clothing::Layer::FACE_ACC_OVER_CAP);
-            // Drawn after the ear layers so the held weapon is not covered by EARS / EARS_OVER_HAIR.
+            // Intentional departure from Base/zmap.img: the held weapon draws in front of the
+            // head hair/ear layers (hair OVER_HEAD, EARS_OVER_HAIR) but behind the arm/glove/
+            // sleeve/wrist layers, because a one-handed weapon's z="weapon" part is gripped by
+            // the hand baked into the body arm canvas. Keep this relative order.
             draw_equips(Clothing::Layer::WEAPON);
+            body_->draw(interstance, Body::Layer::ARM, interframe, args);
+            draw_equips(Clothing::Layer::GLOVE);
+            draw_equips(Clothing::Layer::MAILARM);
+            draw_equips(Clothing::Layer::WRIST);
             draw_equips(Clothing::Layer::WEAPON_BELOW_ARM);
             body_->draw(interstance,
                         Body::Layer::ARM_OVER_HAIR_BELOW_WEAPON,

@@ -2023,9 +2023,11 @@ void UIExplorerCreation::draw_style_popup() const {
             const Point<int16_t> shadow_pos(
                 cell.x() + (STYLE_CELL_PITCH.x() - shadow_width) / 2,
                 cell.y() + head_bottom - 4);
-            style_shadow_.draw(
-                DrawArgument(shadow_pos, Point<int16_t>(shadow_width, 8))
-                + (0.75f * alpha));
+            auto draw_shadow = [&]() {
+                style_shadow_.draw(
+                    DrawArgument(shadow_pos, Point<int16_t>(shadow_width, 8))
+                    + (0.75f * alpha));
+            };
 
             if (hair) {
                 const Point<int16_t> anchor =
@@ -2049,6 +2051,8 @@ void UIExplorerCreation::draw_style_popup() const {
                 if (preview.below_body.is_valid()) {
                     preview.below_body.draw(args);
                 }
+
+                draw_shadow();
 
                 if (head_body) {
                     head_body->draw(Stance::Id::STAND1,
@@ -2119,6 +2123,8 @@ void UIExplorerCreation::draw_style_popup() const {
 
                 const FacePreview &preview =
                     face_preview(style + (100 * color));
+
+                draw_shadow();
 
                 if (head_body) {
                     head_body->draw(Stance::Id::STAND1,
