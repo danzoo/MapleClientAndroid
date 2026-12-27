@@ -99,6 +99,9 @@ namespace ms {
 
         static void focus(Category category);
 
+        // Flips the message window between the full list and the one-line bar.
+        static void toggle_minimized();
+
         static void send_line(const std::string &line,
                               LineType type,
                               Category category);

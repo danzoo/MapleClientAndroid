@@ -72,7 +72,7 @@ ItemData::ItemData(int32_t id) : item_id_(id) {
         case 5:
             if (get_item_prefix(item_id_) == 500) {
                 category_ = "Pet";
-                src = img::wz::item["Pet"][strid + ".img"]["info"];
+                src = img::wz::item["Pet"][std::to_string(item_id_) + ".img"]["info"];
                 strsrc = img::wz::string["Pet.img"][std::to_string(item_id_)];
             } else {
                 category_ = "Cash";

@@ -19,6 +19,7 @@
 
 #include "../../Character/CharStats.h"
 #include "../../Graphics/SpecialText.h"
+#include "../Components/NoticeBalloon.h"
 #include "../Components/Gauge.h"
 #include "../Components/Icon.h"
 #include "../Components/Charset.h"
@@ -56,6 +57,8 @@ public:
     void remove_menus();
 
     bool is_menu_active();
+
+    void show_notice(const std::string &text);
 
     // Whether a point falls on one of the strip's cells, and whether that cell is showing an icon.
     // The hit routing asks these before it asks which window is on top: the strip is part of the HUD
@@ -136,6 +139,7 @@ private:
     };
 
     const CharStats &stats_;
+    NoticeBalloon notice_balloon_;
 
     Gauge exp_bar_;
     Gauge hp_bar_;

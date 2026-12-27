@@ -460,8 +460,7 @@ namespace ms {
                                 });
                             break;
                         case KeyAction::Id::TOGGLE_CHAT:
-                            // The message window owns the keyboard now, so there is nothing
-                            // left on the game side for this key to open.
+                            NativeChat::toggle_minimized();
                             break;
                         case KeyAction::Id::KEY_BINDINGS:
                             break;

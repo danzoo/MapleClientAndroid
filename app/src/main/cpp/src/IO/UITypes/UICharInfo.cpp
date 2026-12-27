@@ -26,7 +26,6 @@
 #include "../Components/MapleButton.h"
 #include "../Components/TwoSpriteButton.h"
 #include "../UI.h"
-#include "../UIStrings.h"
 #include "UINotice.h"
 
 namespace ms {
@@ -49,28 +48,46 @@ constexpr int16_t ITEM_LV_DY = 16;
 constexpr uint16_t ITEM_NAME_W = 94;
 constexpr uint16_t ITEM_LV_W = 72;
 
-constexpr int16_t PET_PORTRAIT_X = 14;
-constexpr int16_t PET_PORTRAIT_Y = 33;
-constexpr int16_t PET_NAME_X = 13;
-constexpr int16_t PET_NAME_Y = 80;
+constexpr int16_t PET_SPRITE_X = 59;
+constexpr int16_t PET_SPRITE_Y = 120;
+// Name plate painted into pet/backgrnd3 at the bottom of the pet well.
+constexpr int16_t PET_NAME_X = 58;
+constexpr int16_t PET_NAME_Y = 125;
+constexpr int16_t PET_NAME_H = 19;
 constexpr uint16_t PET_NAME_W = 92;
-constexpr int16_t PET_ACTION_X = 14;
-constexpr int16_t PET_ACTION_Y = 125;
-constexpr int16_t PET_ACTION_W = 88;
-constexpr int16_t PET_ACTION_H = 18;
-constexpr int16_t PET_ACTION_TEXT_Y = 128;
 constexpr int16_t PET_ROW_Y = 30;
 constexpr int16_t PET_ROW_PITCH = 42;
 constexpr int16_t PET_EQUIP_X = 111;
 constexpr int16_t PET_EQUIP_NAME_X = 152;
 constexpr int16_t PET_EQUIP_REQLV_X = 183;
+constexpr int16_t PET_EQUIP_NAME_BOX_Y = 0;
+constexpr int16_t PET_EQUIP_NAME_BOX_H = 16;
+constexpr int16_t PET_EQUIP_REQLV_BOX_Y = 20;
+constexpr int16_t PET_EQUIP_REQLV_BOX_H = 10;
 constexpr uint16_t PET_EQUIP_NAME_W = 92;
 constexpr uint16_t PET_EQUIP_REQLV_W = 53;
+// Value wells of pet/backgrnd2, in panel space: the left column spans (49,138) and the right one
+// (180,204); both rows are 14px tall.
 constexpr int16_t PET_VALUE_X1 = 51;
-constexpr int16_t PET_VALUE_X2 = 150;
-constexpr int16_t PET_VALUE_Y1 = 153;
-constexpr int16_t PET_VALUE_Y2 = 171;
-constexpr uint16_t PET_VALUE_W = 53;
+constexpr int16_t PET_VALUE_X2 = 182;
+constexpr int16_t PET_VALUE_Y1 = 152;
+constexpr int16_t PET_VALUE_Y2 = 170;
+constexpr int16_t PET_VALUE_BOX_H = 14;
+constexpr uint16_t PET_VALUE_W1 = 86;
+constexpr uint16_t PET_VALUE_W2 = 21;
+
+// Centres text ink inside a panel box. The glyph box reported by ink_vertical() includes the
+// raster's 1px transparent pad on each side, so padding it this way lands the painted ink mid-box.
+int16_t centered_text_y(const Text &text, int16_t top, int16_t height) {
+    const Text::VerticalInk ink = text.ink_vertical();
+    const int16_t ink_height = ink.bottom - ink.top;
+
+    if (ink_height <= 0) {
+        return top;
+    }
+
+    return static_cast<int16_t>(top + (height - ink_height) / 2 - ink.top);
+}
 
 constexpr int16_t EXC_LIST_X1 = 6;
 constexpr int16_t EXC_LIST_Y1 = 23;
@@ -126,7 +143,7 @@ UICharInfo::UICharInfo(int32_t cid) :
     pet_enabled_(false),
     pet_available_(false),
     pet_tab_(0),
-    pet_portrait_item_(0),
+    pet_stand_item_(0),
     pet_exception_enabled_(false),
     pet_exception_selected_(-1) {
     img::node close = img::wz::ui["Basic.img"]["BtClose3"];
@@ -257,9 +274,6 @@ UICharInfo::UICharInfo(int32_t cid) :
     pet_dimensions_ = Texture(pet_backgrnd).get_dimensions();
 
     for (int i = 0; i < 3; i++) {
-        pet_action_sprites_.emplace_back(pet["ActionPet"][i][0],
-                                         bottom_window_adj_);
-
         uint16_t tabid = static_cast<uint16_t>(Buttons::BT_PET_TAB0 + i);
         buttons_[tabid] = std::make_unique<TwoSpriteButton>(
             pet["Tab"]["disabled"][i],
@@ -276,34 +290,29 @@ UICharInfo::UICharInfo(int32_t cid) :
 
     pet_name_ = Text(Text::Font::A11M,
                      Text::Alignment::CENTER,
-                     Color::Name::BLACK,
+                     Color::Name::WHITE,
                      "",
                      PET_NAME_W);
-    pet_action_ = Text(Text::Font::A11_PUHUI,
-                       Text::Alignment::CENTER,
-                       Color::Name::WHITE,
-                       "",
-                       PET_ACTION_W);
     pet_type_ = Text(Text::Font::A11M,
                      Text::Alignment::LEFT,
                      Color::Name::BLACK,
                      "",
-                     PET_VALUE_W);
+                     PET_VALUE_W1);
     pet_level_ = Text(Text::Font::A11M,
                       Text::Alignment::LEFT,
                       Color::Name::BLACK,
                       "",
-                      PET_VALUE_W);
+                      PET_VALUE_W2);
     pet_exp_ = Text(Text::Font::A11M,
                     Text::Alignment::LEFT,
                     Color::Name::BLACK,
                     "",
-                    PET_VALUE_W);
+                    PET_VALUE_W1);
     pet_fullness_ = Text(Text::Font::A11M,
                          Text::Alignment::LEFT,
                          Color::Name::BLACK,
                          "",
-                         PET_VALUE_W);
+                         PET_VALUE_W2);
 
     for (int row = 0; row < 3; row++) {
         pet_equip_names_[row] = Text(Text::Font::A11M,
@@ -421,12 +430,11 @@ void UICharInfo::draw(float inter) const {
     // the avatar reads the character's live look, so an equipment change shows right away.
     target_character_->draw_preview(position_ + Point<int16_t>(58, 128), inter);
 
-    name_.draw(position_ + Point<int16_t>(59, 131));
-    level_.draw(text_pos + Point<int16_t>(0, row_height * 0));
-    job_.draw(text_pos + Point<int16_t>(0, row_height * 1));
-    fame_.draw(text_pos + Point<int16_t>(0, row_height * 2));
-    guild_.draw(text_pos + Point<int16_t>(0, row_height * 3)
-                + Point<int16_t>(0, 1));
+    name_.draw(position_ + Point<int16_t>(59, 130));
+    level_.draw(text_pos + Point<int16_t>(0, row_height * 0 - 1));
+    job_.draw(text_pos + Point<int16_t>(0, row_height * 1 - 1));
+    fame_.draw(text_pos + Point<int16_t>(0, row_height * 2 - 1));
+    guild_.draw(text_pos + Point<int16_t>(0, row_height * 3));
     alliance_.draw(text_pos + Point<int16_t>(0, row_height * 4));
 
     /// Personality
@@ -549,6 +557,10 @@ void UICharInfo::update() {
     }
 
     refresh_pets();
+
+    if (pet_enabled_ && pet_stand_item_ != 0) {
+        pet_stand_.update();
+    }
 }
 
 Button::State UICharInfo::button_pressed(uint16_t buttonid) {
@@ -953,15 +965,6 @@ Cursor::State UICharInfo::send_cursor(bool pressed, Point<int16_t> cursorpos) {
     }
 
     if (pet_enabled_) {
-        if (pet_action_hit(cursorpos)) {
-            if (!pressed) {
-                return Cursor::State::CAN_CLICK;
-            }
-
-            toggle_pet_action();
-            return Cursor::State::IDLE;
-        }
-
         int eq_row = pet_equip_row_at(cursorpos);
         if (eq_row >= 0 && pet_equip_ids_[eq_row] > 0) {
             if (!pressed) {
@@ -1197,10 +1200,9 @@ void UICharInfo::refresh_pets() {
 
 void UICharInfo::rebuild_pet_display() {
     if (!pet_available_ || pet_tab_ < 0 || pet_tab_ >= 3) {
-        pet_portrait_.reset();
-        pet_portrait_item_ = 0;
+        pet_stand_item_ = 0;
+        pet_stand_ = Animation();
         pet_name_.change_text("");
-        pet_action_.change_text("");
         pet_type_.change_text("");
         pet_level_.change_text("");
         pet_exp_.change_text("");
@@ -1212,23 +1214,28 @@ void UICharInfo::rebuild_pet_display() {
 
     if (view.item_id > 0 && ItemData::get(view.item_id).is_valid()) {
         const ItemData &data = ItemData::get(view.item_id);
-        if (pet_portrait_item_ != view.item_id || !pet_portrait_) {
-            pet_portrait_item_ = view.item_id;
-            pet_portrait_ =
-                std::make_unique<Icon>(std::make_unique<Icon::NullType>(),
-                                       data.get_icon(false),
-                                       -1);
-        }
         pet_type_.change_text(data.get_name());
     } else {
-        pet_portrait_.reset();
-        pet_portrait_item_ = 0;
         pet_type_.change_text("");
     }
 
+    if (view.item_id > 0) {
+        if (pet_stand_item_ != view.item_id) {
+            pet_stand_item_ = view.item_id;
+            const std::string strid = std::to_string(view.item_id);
+            img::node stand = img::wz::item["Pet"][strid + ".img"]["stand0"];
+            if (stand) {
+                pet_stand_ = Animation(stand);
+            } else {
+                pet_stand_ = Animation();
+            }
+        }
+    } else {
+        pet_stand_item_ = 0;
+        pet_stand_ = Animation();
+    }
+
     pet_name_.change_text(view.name);
-    pet_action_.change_text(view.summoned ? UIStrings::Pet::RECALL
-                                          : UIStrings::Pet::SUMMON);
     pet_level_.change_text(std::to_string(view.level));
     pet_exp_.change_text(std::to_string(view.closeness));
     pet_fullness_.change_text(std::to_string(view.fullness));
@@ -1368,19 +1375,6 @@ void UICharInfo::select_pet_tab(int tab) {
     update_pet_buttons();
 }
 
-void UICharInfo::toggle_pet_action() {
-    if (!pet_enabled_ || pet_tab_ < 0 || pet_tab_ >= 3) {
-        return;
-    }
-
-    const PetView &view = pet_views_[pet_tab_];
-    if (view.item_id == 0) {
-        return;
-    }
-
-    SpawnPetPacket(static_cast<uint8_t>(view.cash_slot), false).dispatch();
-}
-
 void UICharInfo::send_exclusions(int64_t unique_id,
                                  std::vector<int32_t> items) {
     if (static_cast<int>(items.size()) > EXC_MAX) {
@@ -1491,15 +1485,6 @@ void UICharInfo::prompt_add_excluded() {
                                      0);
 }
 
-bool UICharInfo::pet_action_hit(Point<int16_t> cursorpos) const {
-    Point<int16_t> local = cursorpos - position_ - bottom_window_adj_;
-
-    return local.x() >= PET_ACTION_X
-           && local.x() < PET_ACTION_X + PET_ACTION_W
-           && local.y() >= PET_ACTION_Y
-           && local.y() < PET_ACTION_Y + PET_ACTION_H;
-}
-
 int UICharInfo::pet_equip_row_at(Point<int16_t> cursorpos) const {
     Point<int16_t> local = cursorpos - position_ - bottom_window_adj_;
 
@@ -1560,12 +1545,11 @@ void UICharInfo::draw_pet_panel(float inter) const {
         sprite.draw(position_, inter);
     }
 
-    if (pet_tab_ < 0 || pet_tab_ >= 3
-        || static_cast<size_t>(pet_tab_) >= pet_action_sprites_.size()) {
+    Point<int16_t> origin = position_ + bottom_window_adj_;
+
+    if (pet_tab_ < 0 || pet_tab_ >= 3) {
         return;
     }
-
-    pet_action_sprites_[pet_tab_].draw(position_, inter);
 
     for (int i = 0; i < 3; i++) {
         if (auto *button =
@@ -1575,16 +1559,18 @@ void UICharInfo::draw_pet_panel(float inter) const {
         }
     }
 
-    Point<int16_t> origin = position_ + bottom_window_adj_;
-
-    if (pet_portrait_) {
-        pet_portrait_->draw(origin
-                            + Point<int16_t>(PET_PORTRAIT_X, PET_PORTRAIT_Y));
+    if (pet_stand_item_ != 0) {
+        pet_stand_.draw(DrawArgument(origin
+                                         + Point<int16_t>(PET_SPRITE_X,
+                                                          PET_SPRITE_Y),
+                                     true),
+                        inter);
     }
 
-    pet_name_.draw(origin + Point<int16_t>(PET_NAME_X, PET_NAME_Y));
-    pet_action_.draw(origin
-                     + Point<int16_t>(PET_ACTION_X, PET_ACTION_TEXT_Y));
+    pet_name_.draw(origin
+                   + Point<int16_t>(
+                       PET_NAME_X,
+                       centered_text_y(pet_name_, PET_NAME_Y, PET_NAME_H)));
 
     for (int row = 0; row < 3; row++) {
         Point<int16_t> rowpos =
@@ -1600,17 +1586,44 @@ void UICharInfo::draw_pet_panel(float inter) const {
 
         pet_equip_names_[row].draw(
             DrawArgument(rowpos
-                         + Point<int16_t>(PET_EQUIP_NAME_X - PET_EQUIP_X, 1)));
+                         + Point<int16_t>(
+                             PET_EQUIP_NAME_X - PET_EQUIP_X,
+                             centered_text_y(pet_equip_names_[row],
+                                             PET_EQUIP_NAME_BOX_Y,
+                                             PET_EQUIP_NAME_BOX_H))));
         pet_equip_reqlvs_[row].draw(
             DrawArgument(rowpos
-                         + Point<int16_t>(PET_EQUIP_REQLV_X - PET_EQUIP_X, 20)));
+                         + Point<int16_t>(
+                             PET_EQUIP_REQLV_X - PET_EQUIP_X,
+                             centered_text_y(pet_equip_reqlvs_[row],
+                                             PET_EQUIP_REQLV_BOX_Y,
+                                             PET_EQUIP_REQLV_BOX_H))));
     }
 
-    pet_type_.draw(origin + Point<int16_t>(PET_VALUE_X1, PET_VALUE_Y1));
-    pet_level_.draw(origin + Point<int16_t>(PET_VALUE_X2, PET_VALUE_Y1));
-    pet_exp_.draw(origin + Point<int16_t>(PET_VALUE_X1, PET_VALUE_Y2));
-    pet_fullness_.draw(origin
-                       + Point<int16_t>(PET_VALUE_X2, PET_VALUE_Y2));
+    pet_type_.draw(
+        origin
+        + Point<int16_t>(PET_VALUE_X1,
+                         centered_text_y(pet_type_, PET_VALUE_Y1,
+                                         PET_VALUE_BOX_H)
+                             + 1));
+    pet_level_.draw(
+        origin
+        + Point<int16_t>(PET_VALUE_X2,
+                         centered_text_y(pet_level_, PET_VALUE_Y1,
+                                         PET_VALUE_BOX_H)
+                             + 1));
+    pet_exp_.draw(
+        origin
+        + Point<int16_t>(PET_VALUE_X1,
+                         centered_text_y(pet_exp_, PET_VALUE_Y2,
+                                         PET_VALUE_BOX_H)
+                             + 1));
+    pet_fullness_.draw(
+        origin
+        + Point<int16_t>(PET_VALUE_X2,
+                         centered_text_y(pet_fullness_, PET_VALUE_Y2,
+                                         PET_VALUE_BOX_H)
+                             + 1));
 
     if (auto *button = buttons_.at(Buttons::BT_PET_EXCEPTION).get()) {
         button->draw(position_);

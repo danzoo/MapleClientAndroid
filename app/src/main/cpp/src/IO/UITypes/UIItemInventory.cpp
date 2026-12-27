@@ -149,6 +149,7 @@ UIItemInventory::UIItemInventory(const Inventory &invent) :
 
     projectile_ = Item["activeIcon"];
     disabled_ = Item["disabled"];
+    cash_coin_ = img::wz::ui["CashShop.img"]["CashItem"]["0"];
 
     img::node Tab = Item["Tab"];
     img::node taben = Tab["enabled"];
@@ -272,6 +273,14 @@ void UIItemInventory::draw(float alpha) const {
         if (icon != icons_.end()) {
             if (icon->second) {
                 icon->second->draw(position_ + slotpos);
+
+                const int32_t item_id = icon->second->get_item_id();
+                if (item_id != 0 && ItemData::get(item_id).is_cashitem()) {
+                    // The coin's origin is its bottom-right corner, so anchoring it there keeps it
+                    // on the slot corner at any icon size.
+                    cash_coin_.draw(position_ + slotpos
+                                    + Point<int16_t>(ICON_WIDTH_ - 3, ICON_HEIGHT_ - 3));
+                }
             }
         } else if (static_cast<uint64_t>(slot) > numslots) {
             disabled_.draw(position_ + slotpos);
@@ -828,11 +837,27 @@ void UIItemInventory::show_item(int16_t slot) {
         }
     } else if (tab == InventoryType::Id::CASH) {
         switch (item_id / 10000) {
-            case 500:
-                UI::get().add_tooltip_action(UIStrings::Inventory::ACTION_PET, [slot] {
-                    fn_spawn_pet(static_cast<uint8_t>(slot), false);
-                });
+            case 500: {
+                bool summoned = false;
+                if (const auto pet = inventory_.get_pet(tab, slot)) {
+                    const int64_t unique_id = pet->get().get_unique_id();
+                    for (const auto &active : Stage::get().get_player().get_pets()) {
+                        if (active.get_itemid()
+                            && static_cast<int64_t>(active.get_uniqueid()) == unique_id) {
+                            summoned = true;
+                            break;
+                        }
+                    }
+                }
+
+                UI::get().add_tooltip_action(
+                    summoned ? UIStrings::Pet::RECALL : UIStrings::Pet::SUMMON,
+                    [this, slot] {
+                        clear_tooltip();
+                        fn_spawn_pet(static_cast<uint8_t>(slot), false);
+                    });
                 break;
+            }
             case 517:
                 UI::get().add_tooltip_action(UIStrings::Inventory::ACTION_RENAME, [slot, item_id] {
                     UI::get().emplace<UIEnterString>(

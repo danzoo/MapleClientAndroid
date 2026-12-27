@@ -25,6 +25,8 @@
 #include <vector>
 
 #include "../Gameplay/Stage.h"
+#include "../IO/UI.h"
+#include "../IO/UITypes/UIStatusBar.h"
 
 namespace ms {
 namespace {
@@ -94,6 +96,46 @@ bool item_requirements_met(img::node req, Player &player) {
         if (player.get_inventory().get_total_item_count(item_id) < count) {
             return false;
         }
+    }
+
+    return true;
+}
+
+bool mob_requirements_met(img::node req, int16_t qid, Player &player) {
+    // The server sends one zero-padded 3-digit counter per required mob, concatenated in the
+    // order the mobs appear in Check.img.
+    const std::string &data = player.get_quests().get_data(qid);
+    size_t index = 0;
+
+    for (auto entry : req) {
+        const int32_t mob_id = static_cast<int32_t>(entry["id"].get_integer(-1));
+        const int32_t count = static_cast<int32_t>(entry["count"].get_integer(0));
+
+        if (mob_id > 0 && count > 0) {
+            const size_t offset = index * 3;
+
+            if (data.size() < offset + 3) {
+                return false;
+            }
+
+            int32_t progress = 0;
+
+            for (size_t i = 0; i < 3; i++) {
+                const char digit = data[offset + i];
+
+                if (digit < '0' || digit > '9') {
+                    return false;
+                }
+
+                progress = progress * 10 + (digit - '0');
+            }
+
+            if (progress < count) {
+                return false;
+            }
+        }
+
+        index++;
     }
 
     return true;
@@ -185,7 +227,7 @@ bool can_start(img::node start, Player &player) {
     return true;
 }
 
-bool can_complete(img::node complete, Player &player) {
+bool can_complete(int32_t qid, img::node complete, Player &player) {
     if (!complete) {
         return false;
     }
@@ -193,7 +235,20 @@ bool can_complete(img::node complete, Player &player) {
     for (auto req : complete) {
         const std::string name = req.name();
 
-        if (name == "npc") {
+        if (name == "npc" || name == "endscript" || name == "infoNumber"
+            || name == "start" || name == "end" || name == "info") {
+            continue;
+        }
+
+        // Custom scripted-quest gate: the first field of the quest's progress string is the
+        // completion flag the server sends with SHOW_STATUS_INFO updates.
+        if (name == "progress") {
+            const std::string expected = req.get_string();
+            const std::string &data = player.get_quests().get_data(static_cast<int16_t>(qid));
+
+            if (expected.empty() || data.empty() || data[0] != expected[0]) {
+                return false;
+            }
             continue;
         }
 
@@ -201,8 +256,16 @@ bool can_complete(img::node complete, Player &player) {
             if (!item_requirements_met(req, player)) {
                 return false;
             }
+        } else if (name == "mob") {
+            if (!mob_requirements_met(req, static_cast<int16_t>(qid), player)) {
+                return false;
+            }
         } else if (name == "quest") {
             if (!quest_requirements_met(req, player)) {
+                return false;
+            }
+        } else if (name == "level") {
+            if (static_cast<int32_t>(player.get_level()) < req.get_integer()) {
                 return false;
             }
         } else if (name == "meso" || name == "endmeso") {
@@ -210,8 +273,8 @@ bool can_complete(img::node complete, Player &player) {
                 return false;
             }
         } else {
-            // Mob progress, script-driven endings and similar conditions are not tracked here;
-            // treating them as unmet keeps the book marker from promising a turn-in early.
+            // Requirements this client cannot verify (scripted flags, pets, buffs) stay unmet so
+            // the marker never promises a turn-in early.
             return false;
         }
     }
@@ -239,12 +302,122 @@ bool quest_available(int32_t qid, Player &player) {
 
     return can_start(check["0"], player);
 }
+
+bool is_completable(int16_t qid, Player &player) {
+    img::node check = img::wz::quest["Check.img"][std::to_string(qid)];
+
+    return check && can_complete(qid, check["1"], player);
+}
+
+bool has_completion_conditions(int16_t qid) {
+    img::node check = img::wz::quest["Check.img"][std::to_string(qid)];
+
+    if (!check) {
+        return false;
+    }
+
+    for (auto req : check["1"]) {
+        const std::string name = req.name();
+
+        if (name != "npc" && name != "endscript" && name != "infoNumber"
+            && name != "start" && name != "end" && name != "info") {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+std::string quest_name(int16_t qid) {
+    img::node info = img::wz::quest["QuestInfo.img"][std::to_string(qid)];
+    std::string name = info["name"];
+
+    if (name.empty()) {
+        name = "Quest " + std::to_string(qid);
+    }
+
+    return name;
+}
+
+// Quests the player already had in progress at the previous evaluation, and which of those
+// had their completion conditions satisfied then.
+std::set<int16_t> known_started_;
+std::set<int16_t> completable_quests_;
+int32_t evaluated_cid_ = 0;
+
+void evaluate_completions(Player &player) {
+    const int32_t cid = player.get_cid();
+
+    if (cid != evaluated_cid_) {
+        evaluated_cid_ = cid;
+        known_started_.clear();
+        completable_quests_.clear();
+    }
+
+    std::set<int16_t> started;
+    std::set<int16_t> completable;
+    std::vector<int16_t> newly_completable;
+
+    for (const auto &entry : player.get_quests().get_started()) {
+        const int16_t qid = entry.first;
+
+        started.insert(qid);
+
+        if (is_completable(qid, player)) {
+            completable.insert(qid);
+
+            if (known_started_.count(qid)) {
+                if (!completable_quests_.count(qid)) {
+                    newly_completable.push_back(qid);
+                }
+            } else if (has_completion_conditions(qid)) {
+                // A newly accepted quest whose requirements the player already fulfills
+                // (e.g. carrying the requested items) is ready to turn in right away.
+                newly_completable.push_back(qid);
+            }
+        }
+    }
+
+    known_started_ = std::move(started);
+    completable_quests_ = std::move(completable);
+
+    if (!newly_completable.empty()) {
+        if (auto statusbar = UI::get().get_element<UIStatusBar>()) {
+            statusbar->get().show_notice(quest_name(newly_completable.front())
+                                         + " 完成了");
+        }
+    }
+}
+
+void baseline_completions(Player &player) {
+    evaluated_cid_ = player.get_cid();
+    known_started_.clear();
+    completable_quests_.clear();
+
+    for (const auto &entry : player.get_quests().get_started()) {
+        const int16_t qid = entry.first;
+
+        known_started_.insert(qid);
+
+        if (is_completable(qid, player)) {
+            completable_quests_.insert(qid);
+        }
+    }
+}
 }  // namespace
 
 uint32_t QuestMarkers::revision_ = 0;
 
 void QuestMarkers::invalidate() {
     revision_++;
+
+    evaluate_completions(Stage::get().get_player());
+}
+
+void QuestMarkers::reload() {
+    revision_++;
+
+    baseline_completions(Stage::get().get_player());
 }
 
 QuestMarkers::State QuestMarkers::state_for_npc(int32_t npc_id) {
@@ -276,7 +449,7 @@ QuestMarkers::State QuestMarkers::state_for_npc(int32_t npc_id) {
                     available = true;
                 }
             } else if (status == 1) {
-                const bool done = can_complete(check["1"], player);
+                const bool done = can_complete(entry.qid, check["1"], player);
                 const int32_t completion_npc =
                     entry.end_npc > 0 ? entry.end_npc : entry.start_npc;
 

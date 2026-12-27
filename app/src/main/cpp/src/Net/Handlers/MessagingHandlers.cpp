@@ -28,6 +28,7 @@
 #include "../../IO/UI.h"
 #include "../../IO/NativeChat.h"
 #include "../../IO/UITypes/UINotice.h"
+#include "../../IO/UITypes/UIStatusBar.h"
 #include "../../IO/UITypes/UIStatusMessenger.h"
 #include "../Packets/GameplayPackets.h"
 
@@ -292,6 +293,7 @@ void ShowStatusInfoHandler::handle(InPacket &recv) const {
 
         if (status == 2) {
             quests.add_completed(quest_id, recv.read_long());
+            Sound(Sound::Name::QUEST_CLEAR).play();
         } else if (status == 1) {
             quests.add_started(quest_id, recv.read_string());
         } else {
@@ -379,6 +381,10 @@ void ServerMessageHandler::handle(InPacket &recv) const {
         NativeChat::send_line("[Notice] " + message,
                               NativeChat::LineType::BLUE,
                               NativeChat::NOTICE);
+    } else if (type == 9) {
+        // Lightblue hint without the [Notice] prefix, for short in-world prompts.
+        NativeChat::send_line(message, NativeChat::LineType::BLUE,
+                              NativeChat::NOTICE);
     } else if (type == 5) {
         NativeChat::send_line(message, NativeChat::LineType::RED,
                               NativeChat::BATTLE);
@@ -389,6 +395,14 @@ void ServerMessageHandler::handle(InPacket &recv) const {
                               NativeChat::BATTLE);
     } else if (type == 7) {
         recv.read_int();  // npcid
+    }
+}
+
+void NoticeBalloonHandler::handle(InPacket &recv) const {
+    const std::string text = recv.read_string();
+
+    if (auto statusbar = UI::get().get_element<UIStatusBar>()) {
+        statusbar->get().show_notice(text);
     }
 }
 
@@ -828,6 +842,9 @@ void ShowItemGainInChatHandler::handle(InPacket &recv) const {
     {
         Stage::get().get_player().show_effect_id(CharEffect::Id::MONSTER_CARD);
         Sound(Sound::Name::MONSTER_COLLECTED).play();
+    } else if (mode1 == 9)  // quest complete
+    {
+        // The clear sound comes with the quest status packet.
     } else if (mode1 == 18)  // intro effect
     {
         recv.read_string();  // path

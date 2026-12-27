@@ -39,6 +39,10 @@ public:
     // Called whenever quest status, inventory, level or job changes.
     static void invalidate();
 
+    // Called when SET_FIELD reloads the quest log: adopts the current quests as the baseline
+    // without firing completion alerts for quests the player already carries.
+    static void reload();
+
     static uint32_t get_revision() {
         return revision_;
     }

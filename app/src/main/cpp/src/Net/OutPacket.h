@@ -200,7 +200,8 @@ static const std::unordered_map<uint16_t, std::string_view> send_op_name_map {
     { 238, "USE_ITEMUI" },
     { 253, "MTS_OPERATION" },
     { 256, "USE_MAPLELIFE" },
-    { 260, "USE_HAMMER" }
+    { 260, "USE_HAMMER" },
+    { 497, "WILD_PET_TOUCH" }
 };
 
 // A packet to be sent to the server
@@ -300,7 +301,8 @@ public:
         PICKUP_ITEM = 202,
         DAMAGE_REACTOR = 205,
         PLAYER_MAP_TRANSFER = 207,
-        PLAYER_UPDATE = 223
+        PLAYER_UPDATE = 223,
+        WILD_PET_TOUCH = 497
     };
 
 protected:

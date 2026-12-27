@@ -454,10 +454,33 @@ constexpr uint16_t CHAR_SELECT_FADE_MS = 320;
 // The second press has to land inside this window from the first one's press edge.
 constexpr int32_t DASH_DOUBLE_TAP_MS = 250;
 
-// A pet's own walk and flight drives, and how fast a damage number leaves for the top of the screen
-// (a quarter of a pixel a tick). The background scroll is per point of the map's own rx/ry speed.
-constexpr double PET_WALK_SPEED = 328.125;
+// A pet's flight drive, and how fast a damage number leaves for the top of the screen (a quarter
+// of a pixel a tick). The background scroll is per point of the map's own rx/ry speed. On the
+// ground the pet walks at the owner's base walkSpeed (Physics.img, before the SPEED bonus).
 constexpr double PET_FLY_ACCEL = 3125.0;
+// Horizontal gap the pet keeps before it stops following. Previously 50, which kept it on top of
+// the owner; 90 leaves it clearly beside the owner instead. When the target is on another level
+// (a platform or step) the pet closes in on the target's x instead so it can jump up or drop.
+constexpr int16_t PET_FOLLOW_STOP_X = 90;
+constexpr int16_t PET_FOLLOW_LEVEL_Y = 20;
+constexpr int16_t PET_FOLLOW_LEVEL_STOP_X = 16;
+// Distance at which the pet gives up and warps to the owner, matching the warp effect. Raised from
+// the old 150 so following at the owner's own speed, jumping and dropping never trigger it early.
+constexpr int16_t PET_FOLLOW_TELEPORT = 280;
+// Jumping over steps, platforms and gaps. The launch speed is Physics.img's jumpSpeed, so the
+// pet clears the same height as a base-stat character. A higher target within reach, a blocked
+// walk or a ledge ahead (target not much lower) each start a jump.
+constexpr int16_t PET_JUMP_MIN_RISE = 12;
+constexpr int16_t PET_JUMP_REACH_X = 96;
+constexpr int16_t PET_JUMP_PROBE_AHEAD = 10;
+constexpr int16_t PET_JUMP_LEDGE_DROP = 24;
+constexpr uint16_t PET_JUMP_COOLDOWN_MS = 250;
+// Delay before the pet follows an owner jump off a rope/ladder, so its leap trails the owner's.
+constexpr uint16_t PET_ROPE_JUMP_DELAY_MS = 100;
+// How long the quest pet roaming the map (瑞恩的宠物) takes to fade in when it appears.
+constexpr float WILD_PET_FADE_MS = 350.0f;
+// How long a summoned pet takes to fade in, and a recalled/disappearing pet to fade out.
+constexpr uint16_t PET_FADE_MS = 300;
 // Pet Wing Boots / Telescope sweep ranges (px from the pet) and the owner leash before the pet
 // gives up chasing a drop. The vertical tolerance keeps a pet on its own platform.
 constexpr int32_t PET_SWEEP_RANGE = 160;

@@ -58,7 +58,9 @@ public:
 
     void draw(double viewx, double viewy, float alpha, float opacity = 1.0f) const;
 
-    void update(const Physics &physics, Point<int16_t> charpos);
+    void update(const Physics &physics,
+                Point<int16_t> charpos,
+                const PhysicsObject &owner);
 
     // Remote pets animate locally but are positioned only by server movement.
     void set_remote();
@@ -79,6 +81,14 @@ public:
     Point<int16_t> get_position() const;
     int16_t get_sprite_height() const;
 
+    // Starts the fade-out; the owner keeps drawing this copy until is_gone() turns true.
+    void start_fading_out();
+    bool is_gone() const { return gone_ && !warp_effect_active_; }
+    // Advances only the animation and the fade-out clock, without chasing or moving.
+    void update_ghost();
+    // Plays the Transform puff at the pet's spot while the owner leaves the field.
+    void play_disappear_effect(const Animation &effect);
+
     // Called only for the local player's pets, never from shared look updates.
     std::optional<Movement> take_movement(bool force);
     void set_pickup_target(std::optional<Point<int16_t>> target);
@@ -97,12 +107,34 @@ public:
 
 private:
     void play_action(const std::string &actname);
+    void advance_fade();
+    float fade_opacity() const;
+    void play_effect(const Animation &effect, Point<int16_t> position);
+    void play_warp_effect(Point<int16_t> position);
+    void play_teleport_effect(Point<int16_t> position);
 
 private:
     std::optional<Movement> last_sent_move_;
     int32_t sync_elapsed_ = 0;
     std::optional<Point<int16_t>> pickup_target_;
     std::vector<int32_t> excluded_items_;
+    uint16_t fade_ms_ = 0;
+    bool fading_out_ = false;
+    bool gone_ = false;
+    Animation warp_effect_;
+    Animation teleport_effect_;
+    Point<int16_t> warp_pos_;
+    bool warp_effect_active_ = false;
+    bool has_warp_effect_ = false;
+    bool has_teleport_effect_ = false;
+    // Set after a walk into a wall/step and while a jump cooldown runs, so the pet climbs a
+    // blocking ledge in a jump instead of pushing against it forever.
+    bool blocked_ = false;
+    uint16_t jump_cooldown_ms_ = 0;
+    bool was_hanging_ = false;
+    uint16_t rope_jump_delay_ms_ = 0;
+    double rope_jump_hspeed_ = 0.0;
+    double rope_jump_vspeed_ = 0.0;
 
     int32_t item_id_;
     std::string name_;

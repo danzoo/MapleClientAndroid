@@ -101,6 +101,7 @@ namespace ms {
         exp_frame_.set(0);
         exp_elapsed_ = 0;
         exp_hold_ = 0;
+        blink_repeats_ = 0;
     }
 
     void CharLook::draw(const DrawArgument &args,
@@ -848,11 +849,28 @@ namespace ms {
             exp_frame_.next(nextexpframe, fcthreshold);
 
             if (exp_frame_ == 0) {
+                const bool idle_still =
+                        action_ == nullptr
+                        && (stance_ == Stance::Id::STAND1
+                            || stance_ == Stance::Id::STAND2);
+
                 if (expression_ == Expression::Id::DEFAULT) {
-                    expression_.next(Expression::Id::BLINK, fcthreshold);
+                    exp_elapsed_ = 0;
+
+                    if (idle_still) {
+                        blink_repeats_ = randomizer_.next_bool() ? 2 : 1;
+                        expression_.next(Expression::Id::BLINK, fcthreshold);
+                    }
                 } else if (exp_hold_ > 0) {
                     expression_.normalize();
+                } else if (expression_ == Expression::Id::BLINK
+                           && blink_repeats_ > 1 && idle_still) {
+                    --blink_repeats_;
+                    exp_elapsed_ = 0;
+                    expression_.normalize();
+                    exp_frame_.normalize();
                 } else {
+                    blink_repeats_ = 0;
                     expression_.next(Expression::Id::DEFAULT, fcthreshold);
                 }
             }
@@ -1198,6 +1216,7 @@ namespace ms {
             exp_frame_.set(0);
 
             exp_elapsed_ = 0;
+            blink_repeats_ = 0;
         }
     }
 

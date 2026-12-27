@@ -19,6 +19,7 @@
 #include "MapleFrame.h"
 
 namespace ms {
+// The speech balloon a character or pet carries above its head.
 class ChatBalloon {
 public:
     ChatBalloon(int8_t type);

@@ -43,6 +43,9 @@ public:
     // 0 = not started, 1 = started, 2 = completed.
     int8_t get_status(int16_t qid) const;
 
+    // The progress string the server last sent for a started quest, empty when unknown.
+    const std::string &get_data(int16_t qid) const;
+
     size_t get_completed_count() const;
 
     int16_t get_last_started() const;

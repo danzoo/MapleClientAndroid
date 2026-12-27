@@ -138,7 +138,7 @@ void SetFieldHandler::set_field(InPacket &recv) const {
     CharacterParser::parse_skillbook(recv, player.get_skills());
     CharacterParser::parse_cooldowns(recv, player);
     CharacterParser::parse_questlog(recv, player.get_quests());
-    QuestMarkers::invalidate();
+    QuestMarkers::reload();
     CharacterParser::parse_minigame(recv);
     CharacterParser::parse_ring1(recv);
     CharacterParser::parse_ring2(recv);

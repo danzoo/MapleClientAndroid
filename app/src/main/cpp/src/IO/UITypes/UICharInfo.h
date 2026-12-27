@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "../../Character/Char.h"
+#include "../../Graphics/Animation.h"
 #include "../../Graphics/Text.h"
 #include "../../Template/BoolPair.h"
 #include "../../Template/EnumMap.h"
@@ -92,13 +93,11 @@ private:
     const PetLook *selected_pet_look() const;
     PetLook *find_pet_look(int64_t unique_id);
     void select_pet_tab(int tab);
-    void toggle_pet_action();
     void send_exclusions(int64_t unique_id, std::vector<int32_t> items);
     void add_excluded_number(int64_t unique_id, int32_t number);
     void toggle_mesos_excluded();
     void remove_selected_excluded();
     void prompt_add_excluded();
-    bool pet_action_hit(Point<int16_t> cursorpos) const;
     int pet_equip_row_at(Point<int16_t> cursorpos) const;
     bool pet_exception_list_contains(Point<int16_t> cursorpos) const;
     int pet_exception_cell_at(Point<int16_t> cursorpos) const;
@@ -190,14 +189,12 @@ private:
     int pet_tab_;
     std::array<PetView, 3> pet_views_;
     std::vector<Sprite> pet_sprites_;
-    std::vector<Sprite> pet_action_sprites_;
     Point<int16_t> pet_dimensions_;
-    std::unique_ptr<Icon> pet_portrait_;
-    int32_t pet_portrait_item_;
+    Animation pet_stand_;
+    int32_t pet_stand_item_;
     std::array<std::unique_ptr<Icon>, 3> pet_equip_icons_;
     std::array<int32_t, 3> pet_equip_ids_;
     Text pet_name_;
-    Text pet_action_;
     Text pet_type_;
     Text pet_level_;
     Text pet_exp_;

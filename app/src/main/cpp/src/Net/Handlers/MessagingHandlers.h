@@ -41,6 +41,12 @@ class ServerMessageHandler : public PacketHandler {
     void handle(InPacket &recv) const override;
 };
 
+// Show the HUD notice bubble and play its alert sound
+// Opcode: NOTICE_BALLOON(417)
+class NoticeBalloonHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
 // Show another type of server message
 // Opcode: WEEK_EVENT_MESSAGE(77)
 class WeekEventMessageHandler : public PacketHandler {

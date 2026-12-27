@@ -335,7 +335,9 @@ static const std::unordered_map<uint16_t, std::string_view> op_name_map {
     { 349, "MAPLELIFE_RESULT" },
     { 350, "MAPLELIFE_ERROR" },
     { 354, "VICIOUS_HAMMER" },
-    { 358, "VEGA_SCROLL" }
+    { 358, "VEGA_SCROLL" },
+    { 416, "WILD_PET" },
+    { 417, "NOTICE_BALLOON" }
 };
 
 // Opcodes for InPackets
@@ -467,7 +469,13 @@ enum Opcode : uint16_t {
     PLAYER_INTERACTION = 314,
 
     /// Cash Shop
-    SET_CASH_SHOP = 127
+    SET_CASH_SHOP = 127,
+
+    /// Quest wild pet
+    WILD_PET = 416,
+
+    /// Server notice bubble with alert sound
+    NOTICE_BALLOON = 417
 };
 
 uint16_t packet_opcode(const int8_t *bytes, size_t length) {
@@ -531,6 +539,7 @@ PacketSwitch::PacketSwitch() {
     emplace<PET_NAMECHANGE, PetNameChangeHandler>();
     emplace<PET_EXCEPTION_LIST, PetExceptionListHandler>();
     emplace<PET_COMMAND, PetCommandResponseHandler>();
+    emplace<WILD_PET, WildPetHandler>();
     emplace<SPAWN_NPC, SpawnNpcHandler>();
     emplace<SPAWN_NPC_C, SpawnNpcControllerHandler>();
     emplace<SET_NPC_SCRIPTABLE, SetNpcScriptableHandler>();
@@ -591,6 +600,7 @@ PacketSwitch::PacketSwitch() {
     emplace<WEEK_EVENT_MESSAGE, WeekEventMessageHandler>();
     emplace<WHISPER, WhisperReceivedHandler>();
     emplace<SHOW_ITEM_GAIN_INCHAT, ShowItemGainInChatHandler>();
+    emplace<NOTICE_BALLOON, NoticeBalloonHandler>();
 
     // Inventory Handlers
     emplace<MODIFY_INVENTORY, ModifyInventoryHandler>();

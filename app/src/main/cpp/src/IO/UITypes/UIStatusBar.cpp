@@ -15,8 +15,10 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "UIStatusBar.h"
 
+#include <algorithm>
 #include <imgwz/wz.hpp>
 
+#include "../../Audio/Audio.h"
 #include "../../Character/EnergyCharge.h"
 #include "../../Character/ExpTable.h"
 #include "../../Character/Job.h"
@@ -51,6 +53,7 @@ namespace {
 
 UIStatusBar::UIStatusBar(const CharStats &st, uint8_t channel_count) :
     stats_(st),
+    notice_balloon_(160),
     channel_count_(channel_count) {
     quickslot_active_ = false;
     quickslot_adj_ = Point<int16_t>(QUICKSLOT_MAX_, 0);
@@ -526,6 +529,12 @@ void UIStatusBar::draw(float alpha) const {
         }
     }
 
+    if (notice_balloon_.is_active()) {
+        const Point<int16_t> anchor =
+            position_ + hpmp_pos_ + Point<int16_t>(202, -11);
+        notice_balloon_.draw(anchor);
+    }
+
 #pragma region Menu
     Point<int16_t> pos_adj = Point<int16_t>(0, 0);
 
@@ -591,6 +600,8 @@ void UIStatusBar::draw(float alpha) const {
 
 void UIStatusBar::update() {
     UIElement::update();
+
+    notice_balloon_.update();
 
     const int32_t energy_gain =
         Stage::get().get_player().get_energy_gain_hint();
@@ -1280,6 +1291,11 @@ Cursor::State UIStatusBar::send_cursor(bool clicked,
 bool UIStatusBar::is_menu_active() {
     return menu_active_ || setting_active_ || community_active_
            || character_active_ || event_active_;
+}
+
+void UIStatusBar::show_notice(const std::string &text) {
+    Sound(Sound::Name::QUEST_ALERT).play();
+    notice_balloon_.show(text);
 }
 
 float UIStatusBar::getexppercent() const {

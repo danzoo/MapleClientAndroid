@@ -329,6 +329,10 @@ void Char::draw(double viewx, double viewy, float alpha) const {
         }
     }
 
+    for (const auto &pet : pet_ghosts_) {
+        pet.draw(viewx, viewy, alpha, leave_opacity_);
+    }
+
     // If ever changing code for namelabel confirm placements with map 10000
     name_label_.draw(
         DrawArgument(absp + Point<int16_t>(0, -4), leave_opacity_));
@@ -494,7 +498,16 @@ bool Char::update(const Physics &physics, float speed) {
                     break;
             }
 
-            pet.update(physics, get_position());
+            pet.update(physics, get_position(), phobj_);
+        }
+    }
+
+    for (auto it = pet_ghosts_.begin(); it != pet_ghosts_.end();) {
+        it->update_ghost();
+        if (it->is_gone()) {
+            it = pet_ghosts_.erase(it);
+        } else {
+            ++it;
         }
     }
 
@@ -1058,6 +1071,11 @@ void Char::add_pet(uint8_t index,
 void Char::remove_pet(uint8_t index, bool hunger) {
     if (index >= pets_.size()) {
         return;
+    }
+
+    if (pets_[index].get_itemid()) {
+        pets_[index].start_fading_out();
+        pet_ghosts_.push_back(std::move(pets_[index]));
     }
 
     for (size_t i = index; i + 1 < pets_.size(); ++i) {

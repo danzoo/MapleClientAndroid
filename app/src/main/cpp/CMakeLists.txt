@@ -87,6 +87,7 @@ add_library(OpenMapleClient SHARED
         src/IO/Components/MapTooltip.cpp
         src/IO/Components/NameTag.cpp
         src/IO/Components/NpcText.cpp
+        src/IO/Components/NoticeBalloon.cpp
         src/IO/Components/ScrollingNotice.cpp
         src/IO/Components/SkillTooltip.cpp
         src/IO/Components/Slider.cpp
@@ -169,6 +170,7 @@ add_library(OpenMapleClient SHARED
         src/Gameplay/MapleMap/MapReactors.cpp
         src/Gameplay/MapleMap/MapSummons.cpp
         src/Gameplay/MapleMap/MapTilesObjs.cpp
+        src/Gameplay/MapleMap/MapWildPets.cpp
         src/Gameplay/MapleMap/MesoDrop.cpp
         src/Gameplay/MapleMap/Mist.cpp
         src/Gameplay/MapleMap/Mob.cpp
@@ -178,6 +180,7 @@ add_library(OpenMapleClient SHARED
         src/Gameplay/MapleMap/Reactor.cpp
         src/Gameplay/MapleMap/Summon.cpp
         src/Gameplay/MapleMap/Tile.cpp
+        src/Gameplay/MapleMap/WildPet.cpp
         src/Gameplay/Combat/Bullet/ArcOffset.cpp
         src/Gameplay/Combat/Bullet/Bullet.cpp
         src/Gameplay/Combat/Bullet/LobBullet.cpp

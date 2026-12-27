@@ -56,6 +56,8 @@ public:
         LEVEL_UP,
         JOB_CHANGE,
         TOMBSTONE,
+        QUEST_ALERT,
+        QUEST_CLEAR,
         LENGTH
     };
 

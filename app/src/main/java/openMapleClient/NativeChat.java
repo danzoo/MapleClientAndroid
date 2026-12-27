@@ -1311,6 +1311,14 @@ public final class NativeChat {
     }
 
     /**
+     * Flips the window between the list and the one-line bar, at the request of a game-side
+     * button rather than a touch on the window itself.
+     */
+    public static void toggleMinimized() {
+        UI.post(() -> applyMinimized(!minimized));
+    }
+
+    /**
      * Out of the way means the list is gone and one line of it is left. Neither window changes
      * shape and neither has to draw again: the compositor is told which of the pair to blend in and
      * which to keep clear of a finger, and both halves of that arrive in the same composition, so

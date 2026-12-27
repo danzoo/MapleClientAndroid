@@ -37,7 +37,10 @@ public:
 
     MapleFrame();
 
-    void draw(Point<int16_t> position, int16_t width, int16_t height) const;
+    void draw(Point<int16_t> position,
+              int16_t width,
+              int16_t height,
+              float opacity = 1.0f) const;
 
     // The same frame written out for the native window. The nine pieces keep the order they were
     // drawn in, because some of them are drawn over others - a frame that arranged them neatly

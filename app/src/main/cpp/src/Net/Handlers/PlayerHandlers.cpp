@@ -116,6 +116,7 @@ bool ChangeStatsHandler::handle_stat(MapleStat::Id stat, InPacket &recv) const {
             break;
         case MapleStat::Id::MESO:
             player.get_inventory().set_meso(recv.read_int());
+            QuestMarkers::invalidate();
             break;
         case MapleStat::Id::PET: {
             std::array<int64_t, 3> uniqueids;

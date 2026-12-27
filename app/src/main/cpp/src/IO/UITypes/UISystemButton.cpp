@@ -135,6 +135,7 @@ namespace ms {
             {Kind::TEXT, Action::GUILD_CHAT, 6, 3},
             {Kind::TEXT, Action::ALLIANCE_CHAT, 6, 4},
             {Kind::TEXT, Action::WHISPER, 6, 5},
+            {Kind::TEXT, Action::TOGGLE_CHAT, 6, 6},
         };
 
         entries_.reserve(sizeof(specs) / sizeof(specs[0]));

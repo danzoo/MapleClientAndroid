@@ -17,6 +17,7 @@
 
 #include <array>
 #include <optional>
+#include <vector>
 
 #include "../Gameplay/Combat/DamageNumber.h"
 #include "../Gameplay/MapleMap/MapObject.h"
@@ -299,6 +300,8 @@ protected:
     uint8_t preview_frame_ = 0;
     uint16_t preview_elapsed_ = 0;
     std::array<PetLook, 3> pets_;
+    // Recalled pets kept on screen only while their fade-out runs to zero.
+    std::vector<PetLook> pet_ghosts_;
 
     // Seeded as standing: a spawn attaches the mount before the first update reports a state,
     // and the mounted pose is read from it.

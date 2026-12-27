@@ -67,6 +67,12 @@ class PetCommandResponseHandler : public PacketHandler {
     void handle(InPacket &recv) const override;
 };
 
+// Spawn or remove the quest's wild pet
+// Opcode: WILD_PET(416)
+class WildPetHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
 // Move a character
 // Opcode: CHAR_MOVED(185)
 class CharMovedHandler : public PacketHandler {

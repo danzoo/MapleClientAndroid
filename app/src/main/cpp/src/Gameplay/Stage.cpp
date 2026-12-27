@@ -249,6 +249,7 @@ void Stage::clear() {
     drops_.clear();
     reactors_.clear();
     summons_.clear();
+    wild_pets_.clear();
     mists_.clear();
     for (auto &pet : player_.get_pets()) {
         pet.reset_movement();
@@ -305,6 +306,7 @@ void Stage::draw(float alpha) const {
         chars_.draw(id, viewx, viewy, alpha);
         player_.draw(id, viewx, viewy, alpha);
         summons_.draw(id, viewx, viewy, alpha);
+        wild_pets_.draw(id, viewx, viewy, alpha);
 
         // Loot comes last within its own layer: the mob it fell out of and the character walking
         // over it cannot paint it out, but the layer above still can. Grass and railings someone
@@ -368,6 +370,14 @@ void Stage::update() {
     chars_.update(physics_);
     drops_.update(physics_);
     player_.update(physics_);
+    {
+        const Point<int16_t> ppos = player_.get_position();
+        const Rectangle<int16_t> pbody(static_cast<int16_t>(ppos.x() - 18),
+                                       static_cast<int16_t>(ppos.x() + 18),
+                                       static_cast<int16_t>(ppos.y() - 48),
+                                       ppos.y());
+        wild_pets_.update(physics_, pbody);
+    }
     update_pet_pickup();
     update_auto_pickup();
 
@@ -743,6 +753,10 @@ MapSummons &Stage::get_summons() {
     return summons_;
 }
 
+MapWildPets &Stage::get_wild_pets() {
+    return wild_pets_;
+}
+
 MapMists &Stage::get_mists() {
     return mists_;
 }
@@ -812,6 +826,7 @@ void Stage::clear_channel_objects() {
     drops_.clear();
     reactors_.clear();
     summons_.clear();
+    wild_pets_.clear();
     mists_.clear();
 }
 

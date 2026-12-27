@@ -183,6 +183,7 @@ private:
     Nominal<uint8_t> exp_frame_;
     uint16_t exp_elapsed_;
     uint16_t exp_hold_ = 0;
+    uint8_t blink_repeats_ = 0;
 
     bool flip_;
 

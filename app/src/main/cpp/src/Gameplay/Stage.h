@@ -33,6 +33,7 @@
 #include "MapleMap/MapPortals.h"
 #include "MapleMap/MapReactors.h"
 #include "MapleMap/MapSummons.h"
+#include "MapleMap/MapWildPets.h"
 #include "MapleMap/MapTilesObjs.h"
 #include "Physics/Physics.h"
 
@@ -93,6 +94,9 @@ public:
 
     // Returns a reference to the summons on the current map.
     MapSummons &get_summons();
+
+    // Returns a reference to the wild quest pets on the current map.
+    MapWildPets &get_wild_pets();
 
     // Returns a reference to the ground mists on the current map.
     MapMists &get_mists();
@@ -181,6 +185,7 @@ private:
     MapMobs mobs_;
     MapDrops drops_;
     MapSummons summons_;
+    MapWildPets wild_pets_;
     MapMists mists_;
     MapEffect effect_;
 

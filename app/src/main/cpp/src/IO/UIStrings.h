@@ -43,7 +43,6 @@ inline constexpr const char *SORT = "排序";
 inline constexpr const char *GATHER = "集合";
 inline constexpr const char *ACTION_EQUIP = "装备";
 inline constexpr const char *ACTION_USE = "使用";
-inline constexpr const char *ACTION_PET = "召唤/召回";
 inline constexpr const char *ACTION_RENAME = "改名";
 inline constexpr const char *ACTION_DROP = "丢掉";
 }  // namespace Inventory
@@ -74,6 +73,7 @@ inline constexpr const char *PARTY_CHAT = "对组队";
 inline constexpr const char *GUILD_CHAT = "对公会";
 inline constexpr const char *ALLIANCE_CHAT = "对联盟";
 inline constexpr const char *WHISPER = "悄悄话";
+inline constexpr const char *TOGGLE_CHAT = "聊天框";
 }  // namespace SystemButton
 
 namespace Gamepad {

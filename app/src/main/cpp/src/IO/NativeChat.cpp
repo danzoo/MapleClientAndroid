@@ -63,6 +63,7 @@ namespace ms {
         jmethodID g_take_click = nullptr;
         jmethodID g_set_floating = nullptr;
         jmethodID g_set_faded = nullptr;
+        jmethodID g_toggle_minimized = nullptr;
         jmethodID g_touched = nullptr;
         bool g_ready = false;
         bool g_wanted = false;
@@ -153,7 +154,7 @@ namespace ms {
         bool resolve(ANativeActivity *activity) {
             if (g_class && g_show && g_hide && g_append && g_pending && g_take
                 && g_focus && g_take_click && g_set_floating && g_set_faded
-                && g_touched) {
+                && g_toggle_minimized && g_touched) {
                 return true;
             }
 
@@ -188,11 +189,13 @@ namespace ms {
             g_take_click = env->GetStaticMethodID(g_class, "takeClick", "()Z");
             g_set_floating = env->GetStaticMethodID(g_class, "setFloating", "(Z)V");
             g_set_faded = env->GetStaticMethodID(g_class, "setFaded", "(Z)V");
+            g_toggle_minimized = env->GetStaticMethodID(g_class, "toggleMinimized", "()V");
             g_touched = env->GetStaticMethodID(g_class, "touched", "(II)Z");
 
             if (env->ExceptionCheck() || !g_show || !g_hide || !g_append
                 || !g_pending || !g_take || !g_focus || !g_take_click
-                || !g_set_floating || !g_set_faded || !g_touched) {
+                || !g_set_floating || !g_set_faded || !g_toggle_minimized
+                || !g_touched) {
                 __android_log_print(ANDROID_LOG_ERROR, "NativeChat",
                                     "JNI method lookup failed; chat window disabled");
                 env->ExceptionClear();
@@ -207,6 +210,7 @@ namespace ms {
                 g_take_click = nullptr;
                 g_set_floating = nullptr;
                 g_set_faded = nullptr;
+                g_toggle_minimized = nullptr;
                 g_touched = nullptr;
 
                 return false;
@@ -966,6 +970,24 @@ namespace ms {
             case KeyAction::Id::ALLIANCE_CHAT: focus(ALLIANCE); return true;
             case KeyAction::Id::TO_SPOUSE: focus(SPOUSE); return true;
             default: return false;
+        }
+    }
+
+    void NativeChat::toggle_minimized() {
+        if (!prepare()) {
+            return;
+        }
+
+        JNIEnv *env = current_env();
+
+        if (!env || !g_toggle_minimized) {
+            return;
+        }
+
+        env->CallStaticVoidMethod(g_class, g_toggle_minimized);
+
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
         }
     }
 

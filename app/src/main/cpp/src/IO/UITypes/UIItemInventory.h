@@ -170,6 +170,7 @@ private:
     Animation new_item_tab_;
     Texture projectile_;
     Texture disabled_;
+    Texture cash_coin_;
     Text meso_label_;
     Text maple_points_label_;
     Slider slider_;

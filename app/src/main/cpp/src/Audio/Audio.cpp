@@ -187,6 +187,7 @@ Error Sound::init() {
     add_sound(Sound::Name::WORLD_MAP_OPEN, uisrc["WorldmapOpen"]);
     add_sound(Sound::Name::WORLD_MAP_CLOSE, uisrc["WorldmapClose"]);
     add_sound(Sound::Name::MONSTER_COLLECTED, uisrc["MonsterCollected"]);
+    add_sound(Sound::Name::QUEST_ALERT, uisrc["Invite"]);
 
     img::node gamesrc = img::wz::sound["Game.img"];
 
@@ -198,6 +199,7 @@ Error Sound::init() {
     add_sound(Sound::Name::LEVEL_UP, gamesrc["LevelUp"]);
     add_sound(Sound::Name::JOB_CHANGE, gamesrc["JobChanged"]);
     add_sound(Sound::Name::TOMBSTONE, gamesrc["Tombstone"]);
+    add_sound(Sound::Name::QUEST_CLEAR, gamesrc["QuestClear"]);
 
     img::node itemsrc = img::wz::sound["Item.img"];
 

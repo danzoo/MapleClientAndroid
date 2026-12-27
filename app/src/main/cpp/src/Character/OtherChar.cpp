@@ -108,9 +108,10 @@ void OtherChar::begin_leave() {
 
     leaving_ = true;
 
+    const bool climbing = is_climbing();
     const CharEffect::Id effect =
-        is_climbing() ? CharEffect::Id::TRANSFORM_ON_LADDER
-                      : CharEffect::Id::TRANSFORM;
+        climbing ? CharEffect::Id::TRANSFORM_ON_LADDER
+                 : CharEffect::Id::TRANSFORM;
 
     // Stay fully opaque until the smoke reaches its widest frame, then fade over what is left
     // of the effect so the body and the poof finish on the same frame.
@@ -120,6 +121,16 @@ void OtherChar::begin_leave() {
     leave_ms_ = leave_total_ms_;
 
     show_effect_id(effect);
+
+    // Pets puff away at their own spot along with the owner. The pet riding the climber's
+    // back only fades with the body, without a second puff over the player's.
+    if (!climbing) {
+        for (auto &pet : pets_) {
+            if (pet.get_itemid() && pet.get_stance() != PetLook::Stance::HANG) {
+                pet.play_disappear_effect(anim);
+            }
+        }
+    }
 }
 
 bool OtherChar::is_leaving() const {

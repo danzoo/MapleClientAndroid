@@ -69,6 +69,14 @@ int8_t QuestLog::get_status(int16_t qid) const {
     return 0;
 }
 
+const std::string &QuestLog::get_data(int16_t qid) const {
+    static const std::string empty;
+
+    auto it = started_.find(qid);
+
+    return it != started_.end() ? it->second : empty;
+}
+
 size_t QuestLog::get_completed_count() const {
     return completed_.size();
 }

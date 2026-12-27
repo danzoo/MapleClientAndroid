@@ -56,7 +56,8 @@ MapleFrame::Box MapleFrame::inner_box(Point<int16_t> position,
 
 void MapleFrame::draw(Point<int16_t> position,
                       int16_t rwidth,
-                      int16_t rheight) const {
+                      int16_t rheight,
+                      float opacity) const {
     Box box = inner_box(position, rwidth, rheight);
     int16_t left = box.left;
     int16_t top = box.top;
@@ -65,8 +66,8 @@ void MapleFrame::draw(Point<int16_t> position,
     int16_t width = right - left;
     int16_t height = bottom - top;
 
-    north_west_.draw(DrawArgument(left, top));
-    south_west_.draw(DrawArgument(left, bottom));
+    north_west_.draw(DrawArgument(left, top) + opacity);
+    south_west_.draw(DrawArgument(left, bottom) + opacity);
 
     // A one-pixel-thick edge is art meant to be stretched, not repeated: tiling it emits one
     // degenerate quad per pixel and, because the interface is magnified by a fractional UI_SCALE
@@ -75,36 +76,41 @@ void MapleFrame::draw(Point<int16_t> position,
     if (ytile_ == 1) {
         west_.draw(
             DrawArgument(Point<int16_t>(left, top),
-                         Point<int16_t>(west_.width(), height)));
+                         Point<int16_t>(west_.width(), height))
+            + opacity);
         east_.draw(
             DrawArgument(Point<int16_t>(right, top),
-                         Point<int16_t>(east_.width(), height)));
+                         Point<int16_t>(east_.width(), height))
+            + opacity);
     } else {
         for (int y = top; y < bottom; y += ytile_) {
-            west_.draw(DrawArgument(left, y));
-            east_.draw(DrawArgument(right, y));
+            west_.draw(DrawArgument(left, y) + opacity);
+            east_.draw(DrawArgument(right, y) + opacity);
         }
     }
 
     center_.draw(
-        DrawArgument(Point<int16_t>(left, top), Point<int16_t>(width, height)));
+        DrawArgument(Point<int16_t>(left, top), Point<int16_t>(width, height))
+        + opacity);
 
     if (xtile_ == 1) {
         north_.draw(
             DrawArgument(Point<int16_t>(left, top),
-                         Point<int16_t>(width, north_.height())));
+                         Point<int16_t>(width, north_.height()))
+            + opacity);
         south_.draw(
             DrawArgument(Point<int16_t>(left, bottom),
-                         Point<int16_t>(width, south_.height())));
+                         Point<int16_t>(width, south_.height()))
+            + opacity);
     } else {
         for (int x = left; x < right; x += xtile_) {
-            north_.draw(DrawArgument(x, top));
-            south_.draw(DrawArgument(x, bottom));
+            north_.draw(DrawArgument(x, top) + opacity);
+            south_.draw(DrawArgument(x, bottom) + opacity);
         }
     }
 
-    north_east_.draw(DrawArgument(right, top));
-    south_east_.draw(DrawArgument(right, bottom));
+    north_east_.draw(DrawArgument(right, top) + opacity);
+    south_east_.draw(DrawArgument(right, bottom) + opacity);
 }
 
 void MapleFrame::build(NativeTooltip::List &list,

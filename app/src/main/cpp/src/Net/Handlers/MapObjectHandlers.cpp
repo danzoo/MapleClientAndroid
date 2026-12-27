@@ -365,6 +365,24 @@ void SpawnPetHandler::handle(InPacket &recv) const {
     }
 }
 
+void WildPetHandler::handle(InPacket &recv) const {
+    const uint8_t mode = recv.read_ubyte();
+    const int32_t oid = recv.read_int();
+    if (mode == 1) {
+        const int32_t item_id = recv.read_int();
+        const int32_t x = recv.read_int();
+        const int32_t y = recv.read_int();
+        const int32_t fh = recv.read_int();
+        Stage::get().get_wild_pets().spawn(
+            oid,
+            item_id,
+            Point<int16_t>(static_cast<int16_t>(x), static_cast<int16_t>(y)),
+            static_cast<uint16_t>(fh));
+    } else {
+        Stage::get().get_wild_pets().remove(oid);
+    }
+}
+
 void MovePetHandler::handle(InPacket &recv) const {
     require_pet_bytes(recv, 9);
     const int32_t cid = recv.read_int();
