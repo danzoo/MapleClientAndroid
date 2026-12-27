@@ -43,6 +43,7 @@ struct GLFMDisplay {
     GLFMMainLoopFunc deprecatedMainLoopFunc;
     GLFM_IGNORE_DEPRECATIONS_END
     GLFMRenderFunc renderFunc;
+    GLFMBackgroundFunc backgroundFunc;
     GLFMTouchFunc touchFunc;
     GLFMKeyFunc keyFunc;
     GLFMCharFunc charFunc;
@@ -135,6 +136,16 @@ GLFMRenderFunc glfmSetRenderFunc(GLFMDisplay *display, GLFMRenderFunc renderFunc
     if (display) {
         previous = display->renderFunc;
         display->renderFunc = renderFunc;
+    }
+    return previous;
+}
+
+GLFMBackgroundFunc glfmSetBackgroundFunc(GLFMDisplay *display,
+                                         GLFMBackgroundFunc backgroundFunc) {
+    GLFMBackgroundFunc previous = NULL;
+    if (display) {
+        previous = display->backgroundFunc;
+        display->backgroundFunc = backgroundFunc;
     }
     return previous;
 }

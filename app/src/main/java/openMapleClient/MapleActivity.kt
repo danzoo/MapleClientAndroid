@@ -51,7 +51,26 @@ class MapleActivity : NativeActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    override fun onPause() {
+        // Started while the activity is still in the foreground: Android 12+ refuses a foreground
+        // service launched from the background with ForegroundServiceStartNotAllowedException.
+        if (!isFinishing) {
+            try {
+                KeepAliveService.start(this)
+            } catch (e: RuntimeException) {
+                android.util.Log.w("MapleActivity", "keepalive service start failed: $e")
+            }
+        }
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        KeepAliveService.stop(this)
+    }
+
     override fun onDestroy() {
+        KeepAliveService.stop(this)
         NativeInput.shutdown()
         super.onDestroy()
     }

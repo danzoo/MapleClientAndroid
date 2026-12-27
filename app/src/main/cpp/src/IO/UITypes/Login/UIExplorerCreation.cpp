@@ -16,6 +16,7 @@
 #include "UIExplorerCreation.h"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 
 #include <imgwz/wz.hpp>
@@ -147,6 +148,42 @@ constexpr size_t ROW_WEAPON = 8;
 constexpr size_t ROW_COUNT = 9;
 constexpr size_t EAR_COUNT = 4;
 constexpr uint16_t BUTTON_PRESS_MS = 120;
+
+// The style picker that opens on the left of the board when its face or hair name is tapped. The
+// parchment is CustomizeChar/000/scroll/0 (242 wide); it is squeezed to 218 wide so it fits
+// between the frame's left border and the character preview, which it would otherwise cover.
+// The parchment interior then runs roughly x 13..209, y 18..205.
+constexpr Point<int16_t> STYLE_POPUP_POS(170, 176);
+constexpr int16_t STYLE_POPUP_WIDTH = 218;
+constexpr int16_t STYLE_POPUP_HEIGHT = 214;
+constexpr int16_t STYLE_COLUMNS = 3;
+constexpr int16_t STYLE_VISIBLE_ROWS = 3;
+constexpr Point<int16_t> STYLE_GRID_ORIGIN(17, 24);
+constexpr Point<int16_t> STYLE_CELL_PITCH(60, 58);
+constexpr uint16_t STYLE_CONTENT_FADE_MS = 150;
+// Anchor of the head preview inside a cell. Stand1 frame 0 puts the blank head canvas at
+// (-23,-64)..(+16,-29) around the body anchor unflipped (and mirrored for a right-facing look),
+// so this offset lands its centre on the cell's centre. Hair styles are drawn smaller so long
+// styles stay inside their cell instead of running over the row below.
+constexpr Point<int16_t> STYLE_FACE_PREVIEW_ANCHOR(26, 76);
+constexpr Point<int16_t> STYLE_HAIR_PREVIEW_ANCHOR(27, 66);
+constexpr float STYLE_HAIR_PREVIEW_SCALE = 0.8f;
+// The popup draws its own scrollbar instead of Slider: a long style list has more rows than the
+// strip has pixels, which made Slider's integer row height collapse to zero and hid its thumb.
+constexpr int16_t STYLE_SCROLL_X = 197;
+constexpr int16_t STYLE_SCROLL_TOP = 24;
+constexpr int16_t STYLE_SCROLL_BOTTOM = 184;
+constexpr int16_t STYLE_SCROLL_BUTTON_H = 12;
+constexpr int16_t STYLE_SCROLL_THUMB_H = 26;
+constexpr int16_t STYLE_SCROLL_THUMB_MIN_Y =
+    STYLE_SCROLL_TOP + STYLE_SCROLL_BUTTON_H;
+constexpr int16_t STYLE_SCROLL_THUMB_MAX_Y = 158;
+constexpr int16_t STYLE_SCROLL_ART_WIDTH = 242;
+// The face and hair rows are pitched 18 apart; the names sit between the step arrows.
+constexpr int16_t STYLE_NAME_LEFT = 569;
+constexpr int16_t STYLE_NAME_RIGHT = 682;
+constexpr int16_t STYLE_NAME_TOP = 192;
+constexpr int16_t STYLE_NAME_HEIGHT = 18;
 }  // namespace
 
 auto fn_name_char = [](auto name) { NameCharPacket(name).dispatch(); };
@@ -428,6 +465,57 @@ UIExplorerCreation::UIExplorerCreation() :
     newchar_.set_direction(true);
 
     cloudfx_ = 200.0f;
+
+    img::node scroll = CustomizeChar["scroll"]["0"];
+
+    for (size_t i = 0; i < style_scroll_frames_.size(); i++) {
+        style_scroll_frames_[i] = scroll[i];
+    }
+
+    for (size_t i = 0; i < style_scroll_delays_.size(); i++) {
+        int delay = scroll[i]["delay"];
+
+        if (delay > 0) {
+            style_scroll_delays_[i] = static_cast<uint16_t>(delay);
+        }
+    }
+
+    img::node scroll_close = CustomizeChar["scroll"]["1"];
+
+    for (size_t i = 0; i < style_scroll_close_frames_.size(); i++) {
+        style_scroll_close_frames_[i] = scroll_close[i];
+
+        int delay = scroll_close[i]["delay"];
+
+        if (delay > 0) {
+            style_scroll_close_delays_[i] = static_cast<uint16_t>(delay);
+        }
+    }
+
+    // The archive's 1000ms on the rolled close frame is the closed-state hold; dismissing only
+    // needs the bar to be seen rolling up before the popup goes away.
+    style_scroll_close_delays_[3] = 80;
+
+    img::node vscr = img::wz::ui["Basic.img"]["VScr9"];
+    style_scroll_track_ = vscr["enabled"]["base"];
+    style_scroll_thumb_ = vscr["enabled"]["thumb0"];
+    style_scroll_prev_ = vscr["enabled"]["prev0"];
+    style_scroll_next_ = vscr["enabled"]["next0"];
+    style_white_ = img::wz::ui["UIWindow2.img"]["BitsSystem"]["equip"]["c"];
+    style_shadow_ = img::wz::ui["Basic.img"]["iconShadow"]["0"];
+    // The archive's shadow art carries a bottom-anchored offset; zero it so it can be placed by
+    // its top-left corner under each preview head.
+    style_shadow_.shift(Point<int16_t>(-4, -26));
+
+    // Same anchor math BodyDrawInfo derives for stand1 frame 0: the body's neck minus the head's
+    // neck plus the head's brow. Hair layers and the face are aligned against this point.
+    img::node bodyframe = img::wz::character["00002000.img"]["stand1"]["0"];
+    img::node headframe =
+        img::wz::character["00012000.img"]["stand1"]["0"]["head"];
+    Point<int16_t> body_neck = bodyframe["body"]["map"]["neck"];
+    Point<int16_t> head_neck = headframe["map"]["neck"];
+    Point<int16_t> head_brow = headframe["map"]["brow"];
+    preview_face_pos_ = body_neck - head_neck + head_brow;
 }
 
 void UIExplorerCreation::draw(float inter) const {
@@ -489,6 +577,10 @@ void UIExplorerCreation::draw(float inter) const {
                           inter);
 
             UIElement::draw_buttons(inter);
+
+            if (style_popup_ != StylePopup::NONE) {
+                draw_style_popup();
+            }
         } else {
             if (!named_) {
                 nameboard_.draw(position_ + Point<int16_t>(486, 95));
@@ -578,6 +670,63 @@ void UIExplorerCreation::update() {
     }
 
     cloudfx_ += 0.25f;
+
+    if (style_popup_ != StylePopup::NONE) {
+        switch (style_popup_phase_) {
+            case StylePopupPhase::OPENING:
+                if (style_scroll_frame_ms_ <= Constants::TIMESTEP) {
+                    ++style_scroll_frame_;
+
+                    if (style_scroll_frame_ < 2) {
+                        style_scroll_frame_ms_ =
+                            style_scroll_delays_[style_scroll_frame_];
+                    } else {
+                        style_popup_phase_ = StylePopupPhase::OPEN;
+                        style_popup_content_ = 0.0f;
+                    }
+                } else {
+                    style_scroll_frame_ms_ -= Constants::TIMESTEP;
+                }
+                break;
+            case StylePopupPhase::OPEN:
+                if (style_popup_content_ < 1.0f) {
+                    style_popup_content_ = std::min(
+                        1.0f,
+                        style_popup_content_
+                            + static_cast<float>(Constants::TIMESTEP)
+                                  / static_cast<float>(STYLE_CONTENT_FADE_MS));
+                }
+                break;
+            case StylePopupPhase::CLOSING_FADE:
+                if (style_popup_content_ > 0.0f) {
+                    style_popup_content_ = std::max(
+                        0.0f,
+                        style_popup_content_
+                            - static_cast<float>(Constants::TIMESTEP)
+                                  / static_cast<float>(STYLE_CONTENT_FADE_MS));
+                } else {
+                    style_popup_phase_ = StylePopupPhase::CLOSING_ROLL;
+                    style_scroll_frame_ = 0;
+                    style_scroll_frame_ms_ = style_scroll_close_delays_[0];
+                }
+                break;
+            case StylePopupPhase::CLOSING_ROLL:
+                if (style_scroll_frame_ms_ <= Constants::TIMESTEP) {
+                    ++style_scroll_frame_;
+
+                    if (style_scroll_frame_
+                        < static_cast<int8_t>(style_scroll_close_frames_.size())) {
+                        style_scroll_frame_ms_ =
+                            style_scroll_close_delays_[style_scroll_frame_];
+                    } else {
+                        close_style_popup();
+                    }
+                } else {
+                    style_scroll_frame_ms_ -= Constants::TIMESTEP;
+                }
+                break;
+        }
+    }
 }
 
 Cursor::State UIExplorerCreation::send_cursor(bool clicked,
@@ -616,12 +765,183 @@ Cursor::State UIExplorerCreation::send_cursor(bool clicked,
     // the panel, so those units are converted before the buttons are asked what they cover.
     Point<int16_t> panelpos = Constants::to_panel_space(cursorpos);
 
+    if (gender_ && !charset_) {
+        if (style_popup_ != StylePopup::NONE
+            && (style_popup_phase_ == StylePopupPhase::CLOSING_FADE
+                || style_popup_phase_ == StylePopupPhase::CLOSING_ROLL)) {
+            const Point<int16_t> local = panelpos - style_popup_origin();
+            const Rectangle<int16_t> popup_bounds(
+                Point<int16_t>(),
+                Point<int16_t>(STYLE_POPUP_WIDTH, STYLE_POPUP_HEIGHT));
+
+            if (popup_bounds.contains(local)) {
+                return Cursor::State::IDLE;
+            }
+
+            return UIElement::send_cursor(clicked, panelpos);
+        }
+
+        const int16_t name_row = style_name_row_at(panelpos);
+
+        if (name_row >= 0) {
+            if (!clicked) {
+                return Cursor::State::CAN_CLICK;
+            }
+
+            const bool hair = name_row == static_cast<int16_t>(ROW_HAIR);
+
+            if (style_popup_ == (hair ? StylePopup::HAIR : StylePopup::FACE)) {
+                begin_close_style_popup();
+            } else {
+                open_style_popup(hair);
+            }
+
+            return Cursor::State::IDLE;
+        }
+
+        if (style_popup_ != StylePopup::NONE) {
+            const Point<int16_t> local = panelpos - style_popup_origin();
+            const Rectangle<int16_t> popup_bounds(
+                Point<int16_t>(),
+                Point<int16_t>(STYLE_POPUP_WIDTH, STYLE_POPUP_HEIGHT));
+            const bool interactive =
+                style_popup_phase_ == StylePopupPhase::OPEN;
+            const int16_t max_scroll = style_max_scroll();
+
+            if (!clicked) {
+                style_scroll_dragging_ = false;
+
+                if (interactive && max_scroll > 0
+                    && style_in_scroll_strip(local)) {
+                    return Cursor::State::CAN_DRAG;
+                }
+            } else if (interactive && max_scroll > 0) {
+                if (style_scroll_dragging_) {
+                    const int16_t span = STYLE_SCROLL_THUMB_MAX_Y
+                                         - STYLE_SCROLL_THUMB_MIN_Y;
+                    const int32_t travel =
+                        local.y() - style_scroll_grab_y_
+                        - STYLE_SCROLL_THUMB_MIN_Y;
+                    const int16_t row =
+                        span > 0
+                            ? static_cast<int16_t>(std::lround(
+                                  static_cast<double>(travel) * max_scroll
+                                  / span))
+                            : 0;
+
+                    set_style_scroll_row(row);
+
+                    return Cursor::State::VSCROLL_IDLE;
+                }
+
+                if (style_in_scroll_strip(local)) {
+                    const int16_t thumb_y = style_thumb_y();
+
+                    if (local.y() >= thumb_y
+                        && local.y() < thumb_y + STYLE_SCROLL_THUMB_H) {
+                        style_scroll_dragging_ = true;
+                        style_scroll_grab_y_ = local.y() - thumb_y;
+
+                        return Cursor::State::VSCROLL_IDLE;
+                    }
+
+                    if (local.y() < STYLE_SCROLL_TOP + STYLE_SCROLL_BUTTON_H) {
+                        set_style_scroll_row(style_scroll_row_ - 1);
+
+                        return Cursor::State::VSCROLL_IDLE;
+                    }
+
+                    if (local.y() >= STYLE_SCROLL_BOTTOM) {
+                        set_style_scroll_row(style_scroll_row_ + 1);
+
+                        return Cursor::State::VSCROLL_IDLE;
+                    }
+
+                    const int16_t span = STYLE_SCROLL_THUMB_MAX_Y
+                                         - STYLE_SCROLL_THUMB_MIN_Y;
+                    const int32_t travel =
+                        local.y() - (STYLE_SCROLL_THUMB_H / 2)
+                        - STYLE_SCROLL_THUMB_MIN_Y;
+                    const int16_t row =
+                        span > 0
+                            ? static_cast<int16_t>(std::lround(
+                                  static_cast<double>(travel) * max_scroll
+                                  / span))
+                            : 0;
+
+                    set_style_scroll_row(row);
+                    style_scroll_dragging_ = true;
+                    style_scroll_grab_y_ = STYLE_SCROLL_THUMB_H / 2;
+
+                    return Cursor::State::VSCROLL_IDLE;
+                }
+            }
+
+            if (popup_bounds.contains(local)) {
+                if (!interactive) {
+                    return Cursor::State::IDLE;
+                }
+
+                const int32_t cell = style_cell_at(local);
+
+                if (!clicked) {
+                    return cell >= 0 ? Cursor::State::CAN_CLICK : Cursor::State::IDLE;
+                }
+
+                if (cell >= 0) {
+                    select_style_popup(static_cast<size_t>(cell));
+                }
+
+                return Cursor::State::IDLE;
+            }
+
+            // A press anywhere else puts the list away and still reaches what it landed on, so the
+            // step arrows and buttons underneath keep answering while the picker is open.
+            if (clicked) {
+                begin_close_style_popup();
+            }
+        }
+    }
+
     return UIElement::send_cursor(clicked, panelpos);
+}
+
+void UIExplorerCreation::send_scroll(double yoffset) {
+    if (style_popup_ == StylePopup::NONE
+        || style_popup_phase_ != StylePopupPhase::OPEN) {
+        return;
+    }
+
+    if (style_max_scroll() <= 0) {
+        return;
+    }
+
+    const Point<int16_t> local =
+        Constants::to_panel_space(UI::get().get_cursor_position())
+        - style_popup_origin();
+    const Rectangle<int16_t> popup_bounds(
+        Point<int16_t>(),
+        Point<int16_t>(STYLE_POPUP_WIDTH, STYLE_POPUP_HEIGHT));
+
+    if (!popup_bounds.contains(local)) {
+        return;
+    }
+
+    if (yoffset < 0) {
+        set_style_scroll_row(style_scroll_row_ + 1);
+    } else if (yoffset > 0) {
+        set_style_scroll_row(style_scroll_row_ - 1);
+    }
 }
 
 void UIExplorerCreation::send_key(int32_t keycode, bool pressed, bool escape) {
     if (pressed) {
         if (escape) {
+            if (style_popup_ != StylePopup::NONE) {
+                begin_close_style_popup();
+                return;
+            }
+
             button_pressed(Buttons::BT_CHARC_CANCEL);
         } else if (keycode == KeyAction::Id::RETURN) {
             button_pressed(Buttons::BT_CHARC_OK);
@@ -778,6 +1098,7 @@ Button::State UIExplorerCreation::run_button_action(uint16_t buttonid) {
             } else {
                 if (!charset_) {
                     charset_ = true;
+                    close_style_popup();
 
                     buttons_[Buttons::BT_CHARC_SKINL]->set_active(false);
                     buttons_[Buttons::BT_CHARC_SKINR]->set_active(false);
@@ -872,6 +1193,7 @@ Button::State UIExplorerCreation::run_button_action(uint16_t buttonid) {
                 return Button::State::NORMAL;
             }
         case BT_BACK:
+            close_style_popup();
             Sound(Sound::Name::SCROLL_UP).play();
 
             UI::get().remove(UIElement::Type::CLASS_CREATION);
@@ -882,6 +1204,7 @@ Button::State UIExplorerCreation::run_button_action(uint16_t buttonid) {
 
             return Button::State::NORMAL;
         case Buttons::BT_CHARC_CANCEL:
+            close_style_popup();
             if (charset_) {
                 charset_ = false;
 
@@ -1098,6 +1421,7 @@ Button::State UIExplorerCreation::run_button_action(uint16_t buttonid) {
 
             return Button::State::NORMAL;
         case Buttons::BT_CHARC_GENDER_M:
+            close_style_popup();
             if (female_) {
                 female_ = false;
                 randomize_look();
@@ -1105,6 +1429,7 @@ Button::State UIExplorerCreation::run_button_action(uint16_t buttonid) {
 
             return Button::State::NORMAL;
         case Buttons::BT_CHARC_GEMDER_F:
+            close_style_popup();
             if (!female_) {
                 female_ = true;
                 randomize_look();
@@ -1307,6 +1632,525 @@ void UIExplorerCreation::show_hair_colors(bool show) {
         buttons_[Buttons::BT_CHARC_HAIRC0 + color]->set_active(show
                                                               && has_color);
     }
+}
+
+Point<int16_t> UIExplorerCreation::style_popup_origin() const {
+    return position_ + STYLE_POPUP_POS;
+}
+
+int16_t UIExplorerCreation::style_name_row_at(Point<int16_t> panelpos) const {
+    if (!gender_ || charset_) {
+        return -1;
+    }
+
+    for (size_t row : {ROW_FACE, ROW_HAIR}) {
+        const Point<int16_t> lt = position_
+                                  + Point<int16_t>(STYLE_NAME_LEFT,
+                                                   STYLE_NAME_TOP
+                                                       + static_cast<int16_t>(
+                                                           row * 18));
+        const Point<int16_t> rb = position_
+                                  + Point<int16_t>(STYLE_NAME_RIGHT,
+                                                   STYLE_NAME_TOP
+                                                       + STYLE_NAME_HEIGHT
+                                                       + static_cast<int16_t>(
+                                                           row * 18));
+
+        if (Rectangle<int16_t>(lt, rb).contains(panelpos)) {
+            return static_cast<int16_t>(row);
+        }
+    }
+
+    return -1;
+}
+
+int32_t UIExplorerCreation::style_cell_at(Point<int16_t> local) const {
+    const Point<int16_t> relative = local - STYLE_GRID_ORIGIN;
+
+    if (relative.x() < 0 || relative.y() < 0) {
+        return -1;
+    }
+
+    const int16_t column = relative.x() / STYLE_CELL_PITCH.x();
+    const int16_t row = relative.y() / STYLE_CELL_PITCH.y();
+
+    if (column >= STYLE_COLUMNS || row >= STYLE_VISIBLE_ROWS) {
+        return -1;
+    }
+
+    const size_t count = style_popup_ == StylePopup::HAIR
+                             ? hairs_[female_].size()
+                             : face_styles_[female_].size();
+    const size_t index =
+        (static_cast<size_t>(style_scroll_row_) + row) * STYLE_COLUMNS
+        + column;
+
+    return index < count ? static_cast<int32_t>(index) : -1;
+}
+
+int16_t UIExplorerCreation::style_total_rows() const {
+    const size_t count = style_popup_ == StylePopup::HAIR
+                             ? hairs_[female_].size()
+                             : face_styles_[female_].size();
+
+    return static_cast<int16_t>((count + STYLE_COLUMNS - 1) / STYLE_COLUMNS);
+}
+
+int16_t UIExplorerCreation::style_max_scroll() const {
+    return std::max<int16_t>(0, style_total_rows() - STYLE_VISIBLE_ROWS);
+}
+
+int16_t UIExplorerCreation::style_thumb_y() const {
+    const int16_t max_scroll = style_max_scroll();
+
+    if (max_scroll <= 0) {
+        return STYLE_SCROLL_THUMB_MIN_Y;
+    }
+
+    const int32_t span =
+        STYLE_SCROLL_THUMB_MAX_Y - STYLE_SCROLL_THUMB_MIN_Y;
+
+    return static_cast<int16_t>(
+        STYLE_SCROLL_THUMB_MIN_Y
+        + static_cast<int32_t>(style_scroll_row_) * span / max_scroll);
+}
+
+void UIExplorerCreation::set_style_scroll_row(int16_t row) {
+    style_scroll_row_ =
+        std::max<int16_t>(0, std::min<int16_t>(row, style_max_scroll()));
+}
+
+bool UIExplorerCreation::style_in_scroll_strip(Point<int16_t> local) const {
+    constexpr int16_t TOUCH_PAD = 6;
+    const int16_t left = STYLE_SCROLL_X - TOUCH_PAD;
+    const int16_t right = STYLE_SCROLL_X + 8 + TOUCH_PAD;
+    const int16_t top = STYLE_SCROLL_TOP - TOUCH_PAD;
+    const int16_t bottom = STYLE_SCROLL_BOTTOM + STYLE_SCROLL_BUTTON_H;
+
+    return local.x() >= left && local.x() <= right && local.y() >= top
+           && local.y() <= bottom;
+}
+
+void UIExplorerCreation::draw_style_scrollbar(Point<int16_t> origin,
+                                              float alpha) const {
+    if (alpha <= 0.0f) {
+        return;
+    }
+
+    const Color tint(1.0f, 1.0f, 1.0f, alpha);
+
+    for (int16_t y = STYLE_SCROLL_TOP + STYLE_SCROLL_BUTTON_H;
+         y < STYLE_SCROLL_BOTTOM;
+         y += STYLE_SCROLL_BUTTON_H) {
+        style_scroll_track_.draw(
+            DrawArgument(origin + Point<int16_t>(STYLE_SCROLL_X, y), tint));
+    }
+
+    style_scroll_prev_.draw(DrawArgument(
+        origin + Point<int16_t>(STYLE_SCROLL_X, STYLE_SCROLL_TOP), tint));
+    style_scroll_next_.draw(DrawArgument(
+        origin + Point<int16_t>(STYLE_SCROLL_X, STYLE_SCROLL_BOTTOM), tint));
+
+    if (style_max_scroll() > 0) {
+        style_scroll_thumb_.draw(DrawArgument(
+            origin + Point<int16_t>(STYLE_SCROLL_X, style_thumb_y()), tint));
+    }
+}
+
+void UIExplorerCreation::open_style_popup(bool hair) {
+    const size_t count =
+        hair ? hairs_[female_].size() : face_styles_[female_].size();
+
+    if (count == 0) {
+        close_style_popup();
+        return;
+    }
+
+    Sound(Sound::Name::BUTTON_CLICK).play();
+
+    const bool was_closed = style_popup_ == StylePopup::NONE
+                            || style_popup_phase_ == StylePopupPhase::CLOSING_FADE
+                            || style_popup_phase_ == StylePopupPhase::CLOSING_ROLL;
+
+    style_popup_ = hair ? StylePopup::HAIR : StylePopup::FACE;
+
+    if (was_closed) {
+        style_popup_phase_ = StylePopupPhase::OPENING;
+        style_popup_content_ = 0.0f;
+        style_scroll_frame_ = 0;
+        style_scroll_frame_ms_ = style_scroll_delays_[0];
+    }
+
+    const size_t current = hair ? hair_ : face_;
+    const int16_t total_rows = style_total_rows();
+    const int16_t max_scroll =
+        std::max<int16_t>(0, total_rows - STYLE_VISIBLE_ROWS);
+    const int16_t current_row =
+        static_cast<int16_t>(current / STYLE_COLUMNS);
+    int16_t start = current_row - STYLE_VISIBLE_ROWS / 2;
+    start = std::max<int16_t>(0, std::min<int16_t>(start, max_scroll));
+
+    style_scroll_row_ = start;
+    style_scroll_dragging_ = false;
+}
+
+void UIExplorerCreation::close_style_popup() {
+    style_popup_ = StylePopup::NONE;
+    style_popup_phase_ = StylePopupPhase::OPEN;
+    style_popup_content_ = 0.0f;
+    style_scroll_frame_ = 2;
+    style_scroll_frame_ms_ = 0;
+    style_scroll_row_ = 0;
+    style_scroll_dragging_ = false;
+}
+
+void UIExplorerCreation::begin_close_style_popup() {
+    if (style_popup_ == StylePopup::NONE
+        || style_popup_phase_ == StylePopupPhase::CLOSING_FADE
+        || style_popup_phase_ == StylePopupPhase::CLOSING_ROLL) {
+        return;
+    }
+
+    style_popup_phase_ = StylePopupPhase::CLOSING_FADE;
+    style_scroll_dragging_ = false;
+}
+
+void UIExplorerCreation::select_style_popup(size_t index) {
+    if (style_popup_ == StylePopup::HAIR) {
+        if (index >= hairs_[female_].size()) {
+            return;
+        }
+
+        Sound(Sound::Name::BUTTON_CLICK).play();
+        set_hair(index);
+    } else if (style_popup_ == StylePopup::FACE) {
+        if (index >= face_styles_[female_].size()) {
+            return;
+        }
+
+        Sound(Sound::Name::BUTTON_CLICK).play();
+        set_face(index);
+    }
+}
+
+const UIExplorerCreation::HairPreview &UIExplorerCreation::hair_preview(
+    int32_t hairid) const {
+    auto iter = hair_previews_.find(hairid);
+
+    if (iter != hair_previews_.end()) {
+        return iter->second;
+    }
+
+    HairPreview preview;
+    const int32_t color = hairid % 10;
+    img::node node =
+        img::wz::character["Hair"]["000" + std::to_string(hairid) + ".img"];
+
+    if (!node) {
+        node = img::wz::character["Hair"]["000"
+                                       + std::to_string(hairid - color) + ".img"];
+    }
+
+    Texture::ColorLut lut;
+
+    if (node) {
+        img::node encoded = node["_palette"][color];
+        lut = Texture::decode_color_lut(encoded.get_string());
+    }
+
+    Texture::TintCache tinted;
+    img::node frame = node["stand1"]["0"];
+
+    if (frame) {
+        auto layer = [&](const char *name) -> Texture {
+            img::node layernode = frame[name];
+
+            if (!layernode
+                || layernode.data_type() != img::node::type::bitmap) {
+                return Texture();
+            }
+
+            Texture texture =
+                lut.size() > 1 ? Texture(layernode, lut, tinted)
+                               : Texture(layernode);
+            Point<int16_t> brow = layernode["map"]["brow"];
+            texture.shift(preview_face_pos_ - brow);
+
+            return texture;
+        };
+
+        preview.below_body = layer("hairBelowBody");
+        preview.front = layer("hair");
+        preview.over_head = layer("hairOverHead");
+    }
+
+    return hair_previews_.emplace(hairid, std::move(preview)).first->second;
+}
+
+const UIExplorerCreation::FacePreview &UIExplorerCreation::face_preview(
+    int32_t faceid) const {
+    auto iter = face_previews_.find(faceid);
+
+    if (iter != face_previews_.end()) {
+        return iter->second;
+    }
+
+    FacePreview preview;
+    const int32_t color = (faceid / 100) % 10;
+    const int32_t style = faceid - color * 100;
+    img::node node =
+        img::wz::character["Face"]["000" + std::to_string(faceid) + ".img"];
+
+    if (!node) {
+        node = img::wz::character["Face"]["000" + std::to_string(style) + ".img"];
+    }
+
+    Texture::ColorLut lut;
+
+    if (node) {
+        img::node encoded = node["_palette"][color];
+        lut = Texture::decode_color_lut(encoded.get_string());
+    }
+
+    Texture::TintCache tinted;
+    img::node canvas = node["default"]["face"];
+
+    if (canvas) {
+        preview.texture = lut.size() > 1
+                              ? Texture(canvas, lut, tinted)
+                              : Texture(canvas);
+        Point<int16_t> brow = canvas["map"]["brow"];
+        preview.texture.shift(-brow);
+    }
+
+    return face_previews_.emplace(faceid, std::move(preview)).first->second;
+}
+
+void UIExplorerCreation::draw_style_popup() const {
+    const Point<int16_t> origin = style_popup_origin();
+
+    // One close frame (scroll/1/1) is 250px wide with the 242px artwork left-aligned and trailing
+    // transparent padding. Scale every frame by the same 242px reference so that padding does not
+    // squeeze that frame and make the right edge jump during the roll-up animation.
+    auto draw_scroll = [&](const Texture &scroll) {
+        const int16_t width = static_cast<int16_t>(std::lround(
+            static_cast<double>(STYLE_POPUP_WIDTH) * scroll.width()
+            / STYLE_SCROLL_ART_WIDTH));
+        scroll.draw(DrawArgument(
+            origin, Point<int16_t>(width, scroll.height())));
+    };
+
+    if (style_popup_phase_ == StylePopupPhase::CLOSING_ROLL) {
+        const int8_t frame = std::clamp<int8_t>(
+            style_scroll_frame_,
+            0,
+            static_cast<int8_t>(style_scroll_close_frames_.size() - 1));
+        draw_scroll(style_scroll_close_frames_[frame]);
+
+        return;
+    }
+
+    const int8_t frame = std::clamp<int8_t>(style_scroll_frame_, 0, 2);
+    draw_scroll(style_scroll_frames_[frame]);
+
+    // Frame 0 is the rolled bar; the picker's contents appear once the scroll opens.
+    if (style_popup_phase_ != StylePopupPhase::OPEN
+        && style_popup_phase_ != StylePopupPhase::CLOSING_FADE) {
+        return;
+    }
+
+    const float alpha =
+        std::max(0.0f, std::min(1.0f, style_popup_content_));
+
+    if (alpha <= 0.0f) {
+        return;
+    }
+
+    if (skins_[female_].empty()) {
+        draw_style_scrollbar(origin, alpha);
+
+        return;
+    }
+
+    const bool hair = style_popup_ == StylePopup::HAIR;
+    const std::vector<int32_t> &styles =
+        hair ? hairs_[female_] : face_styles_[female_];
+    const size_t count = styles.size();
+
+    preview_look_.set_body(skins_[female_][skin_]);
+    preview_look_.set_ear(ear_);
+    const Body *head_body = preview_look_.get_body();
+
+    const bool has_face = !face_styles_[female_].empty();
+    const int32_t equipped_faceid =
+        has_face ? face_styles_[female_][face_] + (100 * facecolor_) : 0;
+
+    for (int16_t row = 0; row < STYLE_VISIBLE_ROWS; row++) {
+        for (int16_t column = 0; column < STYLE_COLUMNS; column++) {
+            const size_t index =
+                (static_cast<size_t>(style_scroll_row_) + row) * STYLE_COLUMNS
+                + column;
+
+            if (index >= count) {
+                continue;
+            }
+
+            const Point<int16_t> cell =
+                origin + STYLE_GRID_ORIGIN
+                + Point<int16_t>(column * STYLE_CELL_PITCH.x(),
+                                 row * STYLE_CELL_PITCH.y());
+            const bool selected =
+                hair ? (index == hair_) : (index == face_);
+
+            if (selected) {
+                style_white_.draw(DrawArgument(
+                    cell + Point<int16_t>(2, 1),
+                    cell + Point<int16_t>(2, 1),
+                    Point<int16_t>(STYLE_CELL_PITCH.x() - 4,
+                                   STYLE_CELL_PITCH.y() - 3),
+                    1.0f,
+                    1.0f,
+                    Color(1.0f, 0.62f, 0.12f, 0.25f * alpha),
+                    0.0f));
+            }
+
+            const int16_t head_bottom =
+                hair ? static_cast<int16_t>(
+                           STYLE_HAIR_PREVIEW_ANCHOR.y()
+                           - std::lround(29 * STYLE_HAIR_PREVIEW_SCALE))
+                     : static_cast<int16_t>(STYLE_FACE_PREVIEW_ANCHOR.y() - 29);
+            const int16_t shadow_width = hair ? 32 : 38;
+            const Point<int16_t> shadow_pos(
+                cell.x() + (STYLE_CELL_PITCH.x() - shadow_width) / 2,
+                cell.y() + head_bottom - 4);
+            style_shadow_.draw(
+                DrawArgument(shadow_pos, Point<int16_t>(shadow_width, 8))
+                + (0.75f * alpha));
+
+            if (hair) {
+                const Point<int16_t> anchor =
+                    cell + STYLE_HAIR_PREVIEW_ANCHOR;
+                const DrawArgument args(anchor,
+                                        anchor,
+                                        -STYLE_HAIR_PREVIEW_SCALE,
+                                        STYLE_HAIR_PREVIEW_SCALE,
+                                        alpha);
+                const int32_t style = styles[index];
+                const std::vector<uint8_t> &palette = hair_palette(style);
+                uint8_t color = haircolor_;
+
+                if (std::find(palette.begin(), palette.end(), color)
+                    == palette.end()) {
+                    color = palette.empty() ? 0 : palette.front();
+                }
+
+                const HairPreview &preview = hair_preview(style + color);
+
+                if (preview.below_body.is_valid()) {
+                    preview.below_body.draw(args);
+                }
+
+                if (head_body) {
+                    head_body->draw(Stance::Id::STAND1,
+                                    Body::Layer::HEAD,
+                                    0,
+                                    args);
+                }
+
+                // The current face goes on the preview so the hair can be judged on the look the
+                // player already has, not just on a blank head.
+                if (has_face) {
+                    const FacePreview &face = face_preview(equipped_faceid);
+
+                    if (face.texture.is_valid()) {
+                        DrawArgument faceargs =
+                            args
+                            + DrawArgument{preview_face_pos_,
+                                           false,
+                                           Point<int16_t>{}};
+                        face.texture.draw(faceargs);
+                    }
+                }
+
+                if (head_body) {
+                    head_body->draw(Stance::Id::STAND1,
+                                    Body::Layer::EARS,
+                                    0,
+                                    args);
+                }
+
+                if (preview.front.is_valid()) {
+                    preview.front.draw(args);
+                }
+
+                if (preview.over_head.is_valid()) {
+                    preview.over_head.draw(args);
+                }
+
+                if (head_body) {
+                    head_body->draw(Stance::Id::STAND1,
+                                    Body::Layer::EARS_OVER_HAIR,
+                                    0,
+                                    args);
+                }
+            } else {
+                const Point<int16_t> anchor =
+                    cell + STYLE_FACE_PREVIEW_ANCHOR;
+                const DrawArgument args(anchor,
+                                        anchor,
+                                        -1.0f,
+                                        1.0f,
+                                        alpha);
+                const int32_t style = styles[index];
+                const auto &palettes = face_palettes_[female_ ? 1 : 0];
+                auto palette = palettes.find(style);
+                uint8_t color = facecolor_;
+
+                if (palette == palettes.end()
+                    || std::find(palette->second.begin(),
+                                 palette->second.end(),
+                                 color)
+                           == palette->second.end()) {
+                    color = palette != palettes.end()
+                                    && !palette->second.empty()
+                                ? palette->second.front()
+                                : 0;
+                }
+
+                const FacePreview &preview =
+                    face_preview(style + (100 * color));
+
+                if (head_body) {
+                    head_body->draw(Stance::Id::STAND1,
+                                    Body::Layer::HEAD,
+                                    0,
+                                    args);
+                }
+
+                if (preview.texture.is_valid()) {
+                    DrawArgument faceargs =
+                        args
+                        + DrawArgument{preview_face_pos_,
+                                       false,
+                                       Point<int16_t>{}};
+                    preview.texture.draw(faceargs);
+                }
+
+                if (head_body) {
+                    head_body->draw(Stance::Id::STAND1,
+                                    Body::Layer::EARS,
+                                    0,
+                                    args);
+                    head_body->draw(Stance::Id::STAND1,
+                                    Body::Layer::EARS_OVER_HAIR,
+                                    0,
+                                    args);
+                }
+            }
+        }
+    }
+
+    draw_style_scrollbar(origin, alpha);
 }
 
 bool UIExplorerCreation::check_name(const std::string &name) const {

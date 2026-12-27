@@ -144,6 +144,14 @@ void Game::draw(float alpha) {
 }
 
 void Game::frame() {
+    advance(true);
+}
+
+void Game::background_frame() {
+    advance(false);
+}
+
+void Game::advance(bool render) {
     using clock = std::chrono::steady_clock;
 
     const int64_t timestep = static_cast<int64_t>(Constants::TICK_SECONDS * 1000000);
@@ -207,7 +215,9 @@ void Game::frame() {
 
     // Whatever the last update did not pay for is how far into the next one this picture belongs,
     // which is what lets the frame rate be held to FRAME_RATE while the simulation runs at its own.
-    draw(static_cast<float>(accumulator) / timestep);
+    if (render) {
+        draw(static_cast<float>(accumulator) / timestep);
+    }
 }
 
 bool Game::is_running() {

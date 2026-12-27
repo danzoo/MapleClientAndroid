@@ -38,6 +38,8 @@ public:
 
     Cursor::State send_cursor(bool clicked, Point<int16_t> cursorpos) override;
 
+    void send_scroll(double yoffset) override;
+
     void send_key(int32_t keycode, bool pressed, bool escape) override;
 
     UIElement::Type get_type() const override;
@@ -88,6 +90,60 @@ private:
     int32_t current_face_id() const;
 
     const std::string &get_equipname(EquipSlot::Id slot) const;
+
+    // Style picker: a parchment list on the left of the board, opened by tapping the face or
+    // hair name. Only the standing head frame is loaded, so scrolling through every style does
+    // not pull the full stance set of each archive into the atlas.
+    struct HairPreview {
+        Texture below_body;
+        Texture front;
+        Texture over_head;
+    };
+
+    struct FacePreview {
+        Texture texture;
+    };
+
+    enum class StylePopup : uint8_t { NONE, FACE, HAIR };
+
+    enum class StylePopupPhase : uint8_t {
+        OPENING,
+        OPEN,
+        CLOSING_FADE,
+        CLOSING_ROLL
+    };
+
+    void draw_style_popup() const;
+
+    void open_style_popup(bool hair);
+
+    void close_style_popup();
+
+    void begin_close_style_popup();
+
+    void select_style_popup(size_t index);
+
+    Point<int16_t> style_popup_origin() const;
+
+    int16_t style_name_row_at(Point<int16_t> panelpos) const;
+
+    int32_t style_cell_at(Point<int16_t> local) const;
+
+    int16_t style_total_rows() const;
+
+    int16_t style_max_scroll() const;
+
+    int16_t style_thumb_y() const;
+
+    void set_style_scroll_row(int16_t row);
+
+    bool style_in_scroll_strip(Point<int16_t> local) const;
+
+    void draw_style_scrollbar(Point<int16_t> origin, float alpha) const;
+
+    const HairPreview &hair_preview(int32_t hairid) const;
+
+    const FacePreview &face_preview(int32_t faceid) const;
 
     bool check_name(const std::string &name) const;
 
@@ -199,6 +255,31 @@ private:
     Text shoename_;
     Text wepname_;
     Text version_;
+
+    StylePopup style_popup_ = StylePopup::NONE;
+    StylePopupPhase style_popup_phase_ = StylePopupPhase::OPEN;
+    // Opening frames read from Login.img CustomizeChar/000/scroll/0: 0 rolled, 1 open, 2 settle.
+    std::array<Texture, 3> style_scroll_frames_;
+    std::array<uint16_t, 2> style_scroll_delays_ = { 250, 50 };
+    // Closing frames from CustomizeChar/000/scroll/1: settle, bounce, overshoot, rolled.
+    std::array<Texture, 4> style_scroll_close_frames_;
+    std::array<uint16_t, 4> style_scroll_close_delays_ = { 100, 50, 50, 80 };
+    int8_t style_scroll_frame_ = 2;
+    uint16_t style_scroll_frame_ms_ = 0;
+    float style_popup_content_ = 1.0f;
+    Texture style_scroll_track_;
+    Texture style_scroll_thumb_;
+    Texture style_scroll_prev_;
+    Texture style_scroll_next_;
+    Texture style_white_;
+    Texture style_shadow_;
+    Point<int16_t> preview_face_pos_;
+    int16_t style_scroll_row_ = 0;
+    bool style_scroll_dragging_ = false;
+    int16_t style_scroll_grab_y_ = 0;
+    mutable CharLook preview_look_;
+    mutable std::map<int32_t, HairPreview> hair_previews_;
+    mutable std::map<int32_t, FacePreview> face_previews_;
 
     static BoolPair<std::vector<int32_t>> available_faces_;
     static BoolPair<std::vector<int32_t>> available_hairs_;

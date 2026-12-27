@@ -83,6 +83,7 @@ typedef struct {
     bool keyboardVisible;
 
     bool animating;
+    bool paused;
     bool refreshRequested;
     bool swapCalled;
     bool surfaceCreatedNotified;
@@ -1080,6 +1081,7 @@ static void glfm__onAppCmd(GLFMPlatformData *platformData, GLFMActivityCommand c
             // The app is in front again, so the loop runs again. Waiting for the surface keeps a
             // resume that arrives ahead of the window from drawing into nothing; the window-created
             // command covers that case.
+            platformData->paused = false;
             if (platformData->window) {
                 glfm__setAnimating(platformData, true);
             }
@@ -1089,7 +1091,9 @@ static void glfm__onAppCmd(GLFMPlatformData *platformData, GLFMActivityCommand c
             GLFM_LOG_LIFECYCLE("OnPause");
             // Where the loop is held now that losing the window focus no longer does it: onPause is
             // the command that means the app itself went away, rather than a text box of its own
-            // borrowing the focus.
+            // borrowing the focus. Rendering stops, but the background callback keeps the app's
+            // simulation and network state running while it is paused.
+            platformData->paused = true;
             glfm__setAnimating(platformData, false);
             break;
         }
@@ -1861,8 +1865,11 @@ static void *glfm__mainLoop(void *param) {
     while (!platformData->destroyRequested) {
         int eventIdentifier;
 
-        while ((eventIdentifier = ALooper_pollAll(platformData->animating ? 0 : -1,
-                                                  NULL, NULL, NULL)) >= 0) {
+        while ((eventIdentifier = ALooper_pollAll(
+                platformData->animating ? 0 :
+                (platformData->paused && platformData->display &&
+                 platformData->display->backgroundFunc ? 50 : -1),
+                NULL, NULL, NULL)) >= 0) {
             if (eventIdentifier == GLFMLooperIDCommand) {
                 uint8_t cmd = 0;
                 if (read(platformData->commandPipeRead, &cmd, sizeof(cmd)) == sizeof(cmd)) {
@@ -1907,6 +1914,11 @@ static void *glfm__mainLoop(void *param) {
                     }
                 }
             }
+        } else if (platformData->paused && platformData->display &&
+                   platformData->display->backgroundFunc) {
+            // Paused: the surface is not drawn to, but the app still gets periodic ticks so its
+            // simulation and packet handlers keep running while it is in the background.
+            platformData->display->backgroundFunc(platformData->display);
         }
     }
 

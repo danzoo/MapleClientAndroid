@@ -418,6 +418,9 @@ typedef void (*GLFMProc)(void);
 /// Render callback function. See ``glfmSetRenderFunc``.
 typedef void (*GLFMRenderFunc)(GLFMDisplay *display);
 
+/// Background callback function. See ``glfmSetBackgroundFunc``.
+typedef void (*GLFMBackgroundFunc)(GLFMDisplay *display);
+
 /// *Deprecated:* Use ``GLFMRenderFunc``.
 typedef void (*GLFMMainLoopFunc)(GLFMDisplay *display, double frameTime)
 GLFM_DEPRECATED("See glfmSetRenderFunc and glfmSwapBuffers");
@@ -716,6 +719,13 @@ double glfmGetTime(void);
 /// the application should call ``glfmSwapBuffers`` before returning. If the application did
 /// not render content, it should return without calling ``glfmSwapBuffers``.
 GLFMRenderFunc glfmSetRenderFunc(GLFMDisplay *display, GLFMRenderFunc renderFunc);
+
+/// Sets the function to call periodically while the app is paused in the background.
+///
+/// The render callback is not called while paused; this one runs instead, at a reduced rate and
+/// without a surface, so the app can keep its simulation and network state up to date.
+GLFMBackgroundFunc glfmSetBackgroundFunc(GLFMDisplay *display,
+                                         GLFMBackgroundFunc backgroundFunc);
 
 /// *Deprecated:* Use ``glfmSetRenderFunc``.
 ///

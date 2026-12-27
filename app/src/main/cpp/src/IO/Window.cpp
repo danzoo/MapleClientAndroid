@@ -426,6 +426,18 @@ namespace ms {
         UI::get().send_close();
     }
 
+    void background_callback(GLFMDisplay *display) {
+        (void)display;
+        // Nothing is initialised until the first rendered frame, so there is no game to advance yet.
+        if (program_ == 0) {
+            return;
+        }
+
+        if (game.is_running()) {
+            game.background_frame();
+        }
+    }
+
     // The rate the frames actually reach the panel, measured over a window long enough that the
     // rounding of one frame cannot show. The cap itself is not here: it is the render loop's own
     // deadline, which waits before calling this function rather than letting the frame through and
@@ -524,6 +536,7 @@ namespace ms {
         glfmSetKeyFunc(display, key_callback);
         glfmSetCharFunc(display, char_callback);
         glfmSetRenderFunc(display, onDraw);
+        glfmSetBackgroundFunc(display, background_callback);
         glfmSetTouchFunc(display, mousekey_callback);
         glfmJoystickAxisFunc = joystick_axis_callback;
         glfmJoystickAxis2Func = joystick_axis2_callback;

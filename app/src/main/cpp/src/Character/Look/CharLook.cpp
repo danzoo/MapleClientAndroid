@@ -511,7 +511,6 @@ namespace ms {
             draw_equips(Clothing::Layer::WEAPON_OVER_ARM_BELOW_HEAD);
             draw_equips(Clothing::Layer::SHIELD_BELOW_ARM);
             draw_equips(Clothing::Layer::SHIELD);
-            draw_equips(Clothing::Layer::WEAPON);
             body_->draw(interstance, Body::Layer::ARM, interframe, args);
             draw_equips(Clothing::Layer::GLOVE);
             draw_equips(Clothing::Layer::MAILARM);
@@ -550,6 +549,8 @@ namespace ms {
                         args);
             draw_equips(Clothing::Layer::CAP_OVER_HAIR);
             draw_equips(Clothing::Layer::FACE_ACC_OVER_CAP);
+            // Drawn after the ear layers so the held weapon is not covered by EARS / EARS_OVER_HAIR.
+            draw_equips(Clothing::Layer::WEAPON);
             draw_equips(Clothing::Layer::WEAPON_BELOW_ARM);
             body_->draw(interstance,
                         Body::Layer::ARM_OVER_HAIR_BELOW_WEAPON,
