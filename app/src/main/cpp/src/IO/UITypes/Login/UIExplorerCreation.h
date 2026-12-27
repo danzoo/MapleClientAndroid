@@ -19,6 +19,7 @@
 #include <map>
 
 #include "../../Character/Look/CharLook.h"
+#include "../../Graphics/SpecialText.h"
 #include "../../Template/BoolPair.h"
 #include "../Components/Textfield.h"
 #include "../UIElement.h"
@@ -137,6 +138,8 @@ private:
 
     void set_style_scroll_row(int16_t row);
 
+    void update_style_page_label();
+
     bool style_in_scroll_strip(Point<int16_t> local) const;
 
     void draw_style_scrollbar(Point<int16_t> origin, float alpha) const;
@@ -247,11 +250,12 @@ private:
     size_t weapon_;
     Text facename_;
     Text eyecolorname_;
-    std::array<Text, 9> rowlabels_;
+    std::array<Text, 10> rowlabels_;
     Text hairname_;
     Text bodyname_;
     Text earpair_;
     Text topname_;
+    Text botname_;
     Text shoename_;
     Text wepname_;
     Text version_;
@@ -277,6 +281,7 @@ private:
     int16_t style_scroll_row_ = 0;
     bool style_scroll_dragging_ = false;
     int16_t style_scroll_grab_y_ = 0;
+    StrokeOutlinedText style_page_label_;
     mutable CharLook preview_look_;
     mutable std::map<int32_t, HairPreview> hair_previews_;
     mutable std::map<int32_t, FacePreview> face_previews_;

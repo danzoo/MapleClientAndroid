@@ -143,9 +143,10 @@ constexpr size_t ROW_HAIRCOLOR = 3;
 constexpr size_t ROW_SKIN = 4;
 constexpr size_t ROW_EAR = 5;
 constexpr size_t ROW_TOP = 6;
-constexpr size_t ROW_SHOES = 7;
-constexpr size_t ROW_WEAPON = 8;
-constexpr size_t ROW_COUNT = 9;
+constexpr size_t ROW_BOT = 7;
+constexpr size_t ROW_SHOES = 8;
+constexpr size_t ROW_WEAPON = 9;
+constexpr size_t ROW_COUNT = 10;
 constexpr size_t EAR_COUNT = 4;
 constexpr uint16_t BUTTON_PRESS_MS = 120;
 
@@ -184,6 +185,8 @@ constexpr int16_t STYLE_NAME_LEFT = 569;
 constexpr int16_t STYLE_NAME_RIGHT = 682;
 constexpr int16_t STYLE_NAME_TOP = 192;
 constexpr int16_t STYLE_NAME_HEIGHT = 18;
+// The page counter sits just below the scroll's bottom-right corner, outside the artwork.
+constexpr int16_t STYLE_PAGE_LABEL_TOP = STYLE_POPUP_HEIGHT + 2;
 }  // namespace
 
 auto fn_name_char = [](auto name) { NameCharPacket(name).dispatch(); };
@@ -211,6 +214,11 @@ UIExplorerCreation::UIExplorerCreation() :
                     Text::Alignment::LEFT,
                     Color::Name::LEMONGRASS,
                     "Ver. " + version_text);
+    style_page_label_ = StrokeOutlinedText(Text::Font::A13B,
+                                           Text::Font::A13B_OUTLINE,
+                                           Text::Alignment::RIGHT,
+                                           Color::Name::ORANGERED,
+                                           Color::Name::WHITE);
 
     img::node Login = img::wz::ui["Login.img"];
     img::node Common = Login["Common"];
@@ -225,20 +233,20 @@ UIExplorerCreation::UIExplorerCreation() :
     scenery_ = Sprite(back["14"], Point<int16_t>(250, 302));
 
     sprites_gender_select_.emplace_back(board["genderTop"],
-                                        Point<int16_t>(486, 95));
+                                        Point<int16_t>(487, 95));
     sprites_gender_select_.emplace_back(board["boardMid"],
-                                        Point<int16_t>(486, 209));
+                                        Point<int16_t>(487, 209));
     sprites_gender_select_.emplace_back(board["boardBottom"],
                                         Point<int16_t>(486, 329));
     sprites_lookboard_.emplace_back(CustomizeChar["charSet"],
                                     Point<int16_t>(486, 95));
 
     // Rows: FACE, EYE COLOR, HAIR STYLE, hair-colour chips (no bar), SKIN, EARS, OUTFIT,
-    // SHOES, WEAPON. Every bar is the same blank sprite; the titles are drawn as text.
+    // BOTTOM, SHOES, WEAPON. Every bar is the same blank sprite; the titles are drawn as text.
     img::node avatarSel = CustomizeChar["avatarSel"];
     img::node blankbar = avatarSel["6"]["normal"];
     constexpr size_t BAR_ROWS[] = {
-        ROW_FACE, ROW_EYE, ROW_HAIR, ROW_SKIN, ROW_EAR, ROW_TOP, ROW_SHOES, ROW_WEAPON};
+        ROW_FACE, ROW_EYE, ROW_HAIR, ROW_SKIN, ROW_EAR, ROW_TOP, ROW_BOT, ROW_SHOES, ROW_WEAPON};
     for (size_t row : BAR_ROWS) {
         sprites_lookboard_.emplace_back(blankbar,
                                         Point<int16_t>(497, 197 + (row * 18)));
@@ -280,6 +288,12 @@ UIExplorerCreation::UIExplorerCreation() :
     buttons_[Buttons::BT_CHARC_TOPR] =
         std::make_unique<MapleButton>(CustomizeChar["BtRight"],
                                       Point<int16_t>(684, 198 + (ROW_TOP * 18)));
+    buttons_[Buttons::BT_CHARC_BOTL] =
+        std::make_unique<MapleButton>(CustomizeChar["BtLeft"],
+                                      Point<int16_t>(552, 198 + (ROW_BOT * 18)));
+    buttons_[Buttons::BT_CHARC_BOTR] =
+        std::make_unique<MapleButton>(CustomizeChar["BtRight"],
+                                      Point<int16_t>(684, 198 + (ROW_BOT * 18)));
     buttons_[Buttons::BT_CHARC_SHOESL] =
         std::make_unique<MapleButton>(CustomizeChar["BtLeft"],
                                       Point<int16_t>(552, 198 + (ROW_SHOES * 18)));
@@ -317,6 +331,8 @@ UIExplorerCreation::UIExplorerCreation() :
     buttons_[Buttons::BT_CHARC_EARR]->set_active(false);
     buttons_[Buttons::BT_CHARC_TOPL]->set_active(false);
     buttons_[Buttons::BT_CHARC_TOPR]->set_active(false);
+    buttons_[Buttons::BT_CHARC_BOTL]->set_active(false);
+    buttons_[Buttons::BT_CHARC_BOTR]->set_active(false);
     buttons_[Buttons::BT_CHARC_SHOESL]->set_active(false);
     buttons_[Buttons::BT_CHARC_SHOESR]->set_active(false);
     buttons_[Buttons::BT_CHARC_WEPL]->set_active(false);
@@ -382,6 +398,8 @@ UIExplorerCreation::UIExplorerCreation() :
         Text(Text::Font::A11M, Text::Alignment::CENTER,
              Color::Name::LIGHTGREY);
     topname_ =
+        Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
+    botname_ =
         Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
     shoename_ =
         Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
@@ -570,6 +588,7 @@ void UIExplorerCreation::draw(float inter) const {
             bodyname_.draw(position_ + Point<int16_t>(625, 193 + (ROW_SKIN * 18)));
             earpair_.draw(position_ + Point<int16_t>(625, 193 + (ROW_EAR * 18)));
             topname_.draw(position_ + Point<int16_t>(625, 193 + (ROW_TOP * 18)));
+            botname_.draw(position_ + Point<int16_t>(625, 193 + (ROW_BOT * 18)));
             shoename_.draw(position_ + Point<int16_t>(625, 193 + (ROW_SHOES * 18)));
             wepname_.draw(position_ + Point<int16_t>(625, 193 + (ROW_WEAPON * 18)));
 
@@ -1080,6 +1099,8 @@ Button::State UIExplorerCreation::run_button_action(uint16_t buttonid) {
                 buttons_[Buttons::BT_CHARC_HAIRR]->set_active(true);
                 buttons_[Buttons::BT_CHARC_TOPL]->set_active(true);
                 buttons_[Buttons::BT_CHARC_TOPR]->set_active(true);
+                buttons_[Buttons::BT_CHARC_BOTL]->set_active(true);
+                buttons_[Buttons::BT_CHARC_BOTR]->set_active(true);
                 buttons_[Buttons::BT_CHARC_SHOESL]->set_active(true);
                 buttons_[Buttons::BT_CHARC_SHOESR]->set_active(true);
                 buttons_[Buttons::BT_CHARC_WEPL]->set_active(true);
@@ -1111,6 +1132,8 @@ Button::State UIExplorerCreation::run_button_action(uint16_t buttonid) {
                     buttons_[Buttons::BT_CHARC_HAIRR]->set_active(false);
                     buttons_[Buttons::BT_CHARC_TOPL]->set_active(false);
                     buttons_[Buttons::BT_CHARC_TOPR]->set_active(false);
+                    buttons_[Buttons::BT_CHARC_BOTL]->set_active(false);
+                    buttons_[Buttons::BT_CHARC_BOTR]->set_active(false);
                     buttons_[Buttons::BT_CHARC_SHOESL]->set_active(false);
                     buttons_[Buttons::BT_CHARC_SHOESR]->set_active(false);
                     buttons_[Buttons::BT_CHARC_WEPL]->set_active(false);
@@ -1219,6 +1242,8 @@ Button::State UIExplorerCreation::run_button_action(uint16_t buttonid) {
                 buttons_[Buttons::BT_CHARC_HAIRR]->set_active(true);
                 buttons_[Buttons::BT_CHARC_TOPL]->set_active(true);
                 buttons_[Buttons::BT_CHARC_TOPR]->set_active(true);
+                buttons_[Buttons::BT_CHARC_BOTL]->set_active(true);
+                buttons_[Buttons::BT_CHARC_BOTR]->set_active(true);
                 buttons_[Buttons::BT_CHARC_SHOESL]->set_active(true);
                 buttons_[Buttons::BT_CHARC_SHOESR]->set_active(true);
                 buttons_[Buttons::BT_CHARC_WEPL]->set_active(true);
@@ -1254,6 +1279,8 @@ Button::State UIExplorerCreation::run_button_action(uint16_t buttonid) {
                     buttons_[Buttons::BT_CHARC_HAIRR]->set_active(false);
                     buttons_[Buttons::BT_CHARC_TOPL]->set_active(false);
                     buttons_[Buttons::BT_CHARC_TOPR]->set_active(false);
+                    buttons_[Buttons::BT_CHARC_BOTL]->set_active(false);
+                    buttons_[Buttons::BT_CHARC_BOTR]->set_active(false);
                     buttons_[Buttons::BT_CHARC_SHOESL]->set_active(false);
                     buttons_[Buttons::BT_CHARC_SHOESR]->set_active(false);
                     buttons_[Buttons::BT_CHARC_WEPL]->set_active(false);
@@ -1387,11 +1414,13 @@ Button::State UIExplorerCreation::run_button_action(uint16_t buttonid) {
         case Buttons::BT_CHARC_BOTL:
             bot_ = (bot_ > 0) ? bot_ - 1 : bots_[female_].size() - 1;
             newchar_.add_equip(bots_[female_][bot_]);
+            botname_.change_text(get_equipname(EquipSlot::Id::BOTTOM));
 
             return Button::State::NORMAL;
         case Buttons::BT_CHARC_BOTR:
             bot_ = (bot_ < bots_[female_].size() - 1) ? bot_ + 1 : 0;
             newchar_.add_equip(bots_[female_][bot_]);
+            botname_.change_text(get_equipname(EquipSlot::Id::BOTTOM));
 
             return Button::State::NORMAL;
         case Buttons::BT_CHARC_SHOESL:
@@ -1422,18 +1451,14 @@ Button::State UIExplorerCreation::run_button_action(uint16_t buttonid) {
             return Button::State::NORMAL;
         case Buttons::BT_CHARC_GENDER_M:
             close_style_popup();
-            if (female_) {
-                female_ = false;
-                randomize_look();
-            }
+            female_ = false;
+            randomize_look();
 
             return Button::State::NORMAL;
         case Buttons::BT_CHARC_GEMDER_F:
             close_style_popup();
-            if (!female_) {
-                female_ = true;
-                randomize_look();
-            }
+            female_ = true;
+            randomize_look();
 
             return Button::State::NORMAL;
     }
@@ -1463,7 +1488,7 @@ void UIExplorerCreation::randomize_look() {
     }
 
     top_ = randomizer_.next_int(tops_[female_].size());
-    bot_ = 0;
+    bot_ = randomizer_.next_int(bots_[female_].size());
     shoe_ = randomizer_.next_int(shoes_[female_].size());
     weapon_ = randomizer_.next_int(weapons_[female_].size());
 
@@ -1479,6 +1504,7 @@ void UIExplorerCreation::randomize_look() {
     bodyname_.change_text(newchar_.get_body()->get_name());
     facename_.change_text(newchar_.get_face()->get_name());
     topname_.change_text(get_equipname(EquipSlot::Id::TOP));
+    botname_.change_text(get_equipname(EquipSlot::Id::BOTTOM));
     shoename_.change_text(get_equipname(EquipSlot::Id::SHOES));
     wepname_.change_text(get_equipname(EquipSlot::Id::WEAPON));
     update_ear_row();
@@ -1718,6 +1744,17 @@ int16_t UIExplorerCreation::style_thumb_y() const {
 void UIExplorerCreation::set_style_scroll_row(int16_t row) {
     style_scroll_row_ =
         std::max<int16_t>(0, std::min<int16_t>(row, style_max_scroll()));
+    update_style_page_label();
+}
+
+void UIExplorerCreation::update_style_page_label() {
+    const int16_t total_rows = style_total_rows();
+    const int16_t page = std::min<int16_t>(
+        static_cast<int16_t>(std::max<int16_t>(0, style_scroll_row_)
+                             + STYLE_VISIBLE_ROWS),
+        total_rows);
+    style_page_label_.change_text(std::to_string(page) + "/"
+                                  + std::to_string(total_rows));
 }
 
 bool UIExplorerCreation::style_in_scroll_strip(Point<int16_t> local) const {
@@ -1792,6 +1829,7 @@ void UIExplorerCreation::open_style_popup(bool hair) {
 
     style_scroll_row_ = start;
     style_scroll_dragging_ = false;
+    update_style_page_label();
 }
 
 void UIExplorerCreation::close_style_popup() {
@@ -1965,6 +2003,10 @@ void UIExplorerCreation::draw_style_popup() const {
     if (alpha <= 0.0f) {
         return;
     }
+
+    style_page_label_.draw(
+        origin + Point<int16_t>(STYLE_POPUP_WIDTH, STYLE_PAGE_LABEL_TOP),
+        alpha);
 
     if (skins_[female_].empty()) {
         draw_style_scrollbar(origin, alpha);

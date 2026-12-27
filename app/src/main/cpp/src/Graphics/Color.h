@@ -82,6 +82,7 @@ public:
         SYSTEM_LABEL_OUTLINE,
         SYSTEM_DIRECTION_OUTLINE,
         OPTIONLABEL,
+        ORANGERED,
         NUM_COLORS
     };
 
@@ -127,7 +128,8 @@ public:
         { 0.00f, 0.00f, 0.00f },  // Torch Red (legacy unused slot)
         { 0.76f, 0.38f, 0.04f },  // System label outline (deep orange)
         { 0.08f, 0.36f, 0.48f },  // System direction outline (deep blue-teal)
-        { 0.533f, 0.333f, 0.267f }  // Option row label brown (#885544)
+        { 0.533f, 0.333f, 0.267f },  // Option row label brown (#885544)
+        { 1.00f, 0.30f, 0.00f }  // Orange-red (#FF4D00)
     };
 
     // Create a color by an array of real numbers [0.0f, 1.0f]

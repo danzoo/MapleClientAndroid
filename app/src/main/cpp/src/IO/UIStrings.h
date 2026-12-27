@@ -189,6 +189,7 @@ inline constexpr Bilingual ROW_TITLES[] = {
     {"肤色", "SKIN COLOR"},
     {"耳朵", "EARS"},
     {"服装", "OUTFIT"},
+    {"下装", "BOTTOM"},
     {"鞋子", "SHOES"},
     {"武器", "WEAPON"},
 };
