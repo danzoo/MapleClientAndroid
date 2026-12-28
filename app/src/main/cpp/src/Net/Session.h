@@ -17,6 +17,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <memory>
@@ -93,6 +94,10 @@ public:
     // The attempt in progress has given up. The login wait dialog holds on for this instead of for
     // its own timeout, which is much longer.
     bool connect_failed() const;
+    // Waits for the hello handshake and copies out the release Data key it carries. Returns false
+    // if the attempt fails or the timeout runs out first. Called once at startup, on the render
+    // thread, before loading packaged resources.
+    bool wait_for_handshake(uint32_t& key, uint32_t timeout_ms);
     // A connection that was up and then died, as distinct from one that never came up: the game can
     // sit out the second and has nothing left to draw through the first.
     bool link_lost() const;
@@ -196,6 +201,11 @@ private:
 
     // The two queues, and the two strings logged from both sides.
     std::mutex data_mutex_;
+    // Signalled once the handshake has supplied the Data key, or the attempt failed.
+    std::mutex handshake_mutex_;
+    std::condition_variable handshake_cv_;
+    bool handshake_ready_ = false;
+    uint32_t handshake_key_ = 0;
     // Packets written before there was a key to frame them with, and packets written while the
     // network thread is busy, in the order they were written. Held unencrypted because the cipher
     // belongs to a connection and its key is only known once that connection's handshake has been

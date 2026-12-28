@@ -813,8 +813,11 @@ SpecialMove::ForbidReason Player::can_use(const SpecialMove &move, bool ignore_p
 
 Attack Player::prepare_attack(int32_t skill_id, bool close) const {
     const bool skill = skill_id != 0;
-    const bool magic = skill
-                       && SkillData::get(skill_id).get_stats(get_skilllevel(skill_id)).matk != 0;
+    const SkillData::Stats *skillstats = skill
+                                             ? &SkillData::get(skill_id).get_stats(
+                                                 get_skilllevel(skill_id))
+                                             : nullptr;
+    const bool magic = skill && skillstats->matk != 0;
     Attack::Type attacktype;
     bool degenerate;
 
@@ -864,7 +867,20 @@ Attack Player::prepare_attack(int32_t skill_id, bool close) const {
     attack.mindamage = stats_.get_mindamage();
     attack.maxdamage = stats_.get_maxdamage();
 
-    if (degenerate) {
+    if (magic) {
+        // Magic skills roll off total MATK and INT scaled by the skill's WZ mad, matching the
+        // server's magic calcDmgMax. WZ mastery (1..10) maps to the tooltip's 15%..60% min share,
+        // the same compact scale the weapon mastery passives use.
+        const int32_t totalmagic = stats_.get_total(EquipStat::Id::MAGIC);
+        const int32_t totalint = stats_.get_total(EquipStat::Id::INT);
+        const double base_magic =
+            std::ceil((totalmagic * std::ceil(totalmagic / 1000.0) + totalmagic) / 30.0)
+            + std::ceil(totalint / 200.0);
+        const int32_t maxdamage = static_cast<int32_t>(base_magic) * skillstats->matk;
+        const float mastery = (static_cast<float>(skillstats->mastery) + 2.0f) * 0.05f;
+        attack.maxdamage = maxdamage;
+        attack.mindamage = static_cast<int32_t>(maxdamage * mastery);
+    } else if (degenerate) {
         attack.mindamage /= 10;
         attack.maxdamage /= 10;
     }
@@ -942,6 +958,42 @@ void Player::backstep(int32_t distance_px) {
     // movexuntil only sets the speed for this tick; clear it after the move so the body
     // stops at the destination instead of sliding on with the same velocity.
     backstep_after_move_ = true;
+}
+
+void Player::recoil(int32_t distance_px) {
+    if (distance_px <= 0 || state_ == Char::State::DIED) {
+        return;
+    }
+
+    // Same hop a blow lands, opposite the facing direction: the WZ `range` is the ground
+    // covered, the hop height fixes the airtime against this map's gravity, and the
+    // sideways speed is the distance over that airtime so the two stay independent.
+    const double gravity = PhysicsParams::gravity();
+    const double rise = std::sqrt(2.0 * gravity * Constants::RECOIL_SHOT_HOP_HEIGHT);
+    const double airtime = 2.0 * rise / gravity;
+    const double shove = distance_px / airtime * (facing_right_ ? -1.0 : 1.0);
+
+    if (rushing_) {
+        rushing_ = false;
+        phobj_.clear_flag(PhysicsObject::Flag::TURN_AT_EDGES);
+    }
+
+    // Replace a running speed instead of adding to it: the distance is the skill level's,
+    // not a function of how fast the character happened to be moving when the shot went off.
+    phobj_.hspeed = shove;
+
+    if (phobj_.onground) {
+        // The take-off tick is still a ground tick, where the ground friction and a held
+        // walk key's clamp would eat the launch speed; ground_drive offsets that one tick.
+        knockback_speed_ = shove;
+        knockback_launch_ = true;
+        phobj_.vforce -= rise / Constants::TICK_SECONDS;
+    } else if (phobj_.is_ground_type()) {
+        // Cast mid-air: kick slightly upward on top of the sideways shove so the recoil
+        // reads as a diagonal leap instead of a straight drop. A faster rise is left alone.
+        phobj_.vspeed = std::min(phobj_.vspeed,
+                                 -rise * Constants::RECOIL_SHOT_AIR_RISE_SCALE);
+    }
 }
 
 bool Player::can_flash_jump() const {

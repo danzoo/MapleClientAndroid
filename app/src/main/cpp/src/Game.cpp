@@ -76,7 +76,13 @@ Error Game::init(GLFMDisplay *pApp) {
         return error;
     }
     std::cout << "Session init success." << std::endl;
-    if (Error error = ImgFiles::init(pApp)) {
+    uint32_t data_key = 0;
+    if (ImgFiles::zip_needs_key()
+        && !PacketProcessor::get().wait_for_handshake(data_key, Constants::CONNECT_TIMEOUT_MS)) {
+        return Error(Error::Code::CONNECTION,
+                     "No resource key from server handshake.");
+    }
+    if (Error error = ImgFiles::init(pApp, data_key)) {
         return error;
     }
     std::cout << "ImgFiles init success." << std::endl;

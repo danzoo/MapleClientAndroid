@@ -1,5 +1,5 @@
-add_subdirectory(${CMAKE_SOURCE_DIR}/thirdparty/freetype)
-add_subdirectory(${CMAKE_SOURCE_DIR}/thirdparty/imgwz)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/freetype)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/imgwz)
 
 # Carried in-tree rather than fetched, because the client's windowing needs edits inside glfm's
 # Android backend that upstream does not have: the AKEYCODE_BUTTON_* gamepad mapping and its axis
@@ -8,7 +8,7 @@ add_subdirectory(${CMAKE_SOURCE_DIR}/thirdparty/imgwz)
 # The tree is brackeen/glfm at 607fc6ff8c89d58641c79adfb00ac9ced3652adc with those changes applied,
 # so a diff against upstream at that tag shows exactly what is ours. examples/ and tests/ are inert:
 # they sit behind GLFM_BUILD_EXAMPLES and GLFM_USE_CLANG_TIDY, both off.
-add_subdirectory(${CMAKE_SOURCE_DIR}/thirdparty/glfm)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/glfm)
 
 # Nothing here is downloaded at configure time: freetype, imgwz, glfm, stb, asio and bass are all in
 # this directory, so a clone builds on its own.

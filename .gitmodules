@@ -2,3 +2,6 @@
 	path = resources
 	url = git@github.com:danzoo/Mushtopia_ClientResources.git
 	branch = main
+[submodule "app/src/thirdparty/ObfuscateKey"]
+	path = app/src/thirdparty/ObfuscateKey
+	url = git@github.com:danzoo/ObfuscateKey.git

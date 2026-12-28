@@ -24,6 +24,7 @@
 #include "PacketError.h"
 #include "PacketSwitch.h"
 #include "Packets/CommonPackets.h"
+#include "HandshakeCipher.h"
 
 namespace ms {
 namespace {
@@ -291,8 +292,21 @@ void Session::give_up(const char *why) {
     link_.store(Link::Failed);
     reset_streams();
 
+    handshake_cv_.notify_all();
     std::lock_guard<std::mutex> lock(data_mutex_);
     __android_log_print(ANDROID_LOG_WARN, "Session", "%s: %s", why, host_.c_str());
+}
+
+bool Session::wait_for_handshake(uint32_t& key, uint32_t timeout_ms) {
+    std::unique_lock<std::mutex> lock(handshake_mutex_);
+    handshake_cv_.wait_for(lock, std::chrono::milliseconds(timeout_ms), [this] {
+        return handshake_ready_ || link_.load() == Link::Failed;
+    });
+    if (!handshake_ready_) {
+        return false;
+    }
+    key = handshake_key_;
+    return true;
 }
 
 void Session::reconnect() {
@@ -332,7 +346,26 @@ bool Session::read_length(const int8_t *&bytes, size_t &available) {
 }
 
 void Session::on_io_handshake(const int8_t *handshake) {
+    int8_t plain_handshake[HANDSHAKE_LEN];
+    std::memcpy(plain_handshake, handshake, HANDSHAKE_LEN);
+#ifdef USE_CRYPTO
+    HandshakeCipher::decrypt(plain_handshake, HANDSHAKE_LEN, PACKET_KEY);
+#endif
+    handshake = plain_handshake;
     cryptography_ = {handshake};
+#ifdef USE_CRYPTO
+    {
+        const uint32_t data_key =
+            static_cast<uint32_t>(static_cast<uint8_t>(handshake[16]))
+            | (static_cast<uint32_t>(static_cast<uint8_t>(handshake[17])) << 8)
+            | (static_cast<uint32_t>(static_cast<uint8_t>(handshake[18])) << 16)
+            | (static_cast<uint32_t>(static_cast<uint8_t>(handshake[19])) << 24);
+        std::lock_guard<std::mutex> lock(handshake_mutex_);
+        handshake_key_ = data_key;
+        handshake_ready_ = true;
+    }
+    handshake_cv_.notify_all();
+#endif
     length_ = 0;
     pos_ = 0;
     header_pos_ = 0;

@@ -136,6 +136,10 @@ public:
     // in one tick opposite the facing direction, stopping at platform edges and walls.
     void backstep(int32_t distance_px);
 
+    // 激退射杀 (5201006): the cast's backward recoil hop, opposite the facing direction.
+    // `distance_px` is the skill level's WZ `range`; the hop height fixes the airtime.
+    void recoil(int32_t distance_px);
+
     // 二段跳 (4111006): a second leap that only exists in the air, once per take-off.
     // Distance is the skill's WZ `x`: the ground the leap covers from a cast at the top
     // of a jump, growing with level. Combat draws its Flying ring at the cast spot.

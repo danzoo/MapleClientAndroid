@@ -32,7 +32,8 @@ namespace ms {
 #ifndef USE_CRYPTO
 const size_t HANDSHAKE_LEN = 2;
 #else
-const size_t HANDSHAKE_LEN = 16;
+// 16-byte stock hello plus the 4-byte little-endian release Data key.
+const size_t HANDSHAKE_LEN = 20;
 #endif
 
 using asio::error_code;

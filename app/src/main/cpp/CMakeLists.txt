@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.4.1)
 add_compile_definitions(NDK_DEBUG=1)
 
+if(NOT DEFINED PACKET_KEY)
+    set(PACKET_KEY 0x00000000)
+endif()
+add_compile_definitions(PACKET_KEY=${PACKET_KEY}U)
+
 # Debug accepts either a loose Data tree or a STORE-only archive named Data.
 # Release keeps the archive reader enabled by Gradle's IMG_FROM_ZIP argument,
 # but never receives the loose-tree permission. Both defines reach imgwz and the app.
@@ -13,7 +18,8 @@ elseif(IMG_FROM_ZIP)
     add_compile_definitions(IMG_FROM_ZIP)
 endif()
 
-add_subdirectory(thirdparty)
+set(THIRDPARTY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../thirdparty")
+add_subdirectory(${THIRDPARTY_DIR} thirdparty)
 
 set(${CMAKE_C_FLAGS}, "${CMAKE_C_FLAGS}")
 # now build app's shared lib
@@ -220,6 +226,7 @@ add_library(OpenMapleClient SHARED
         src/Graphics/Text.cpp
         src/Graphics/Texture.cpp
         src/Net/Cryptography.cpp
+        src/Net/HandshakeCipher.cpp
         src/Net/InPacket.cpp
         src/Net/OutPacket.cpp
         src/Net/PacketSwitch.cpp
@@ -243,7 +250,7 @@ add_library(OpenMapleClient SHARED
         src/Util/GameInfo.cpp
         src/Util/ImgFiles.cpp
         src/Util/StringHandling.cpp
-        ${CMAKE_SOURCE_DIR}/thirdparty/stb/deprecated/stb_image.c
+        ${THIRDPARTY_DIR}/stb/deprecated/stb_image.c
         )
 
 # Debug-only diagnostic overlays are compiled into Debug only, independently of NDK_DEBUG.
@@ -275,12 +282,12 @@ target_include_directories(OpenMapleClient
         src/Template
         src/Util
         SYSTEM PRIVATE
-        ${CMAKE_SOURCE_DIR}/thirdparty
-        ${CMAKE_SOURCE_DIR}/thirdparty/asio/asio/include
-        ${CMAKE_SOURCE_DIR}/thirdparty/bass/c
-        ${CMAKE_SOURCE_DIR}/thirdparty/freetype/include
-        ${CMAKE_SOURCE_DIR}/thirdparty/stb
-        ${CMAKE_SOURCE_DIR}/thirdparty/glfm/include
+        ${THIRDPARTY_DIR}
+        ${THIRDPARTY_DIR}/asio/asio/include
+        ${THIRDPARTY_DIR}/bass/c
+        ${THIRDPARTY_DIR}/freetype/include
+        ${THIRDPARTY_DIR}/stb
+        ${THIRDPARTY_DIR}/glfm/include
         )
 # add lib dependencies
-target_link_libraries(OpenMapleClient glfm android nativewindow log jnigraphics GLESv3 freetype imgwz ${CMAKE_SOURCE_DIR}/thirdparty/bass/libs/arm64-v8a/libbass.so)
+target_link_libraries(OpenMapleClient glfm android nativewindow log jnigraphics GLESv3 freetype imgwz ${THIRDPARTY_DIR}/bass/libs/arm64-v8a/libbass.so)

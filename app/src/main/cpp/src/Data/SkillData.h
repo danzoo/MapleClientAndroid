@@ -45,6 +45,9 @@ public:
         // Horizontal teleport distance in pixels for Teleport skills (the WZ `range`
         // integer node); 0 for every other skill.
         int32_t teleport_range;
+        // Backward hop distance in pixels for 激退射杀 (the same WZ `range` integer node);
+        // 0 for every other skill.
+        int32_t recoil_range;
         // Consumable item required to cast (WZ `itemCon`/`itemConNo`); 0 when none.
         int32_t item_con;
         int32_t item_con_no;
@@ -70,6 +73,7 @@ public:
                         float hrange,
                         Rectangle<int16_t> range,
                         int32_t teleport_range,
+                        int32_t recoil_range,
                         int32_t item_con,
                         int32_t item_con_no,
                         int32_t x,
@@ -90,6 +94,7 @@ public:
             hrange(hrange),
             range(range),
             teleport_range(teleport_range),
+            recoil_range(recoil_range),
             item_con(item_con),
             item_con_no(item_con_no),
             x(x),

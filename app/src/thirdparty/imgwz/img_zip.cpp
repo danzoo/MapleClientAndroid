@@ -18,7 +18,7 @@
 #ifdef _WIN32
 // The zip reader is an Android-release facility; host builds keep the loose tree.
 namespace imgzip {
-bool open(std::string const&, std::string const&) {
+bool open(std::string const&, std::string const&, std::uint32_t) {
     return false;
 }
 bool active() {
@@ -53,8 +53,36 @@ struct Entry {
 
 int g_fd = -1;
 std::uint64_t g_data_end = 0;
+std::uint32_t g_key = 0;
 std::string g_prefix;
 std::unordered_map<std::string, Entry> g_entries;
+
+// Keep in sync with MapleClientAndroid/tools/data_obfuscate.py.
+std::uint64_t mask_word(std::uint32_t key, std::uint64_t block) {
+    std::uint64_t z = static_cast<std::uint64_t>(key) + 0x9E3779B97F4A7C15ULL * block;
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    return z ^ (z >> 31);
+}
+
+void decrypt(unsigned char* buf, std::size_t len, std::uint64_t abs_off) {
+    // Key 0 means the archive was not obfuscated (plain STORE-only zip); any
+    // other key must match the one the server sent in the hello handshake.
+    if (g_key == 0) {
+        return;
+    }
+    std::size_t i = 0;
+    while (i < len) {
+        const std::uint64_t pos = abs_off + i;
+        const std::uint64_t word = mask_word(g_key, pos >> 3);
+        const std::size_t within = static_cast<std::size_t>(pos & 7);
+        const std::size_t n = std::min(len - i, 8 - within);
+        for (std::size_t j = 0; j < n; ++j) {
+            buf[i + j] ^= static_cast<unsigned char>((word >> ((within + j) * 8)) & 0xFFu);
+        }
+        i += n;
+    }
+}
 
 std::uint16_t u16(unsigned char const* p) {
     return static_cast<std::uint16_t>(p[0] | (p[1] << 8));
@@ -91,13 +119,15 @@ void fail(char const* why) {
 }  // namespace
 
 namespace imgzip {
-bool open(std::string const& zip_path, std::string const& root_prefix) {
+bool open(std::string const& zip_path, std::string const& root_prefix,
+          std::uint32_t data_key) {
     if (g_fd >= 0) {
         ::close(g_fd);
         g_fd = -1;
     }
     g_entries.clear();
     g_prefix = root_prefix;
+    g_key = data_key;
 
     g_fd = ::open(zip_path.c_str(), O_RDONLY | O_CLOEXEC);
     if (g_fd < 0) {
@@ -110,20 +140,24 @@ bool open(std::string const& zip_path, std::string const& root_prefix) {
         return false;
     }
     const std::size_t tail = static_cast<std::size_t>(std::min<off_t>(end, 65557));
+    const std::uint64_t tail_start = static_cast<std::uint64_t>(end) - tail;
     std::vector<unsigned char> buf(tail);
-    if (!pread_all(g_fd, buf.data(), tail, static_cast<std::uint64_t>(end) - tail)) {
+    if (!pread_all(g_fd, buf.data(), tail, tail_start)) {
         fail("zip tail read failed");
         return false;
     }
+    decrypt(buf.data(), tail, tail_start);
     std::size_t eocd = tail;
-    for (std::size_t i = tail - 22;; --i) {
-        if (u32(buf.data() + i) == 0x06054b50u) {
-            eocd = i;
-            break;
+    for (std::size_t i = tail - 21; i-- > 0;) {
+        if (u32(buf.data() + i) != 0x06054b50u) {
+            continue;
         }
-        if (i == 0) {
-            break;
+        const std::uint16_t comment_len = u16(buf.data() + i + 20);
+        if (tail_start + i + 22 + comment_len != static_cast<std::uint64_t>(end)) {
+            continue;
         }
+        eocd = i;
+        break;
     }
     if (eocd == tail) {
         fail("no end of central directory");
@@ -136,7 +170,7 @@ bool open(std::string const& zip_path, std::string const& root_prefix) {
         fail("zip64 not supported");
         return false;
     }
-    const std::uint64_t directory_end = static_cast<std::uint64_t>(end) - tail + eocd;
+    const std::uint64_t directory_end = tail_start + eocd;
     if (cd_off > directory_end || cd_size > directory_end - cd_off) {
         fail("central directory outside archive");
         return false;
@@ -147,6 +181,7 @@ bool open(std::string const& zip_path, std::string const& root_prefix) {
         fail("central directory read failed");
         return false;
     }
+    decrypt(cd.data(), cd_size, cd_off);
     std::size_t p = 0;
     for (std::uint16_t n = 0; n < count; ++n) {
         if (p + 46 > cd.size() || u32(cd.data() + p) != 0x02014b50u) {
@@ -201,8 +236,11 @@ bool lookup(std::string const& path, std::uint64_t& offset, std::uint32_t& size)
     const Entry& entry = it->second;
     unsigned char local[30];
     if (entry.local_off > g_data_end || sizeof(local) > g_data_end - entry.local_off
-        || !pread_all(g_fd, local, sizeof(local), entry.local_off)
-        || u32(local) != 0x04034b50u || u16(local + 8) != 0
+        || !pread_all(g_fd, local, sizeof(local), entry.local_off)) {
+        return false;
+    }
+    decrypt(local, sizeof(local), entry.local_off);
+    if (u32(local) != 0x04034b50u || u16(local + 8) != 0
         || (u16(local + 6) & 1u) != 0 || u16(local + 26) != entry.name_length) {
         return false;
     }

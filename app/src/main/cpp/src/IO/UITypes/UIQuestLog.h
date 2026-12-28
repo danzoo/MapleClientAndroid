@@ -24,6 +24,7 @@
 #include "../../Character/QuestLog.h"
 #include "../Components/Slider.h"
 #include "../Components/Textfield.h"
+#include "../Graphics/Animation.h"
 #include "../Graphics/Text.h"
 #include "../UIDragElement.h"
 
@@ -139,14 +140,14 @@ private:
     Texture head_prob_;
     Texture head_select_;
     Text detail_title_;
-    Text detail_state_;
-    Text detail_meta_;
     Text detail_desc_;
     std::vector<Text> detail_texts_;
     std::vector<DetailPiece> detail_pieces_;
     std::array<Text, VISIBLE_ROWS> row_labels_;
     std::array<int16_t, VISIBLE_ROWS> row_text_y_{};
     std::vector<Row> rows_;
+    Animation detail_npc_;
+    int32_t detail_npc_id_ = -1;
     int32_t selected_qid_ = -1;
     bool detail_open_ = false;
     int16_t offset_ = 0;

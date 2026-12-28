@@ -406,6 +406,12 @@ constexpr float BUFF_FADE_PER_SECOND = 6.25f;
 // pushed off against. A mob's hop is delivered once, as a speed of five pixels a tick.
 constexpr double PLAYER_KNOCKBACK_HEIGHT = 10.0;
 constexpr double PLAYER_KNOCKBACK_DISTANCE = 40.0;
+// 激退射杀 (5201006): the backward hop the cast kicks the body into. The level's WZ `range`
+// supplies the distance; this height fixes the airtime against the map gravity the same way
+// PLAYER_KNOCKBACK_HEIGHT does for a blow.
+constexpr double RECOIL_SHOT_HOP_HEIGHT = 30.0;
+// Airborne cast of 激退射杀: the upward kick as a share of the ground hop's take-off speed.
+constexpr double RECOIL_SHOT_AIR_RISE_SCALE = 0.5;
 constexpr double MOB_KNOCKBACK_ACCEL = 3125.0;
 constexpr double MOB_KNOCKBACK_ACCEL_AIR = 1562.5;
 // Pixels per second of knockback slide per knockback point in the swung weapon's img (bows

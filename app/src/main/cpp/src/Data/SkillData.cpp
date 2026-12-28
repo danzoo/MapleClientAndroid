@@ -85,6 +85,10 @@ SkillData::SkillData(int32_t id) {
         int32_t teleport_range = SkillId::is_teleport_skill(id)
             ? static_cast<int32_t>(sub["range"].get_integer(0))
             : 0;
+        // 激退射杀's `range` is likewise its backward hop distance in pixels.
+        int32_t recoil_range = id == SkillId::RECOIL_SHOT
+            ? static_cast<int32_t>(sub["range"].get_integer(0))
+            : 0;
         int32_t item_con = sub["itemCon"].get_integer(0);
         int32_t item_con_no = sub["itemConNo"].get_integer(0);
         int32_t x = sub["x"].get_integer(0);
@@ -109,6 +113,7 @@ SkillData::SkillData(int32_t id) {
                                              hrange,
                                              range,
                                              teleport_range,
+                                             recoil_range,
                                              item_con,
                                              item_con_no,
                                              x,
@@ -615,6 +620,7 @@ const SkillData::Stats &SkillData::get_stats(int32_t level) const {
                                                   0.0f,
                                                   0.0f,
                                                   Rectangle<int16_t>(),
+                                                  0,
                                                   0,
                                                   0,
                                                   0,

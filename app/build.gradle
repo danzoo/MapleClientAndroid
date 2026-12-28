@@ -2,6 +2,9 @@ apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 
 def noDataResources = project.hasProperty('noDataResources')
+def packetKeyFile = project.file('src/thirdparty/ObfuscateKey/PacketKey')
+def packetKey = rootProject.readObfuscateKey(packetKeyFile)
+def packetKeySpec = String.format('0x%08X', packetKey)
 
 android {
     compileSdk 31
@@ -13,7 +16,8 @@ android {
         versionName "1.0"
         externalNativeBuild {
             cmake {
-                arguments("-DANDROID_STL=c++_shared")
+                arguments("-DANDROID_STL=c++_shared",
+                        "-DPACKET_KEY=${packetKeySpec}")
                 cppFlags ""
             }
         }
@@ -83,8 +87,31 @@ if (!noDataResources) {
         entryCompression = ZipEntryCompression.STORED
         from('../resources/Data')
         includeEmptyDirs = false
-        archiveFileName = 'Data'
+        archiveFileName = 'Data.plain'
         destinationDirectory = layout.buildDirectory.dir('dataZip')
+    }
+
+    // The reader decrypts the ZIP headers in place using the key from the hello handshake,
+    // so the archive itself cannot be opened by stock unzip tools. Entry payloads stay intact
+    // and zero-copy mmap-able. The key is read from the ObfuscateKey submodule Key file, which the
+    // server build also reads, so both sides stay in sync.
+    def releaseDataKeyFile = project.file('src/thirdparty/ObfuscateKey/Key')
+    def releaseDataKey = rootProject.readObfuscateKey(releaseDataKeyFile).toString()
+    def hostPython = System.getProperty('os.name').toLowerCase().contains('windows')
+            ? 'python' : 'python3'
+    tasks.register('obfuscateReleaseData', Exec) {
+        dependsOn 'zipReleaseData'
+        def plain = layout.buildDirectory.file('dataZip/Data.plain')
+        def out = layout.buildDirectory.file('dataZip/Data')
+        inputs.file(plain)
+        inputs.file(releaseDataKeyFile)
+        inputs.property('dataKey', releaseDataKey)
+        outputs.file(out)
+        executable hostPython
+        args project.file('../tools/data_obfuscate.py').absolutePath,
+                plain.get().asFile.absolutePath,
+                out.get().asFile.absolutePath,
+                '--key', releaseDataKey
     }
 
     tasks.whenTaskAdded { t ->
@@ -100,7 +127,7 @@ if (!noDataResources) {
     // so the zip bypasses the asset pipeline: after packageRelease it is streamed into the APK
     // as one STORED entry, then realigned and re-signed with the debug key (sideload installs).
     tasks.register('injectReleaseZip') {
-        dependsOn 'packageRelease', 'zipReleaseData'
+        dependsOn 'packageRelease', 'obfuscateReleaseData'
         doLast {
             def apk = file("$buildDir/outputs/apk/release/app-release.apk")
             def dataZip = file("$buildDir/dataZip/Data")

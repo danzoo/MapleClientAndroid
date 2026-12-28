@@ -26,7 +26,10 @@
 namespace imgzip {
 // Indexes the central directory; every entry must be STORED. Returns false (and reports)
 // when the zip is absent or unusable. The caller decides whether that is a fatal error.
-bool open(std::string const& zip_path, std::string const& root_prefix);
+// A non-zero key decrypts the obfuscated header records (see tools/data_obfuscate.py);
+// payloads are never encrypted, so lookup offsets stay directly mmap-able.
+bool open(std::string const& zip_path, std::string const& root_prefix,
+          std::uint32_t data_key = 0);
 
 bool active();
 

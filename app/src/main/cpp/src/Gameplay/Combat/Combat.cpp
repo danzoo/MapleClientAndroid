@@ -1332,6 +1332,11 @@ void Combat::apply_move(const SpecialMove &move,
         MapObjects *mob_objs = mobs_.get_mobs();
         MapObjects *reactor_objs = reactors_.get_reactors();
 
+        // Boxes, fruits and coconuts only break to a basic melee swing; skills and
+        // ranged/magic attacks pass through them.
+        const bool can_hit_reactors =
+            attack.skill == 0 && attack.type == Attack::Type::CLOSE;
+
         // Poison Mist is cast as a magic attack packet so the server runs the skill's
         // applyTo and spawns the ground mist, but the skill itself deals no direct
         // damage - every monster inside the lt/rb box is only poisoned by the mist.
@@ -1447,12 +1452,14 @@ void Combat::apply_move(const SpecialMove &move,
                     }
                 }
 
-                for (const auto &entry : *reactor_objs) {
-                    const auto *reactor =
-                        static_cast<const Reactor *>(entry.second.get());
-                    if (reactor && reactor->is_hittable()
-                        && box.contains(reactor->get_position())) {
-                        reactor_targets.push_back(reactor->get_oid());
+                if (can_hit_reactors) {
+                    for (const auto &entry : *reactor_objs) {
+                        const auto *reactor =
+                            static_cast<const Reactor *>(entry.second.get());
+                        if (reactor && reactor->is_hittable()
+                            && box.contains(reactor->get_position())) {
+                            reactor_targets.push_back(reactor->get_oid());
+                        }
                     }
                 }
 
@@ -1539,8 +1546,10 @@ void Combat::apply_move(const SpecialMove &move,
                 result.chain_targets = mob_targets;
             }
 
-            reactor_targets =
-                find_closest(reactor_objs, hitbox, physical_origin, mobcount, false);
+            if (can_hit_reactors) {
+                reactor_targets =
+                    find_closest(reactor_objs, hitbox, physical_origin, mobcount, false);
+            }
             }
         }
 
@@ -1976,6 +1985,13 @@ void Combat::apply_use_movement(const SpecialMove &move) {
             if (distance > 0) {
                 backsteps_.push(player_.get_attackdelay(0), distance);
             }
+            break;
+        }
+        case SkillId::Id::RECOIL_SHOT: {
+            // 激退射杀 (5201006): the cast kicks the body backwards in a small hop, opposite
+            // the facing direction. The level's `range` is that distance in pixels.
+            const int32_t level = player_.get_skilllevel(moveid);
+            player_.recoil(SkillData::get(moveid).get_stats(level).recoil_range);
             break;
         }
         default: break;

@@ -61,7 +61,7 @@ void set_root(GLFMDisplay *pApp) {
     app_root = game_path(pApp);
 }
 
-Error init(GLFMDisplay *pApp) {
+Error init(GLFMDisplay *pApp, std::uint32_t data_key) {
     const std::string root = game_path(pApp);
     app_root = root;
     const std::string data = root + "/Data";
@@ -80,8 +80,20 @@ Error init(GLFMDisplay *pApp) {
         }
         {
 #endif
-            if (!imgzip::open(data, data)) {
-                throw std::runtime_error("Cannot open packaged Data (STORE-only ZIP required): " + data);
+            if (!imgzip::open(data, data, data_key)) {
+                bool opened = false;
+#ifdef IMG_ALLOW_LOOSE_DATA
+                // Debug/no-packaged-data builds may still meet an older plain archive on the
+                // device; only those builds retry without header decryption.
+                if (data_key != 0) {
+                    opened = imgzip::open(data, data, 0);
+                }
+#else
+                (void)opened;
+#endif
+                if (!opened) {
+                    throw std::runtime_error("Cannot open packaged Data (STORE-only ZIP required): " + data);
+                }
             }
             data_root = data;
 #ifdef __ANDROID__
@@ -110,5 +122,18 @@ Error init(GLFMDisplay *pApp) {
     PhysicsParams::load();
 
     return Error::Code::NONE;
+}
+
+bool zip_needs_key() {
+#if defined(IMG_FROM_ZIP)
+    const std::string data = app_root + "/Data";
+    struct stat info;
+    if (::stat(data.c_str(), &info) != 0 || (info.st_mode & S_IFDIR) != 0) {
+        return false;
+    }
+    return true;
+#else
+    return false;
+#endif
 }
 }  // namespace ms::ImgFiles

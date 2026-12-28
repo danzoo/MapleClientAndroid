@@ -52,6 +52,10 @@ public:
 
     bool connect_failed() { return session_.connect_failed(); }
 
+    bool wait_for_handshake(uint32_t& key, uint32_t timeout_ms) {
+        return session_.wait_for_handshake(key, timeout_ms);
+    }
+
     bool link_lost() { return session_.link_lost(); }
 
     int32_t latency_ms() { return session_.latency_ms(); }

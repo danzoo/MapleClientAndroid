@@ -27,7 +27,7 @@
 | 项 | 状态 | 位置 |
 |---|---|---|
 | 连接改为跨帧异步 | **保留** | 提交 `98000c2`，`SocketAsio` / `Session` |
-| imgwz 解码缓冲去全局化 | **保留** | 提交 `98000c2`，`thirdparty/imgwz/bitmap.hpp:33` |
+| imgwz 解码缓冲去全局化 | **保留** | 提交 `98000c2`，`app/src/thirdparty/imgwz/bitmap.hpp:33` |
 | 帧内探针 `Perf` | 已退 | 随贴图侧那一轮一起删除（`src/Perf.h` / `src/Perf.cpp` 不存在） |
 | 精灵解码移出渲染线程 + 每帧上传预算 + 扣帧 | **已退** | 提交 `95e7bdb` 的那一半，工作区已回到 `98000c2` |
 | atlas 尺寸重切、字形带砍半、开场动画末尾清空 | 已退 | 同上，`GraphicsGL.h:449-462` 回到 `8192²` / `4096²` / `512` |
@@ -49,7 +49,7 @@
 
 ### 3.2 imgwz 解码缓冲去全局化（`98000c2`）
 
-原来 `img::bitmap` 解码写进一块**进程级全局 scratch**：单线程下没问题，但它让"解码"这件事天然只能在唯一那块缓冲上进行，任何第二处并发解码都会互相踩。现在解码目标由调用方给出（`bitmap::decode_into(dst, dst_size)`，`thirdparty/imgwz/bitmap.hpp:33`），`GraphicsGL` 用的是自己那份 `decode_scratch_`（`GraphicsGL.h:568`），`data()` 那条全局路径不再是绘制的前提。
+原来 `img::bitmap` 解码写进一块**进程级全局 scratch**：单线程下没问题，但它让"解码"这件事天然只能在唯一那块缓冲上进行，任何第二处并发解码都会互相踩。现在解码目标由调用方给出（`bitmap::decode_into(dst, dst_size)`，`app/src/thirdparty/imgwz/bitmap.hpp:33`），`GraphicsGL` 用的是自己那份 `decode_scratch_`（`GraphicsGL.h:568`），`data()` 那条全局路径不再是绘制的前提。
 
 这一项在同步路径下也一样成立，且是任何"以后在别的线程解一张图"的尝试的前置条件——但**它本身不改变绘制行为**，所以留着是安全的。
 

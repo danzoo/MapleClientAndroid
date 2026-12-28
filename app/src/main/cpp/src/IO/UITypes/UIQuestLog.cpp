@@ -52,6 +52,10 @@ constexpr int16_t ITEM_ICON_SIZE = 32;
 constexpr int16_t ITEM_TEXT_X = 54;
 constexpr int16_t ITEM_TEXT_WIDTH = 212;
 constexpr int16_t DETAIL_SUMMARY_MIN_TOP = 128;
+constexpr int16_t DETAIL_NPC_CENTER_X = 234;
+constexpr int16_t DETAIL_NPC_BOTTOM = 114;
+constexpr int16_t DETAIL_NPC_MAX_WIDTH = 92;
+constexpr int16_t DETAIL_NPC_MAX_HEIGHT = 82;
 
 std::string quest_name(int32_t qid) {
     img::node info = img::wz::quest["QuestInfo.img"][std::to_string(qid)];
@@ -96,6 +100,49 @@ void trim_to_width(Text &label, int16_t max_width) {
         text.erase(end);
         label.change_text(text + "..");
     }
+}
+
+Animation load_npc_stand(int32_t npcid) {
+    if (npcid <= 0) {
+        return Animation();
+    }
+
+    std::string strid = std::to_string(npcid);
+    strid.insert(0, 7 - strid.size(), '0');
+    strid.append(".img");
+
+    img::node src = img::wz::npc[strid];
+
+    for (int depth = 0; depth < 4 && src; depth++) {
+        std::string link = src["info"]["link"];
+
+        if (link.empty()) {
+            break;
+        }
+
+        link.append(".img");
+        img::node linked = img::wz::npc[link];
+
+        if (!linked) {
+            break;
+        }
+
+        src = linked;
+    }
+
+    img::node stand = src["stand"];
+
+    if (!stand) {
+        stand = src["say"];
+    }
+
+    if (!stand) {
+        return Animation();
+    }
+
+    Animation anim(stand);
+    anim.set_zigzag(true);
+    return anim;
 }
 
 std::string trim_blank(const std::string &text) {
@@ -366,15 +413,6 @@ UIQuestLog::UIQuestLog(const QuestLog &ql) :
                          140,
                          true,
                          0);
-    detail_state_ =
-        Text(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::YELLOW);
-    detail_meta_ = Text(Text::Font::A11M,
-                        Text::Alignment::LEFT,
-                        Color::Name::WHITE,
-                        "",
-                        90,
-                        true,
-                        0);
     detail_desc_ = Text(Text::Font::A12M,
                         Text::Alignment::LEFT,
                         Color::Name::MINESHAFT,
@@ -523,10 +561,23 @@ void UIQuestLog::draw(float alpha) const {
         detail_title_.draw(
             detail_pos + Point<int16_t>(32, 35),
             Range<int16_t>(detail_pos.y() + 30, detail_pos.y() + 118));
-        detail_state_.draw(detail_pos + Point<int16_t>(188, 40));
-        detail_meta_.draw(
-            detail_pos + Point<int16_t>(188, 58),
-            Range<int16_t>(detail_pos.y() + 52, detail_pos.y() + 118));
+
+        const Point<int16_t> npc_dim = detail_npc_.get_dimensions();
+
+        if (npc_dim.x() > 0 && npc_dim.y() > 0) {
+            const float scale = std::min(
+                1.0f,
+                std::min(static_cast<float>(DETAIL_NPC_MAX_WIDTH)
+                             / static_cast<float>(npc_dim.x()),
+                         static_cast<float>(DETAIL_NPC_MAX_HEIGHT)
+                             / static_cast<float>(npc_dim.y())));
+            const Point<int16_t> anchor(
+                static_cast<int16_t>(detail_pos.x() + DETAIL_NPC_CENTER_X),
+                static_cast<int16_t>(detail_pos.y() + DETAIL_NPC_BOTTOM));
+            detail_npc_.draw(
+                DrawArgument(anchor, anchor, -scale, scale, 1.0f),
+                alpha);
+        }
 
         const Range<int16_t> body_clip(
             static_cast<int16_t>(detail_pos.y() + DETAIL_BODY_TOP),
@@ -635,6 +686,8 @@ void UIQuestLog::draw(float alpha) const {
 
 void UIQuestLog::update() {
     UIElement::update();
+
+    detail_npc_.update();
 
     search_.update(position_);
 
@@ -880,24 +933,24 @@ void UIQuestLog::refresh_detail() {
     const int8_t status = questlog_.get_status(static_cast<int16_t>(qid));
 
     detail_title_.change_text(quest_name(qid));
-    detail_state_.change_text(status == 0 ? UIStrings::Quest::STATE_AVAILABLE
-                                          : (status == 1
-                                                 ? UIStrings::Quest::STATE_IN_PROGRESS
-                                                 : UIStrings::Quest::STATE_COMPLETED));
 
-    std::string meta = info["type"];
+    img::node check = img::wz::quest["Check.img"][key];
+    int32_t start_npc = -1;
+    int32_t end_npc = -1;
 
-    if (meta.empty()) {
-        const int32_t area = static_cast<int32_t>(info["area"].get_integer(0));
-        meta = std::string(
-            img::wz::etc["QuestCategory.img"][std::to_string(area)]);
-
-        if (meta == "empty") {
-            meta.clear();
-        }
+    if (check) {
+        start_npc = static_cast<int32_t>(
+            check["0"]["npc"].get_integer(-1));
+        end_npc = static_cast<int32_t>(
+            check["1"]["npc"].get_integer(start_npc));
     }
 
-    detail_meta_.change_text(meta);
+    const int32_t npc_id = start_npc > 0 ? start_npc : end_npc;
+
+    if (npc_id != detail_npc_id_) {
+        detail_npc_id_ = npc_id;
+        detail_npc_ = load_npc_stand(npc_id);
+    }
 
     std::string desc;
 
@@ -1264,6 +1317,8 @@ void UIQuestLog::select_quest(int32_t qid) {
 
 void UIQuestLog::close_detail() {
     selected_qid_ = -1;
+    detail_npc_id_ = -1;
+    detail_npc_ = Animation();
     set_detail_open(false);
     refresh_labels();
 }

@@ -22,7 +22,7 @@
 
 namespace ms {
 #ifdef USE_CRYPTO
-const size_t HANDSHAKE_LEN = 16;
+const size_t HANDSHAKE_LEN = 20;
 #else
 const size_t HANDSHAKE_LEN = 2;
 #endif

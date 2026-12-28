@@ -64,7 +64,7 @@ mapping and routes controller axes to the touch callback, and its render loop ru
 buffer queue allows rather than at the frame rate asked for. So `thirdparty/glfm` is a copy of the
 upstream sources in this repository, built by `add_subdirectory` rather than fetched — no submodule
 to initialise and no clone step that can quietly drop those edits. The copy is upstream
-`607fc6ff8c89d58641c79adfb00ac9ced3652adc`; see [thirdparty/CMakeLists.txt](app/src/main/cpp/thirdparty/CMakeLists.txt)
+`607fc6ff8c89d58641c79adfb00ac9ced3652adc`; see [thirdparty/CMakeLists.txt](app/src/thirdparty/CMakeLists.txt)
 for what is ours.
 
 [glfm]: https://github.com/brackeen/glfm

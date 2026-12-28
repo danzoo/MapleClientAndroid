@@ -720,17 +720,26 @@ void UICharSelect::add_character(CharEntry &&character) {
 }
 
 void UICharSelect::post_add_character() {
-    bool page_matches = (characters_count_ - 1) / PAGESIZE_ == selected_page;
+    // The new entry sits at the end of the list, which may be on a page the screen is not showing.
+    // Going through button_pressed(PAGE_RIGHT) would schedule a pending press that the slot press
+    // below cancels, so switch the page directly before selecting the new character.
+    const uint8_t index = static_cast<uint8_t>(characters_count_ - 1);
 
-    if (!page_matches) {
-        button_pressed(Buttons::PAGE_RIGHT);
+    cancel_pending_press();
+
+    selected_page = index / PAGESIZE_;
+
+    if (selected_character_ != index) {
+        if (selected_character_ < characters_count_) {
+            char_looks_[selected_character_].set_stance(Stance::Id::STAND1);
+            nametags_[selected_character_].set_selected(false);
+        }
+
+        selected_character_ = index;
+        update_selected_character();
     }
 
     update_buttons();
-
-    if (characters_count_ > 1) {
-        select_last_slot();
-    }
 
     makeactive();
 
