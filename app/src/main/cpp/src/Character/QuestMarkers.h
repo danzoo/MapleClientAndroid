@@ -36,6 +36,9 @@ public:
     // (the ones an NPC actually offers) are considered.
     static std::vector<int32_t> available_quests();
 
+    // Whether the player already satisfies the turn-in conditions of a started quest.
+    static bool is_completable(int16_t qid);
+
     // Called whenever quest status, inventory, level or job changes.
     static void invalidate();
 

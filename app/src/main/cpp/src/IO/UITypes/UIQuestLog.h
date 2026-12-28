@@ -65,9 +65,18 @@ protected:
     Button::State button_pressed(uint16_t buttonid) override;
 
 private:
+    enum class RowIcon : uint8_t {
+        NONE,
+        AVAILABLE,
+        IN_PROGRESS,
+        COMPLETABLE,
+        COMPLETED
+    };
+
     struct Row {
         int32_t qid;
         std::string name;
+        RowIcon icon;
     };
 
     struct DetailPiece {
@@ -133,6 +142,11 @@ private:
     Slider detail_slider_;
     Texture search_area_;
     Texture complete_count_;
+    Texture icon_available_;
+    Texture icon_completed_;
+    Animation icon_in_progress_;
+    Animation icon_completable_;
+    std::array<RowIcon, VISIBLE_ROWS> row_icons_{};
     Texture head_summary_;
     Texture head_start_;
     Texture head_reward_;

@@ -36,8 +36,10 @@ constexpr int16_t ROW_HEIGHT = 22;
 constexpr int16_t LIST_X = 16;
 constexpr int16_t LIST_Y = 80;
 constexpr int16_t ROW_MAX_WIDTH = 248;
-constexpr int16_t ROW_TEXT_X = LIST_X + 10;
-constexpr int16_t ROW_TEXT_WIDTH = ROW_MAX_WIDTH - 10;
+constexpr int16_t ROW_ICON_X = LIST_X + 2;
+constexpr int16_t ROW_ICON_TOP = 5;
+constexpr int16_t ROW_TEXT_X = LIST_X + 22;
+constexpr int16_t ROW_TEXT_WIDTH = ROW_MAX_WIDTH - 22;
 constexpr int16_t DETAIL_BODY_TOP = 124;
 constexpr int16_t DETAIL_BODY_BOTTOM = 364;
 constexpr int16_t DETAIL_SLIDER_X = 275;
@@ -362,6 +364,12 @@ UIQuestLog::UIQuestLog(const QuestLog &ql) :
     img::node close = img::wz::ui["Basic.img"]["BtClose3"];
     img::node quest = img::wz::ui["UIWindow2.img"]["Quest"];
     img::node list = quest["list"];
+    img::node icons = quest["icon"];
+
+    icon_available_ = Texture(icons["icon0"]);
+    icon_in_progress_ = Animation(icons["icon2"]);
+    icon_completable_ = Animation(icons["icon3"]);
+    icon_completed_ = Texture(icons["icon4"]);
 
     img::node backgrnd = list["backgrnd"];
     bg_dimensions_ = Texture(backgrnd).get_dimensions();
@@ -543,6 +551,29 @@ void UIQuestLog::draw(float alpha) const {
                 break;
             }
 
+            const Point<int16_t> icon_pos =
+                position_
+                + Point<int16_t>(
+                    ROW_ICON_X,
+                    static_cast<int16_t>(LIST_Y + i * ROW_HEIGHT
+                                         + ROW_ICON_TOP));
+
+            switch (row_icons_[i]) {
+                case RowIcon::AVAILABLE:
+                    icon_available_.draw(icon_pos);
+                    break;
+                case RowIcon::IN_PROGRESS:
+                    icon_in_progress_.draw(DrawArgument(icon_pos), alpha);
+                    break;
+                case RowIcon::COMPLETABLE:
+                    icon_completable_.draw(DrawArgument(icon_pos), alpha);
+                    break;
+                case RowIcon::COMPLETED:
+                    icon_completed_.draw(icon_pos);
+                    break;
+                default: break;
+            }
+
             row_labels_[i].draw(
                 position_ + Point<int16_t>(ROW_TEXT_X, row_text_y_[i]));
         }
@@ -688,6 +719,8 @@ void UIQuestLog::update() {
     UIElement::update();
 
     detail_npc_.update();
+    icon_in_progress_.update();
+    icon_completable_.update();
 
     search_.update(position_);
 
@@ -845,19 +878,19 @@ void UIQuestLog::change_tab(uint16_t tabid) {
 void UIQuestLog::rebuild() {
     rows_.clear();
 
-    auto add_row = [this](int32_t qid) {
+    auto add_row = [this](int32_t qid, RowIcon icon) {
         std::string name = quest_name(qid);
 
         if (tab_ != Buttons::TAB2 && !contains_ignore_case(name, query_)) {
             return;
         }
 
-        rows_.push_back({ qid, std::move(name) });
+        rows_.push_back({ qid, std::move(name), icon });
     };
 
     if (tab_ == Buttons::TAB0) {
         for (int32_t qid : QuestMarkers::available_quests()) {
-            add_row(qid);
+            add_row(qid, RowIcon::AVAILABLE);
         }
     } else if (tab_ == Buttons::TAB1) {
         std::set<int16_t> ids;
@@ -871,11 +904,14 @@ void UIQuestLog::rebuild() {
         }
 
         for (int16_t qid : ids) {
-            add_row(qid);
+            add_row(qid,
+                    QuestMarkers::is_completable(qid)
+                        ? RowIcon::COMPLETABLE
+                        : RowIcon::IN_PROGRESS);
         }
     } else {
         for (const auto &entry : questlog_.get_completed()) {
-            add_row(entry.first);
+            add_row(entry.first, RowIcon::COMPLETED);
         }
     }
 
@@ -904,6 +940,7 @@ void UIQuestLog::refresh_labels() {
         const int16_t row_top = static_cast<int16_t>(LIST_Y + i * ROW_HEIGHT);
 
         if (index < rows_.size()) {
+            row_icons_[i] = rows_[index].icon;
             row_labels_[i].change_color(Color::Name::BLACK);
             row_labels_[i].change_text(rows_[index].name);
             trim_to_width(row_labels_[i], ROW_TEXT_WIDTH);
@@ -916,6 +953,7 @@ void UIQuestLog::refresh_labels() {
             row_text_y_[i] = static_cast<int16_t>(
                 row_top + (ROW_HEIGHT - ink_height) / 2 - ink.top + 2);
         } else {
+            row_icons_[i] = RowIcon::NONE;
             row_labels_[i].change_text("");
             row_text_y_[i] = row_top;
         }

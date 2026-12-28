@@ -303,7 +303,7 @@ bool quest_available(int32_t qid, Player &player) {
     return can_start(check["0"], player);
 }
 
-bool is_completable(int16_t qid, Player &player) {
+bool quest_completable(int16_t qid, Player &player) {
     img::node check = img::wz::quest["Check.img"][std::to_string(qid)];
 
     return check && can_complete(qid, check["1"], player);
@@ -363,7 +363,7 @@ void evaluate_completions(Player &player) {
 
         started.insert(qid);
 
-        if (is_completable(qid, player)) {
+        if (quest_completable(qid, player)) {
             completable.insert(qid);
 
             if (known_started_.count(qid)) {
@@ -399,7 +399,7 @@ void baseline_completions(Player &player) {
 
         known_started_.insert(qid);
 
-        if (is_completable(qid, player)) {
+        if (quest_completable(qid, player)) {
             completable_quests_.insert(qid);
         }
     }
@@ -418,6 +418,10 @@ void QuestMarkers::reload() {
     revision_++;
 
     baseline_completions(Stage::get().get_player());
+}
+
+bool QuestMarkers::is_completable(int16_t qid) {
+    return quest_completable(qid, Stage::get().get_player());
 }
 
 QuestMarkers::State QuestMarkers::state_for_npc(int32_t npc_id) {
