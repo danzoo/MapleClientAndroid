@@ -404,6 +404,10 @@ void NoticeBalloonHandler::handle(InPacket &recv) const {
     if (auto statusbar = UI::get().get_element<UIStatusBar>()) {
         statusbar->get().show_notice(text);
     }
+
+    NativeChat::send_line("[Notice] " + text,
+                          NativeChat::LineType::YELLOW,
+                          NativeChat::NOTICE);
 }
 
 void WeekEventMessageHandler::handle(InPacket &recv) const {

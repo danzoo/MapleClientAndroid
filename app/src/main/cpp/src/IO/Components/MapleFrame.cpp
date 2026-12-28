@@ -57,7 +57,9 @@ MapleFrame::Box MapleFrame::inner_box(Point<int16_t> position,
 void MapleFrame::draw(Point<int16_t> position,
                       int16_t rwidth,
                       int16_t rheight,
-                      float opacity) const {
+                      float opacity,
+                      int16_t bottom_gap_left,
+                      int16_t bottom_gap_right) const {
     Box box = inner_box(position, rwidth, rheight);
     int16_t left = box.left;
     int16_t top = box.top;
@@ -65,6 +67,15 @@ void MapleFrame::draw(Point<int16_t> position,
     int16_t bottom = box.bottom;
     int16_t width = right - left;
     int16_t height = bottom - top;
+
+    // Some newer balloon styles set the east pieces' origin x to -1 so their border lines up with
+    // the corner art; the one-column gap that opens at the box edge is closed by extending the
+    // pieces that tile through to that edge.
+    const Point<int16_t> north_origin = north_.get_origin();
+    const Point<int16_t> south_origin = south_.get_origin();
+    const int16_t east_seam = std::max<int16_t>(-east_.get_origin().x(), 0);
+    const int16_t north_east_seam = std::max<int16_t>(-north_east_.get_origin().x(), 0);
+    const int16_t south_east_seam = std::max<int16_t>(-south_east_.get_origin().x(), 0);
 
     north_west_.draw(DrawArgument(left, top) + opacity);
     south_west_.draw(DrawArgument(left, bottom) + opacity);
@@ -90,23 +101,68 @@ void MapleFrame::draw(Point<int16_t> position,
     }
 
     center_.draw(
-        DrawArgument(Point<int16_t>(left, top), Point<int16_t>(width, height))
+        DrawArgument(Point<int16_t>(left, top),
+                     Point<int16_t>(width + east_seam, height))
         + opacity);
 
     if (xtile_ == 1) {
         north_.draw(
             DrawArgument(Point<int16_t>(left, top),
-                         Point<int16_t>(width, north_.height()))
-            + opacity);
-        south_.draw(
-            DrawArgument(Point<int16_t>(left, bottom),
-                         Point<int16_t>(width, south_.height()))
+                         Point<int16_t>(width + north_east_seam, north_.height()))
             + opacity);
     } else {
         for (int x = left; x < right; x += xtile_) {
-            north_.draw(DrawArgument(x, top) + opacity);
-            south_.draw(DrawArgument(x, bottom) + opacity);
+            const int16_t span = static_cast<int16_t>(
+                xtile_ + (x + xtile_ == right ? north_east_seam : 0));
+
+            if (span == xtile_) {
+                north_.draw(DrawArgument(x, top) + opacity);
+            } else {
+                north_.draw(
+                    DrawArgument(Point<int16_t>(static_cast<int16_t>(x + north_origin.x()), top),
+                                 Point<int16_t>(span, 0))
+                    + opacity);
+            }
         }
+    }
+
+    const int16_t south_end = static_cast<int16_t>(right + south_east_seam);
+    auto draw_south_span = [&](int16_t x0, int16_t x1) {
+        if (x1 <= x0) {
+            return;
+        }
+
+        if (xtile_ == 1) {
+            south_.draw(
+                DrawArgument(Point<int16_t>(static_cast<int16_t>(x0 + south_origin.x()), bottom),
+                             Point<int16_t>(static_cast<int16_t>(x1 - x0), south_.height()))
+                + opacity);
+            return;
+        }
+
+        for (int16_t x = x0; x < x1; x += xtile_) {
+            const int16_t span = std::min<int16_t>(
+                xtile_, static_cast<int16_t>(x1 - x));
+
+            if (span == xtile_) {
+                south_.draw(DrawArgument(x, bottom) + opacity);
+            } else {
+                south_.draw(
+                    DrawArgument(Point<int16_t>(static_cast<int16_t>(x + south_origin.x()), bottom),
+                                 Point<int16_t>(span, 0))
+                    + opacity);
+            }
+        }
+    };
+
+    if (bottom_gap_right > bottom_gap_left) {
+        const int16_t gap_left = std::clamp(bottom_gap_left, left, south_end);
+        const int16_t gap_right = std::clamp(bottom_gap_right, gap_left, south_end);
+
+        draw_south_span(left, gap_left);
+        draw_south_span(gap_right, south_end);
+    } else {
+        draw_south_span(left, south_end);
     }
 
     north_east_.draw(DrawArgument(right, top) + opacity);

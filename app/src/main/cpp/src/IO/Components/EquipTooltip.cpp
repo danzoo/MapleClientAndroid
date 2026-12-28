@@ -43,6 +43,50 @@ constexpr int16_t ATKINC_X = SUMMARY_X + SUMMARY_W - 2;
 // pirate - and 0 means every job; combined masks like 13 are real archive values, so a switch over
 // single bits reads them as "no job at all". The wear path decodes the mask the same way, Aran
 // counting as a warrior. okjobs collects the branch indices whose bit is set, for the job icon row.
+// Same spread the server's randomizeStats rolls with: 10% of the clean stat, capped at 5 for most
+// stats and 10 for defence and HP/MP. Hands is never randomised.
+int16_t roll_range_cap(EquipStat::Id stat) {
+    switch (stat) {
+        case EquipStat::Id::HP:
+        case EquipStat::Id::MP:
+        case EquipStat::Id::WDEF:
+        case EquipStat::Id::MDEF: return 10;
+        case EquipStat::Id::HANDS: return 0;
+        default: return 5;
+    }
+}
+
+// The tooltip reads the clean stat from the archive and names the range it could have rolled in
+// instead of the roll this particular piece got.
+std::string range_text(EquipStat::Id stat, int16_t base) {
+    if (base <= 0) {
+        return std::string();
+    }
+
+    int16_t spread = static_cast<int16_t>((base + 9) / 10);
+    int16_t cap = roll_range_cap(stat);
+
+    if (spread > cap) {
+        spread = cap;
+    }
+
+    if (spread <= 0) {
+        return std::string();
+    }
+
+    return "（" + std::to_string(base - spread) + " ～ "
+           + std::to_string(base + spread) + "）";
+}
+
+std::string enhance_text(int16_t delta) {
+    if (delta == 0) {
+        return std::string();
+    }
+
+    return std::string("（") + (delta < 0 ? "-" : "+")
+           + std::to_string(delta < 0 ? -delta : delta) + "）";
+}
+
 void read_job_gate(int16_t reqjob,
                    uint16_t branch,
                    std::vector<uint8_t> &okjobs,
@@ -221,6 +265,8 @@ void EquipTooltip::set_goods(Tooltip::Parent parent, int32_t item_id) {
             defstats[es] = static_cast<uint16_t>(equipdata.get_defstat(es));
         }
 
+        EnumMap<EquipStat::Id, int16_t> scrollstats;
+
         goods_.emplace(item_id,
                        0,
                        "",
@@ -230,7 +276,8 @@ void EquipTooltip::set_goods(Tooltip::Parent parent, int32_t item_id) {
                        defstats,
                        0,
                        0,
-                       0);
+                       0,
+                       scrollstats);
     }
 
     set_panel(parent);
@@ -485,23 +532,47 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                 for (EquipStat::Id es = EquipStat::Id::STR;
                      es <= EquipStat::Id::JUMP;
                      es = static_cast<EquipStat::Id>(es + 1)) {
-                    if (equip.get_stat(es) > 0) {
-                        int16_t delta =
-                            equip.get_stat(es) - equipdata.get_defstat(es);
-                        std::string statstr =
-                            std::to_string(equip.get_stat(es));
+                    int16_t defstat = equipdata.get_defstat(es);
+                    int16_t actual = static_cast<int16_t>(equip.get_stat(es));
 
-                        if (delta != 0) {
-                            statstr.append(" (");
-                            statstr.append((delta < 0) ? "-" : "+");
-                            statstr.append(std::to_string(abs(delta)) + ")");
+                    if (defstat > 0 || actual > 0) {
+                        const std::string prefix =
+                            EquipStat::names[es] + std::string("：");
+                        StatLabel label;
+
+                        if (defstat > 0) {
+                            label.main = Text(Text::Font::A11M,
+                                              Text::Alignment::LEFT,
+                                              Color::Name::WHITE,
+                                              prefix + std::to_string(defstat));
+
+                            const int16_t scroll = equip.get_scroll_stat(es);
+                            const std::string enhance = enhance_text(scroll);
+
+                            if (!enhance.empty()) {
+                                label.enhance = Text(Text::Font::A11M,
+                                                     Text::Alignment::LEFT,
+                                                     scroll > 0 ? Color::Name::GREEN
+                                                                : Color::Name::RED,
+                                                     enhance);
+                            }
+
+                            const std::string range = range_text(es, defstat);
+
+                            if (!range.empty()) {
+                                label.range = Text(Text::Font::A11M,
+                                                   Text::Alignment::LEFT,
+                                                   Color::Name::MALIBU,
+                                                   range);
+                            }
+                        } else {
+                            label.main = Text(Text::Font::A11M,
+                                              Text::Alignment::LEFT,
+                                              Color::Name::WHITE,
+                                              prefix + std::to_string(actual));
                         }
 
-                        stat_labels_preview_[es] = Text(
-                            Text::Font::A11M,
-                            Text::Alignment::LEFT,
-                            Color::Name::WHITE,
-                            EquipStat::names[es] + std::string("：") + statstr);
+                        stat_labels_preview_[es] = std::move(label);
                     } else {
                         height_preview_ -= 18;
                     }
@@ -689,21 +760,46 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
 
     for (EquipStat::Id es = EquipStat::Id::STR; es <= EquipStat::Id::JUMP;
          es = static_cast<EquipStat::Id>(es + 1)) {
-        if (equip.get_stat(es) > 0) {
-            int16_t delta = equip.get_stat(es) - equipdata.get_defstat(es);
-            std::string statstr = std::to_string(equip.get_stat(es));
+        int16_t defstat = equipdata.get_defstat(es);
+        int16_t actual = static_cast<int16_t>(equip.get_stat(es));
 
-            if (delta != 0) {
-                statstr.append(" (");
-                statstr.append((delta < 0) ? "-" : "+");
-                statstr.append(std::to_string(abs(delta)) + ")");
+        if (defstat > 0 || actual > 0) {
+            const std::string prefix = EquipStat::names[es] + std::string("：");
+            StatLabel label;
+
+            if (defstat > 0) {
+                label.main = Text(Text::Font::A11M,
+                                  Text::Alignment::LEFT,
+                                  Color::Name::WHITE,
+                                  prefix + std::to_string(defstat));
+
+                const int16_t scroll = equip.get_scroll_stat(es);
+                const std::string enhance = enhance_text(scroll);
+
+                if (!enhance.empty()) {
+                    label.enhance = Text(Text::Font::A11M,
+                                         Text::Alignment::LEFT,
+                                         scroll > 0 ? Color::Name::GREEN
+                                                    : Color::Name::RED,
+                                         enhance);
+                }
+
+                const std::string range = range_text(es, defstat);
+
+                if (!range.empty()) {
+                    label.range = Text(Text::Font::A11M,
+                                       Text::Alignment::LEFT,
+                                       Color::Name::MALIBU,
+                                       range);
+                }
+            } else {
+                label.main = Text(Text::Font::A11M,
+                                  Text::Alignment::LEFT,
+                                  Color::Name::WHITE,
+                                  prefix + std::to_string(actual));
             }
 
-            stat_labels_[es] =
-                Text(Text::Font::A11M,
-                     Text::Alignment::LEFT,
-                     Color::Name::WHITE,
-                     EquipStat::names[es] + std::string("：") + statstr);
+            stat_labels_[es] = std::move(label);
         } else {
             height_ -= 18;
         }
@@ -867,12 +963,25 @@ bool EquipTooltip::build(NativeTooltip::List &list, Point<int16_t> pos) const {
         pos.shift_y(stat_y);
     }
 
-    for (const Text &label : stat_labels_.values()) {
-        if (label.empty()) {
+    for (const StatLabel &label : stat_labels_.values()) {
+        if (label.main.empty()) {
             continue;
         }
 
-        list.text(label, pos + Point<int16_t>(stat_x, 0));
+        Point<int16_t> origin = pos + Point<int16_t>(stat_x, 0);
+        list.text(label.main, origin);
+
+        int16_t cursor_x = origin.x() + label.main.width();
+
+        if (!label.enhance.empty()) {
+            list.text(label.enhance, Point<int16_t>(cursor_x, origin.y()));
+            cursor_x += label.enhance.width();
+        }
+
+        if (!label.range.empty()) {
+            list.text(label.range, Point<int16_t>(cursor_x, origin.y()));
+        }
+
         pos.shift_y(stat_y);
     }
 
@@ -1007,12 +1116,25 @@ void EquipTooltip::build_preview(NativeTooltip::List &list, Point<int16_t> pos) 
         pos.shift_y(stat_y);
     }
 
-    for (const Text &label : stat_labels_preview_.values()) {
-        if (label.empty()) {
+    for (const StatLabel &label : stat_labels_preview_.values()) {
+        if (label.main.empty()) {
             continue;
         }
 
-        list.text(label, pos + Point<int16_t>(stat_x, 0));
+        Point<int16_t> origin = pos + Point<int16_t>(stat_x, 0);
+        list.text(label.main, origin);
+
+        int16_t cursor_x = origin.x() + label.main.width();
+
+        if (!label.enhance.empty()) {
+            list.text(label.enhance, Point<int16_t>(cursor_x, origin.y()));
+            cursor_x += label.enhance.width();
+        }
+
+        if (!label.range.empty()) {
+            list.text(label.range, Point<int16_t>(cursor_x, origin.y()));
+        }
+
         pos.shift_y(stat_y);
     }
 

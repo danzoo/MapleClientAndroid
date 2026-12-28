@@ -122,6 +122,14 @@ void add_equip(InPacket &recv,
 
     recv.skip(12);
 
+    // Net scroll deltas follow the item record so the tooltip can tell them apart from the drop
+    // roll.
+    EnumMap<EquipStat::Id, int16_t> scroll_stats;
+
+    for (auto iter : scroll_stats) {
+        iter.second = recv.read_short();
+    }
+
     if (slot < 0) {
         invtype = InventoryType::Id::EQUIPPED;
         slot = -slot;
@@ -139,7 +147,8 @@ void add_equip(InPacket &recv,
                         flag,
                         itemlevel,
                         itemexp,
-                        vicious);
+                        vicious,
+                        scroll_stats);
 }
 
 void parse_item(InPacket &recv,

@@ -41,7 +41,8 @@ public:
           const EnumMap<EquipStat::Id, uint16_t> &stats,
           uint8_t item_level,
           int16_t item_exp,
-          int32_t vicious);
+          int32_t vicious,
+          const EnumMap<EquipStat::Id, int16_t> &scroll_stats);
 
     int32_t get_item_id() const;
 
@@ -59,6 +60,10 @@ public:
 
     uint16_t get_stat(EquipStat::Id type) const;
 
+    // Net stat change from scrolls the player applied, kept apart from the drop roll and any
+    // equipment level-up gains.
+    int16_t get_scroll_stat(EquipStat::Id type) const;
+
     int32_t get_vicious() const;
 
     Potential get_potrank() const;
@@ -67,6 +72,7 @@ public:
 
 private:
     EnumMap<EquipStat::Id, uint16_t> stats_;
+    EnumMap<EquipStat::Id, int16_t> scroll_stats_;
     int32_t item_id_;
     int64_t expiration_;
     std::string owner_;

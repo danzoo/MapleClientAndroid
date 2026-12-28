@@ -531,7 +531,7 @@ void UIStatusBar::draw(float alpha) const {
 
     if (notice_balloon_.is_active()) {
         const Point<int16_t> anchor =
-            position_ + hpmp_pos_ + Point<int16_t>(202, -11);
+            position_ + hpmp_pos_ + Point<int16_t>(196, -14);
         notice_balloon_.draw(anchor);
     }
 

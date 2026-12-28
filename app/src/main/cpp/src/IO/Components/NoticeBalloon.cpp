@@ -22,13 +22,13 @@
 
 namespace ms {
 NoticeBalloon::NoticeBalloon(uint16_t max_width) {
-    img::node src = img::wz::ui["ChatBalloon.img"]["npc"];
+    img::node src = img::wz::ui["ChatBalloon.img"]["251"];
 
     frame_ = src;
     arrow_ = src["arrow"];
     text_label_ = Text(Text::Font::A11B,
                        Text::Alignment::CENTER,
-                       Color::Name::BLACK,
+                       Color::Name::WHITE,
                        "",
                        max_width);
 }
@@ -63,7 +63,15 @@ void NoticeBalloon::draw(Point<int16_t> position) const {
     const int16_t width = text_label_.width();
     const int16_t height = text_label_.height();
 
-    frame_.draw(position, width, height, opacity);
+    // The arrow covers the bottom border under itself, so leave that span out of the frame: on a
+    // translucent balloon, drawing both would blend the semi-transparent interior twice.
+    const Point<int16_t> arrow_origin = arrow_.get_origin();
+    const int16_t gap_left =
+        static_cast<int16_t>(position.x() - arrow_origin.x());
+    const int16_t gap_right =
+        static_cast<int16_t>(gap_left + arrow_.width());
+
+    frame_.draw(position, width, height, opacity, gap_left, gap_right);
     arrow_.draw(DrawArgument(position, opacity));
     text_label_.draw(
         DrawArgument(position - Point<int16_t>(0, height + 4), opacity));

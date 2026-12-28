@@ -80,8 +80,15 @@ private:
     // Attack (weapon + magic) the piece under the finger would add over the piece worn in its slot.
     // The worn piece's own panel carries no such reading: the comparison belongs to the new piece.
     int16_t atk_delta_ = 0;
-    EnumMap<EquipStat::Id, Text> stat_labels_;
-    EnumMap<EquipStat::Id, Text> stat_labels_preview_;
+    // One stat row is up to three runs: the clean value in white, the scroll delta in green (gain)
+    // or red (loss) and the roll range in light blue.
+    struct StatLabel {
+        Text main;
+        Text enhance;
+        Text range;
+    };
+    EnumMap<EquipStat::Id, StatLabel> stat_labels_;
+    EnumMap<EquipStat::Id, StatLabel> stat_labels_preview_;
 
     Texture top_;
     Texture mid_;

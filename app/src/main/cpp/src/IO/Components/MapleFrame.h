@@ -40,7 +40,9 @@ public:
     void draw(Point<int16_t> position,
               int16_t width,
               int16_t height,
-              float opacity = 1.0f) const;
+              float opacity = 1.0f,
+              int16_t bottom_gap_left = 0,
+              int16_t bottom_gap_right = 0) const;
 
     // The same frame written out for the native window. The nine pieces keep the order they were
     // drawn in, because some of them are drawn over others - a frame that arranged them neatly
