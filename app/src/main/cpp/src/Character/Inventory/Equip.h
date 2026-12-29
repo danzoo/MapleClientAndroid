@@ -16,6 +16,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "EquipQuality.h"
 
@@ -32,6 +33,18 @@ public:
         LENGTH
     };
 
+    struct AffixBonus {
+        std::string label;
+        int16_t min = 0;
+        int16_t max = 0;
+        int16_t value = 0;
+    };
+
+    struct Affix {
+        std::string name;
+        std::vector<AffixBonus> bonuses;
+    };
+
     Equip(int32_t item_id,
           int64_t expiration,
           std::string owner,
@@ -42,7 +55,8 @@ public:
           uint8_t item_level,
           int16_t item_exp,
           int32_t vicious,
-          const EnumMap<EquipStat::Id, int16_t> &scroll_stats);
+          const EnumMap<EquipStat::Id, int16_t> &scroll_stats,
+          const std::vector<Affix> &affixes);
 
     int32_t get_item_id() const;
 
@@ -66,6 +80,8 @@ public:
 
     int32_t get_vicious() const;
 
+    const std::vector<Affix> &get_affixes() const;
+
     Potential get_potrank() const;
 
     EquipQuality::Id get_quality() const;
@@ -73,6 +89,7 @@ public:
 private:
     EnumMap<EquipStat::Id, uint16_t> stats_;
     EnumMap<EquipStat::Id, int16_t> scroll_stats_;
+    std::vector<Affix> affixes_;
     int32_t item_id_;
     int64_t expiration_;
     std::string owner_;

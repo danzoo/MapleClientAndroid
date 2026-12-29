@@ -87,6 +87,126 @@ std::string enhance_text(int16_t delta) {
            + std::to_string(delta < 0 ? -delta : delta) + "）";
 }
 
+bool is_percent_stat(EquipStat::Id stat) {
+    switch (stat) {
+        case EquipStat::Id::CRITICAL:
+        case EquipStat::Id::CRITICAL_DAMAGE:
+        case EquipStat::Id::FINAL_DAMAGE:
+        case EquipStat::Id::BOSS_DAMAGE:
+        case EquipStat::Id::IGNORE_DEFENSE:
+        case EquipStat::Id::DAMAGE_RESISTANCE:
+        case EquipStat::Id::KNOCKBACK_RESISTANCE:
+        case EquipStat::Id::STATUS_RESISTANCE:
+        case EquipStat::Id::WEAPON_MASTERY: return true;
+        default: return false;
+    }
+}
+
+// The affix labels travel as the server's display strings, which are not the row captions the
+// archive uses, so each one is matched against both spellings.
+EquipStat::Id affix_stat(const std::string &label) {
+    struct Entry {
+        const char *label;
+        EquipStat::Id stat;
+    };
+    static const Entry entries[] = {
+        { "STR", EquipStat::Id::STR },
+        { "DEX", EquipStat::Id::DEX },
+        { "INT", EquipStat::Id::INT },
+        { "LUK", EquipStat::Id::LUK },
+        { "力量", EquipStat::Id::STR },
+        { "敏捷", EquipStat::Id::DEX },
+        { "智力", EquipStat::Id::INT },
+        { "幸运", EquipStat::Id::LUK },
+        { "最大HP", EquipStat::Id::HP },
+        { "最大MP", EquipStat::Id::MP },
+        { "物理攻击力", EquipStat::Id::WATK },
+        { "攻击力", EquipStat::Id::WATK },
+        { "魔法攻击力", EquipStat::Id::MAGIC },
+        { "物理防御力", EquipStat::Id::WDEF },
+        { "防御力", EquipStat::Id::WDEF },
+        { "魔法防御力", EquipStat::Id::MDEF },
+        { "命中率", EquipStat::Id::ACC },
+        { "闪避率", EquipStat::Id::AVOID },
+        { "回避率", EquipStat::Id::AVOID },
+        { "移动速度", EquipStat::Id::SPEED },
+        { "速度", EquipStat::Id::SPEED },
+        { "跳跃力", EquipStat::Id::JUMP },
+        { "暴击率", EquipStat::Id::CRITICAL },
+        { "暴击伤害", EquipStat::Id::CRITICAL_DAMAGE },
+        { "最终伤害", EquipStat::Id::FINAL_DAMAGE },
+        { "首领伤害", EquipStat::Id::BOSS_DAMAGE },
+        { "无视防御力", EquipStat::Id::IGNORE_DEFENSE },
+        { "伤害抗性", EquipStat::Id::DAMAGE_RESISTANCE },
+        { "击退抗性", EquipStat::Id::KNOCKBACK_RESISTANCE },
+        { "状态抗性", EquipStat::Id::STATUS_RESISTANCE },
+        { "武器熟练度", EquipStat::Id::WEAPON_MASTERY },
+    };
+
+    for (const Entry &entry : entries) {
+        if (label == entry.label) {
+            return entry.stat;
+        }
+    }
+
+    return EquipStat::Id::LENGTH;
+}
+
+EnumMap<EquipStat::Id, int16_t> affix_totals(const Equip &equip) {
+    EnumMap<EquipStat::Id, int16_t> totals;
+
+    for (const Equip::Affix &affix : equip.get_affixes()) {
+        for (const Equip::AffixBonus &bonus : affix.bonuses) {
+            EquipStat::Id stat = affix_stat(bonus.label);
+
+            if (stat != EquipStat::Id::LENGTH) {
+                totals[stat] = static_cast<int16_t>(totals[stat] + bonus.value);
+            }
+        }
+    }
+
+    return totals;
+}
+
+std::vector<Text> build_affix_lines(const Equip &equip) {
+    std::vector<Text> lines;
+
+    for (const Equip::Affix &affix : equip.get_affixes()) {
+        if (affix.bonuses.empty()) {
+            continue;
+        }
+
+        std::string header = affix.name + "：（";
+        std::string rolled;
+
+        for (size_t i = 0; i < affix.bonuses.size(); i++) {
+            const Equip::AffixBonus &bonus = affix.bonuses[i];
+
+            if (i > 0) {
+                header += "、";
+                rolled += "、";
+            }
+
+            header += "+" + std::to_string(bonus.min) + " ～ +"
+                      + std::to_string(bonus.max) + " " + bonus.label;
+            rolled += "+" + std::to_string(bonus.value) + " " + bonus.label;
+        }
+
+        header += "）";
+
+        lines.emplace_back(Text::Font::A11M,
+                           Text::Alignment::LEFT,
+                           Color::Name::WHITE,
+                           header);
+        lines.emplace_back(Text::Font::A11M,
+                           Text::Alignment::LEFT,
+                           Color::Name::WHITE,
+                           rolled);
+    }
+
+    return lines;
+}
+
 void read_job_gate(int16_t reqjob,
                    uint16_t branch,
                    std::vector<uint8_t> &okjobs,
@@ -277,7 +397,8 @@ void EquipTooltip::set_goods(Tooltip::Parent parent, int32_t item_id) {
                        0,
                        0,
                        0,
-                       scrollstats);
+                       scrollstats,
+                       std::vector<Equip::Affix>());
     }
 
     set_panel(parent);
@@ -327,6 +448,63 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
     const bool test_job =
         stats.get_stat(MapleStat::Id::JOB) == Job::TEST_JOB;
 
+    // The row shows the value the piece actually carries after the drop roll, scrolls and affixes,
+    // followed by the additions in the order scroll, affix, roll range.
+    auto make_stat_label =
+        [](const EquipData &equipdata,
+           const Equip &equip,
+           const EnumMap<EquipStat::Id, int16_t> &affix_sums,
+           EquipStat::Id es) -> StatLabel {
+        StatLabel label;
+
+        const int16_t actual = static_cast<int16_t>(equip.get_stat(es));
+        const std::string prefix = EquipStat::names[es] + std::string("：");
+        const bool percent = is_percent_stat(es);
+
+        label.main = Text(Text::Font::A11M,
+                          Text::Alignment::LEFT,
+                          Color::Name::WHITE,
+                          prefix + std::to_string(actual)
+                              + (percent ? "%" : ""));
+
+        const int16_t scroll = equip.get_scroll_stat(es);
+        const std::string enhance = enhance_text(scroll);
+
+        if (!enhance.empty()) {
+            label.enhance = Text(Text::Font::A11M,
+                                 Text::Alignment::LEFT,
+                                 scroll > 0 ? Color::Name::GREEN
+                                            : Color::Name::RED,
+                                 enhance);
+        }
+
+        const int16_t affix = affix_sums[es];
+        const std::string affixtext = enhance_text(affix);
+
+        if (!affixtext.empty()) {
+            label.affix = Text(Text::Font::A11M,
+                               Text::Alignment::LEFT,
+                               affix > 0 ? Color::Name::YELLOW
+                                         : Color::Name::RED,
+                               affixtext);
+        }
+
+        const int16_t defstat = equipdata.get_defstat(es);
+
+        if (defstat > 0) {
+            const std::string range = range_text(es, defstat);
+
+            if (!range.empty()) {
+                label.range = Text(Text::Font::A11M,
+                                   Text::Alignment::LEFT,
+                                   Color::Name::MALIBU,
+                                   range);
+            }
+        }
+
+        return label;
+    };
+
     if (invtype == InventoryType::Id::EQUIP) {
         const int32_t item_id = oequip->get().get_item_id();
         const EquipData &equipdata = EquipData::get(item_id);
@@ -355,7 +533,7 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                 const EquipData &equipdata = EquipData::get(item_id);
                 const ItemData &itemdata = equipdata.get_itemdata();
 
-                height_preview_ = 540;
+                height_preview_ = 522;
 
                 item_icon_preview_ = itemdata.get_icon(false);
 
@@ -512,71 +690,34 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                              Color::Name::WHITE,
                              UIStrings::Tooltip::REMAINING_UPGRADES_PREFIX
                                  + std::to_string(equip.get_slots()));
-
-                    std::string vicious = std::to_string(equip.get_vicious());
-
-                    if (equip.get_vicious() > 1) {
-                        vicious.append(UIStrings::Tooltip::VICIOUS_LIMIT_SUFFIX);
-                    }
-
-                    hammers_preview_ = Text(Text::Font::A11M,
-                                            Text::Alignment::LEFT,
-                                            Color::Name::WHITE,
-                                            UIStrings::Tooltip::VICIOUS_HAMMER_PREFIX + vicious);
                 } else {
-                    height_preview_ -= 36;
+                    height_preview_ -= 18;
                 }
 
                 stat_labels_preview_.clear();
+                const EnumMap<EquipStat::Id, int16_t> affix_sums_preview =
+                    affix_totals(equip);
 
                 for (EquipStat::Id es = EquipStat::Id::STR;
-                     es <= EquipStat::Id::JUMP;
+                     es <= EquipStat::Id::WEAPON_MASTERY;
                      es = static_cast<EquipStat::Id>(es + 1)) {
                     int16_t defstat = equipdata.get_defstat(es);
                     int16_t actual = static_cast<int16_t>(equip.get_stat(es));
+                    bool extended = es > EquipStat::Id::JUMP;
 
                     if (defstat > 0 || actual > 0) {
-                        const std::string prefix =
-                            EquipStat::names[es] + std::string("：");
-                        StatLabel label;
-
-                        if (defstat > 0) {
-                            label.main = Text(Text::Font::A11M,
-                                              Text::Alignment::LEFT,
-                                              Color::Name::WHITE,
-                                              prefix + std::to_string(defstat));
-
-                            const int16_t scroll = equip.get_scroll_stat(es);
-                            const std::string enhance = enhance_text(scroll);
-
-                            if (!enhance.empty()) {
-                                label.enhance = Text(Text::Font::A11M,
-                                                     Text::Alignment::LEFT,
-                                                     scroll > 0 ? Color::Name::GREEN
-                                                                : Color::Name::RED,
-                                                     enhance);
-                            }
-
-                            const std::string range = range_text(es, defstat);
-
-                            if (!range.empty()) {
-                                label.range = Text(Text::Font::A11M,
-                                                   Text::Alignment::LEFT,
-                                                   Color::Name::MALIBU,
-                                                   range);
-                            }
-                        } else {
-                            label.main = Text(Text::Font::A11M,
-                                              Text::Alignment::LEFT,
-                                              Color::Name::WHITE,
-                                              prefix + std::to_string(actual));
+                        stat_labels_preview_[es] =
+                            make_stat_label(equipdata, equip, affix_sums_preview, es);
+                        if (extended) {
+                            height_preview_ += 18;
                         }
-
-                        stat_labels_preview_[es] = std::move(label);
-                    } else {
+                    } else if (!extended) {
                         height_preview_ -= 18;
                     }
                 }
+
+                affix_lines_preview_ = build_affix_lines(equip);
+                height_preview_ += static_cast<int16_t>(affix_lines_preview_.size() * 18);
 
                 inv_pos_preview_ = 1;
             }
@@ -594,7 +735,7 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
     const EquipData &equipdata = EquipData::get(item_id);
     const ItemData &itemdata = equipdata.get_itemdata();
 
-    height_ = 540;
+    height_ = 522;
 
     item_icon_ = itemdata.get_icon(false);
 
@@ -741,69 +882,32 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
             Text::Alignment::LEFT,
             Color::Name::WHITE,
             UIStrings::Tooltip::REMAINING_UPGRADES_PREFIX + std::to_string(equip.get_slots()));
-
-        std::string vicious = std::to_string(equip.get_vicious());
-
-        if (equip.get_vicious() > 1) {
-            vicious.append(UIStrings::Tooltip::VICIOUS_LIMIT_SUFFIX);
-        }
-
-        hammers_ = Text(Text::Font::A11M,
-                        Text::Alignment::LEFT,
-                        Color::Name::WHITE,
-                        UIStrings::Tooltip::VICIOUS_HAMMER_PREFIX + vicious);
     } else {
-        height_ -= 36;
+        height_ -= 18;
     }
 
     stat_labels_.clear();
+    const EnumMap<EquipStat::Id, int16_t> affix_sums = affix_totals(equip);
 
-    for (EquipStat::Id es = EquipStat::Id::STR; es <= EquipStat::Id::JUMP;
+    for (EquipStat::Id es = EquipStat::Id::STR;
+         es <= EquipStat::Id::WEAPON_MASTERY;
          es = static_cast<EquipStat::Id>(es + 1)) {
         int16_t defstat = equipdata.get_defstat(es);
         int16_t actual = static_cast<int16_t>(equip.get_stat(es));
+        bool extended = es > EquipStat::Id::JUMP;
 
         if (defstat > 0 || actual > 0) {
-            const std::string prefix = EquipStat::names[es] + std::string("：");
-            StatLabel label;
-
-            if (defstat > 0) {
-                label.main = Text(Text::Font::A11M,
-                                  Text::Alignment::LEFT,
-                                  Color::Name::WHITE,
-                                  prefix + std::to_string(defstat));
-
-                const int16_t scroll = equip.get_scroll_stat(es);
-                const std::string enhance = enhance_text(scroll);
-
-                if (!enhance.empty()) {
-                    label.enhance = Text(Text::Font::A11M,
-                                         Text::Alignment::LEFT,
-                                         scroll > 0 ? Color::Name::GREEN
-                                                    : Color::Name::RED,
-                                         enhance);
-                }
-
-                const std::string range = range_text(es, defstat);
-
-                if (!range.empty()) {
-                    label.range = Text(Text::Font::A11M,
-                                       Text::Alignment::LEFT,
-                                       Color::Name::MALIBU,
-                                       range);
-                }
-            } else {
-                label.main = Text(Text::Font::A11M,
-                                  Text::Alignment::LEFT,
-                                  Color::Name::WHITE,
-                                  prefix + std::to_string(actual));
+            stat_labels_[es] = make_stat_label(equipdata, equip, affix_sums, es);
+            if (extended) {
+                height_ += 18;
             }
-
-            stat_labels_[es] = std::move(label);
-        } else {
+        } else if (!extended) {
             height_ -= 18;
         }
     }
+
+    affix_lines_ = build_affix_lines(equip);
+    height_ += static_cast<int16_t>(affix_lines_.size() * 18);
 }
 
 bool EquipTooltip::build(NativeTooltip::List &list, Point<int16_t> pos) const {
@@ -978,6 +1082,11 @@ bool EquipTooltip::build(NativeTooltip::List &list, Point<int16_t> pos) const {
             cursor_x += label.enhance.width();
         }
 
+        if (!label.affix.empty()) {
+            list.text(label.affix, Point<int16_t>(cursor_x, origin.y()));
+            cursor_x += label.affix.width();
+        }
+
         if (!label.range.empty()) {
             list.text(label.range, Point<int16_t>(cursor_x, origin.y()));
         }
@@ -985,10 +1094,13 @@ bool EquipTooltip::build(NativeTooltip::List &list, Point<int16_t> pos) const {
         pos.shift_y(stat_y);
     }
 
+    for (const Text &line : affix_lines_) {
+        list.text(line, pos + Point<int16_t>(stat_x, 0));
+        pos.shift_y(stat_y);
+    }
+
     if (has_slots_) {
         list.text(slots_, pos + Point<int16_t>(stat_x, 0));
-        pos.shift_y(stat_y);
-        list.text(hammers_, pos + Point<int16_t>(stat_x, 0));
         pos.shift_y(stat_y);
     }
 
@@ -1131,6 +1243,11 @@ void EquipTooltip::build_preview(NativeTooltip::List &list, Point<int16_t> pos) 
             cursor_x += label.enhance.width();
         }
 
+        if (!label.affix.empty()) {
+            list.text(label.affix, Point<int16_t>(cursor_x, origin.y()));
+            cursor_x += label.affix.width();
+        }
+
         if (!label.range.empty()) {
             list.text(label.range, Point<int16_t>(cursor_x, origin.y()));
         }
@@ -1138,10 +1255,13 @@ void EquipTooltip::build_preview(NativeTooltip::List &list, Point<int16_t> pos) 
         pos.shift_y(stat_y);
     }
 
+    for (const Text &line : affix_lines_preview_) {
+        list.text(line, pos + Point<int16_t>(stat_x, 0));
+        pos.shift_y(stat_y);
+    }
+
     if (has_slots_preview_) {
         list.text(slots_preview_, pos + Point<int16_t>(stat_x, 0));
-        pos.shift_y(stat_y);
-        list.text(hammers_preview_, pos + Point<int16_t>(stat_x, 0));
         pos.shift_y(stat_y);
     }
 

@@ -34,7 +34,7 @@ void MapleWarriorBuff::apply_to(CharStats &stats, int16_t value) const {
 }
 
 void StanceBuff::apply_to(CharStats &stats, int16_t value) const {
-    stats.set_stance(static_cast<float>(value) / 100);
+    stats.add_stance(static_cast<float>(value) / 100);
 }
 
 void BoosterBuff::apply_to(CharStats &stats, int16_t value) const {

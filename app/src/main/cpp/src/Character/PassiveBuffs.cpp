@@ -55,7 +55,7 @@ void WeaponMasteryBuff<W...>::apply_to(CharStats &stats, img::node level) const 
     // The WZ mastery node uses a compact scale: 1..10 maps to the tooltip's
     // 15%..60%, and the expert skills' 11..16 continues to 65%..90%.
     float mastery = (static_cast<float>(level["mastery"]) + 2.0f) * 0.05f;
-    stats.set_mastery(mastery);
+    stats.add_mastery(mastery);
     stats.add_value(EquipStat::Id::ACC, level["x"]);
 }
 
@@ -69,7 +69,7 @@ template<Weapon::Type... W>
 void WeaponMasteryExpertBuff<W...>::apply_to(CharStats &stats,
                                              img::node level) const {
     float mastery = (static_cast<float>(level["mastery"]) + 2.0f) * 0.05f;
-    stats.set_mastery(mastery);
+    stats.add_mastery(mastery);
     stats.add_value(EquipStat::Id::WATK, level["x"]);
 }
 
@@ -107,7 +107,7 @@ void AchillesBuff::apply_to(CharStats &stats, img::node level) const {
     // The level's x is the share of incoming damage that remains, in thousandths
     // (995 means 0.5% is shaved off), so the reduction is its complement.
     float reducedamage = 1.0f - static_cast<float>(level["x"]) / 1000;
-    stats.set_reducedamage(reducedamage);
+    stats.add_reducedamage(reducedamage);
 }
 
 bool BerserkBuff::is_applicable(CharStats &stats, img::node level) const {
@@ -121,7 +121,7 @@ bool BerserkBuff::is_applicable(CharStats &stats, img::node level) const {
 
 void BerserkBuff::apply_to(CharStats &stats, img::node level) const {
     float damagepercent = static_cast<float>(level["damage"]) / 100;
-    stats.set_damagepercent(damagepercent);
+    stats.add_damagepercent(damagepercent);
 }
 
 bool CriticalThrowBuff::is_applicable(CharStats &stats, img::node) const {

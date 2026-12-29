@@ -214,7 +214,8 @@ void Inventory::add_equip(InventoryType::Id invtype,
                           uint8_t ilevel,
                           uint16_t iexp,
                           int32_t vicious,
-                          const EnumMap<EquipStat::Id, int16_t> &scroll_stats) {
+                          const EnumMap<EquipStat::Id, int16_t> &scroll_stats,
+                          const std::vector<Equip::Affix> &affixes) {
     equips_.emplace(
         std::piecewise_construct,
         std::forward_as_tuple(add_slot(invtype, slot, item_id, 1, cash)),
@@ -228,7 +229,8 @@ void Inventory::add_equip(InventoryType::Id invtype,
                               ilevel,
                               iexp,
                               vicious,
-                              scroll_stats));
+                              scroll_stats,
+                              affixes));
 }
 
 void Inventory::remove(InventoryType::Id type, int16_t slot) {

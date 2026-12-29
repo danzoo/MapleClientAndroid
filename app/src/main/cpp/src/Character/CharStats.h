@@ -46,11 +46,13 @@ public:
 
     void set_portal(uint8_t portal);
 
-    void set_mastery(float mastery);
+    void add_mastery(float mastery);
 
-    void set_damagepercent(float damagepercent);
+    void add_damagepercent(float damagepercent);
 
-    void set_reducedamage(float reducedamage);
+    void add_reducedamage(float reducedamage);
+
+    void add_stance(float stance);
 
     void add_critical(float critical);
 
@@ -105,8 +107,6 @@ public:
     float get_ignoredef() const;
 
     float get_damagepercent() const;
-
-    void set_stance(float stance);
 
     float get_stance() const;
 

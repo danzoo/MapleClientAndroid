@@ -50,6 +50,15 @@ EquipData::EquipData(int32_t id) : item_data_(ItemData::get(id)) {
     def_stats_[EquipStat::Id::HANDS] = src["incHANDS"];
     def_stats_[EquipStat::Id::SPEED] = src["incSPEED"];
     def_stats_[EquipStat::Id::JUMP] = src["incJUMP"];
+    def_stats_[EquipStat::Id::CRITICAL] = src["incCri"];
+    def_stats_[EquipStat::Id::CRITICAL_DAMAGE] = src["incCriDmg"];
+    def_stats_[EquipStat::Id::FINAL_DAMAGE] = src["incFinalDmg"];
+    def_stats_[EquipStat::Id::BOSS_DAMAGE] = src["incBossDmg"];
+    def_stats_[EquipStat::Id::IGNORE_DEFENSE] = src["incIgnoreDef"];
+    def_stats_[EquipStat::Id::DAMAGE_RESISTANCE] = src["incDmgRes"];
+    def_stats_[EquipStat::Id::KNOCKBACK_RESISTANCE] = src["incKnockRes"];
+    def_stats_[EquipStat::Id::STATUS_RESISTANCE] = src["incStatusRes"];
+    def_stats_[EquipStat::Id::WEAPON_MASTERY] = src["incMastery"];
 
     constexpr size_t NON_WEAPON_TYPES = 15;
     constexpr size_t WEAPON_OFFSET = NON_WEAPON_TYPES + 15;

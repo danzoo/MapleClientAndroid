@@ -68,6 +68,18 @@ void CharStats::init_totalstats() {
 }
 
 void CharStats::close_totalstats() {
+    if (stance_ > 1.0f) {
+        stance_ = 1.0f;
+    }
+
+    if (mastery_ > 1.0f) {
+        mastery_ = 1.0f;
+    }
+
+    if (reduce_damage_ > 1.0f) {
+        reduce_damage_ = 1.0f;
+    }
+
     total_stats_[EquipStat::Id::ACC] += calculate_accuracy();
     total_stats_[EquipStat::Id::AVOID] += calculate_avoidance();
 
@@ -171,6 +183,37 @@ void CharStats::add_buff(EquipStat::Id stat, int32_t value) {
 }
 
 void CharStats::add_value(EquipStat::Id stat, int32_t value) {
+    switch (stat) {
+        case EquipStat::Id::CRITICAL:
+            add_critical(static_cast<float>(value) / 100.0f);
+            break;
+        case EquipStat::Id::CRITICAL_DAMAGE:
+            add_critdamage(static_cast<float>(value) / 100.0f);
+            break;
+        case EquipStat::Id::FINAL_DAMAGE:
+            add_damagepercent(static_cast<float>(value) / 100.0f);
+            break;
+        case EquipStat::Id::BOSS_DAMAGE:
+            boss_dmg_ += static_cast<float>(value) / 100.0f;
+            break;
+        case EquipStat::Id::IGNORE_DEFENSE:
+            ignore_def_ += static_cast<float>(value);
+            break;
+        case EquipStat::Id::DAMAGE_RESISTANCE:
+            add_reducedamage(static_cast<float>(value) / 100.0f);
+            break;
+        case EquipStat::Id::KNOCKBACK_RESISTANCE:
+            add_stance(static_cast<float>(value) / 100.0f);
+            break;
+        case EquipStat::Id::STATUS_RESISTANCE:
+            resist_status_ += static_cast<float>(value);
+            break;
+        case EquipStat::Id::WEAPON_MASTERY:
+            add_mastery(static_cast<float>(value) / 100.0f);
+            break;
+        default: break;
+    }
+
     int32_t current = get_total(stat);
     set_total(stat, current + value);
 }
@@ -191,16 +234,20 @@ void CharStats::set_portal(uint8_t p) {
     portal_ = p;
 }
 
-void CharStats::set_mastery(float m) {
-    mastery_ = m;
+void CharStats::add_mastery(float m) {
+    mastery_ += m;
 }
 
-void CharStats::set_damagepercent(float d) {
-    damage_percent_ = d;
+void CharStats::add_damagepercent(float d) {
+    damage_percent_ += d;
 }
 
-void CharStats::set_reducedamage(float r) {
-    reduce_damage_ = r;
+void CharStats::add_reducedamage(float r) {
+    reduce_damage_ += r;
+}
+
+void CharStats::add_stance(float s) {
+    stance_ += s;
 }
 
 void CharStats::add_critical(float critical) {
@@ -324,10 +371,6 @@ float CharStats::get_ignoredef() const {
 
 float CharStats::get_damagepercent() const {
     return damage_percent_;
-}
-
-void CharStats::set_stance(float s) {
-    stance_ = s;
 }
 
 float CharStats::get_stance() const {

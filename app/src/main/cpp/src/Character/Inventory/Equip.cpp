@@ -28,9 +28,11 @@ Equip::Equip(int32_t item_id,
              uint8_t item_level,
              int16_t item_exp,
              int32_t vicious,
-             const EnumMap<EquipStat::Id, int16_t> &scroll_stats) :
+             const EnumMap<EquipStat::Id, int16_t> &scroll_stats,
+             const std::vector<Affix> &affixes) :
     stats_(stats),
     scroll_stats_(scroll_stats),
+    affixes_(affixes),
     item_id_(item_id),
     expiration_(expiration),
     owner_(std::move(owner)),
@@ -81,6 +83,10 @@ int16_t Equip::get_scroll_stat(EquipStat::Id type) const {
 
 int32_t Equip::get_vicious() const {
     return vicious_;
+}
+
+const std::vector<Equip::Affix> &Equip::get_affixes() const {
+    return affixes_;
 }
 
 Equip::Potential Equip::get_potrank() const {

@@ -70,6 +70,10 @@ bool is_stackable_buffstat(Buffstat::Id stat) {
 
 constexpr int16_t OAK_BARREL_MORPH_START_FRAME = 2;
 
+bool is_element_amplification_job(uint16_t job_id) {
+    return job_id == 211 || job_id == 212 || job_id == 221 || job_id == 222;
+}
+
 // 突进 stops when the leftover distance is within this many pixels: the capped last tick ends
 // slightly short of the target because ground friction slows it before the move is integrated.
 constexpr double RUSH_STOP_EPS = 0.5;
@@ -311,12 +315,10 @@ void Player::recalc_stats(bool equipchanged) {
                 stats_.add_buff(EquipStat::Id::WATK, src["pad"].get_integer(0));
                 stats_.add_buff(EquipStat::Id::ACC, src["acc"].get_integer(0));
                 stats_.add_buff(EquipStat::Id::AVOID, src["eva"].get_integer(0));
-                stats_.set_damagepercent(
+                stats_.add_damagepercent(
                     static_cast<float>(src["damage"].get_integer(0)) / 100.0f);
-                stats_.set_stance(std::min(
-                    1.0f,
-                    stats_.get_stance()
-                        + static_cast<float>(src["prop"].get_integer(0)) / 100.0f));
+                stats_.add_stance(
+                    static_cast<float>(src["prop"].get_integer(0)) / 100.0f);
             }
         }
     }
@@ -808,7 +810,34 @@ SpecialMove::ForbidReason Player::can_use(const SpecialMove &move, bool ignore_p
     uint16_t mp = stats_.get_stat(MapleStat::Id::MP);
     uint16_t bullets = inventory_.get_bulletcount();
 
-    return move.can_use(level, weapon, job, hp, mp, bullets);
+    const SpecialMove::ForbidReason reason =
+        move.can_use(level, weapon, job, hp, mp, bullets);
+
+    if (reason != SpecialMove::ForbidReason::FBR_NONE) {
+        return reason;
+    }
+
+    if (move.is_skill() && is_element_amplification_job(job.get_id())) {
+        const int32_t amp_level =
+            skill_book_.get_level(SkillId::ELEMENT_AMPLIFICATION_FP);
+
+        if (amp_level > 0) {
+            const int32_t mpcost = SkillData::get(move_id).get_stats(level).mpcost;
+
+            if (mpcost > 0) {
+                const int32_t amp_x = SkillData::get(SkillId::ELEMENT_AMPLIFICATION_FP)
+                                          .get_stats(amp_level).x;
+                const int32_t effective_cost =
+                    static_cast<int32_t>(mpcost * (static_cast<double>(amp_x) / 100.0));
+
+                if (mp < effective_cost) {
+                    return SpecialMove::ForbidReason::FBR_MPCOST;
+                }
+            }
+        }
+    }
+
+    return SpecialMove::ForbidReason::FBR_NONE;
 }
 
 Attack Player::prepare_attack(int32_t skill_id, bool close) const {
@@ -873,10 +902,22 @@ Attack Player::prepare_attack(int32_t skill_id, bool close) const {
         // the same compact scale the weapon mastery passives use.
         const int32_t totalmagic = stats_.get_total(EquipStat::Id::MAGIC);
         const int32_t totalint = stats_.get_total(EquipStat::Id::INT);
-        const double base_magic =
+        int64_t base_magic = static_cast<int64_t>(
             std::ceil((totalmagic * std::ceil(totalmagic / 1000.0) + totalmagic) / 30.0)
-            + std::ceil(totalint / 200.0);
-        const int32_t maxdamage = static_cast<int32_t>(base_magic) * skillstats->matk;
+            + std::ceil(totalint / 200.0));
+
+        if (is_element_amplification_job(stats_.get_job().get_id())) {
+            const int32_t amp_level =
+                skill_book_.get_level(SkillId::ELEMENT_AMPLIFICATION_FP);
+
+            if (amp_level > 0) {
+                const int32_t amp_y = SkillData::get(SkillId::ELEMENT_AMPLIFICATION_FP)
+                                          .get_stats(amp_level).y;
+                base_magic = base_magic * amp_y / 100;
+            }
+        }
+
+        const double maxdamage = static_cast<double>(base_magic) * skillstats->matk;
         const float mastery = (static_cast<float>(skillstats->mastery) + 2.0f) * 0.05f;
         attack.maxdamage = maxdamage;
         attack.mindamage = static_cast<int32_t>(maxdamage * mastery);

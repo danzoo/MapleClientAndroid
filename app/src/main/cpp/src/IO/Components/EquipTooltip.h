@@ -74,21 +74,22 @@ private:
     Text wepspeed_preview_;
     Text slots_;
     Text slots_preview_;
-    Text hammers_;
-    Text hammers_preview_;
     Text atkinc_;
     // Attack (weapon + magic) the piece under the finger would add over the piece worn in its slot.
     // The worn piece's own panel carries no such reading: the comparison belongs to the new piece.
     int16_t atk_delta_ = 0;
-    // One stat row is up to three runs: the clean value in white, the scroll delta in green (gain)
-    // or red (loss) and the roll range in light blue.
+    // One stat row is up to four runs: the final value in white, the scroll delta in green (gain)
+    // or red (loss), the affix total in yellow and the roll range in light blue.
     struct StatLabel {
         Text main;
         Text enhance;
+        Text affix;
         Text range;
     };
     EnumMap<EquipStat::Id, StatLabel> stat_labels_;
     EnumMap<EquipStat::Id, StatLabel> stat_labels_preview_;
+    std::vector<Text> affix_lines_;
+    std::vector<Text> affix_lines_preview_;
 
     Texture top_;
     Texture mid_;

@@ -130,6 +130,29 @@ void add_equip(InPacket &recv,
         iter.second = recv.read_short();
     }
 
+    std::vector<Equip::Affix> affixes;
+
+    if (recv.available()) {
+        uint8_t affix_count = recv.read_ubyte();
+
+        for (uint8_t i = 0; i < affix_count; i++) {
+            Equip::Affix affix;
+            affix.name = recv.read_string();
+            uint8_t bonus_count = recv.read_ubyte();
+
+            for (uint8_t j = 0; j < bonus_count; j++) {
+                Equip::AffixBonus bonus;
+                bonus.label = recv.read_string();
+                bonus.min = recv.read_short();
+                bonus.max = recv.read_short();
+                bonus.value = recv.read_short();
+                affix.bonuses.push_back(std::move(bonus));
+            }
+
+            affixes.push_back(std::move(affix));
+        }
+    }
+
     if (slot < 0) {
         invtype = InventoryType::Id::EQUIPPED;
         slot = -slot;
@@ -148,7 +171,8 @@ void add_equip(InPacket &recv,
                         itemlevel,
                         itemexp,
                         vicious,
-                        scroll_stats);
+                        scroll_stats,
+                        affixes);
 }
 
 void parse_item(InPacket &recv,

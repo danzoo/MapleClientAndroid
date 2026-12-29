@@ -116,7 +116,8 @@ public:
                    uint8_t itemlevel,
                    uint16_t itemexp,
                    int32_t vicious,
-                   const EnumMap<EquipStat::Id, int16_t> &scroll_stats);
+                   const EnumMap<EquipStat::Id, int16_t> &scroll_stats,
+                   const std::vector<Equip::Affix> &affixes);
 
     // Check if the use inventory contains at least one projectile
     bool has_projectile() const;
