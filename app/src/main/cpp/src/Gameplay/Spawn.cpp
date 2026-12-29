@@ -155,7 +155,8 @@ DropSpawn::DropSpawn(int32_t o,
                      bool pd,
                      bool ps,
                      int16_t dl,
-                     bool ac) :
+                     bool ac,
+                     int8_t af) :
     oid_(o),
     id_(i),
     meso_(ms),
@@ -167,7 +168,8 @@ DropSpawn::DropSpawn(int32_t o,
     player_drop_(pd),
     play_sound_(ps),
     delay_(dl),
-    auto_collect_(ac) {}
+    auto_collect_(ac),
+    affix_count_(af) {}
 
 bool DropSpawn::is_meso() const {
     return meso_;
@@ -183,6 +185,10 @@ int32_t DropSpawn::get_itemid() const {
 
 int32_t DropSpawn::get_oid() const {
     return oid_;
+}
+
+int8_t DropSpawn::get_affix_count() const {
+    return affix_count_;
 }
 
 bool DropSpawn::elapsed() {
@@ -218,7 +224,8 @@ std::unique_ptr<MapObject> DropSpawn::instantiate(const Texture &icon) const {
                                       mode_,
                                       id_,
                                       player_drop_,
-                                      icon);
+                                      icon,
+                                      affix_count_);
 }
 
 CharSpawn::CharSpawn(int32_t c,
@@ -253,6 +260,9 @@ std::unique_ptr<MapObject> CharSpawn::instantiate() const {
     }
     if (energy_full_) {
         character->set_energy_charge(EnergyCharge::FULL);
+    }
+    if (has_combo_orbs_) {
+        character->set_combo_orbs(combo_orbs_);
     }
     return character;
 }

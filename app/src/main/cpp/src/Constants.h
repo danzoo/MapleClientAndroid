@@ -330,13 +330,6 @@ constexpr double STAR_ARC_APEX_FRACTION = 0.5;
 constexpr Point<int16_t> DEFAULT_RANGED_LT(-370, -96);
 constexpr Point<int16_t> DEFAULT_RANGED_RB(0, 96);
 
-// The stat window's weapon mastery percentage (50% base plus mastery skills) that waives a
-// ranged weapon's minimum shooting range: at or above it, point-blank shots fire normally
-// instead of degrading to a melee swing. Read live from CharStats, so any future mastery
-// source applies without touching the combat code.
-constexpr int32_t BOW_CLOSE_RANGE_MASTERY = 70;
-constexpr int32_t CLAW_GUN_CLOSE_RANGE_MASTERY = 80;
-
 // Fallback skill and projectile hitboxes expand from a point at the physical feet.
 // Reach the resolved top/bottom over the first 300px, then retain a rectangular tail.
 // Shorter ranges compress the cone; explicit img and afterimage ranges stay rectangular.

@@ -36,7 +36,8 @@ const std::unordered_map<Id, uint64_t> first_codes = {
     { Id::HOMING_BEACON, 0x80000000000000L },
     { Id::SPEED_INFUSION, 0x40000000000000L },
     { Id::MESO_MAGNET, 0x200000000000000L },
-    { Id::WINGS, 0x100000000000L }
+    { Id::WINGS, 0x100000000000L },
+    { Id::SHELTER, 0x400000000000000L }
 };
 
 const std::unordered_map<Id, uint64_t> second_codes = {

@@ -273,6 +273,21 @@ void SpawnCharHandler::handle(InPacket &recv) const {
         buffvalue = morphed ? recv.read_short() : recv.read_byte();
     }
 
+    bool combo_active = false;
+    int16_t combo_orbs = 0;
+
+    if (!morphed && buffmask1 != 0) {
+        // COMBO shares its wire bit with SUMMON; the spawn packet only writes the combo
+        // counter, stored one higher than the visible orb count.
+        const uint32_t combo_bit = static_cast<uint32_t>(
+            Buffstat::second_codes.at(Buffstat::Id::COMBO) >> 32);
+
+        if ((static_cast<uint32_t>(buffmask1) & combo_bit) != 0) {
+            combo_active = true;
+            combo_orbs = buffvalue > 1 ? static_cast<int16_t>(buffvalue - 1) : 0;
+        }
+    }
+
     recv.read_int();  // buffmask 2
 
     // Foreign buffs open with Energy Charge: 1 means the spawned player has a full
@@ -326,6 +341,9 @@ void SpawnCharHandler::handle(InPacket &recv) const {
     CharSpawn spawn(cid, look, level, job, name, stance, position);
     spawn.set_pets(std::move(pets));
     spawn.set_energy_full(energy_full == 1);
+    if (combo_active) {
+        spawn.set_combo_orbs(combo_orbs);
+    }
     if (mount_itemid > 0) {
         spawn.set_mount(mount_itemid);
     }
@@ -570,7 +588,7 @@ void ShowForeignEffectHandler::handle(InPacket &recv) const {
         const uint8_t index = recv.read_ubyte();
         if (auto character = Stage::get().get_character(cid)) {
             if (PetLook *pet = pet_at(character->get(), index)) {
-                pet->play_levelup(Char::char_effect(CharEffect::LEVEL_UP));
+                pet->play_levelup();
             }
         }
     } else if (recv.available())  // skill
@@ -656,17 +674,34 @@ void ForeignBuffHandler::handle(InPacket &recv) const {
             return;
     }
 
-    for (const auto &[buff_id, mask] : Buffstat::first_codes) {
-        if (firstmask & mask) {
-            handle_buff(recv, cid, buff_id);
+    auto handle_mask = [&](uint64_t mask, const auto &codes) {
+        if (mask == 0) {
+            return;
         }
-    }
 
-    for (const auto &[buff_id, mask] : Buffstat::second_codes) {
-        if (secondmask & mask) {
-            handle_buff(recv, cid, buff_id);
+        // Resolve each wire bit once to the lowest enum id, matching ApplyBuffHandler:
+        // aliases such as COMBO/SUMMON and PICKPOCKET/PUPPET share the same bit, and
+        // handling both would consume the packet's value field twice.
+        std::vector<std::pair<Buffstat::Id, uint64_t>> ordered(codes.begin(),
+                                                                codes.end());
+        std::sort(ordered.begin(),
+                  ordered.end(),
+                  [](const auto &left, const auto &right) {
+                      return left.first < right.first;
+                  });
+
+        uint64_t handled = 0;
+
+        for (const auto &[buff_id, code] : ordered) {
+            if ((mask & code) != 0 && (handled & code) == 0) {
+                handled |= code;
+                handle_buff(recv, cid, buff_id);
+            }
         }
-    }
+    };
+
+    handle_mask(firstmask, Buffstat::first_codes);
+    handle_mask(secondmask, Buffstat::second_codes);
 }
 
 void GiveForeignBuffHandler::handle_buff(InPacket &recv,
@@ -696,6 +731,13 @@ void GiveForeignBuffHandler::handle_buff(InPacket &recv,
 
         if (auto character = Stage::get().get_character(cid)) {
             character->get().set_energy_charge(value);
+        }
+        return;
+    } else if (stat == Buffstat::Id::COMBO) {
+        int16_t value = recv.read_short();
+
+        if (auto character = Stage::get().get_character(cid)) {
+            character->get().set_combo_orbs(value > 1 ? value - 1 : 0);
         }
         return;
     } else if (stat == Buffstat::Id::MONSTER_RIDING) {
@@ -742,6 +784,10 @@ void CancelForeignBuffHandler::handle_buff(InPacket &recv,
     if (auto chr = Stage::get().get_character(cid)) {
         if (stat == Buffstat::Id::ENERGY_CHARGE) {
             chr->get().clear_energy_charge();
+            return;
+        }
+        if (stat == Buffstat::Id::COMBO) {
+            chr->get().clear_combo_orbs();
             return;
         }
         if (stat == Buffstat::Id::MESO_MAGNET) {
@@ -1350,6 +1396,11 @@ void DropLootHandler::handle(InPacket &recv) const {
     }
 
     bool playerdrop = !recv.read_bool();
+    int8_t affixcount = 0;
+
+    if (!meso && recv.available()) {
+        affixcount = recv.read_byte();
+    }
 
     // The sound belongs to the item being thrown out. Mode 2 is an item that has been lying on
     // this map all along and is only now being shown to whoever just walked in, so playing it made
@@ -1398,7 +1449,8 @@ void DropLootHandler::handle(InPacket &recv) const {
                                      playerdrop,
                                      playsound,
                                      delay,
-                                     autocollect });
+                                     autocollect,
+                                     affixcount });
 }
 
 void RemoveLootHandler::handle(InPacket &recv) const {

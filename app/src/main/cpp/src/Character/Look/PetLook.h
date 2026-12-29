@@ -103,10 +103,11 @@ public:
     void show_chat(const std::string &text);
     void show_command(uint8_t command, bool success);
     void show_food(bool success);
-    void play_levelup(const Animation &effect);
+    void play_levelup();
 
 private:
     void play_action(const std::string &actname);
+    void cancel_action();
     void advance_fade();
     float fade_opacity() const;
     void play_effect(const Animation &effect, Point<int16_t> position);
@@ -151,7 +152,9 @@ private:
     Animation action_;
     uint32_t action_timer_ = 0;
     bool action_active_ = false;
+    bool hold_position_ = false;
     Animation levelup_effect_;
+    bool has_levelup_effect_ = false;
     bool levelup_active_ = false;
 };
 }  // namespace ms

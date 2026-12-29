@@ -67,6 +67,12 @@ PetLook::PetLook(int32_t iid,
         has_teleport_effect_ = true;
         teleport_effect_ = Animation(teleport);
     }
+
+    img::node levelup = img::wz::effect["PetEff.img"]["Basic"]["LevelUp"];
+    if (levelup) {
+        has_levelup_effect_ = true;
+        levelup_effect_ = Animation(levelup);
+    }
 }
 
 PetLook::PetLook() {
@@ -81,10 +87,10 @@ void PetLook::draw(double viewx, double viewy, float alpha, float opacity) const
     Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
     const float fade = opacity * fade_opacity();
 
-    animations_[stance_].draw(DrawArgument(absp, flip_, fade), alpha);
-
     if (action_active_) {
         action_.draw(DrawArgument(absp, flip_, fade), alpha);
+    } else {
+        animations_[stance_].draw(DrawArgument(absp, flip_, fade), alpha);
     }
 
     if (levelup_active_) {
@@ -123,6 +129,7 @@ void PetLook::update(const Physics &physics,
             action_timer_ -= Constants::TIMESTEP;
         } else {
             action_active_ = false;
+            hold_position_ = false;
         }
     }
 
@@ -157,7 +164,11 @@ void PetLook::update(const Physics &physics,
                <= Constants::PET_SWEEP_LEASH
         && std::abs(static_cast<int32_t>(pickup_target_->y()) - curpos.y())
                <= Constants::PET_SWEEP_VERTICAL_RANGE;
-    const Point<int16_t> target = chase_target ? *pickup_target_ : charpos;
+    const Point<int16_t> target =
+        (hold_position_ && action_active_)
+            ? curpos
+            : (chase_target ? *pickup_target_ : charpos);
+    const bool holding = hold_position_ && action_active_;
 
     bool drove_horizontally = false;
 
@@ -241,7 +252,8 @@ void PetLook::update(const Physics &physics,
                 break;
             }
 
-            if (!chase_target && curpos.distance(charpos) > Constants::PET_FOLLOW_TELEPORT) {
+            if (!holding && !chase_target
+                && curpos.distance(charpos) > Constants::PET_FOLLOW_TELEPORT) {
                 set_position(charpos.x(), charpos.y());
                 phobj_.hspeed = 0.0;
                 phobj_.vspeed = 0.0;
@@ -281,6 +293,7 @@ void PetLook::update(const Physics &physics,
                 flip_ = move_dir > 0;
                 drove_horizontally = true;
                 set_stance(Stance::MOVE);
+                cancel_action();
             } else {
                 phobj_.hforce = 0.0;
                 set_stance(Stance::STAND);
@@ -324,6 +337,7 @@ void PetLook::update(const Physics &physics,
             }
 
             if (want_jump) {
+                cancel_action();
                 phobj_.vforce = -jump_speed / Constants::TICK_SECONDS;
                 // Carry the base speed into the air so the pet clears the step or gap instead of
                 // only rising straight up. A negligible horizontal offset jumps vertically.
@@ -341,6 +355,7 @@ void PetLook::update(const Physics &physics,
             break;
         }
         case Stance::HANG: {
+            cancel_action();
             // The pet rides on the climber's back. The first snap from the ground leaves the
             // pet's disappearance spot to play that pet's own warp animation.
             if (curpos.distance(charpos) > 16) {
@@ -371,7 +386,7 @@ void PetLook::update(const Physics &physics,
                 phobj_.hspeed = 0.0;
                 phobj_.vspeed = 0.0;
             }
-            if (!chase_target && (charpos - curpos).length() > 250) {
+            if (!holding && !chase_target && (charpos - curpos).length() > 250) {
                 set_position(charpos.x(), charpos.y());
                 phobj_.hspeed = 0.0;
                 phobj_.vspeed = 0.0;
@@ -395,6 +410,10 @@ void PetLook::update(const Physics &physics,
                     phobj_.vforce = -flydrive;
                 } else {
                     phobj_.vforce = 0.0f;
+                }
+
+                if (phobj_.hforce != 0.0 || phobj_.vforce != 0.0) {
+                    cancel_action();
                 }
             }
 
@@ -669,12 +688,21 @@ void PetLook::show_food(bool success) {
     }
 
     play_action(entry["act"].get_string());
+    hold_position_ = !success && action_active_;
 }
 
-void PetLook::play_levelup(const Animation &effect) {
-    levelup_effect_ = effect;
+void PetLook::play_levelup() {
+    if (!has_levelup_effect_) {
+        return;
+    }
+
     levelup_effect_.reset();
     levelup_active_ = true;
+}
+
+void PetLook::cancel_action() {
+    action_active_ = false;
+    hold_position_ = false;
 }
 
 void PetLook::play_action(const std::string &actname) {

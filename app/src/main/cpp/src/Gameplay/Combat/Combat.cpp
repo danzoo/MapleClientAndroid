@@ -1131,7 +1131,6 @@ void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
     const bool gun = weapontype == Weapon::GUN;
     const bool ammo_weapon = weapontype == Weapon::BOW || weapontype == Weapon::CROSSBOW
                             || weapontype == Weapon::CLAW;
-    const bool close_range_unlocked = player_.can_shoot_at_close_range();
     bool close = move->is_attack() && SkillId::bow_melee(move->get_id());
 
     // Out of arrows/bolts/stars, a skill that needs them still warns why it did not fire even
@@ -1142,11 +1141,10 @@ void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
     }
 
     if (bow && move->is_attack() && SkillId::bow_has_minimum_range(move->get_id())
-        && !close_range_unlocked && !riding_battleship
+        && !riding_battleship
         && (reason == SpecialMove::FBR_NONE || reason == SpecialMove::FBR_BULLETCOST)
         && has_close_ranged_target()) {
-        // Without the close-range unlock, use the basic move in its entirety: no skill MP,
-        // multiplier, effect or projectile. With it, retain the shot and its resource checks.
+        // Use the basic move in its entirety: no skill MP, multiplier, effect or projectile.
         // Invalid/unlearned/cooling skills and locked airborne shots cannot enter this fallback.
         move = &get_move(0);
         close = true;
@@ -1160,7 +1158,7 @@ void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
     // standing on, so the key swings the claw instead of throwing. The whole skill is
     // dropped - no MP, multiplier, effect or star is spent.
     if (claw && move->is_attack() && SkillId::claw_has_minimum_range(move->get_id())
-        && !close_range_unlocked && !riding_battleship
+        && !riding_battleship
         && (reason == SpecialMove::FBR_NONE || reason == SpecialMove::FBR_BULLETCOST)
         && has_close_ranged_target()) {
         move = &get_move(0);
@@ -1175,7 +1173,7 @@ void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
     // standing on, so the key swings the gun instead. The skill is dropped whole - no MP,
     // multiplier, effect or bullet is spent.
     if (gun && move->is_attack() && SkillId::gun_has_minimum_range(move->get_id())
-        && !close_range_unlocked && !riding_battleship
+        && !riding_battleship
         && (reason == SpecialMove::FBR_NONE || reason == SpecialMove::FBR_BULLETCOST)
         && has_close_ranged_target()) {
         move = &get_move(0);

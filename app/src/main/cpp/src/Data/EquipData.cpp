@@ -59,6 +59,7 @@ EquipData::EquipData(int32_t id) : item_data_(ItemData::get(id)) {
     def_stats_[EquipStat::Id::KNOCKBACK_RESISTANCE] = src["incKnockRes"];
     def_stats_[EquipStat::Id::STATUS_RESISTANCE] = src["incStatusRes"];
     def_stats_[EquipStat::Id::WEAPON_MASTERY] = src["incMastery"];
+    def_stats_[EquipStat::Id::SHELTER] = src["incShelter"];
 
     constexpr size_t NON_WEAPON_TYPES = 15;
     constexpr size_t WEAPON_OFFSET = NON_WEAPON_TYPES + 15;

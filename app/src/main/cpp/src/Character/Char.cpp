@@ -322,6 +322,7 @@ void Char::draw(double viewx, double viewy, float alpha) const {
     }
 
     energy_charge_.draw_aura(lookpos, facing_right_, alpha);
+    combo_orbs_.draw(lookpos, leave_opacity_);
 
     for (const auto &pet : pets_) {
         if (pet.get_itemid()) {
@@ -407,6 +408,7 @@ bool Char::update(const Physics &physics, float speed) {
     effects_.update();
     recurring_effects_.update();
     energy_charge_.update();
+    combo_orbs_.update();
 
     if (chair_itemid_ != 0) {
         chair_anim_.update();
@@ -631,9 +633,18 @@ int8_t Char::get_layer() const {
 }
 
 void Char::show_attack_effect(const Animation &toshow, int8_t z) {
+    show_attack_effect(toshow, z, Point<int16_t>(0, 0));
+}
+
+void Char::show_attack_effect(const Animation &toshow,
+                              int8_t z,
+                              Point<int16_t> offset) {
     float attackspeed = get_real_attackspeed();
 
-    effects_.add(toshow, DrawArgument(facing_right_), z, attackspeed);
+    effects_.add(toshow,
+                 DrawArgument(facing_right_) + DrawArgument(offset),
+                 z,
+                 attackspeed);
 }
 
 void Char::show_looping_attack_effect(uint32_t key,
@@ -830,6 +841,22 @@ float Char::get_energy_bar_alpha() const {
     return energy_charge_.get_bar_alpha();
 }
 
+void Char::set_combo_orbs(int32_t orbs) {
+    combo_orbs_.set_orbs(orbs);
+}
+
+void Char::clear_combo_orbs() {
+    combo_orbs_.clear();
+}
+
+int32_t Char::get_combo_orbs() const {
+    return combo_orbs_.get_orbs();
+}
+
+bool Char::has_combo_display() const {
+    return combo_orbs_.is_active();
+}
+
 void Char::show_damage(int32_t damage) {
     int16_t start_y = phobj_.get_y() - 60;
     int16_t x = phobj_.get_x() - 10;
@@ -842,12 +869,17 @@ void Char::show_damage(int32_t damage) {
     // A miss shows only the MISS glyph: the hit brace, face and flash belong to damage actually
     // taken. The invincibility window stays either way, as it also paces touch damage while
     // standing in a mob.
+    const int32_t invincible_ms = get_hit_invincible_ms();
     if (damage > 0) {
         look_.set_alerted(5000);
-        hit_reaction_.set_for(2000);
+        hit_reaction_.set_for(invincible_ms);
     }
 
-    invincible_.set_for(2000);
+    invincible_.set_for(invincible_ms);
+}
+
+int32_t Char::get_hit_invincible_ms() const {
+    return 2000;
 }
 
 void Char::show_recovery(int32_t amount) {
@@ -1270,6 +1302,7 @@ void Char::collect_char_effect_textures(std::vector<const Texture *> &textures) 
     }
 
     EnergyCharge::collect_textures(textures);
+    ComboOrbs::collect_textures(textures);
 }
 
 EnumMap<CharEffect::Id, Animation> Char::char_effects_;

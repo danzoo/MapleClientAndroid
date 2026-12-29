@@ -219,29 +219,36 @@ PassiveBuffs::PassiveBuffs() {
 void PassiveBuffs::apply_buff(CharStats &stats,
                               int32_t skill_id,
                               int32_t skill_level) const {
-    auto iter = buffs_.find(skill_id);
-
-    if (iter == buffs_.end()) {
+    if (!stats.get_job().can_use(skill_id)) {
         return;
     }
 
-    bool wrong_job = !stats.get_job().can_use(skill_id);
-
-    if (wrong_job) {
-        return;
-    }
-
-    std::string strid;
-
-    strid = skill_lookup::string_id(skill_id);
+    std::string strid = skill_lookup::string_id(skill_id);
 
     img::node src = img::wz::skill[skill_lookup::img_name(skill_id)]["skill"][strid]
                                 ["level"][skill_level];
 
-    const PassiveBuff *buff = iter->second.get();
+    if (src.size() == 0) {
+        return;
+    }
 
-    if (buff && buff->is_applicable(stats, src)) {
-        buff->apply_to(stats, src);
+    auto iter = buffs_.find(skill_id);
+
+    if (iter != buffs_.end()) {
+        const PassiveBuff *buff = iter->second.get();
+
+        if (buff && buff->is_applicable(stats, src)) {
+            buff->apply_to(stats, src);
+        }
+    }
+
+    // 庇护: passive skills carry their own percentage in the level data, so any skill can
+    // grant it without a dedicated handler entry.
+    const int32_t shelter =
+        static_cast<int32_t>(src["shelter"].get_integer(0));
+
+    if (shelter != 0) {
+        stats.add_value(EquipStat::Id::SHELTER, shelter);
     }
 }
 }  // namespace ms

@@ -37,6 +37,7 @@ add_library(OpenMapleClient SHARED
         src/Character/Char.cpp
         src/Character/CharEffect.cpp
         src/Character/CharStats.cpp
+        src/Character/ComboOrbs.cpp
         src/Character/EnergyCharge.cpp
         src/Character/EquipStat.cpp
         src/Character/ExpTable.cpp

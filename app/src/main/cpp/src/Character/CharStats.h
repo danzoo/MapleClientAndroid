@@ -110,6 +110,8 @@ public:
 
     float get_stance() const;
 
+    float get_shelter() const;
+
     float get_resistance() const;
 
     int32_t get_maxdamage() const;

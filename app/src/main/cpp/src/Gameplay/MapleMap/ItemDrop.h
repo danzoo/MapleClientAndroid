@@ -15,6 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include "../Graphics/Animation.h"
 #include "../Graphics/Texture.h"
 #include "Drop.h"
 
@@ -29,7 +30,10 @@ public:
              int8_t mode,
              int32_t iid,
              bool playerdrop,
-             const Texture &icon);
+             const Texture &icon,
+             int8_t affixcount);
+
+    int8_t update(const Physics &physics) override;
 
     void draw(double viewx, double viewy, float alpha) const override;
 
@@ -40,5 +44,8 @@ public:
 private:
     const Texture &icon_;
     int32_t item_id_;
+    bool has_aura_;
+    Animation aura_back_;
+    Animation aura_front_;
 };
 }  // namespace ms

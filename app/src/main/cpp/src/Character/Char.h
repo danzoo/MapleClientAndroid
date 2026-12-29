@@ -25,6 +25,7 @@
 #include "../Graphics/EffectLayer.h"
 #include "../IO/Components/ChatBalloon.h"
 #include "CharEffect.h"
+#include "ComboOrbs.h"
 #include "EnergyCharge.h"
 #include "../Graphics/RecurringEffect.h"
 #include "Inventory/Weapon.h"
@@ -74,6 +75,9 @@ public:
     // Check whether the character is invincible
     virtual bool is_invincible() const;
 
+    // Post-hit flashing invincibility window in milliseconds; the player scales it by 庇护.
+    virtual int32_t get_hit_invincible_ms() const;
+
     // Return the character's level.
     virtual uint16_t get_level() const = 0;
 
@@ -119,6 +123,11 @@ public:
     // Display an animation as an effect with the character
     void show_attack_effect(const Animation &animation, int8_t z);
 
+    // Same as above, shifted by a screen-space offset from the feet anchor.
+    void show_attack_effect(const Animation &animation,
+                            int8_t z,
+                            Point<int16_t> offset);
+
     // Looping attack effect, anchored to the character until remove_attack_effect(key).
     void show_looping_attack_effect(uint32_t key,
                                     const Animation &animation,
@@ -157,6 +166,14 @@ public:
     void clear_energy_charge();
     int16_t get_energy_charge() const;
     bool has_full_energy() const;
+
+    // 斗气集中 (1111002): orbs drawn around the body. The buff packet's value is one
+    // more than the visible orb count; set_combo_orbs also shows the central swirl when
+    // the count is zero, clear_combo_orbs removes the whole display.
+    void set_combo_orbs(int32_t orbs);
+    void clear_combo_orbs();
+    int32_t get_combo_orbs() const;
+    bool has_combo_display() const;
     // Draw the status-bar energy gauge at the given top-left (HUD pass).
     void draw_energy_bar(Point<int16_t> top_left, float alpha) const;
     // The +N gain hint currently displayed beside the energy gauge (0 when idle).
@@ -356,6 +373,7 @@ private:
     TimedBool hit_reaction_;
     TimedBool iron_body_;
     EnergyCharge energy_charge_;
+    ComboOrbs combo_orbs_;
     std::list<DamageNumber> damage_numbers_;
 
     static EnumMap<CharEffect::Id, Animation> char_effects_;

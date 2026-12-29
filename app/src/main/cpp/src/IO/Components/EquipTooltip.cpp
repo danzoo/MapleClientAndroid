@@ -97,7 +97,8 @@ bool is_percent_stat(EquipStat::Id stat) {
         case EquipStat::Id::DAMAGE_RESISTANCE:
         case EquipStat::Id::KNOCKBACK_RESISTANCE:
         case EquipStat::Id::STATUS_RESISTANCE:
-        case EquipStat::Id::WEAPON_MASTERY: return true;
+        case EquipStat::Id::WEAPON_MASTERY:
+        case EquipStat::Id::SHELTER: return true;
         default: return false;
     }
 }
@@ -141,6 +142,7 @@ EquipStat::Id affix_stat(const std::string &label) {
         { "击退抗性", EquipStat::Id::KNOCKBACK_RESISTANCE },
         { "状态抗性", EquipStat::Id::STATUS_RESISTANCE },
         { "武器熟练度", EquipStat::Id::WEAPON_MASTERY },
+        { "庇护", EquipStat::Id::SHELTER },
     };
 
     for (const Entry &entry : entries) {
@@ -699,7 +701,7 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                     affix_totals(equip);
 
                 for (EquipStat::Id es = EquipStat::Id::STR;
-                     es <= EquipStat::Id::WEAPON_MASTERY;
+                     es <= EquipStat::Id::SHELTER;
                      es = static_cast<EquipStat::Id>(es + 1)) {
                     int16_t defstat = equipdata.get_defstat(es);
                     int16_t actual = static_cast<int16_t>(equip.get_stat(es));
@@ -890,7 +892,7 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
     const EnumMap<EquipStat::Id, int16_t> affix_sums = affix_totals(equip);
 
     for (EquipStat::Id es = EquipStat::Id::STR;
-         es <= EquipStat::Id::WEAPON_MASTERY;
+         es <= EquipStat::Id::SHELTER;
          es = static_cast<EquipStat::Id>(es + 1)) {
         int16_t defstat = equipdata.get_defstat(es);
         int16_t actual = static_cast<int16_t>(equip.get_stat(es));

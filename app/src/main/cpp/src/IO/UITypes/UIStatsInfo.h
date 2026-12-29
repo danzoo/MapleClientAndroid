@@ -76,6 +76,7 @@ private:
         IGNORE_DEFENSE,
         ACCURACY,
         AVOIDANCE,
+        SHELTER,
         PHYSICAL_DEFENSE,
         MAGIC_DEFENSE,
         DAMAGE_RESISTANCE,

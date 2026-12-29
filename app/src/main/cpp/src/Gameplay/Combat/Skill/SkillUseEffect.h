@@ -43,10 +43,16 @@ protected:
         }
 
         void apply(Char &target) const {
+            apply(target, Point<int16_t>(0, 0));
+        }
+
+        void apply(Char &target, Point<int16_t> offset) const {
             const bool on_ship =
                 has_ship_ && target.has_mount()
                 && target.get_mount().get_itemid() == SkillId::BATTLE_SHIP_ITEM;
-            target.show_attack_effect(on_ship ? ship_animation_ : animation_, z_);
+            target.show_attack_effect(on_ship ? ship_animation_ : animation_,
+                                      z_,
+                                      offset);
         }
 
         void collect_textures(std::vector<const Texture *> &textures) const {
@@ -74,6 +80,19 @@ public:
 class SingleUseEffect : public SkillUseEffect {
 public:
     SingleUseEffect(const img::node &src);
+
+    void apply(Char &target) const override;
+
+    void collect_textures(std::vector<const Texture *> &textures) const override;
+
+private:
+    Effect effect_;
+};
+
+// 斗气集中's cast effect shifted to line up with the persistent swirl.
+class ComboUseEffect : public SkillUseEffect {
+public:
+    ComboUseEffect(const img::node &src);
 
     void apply(Char &target) const override;
 

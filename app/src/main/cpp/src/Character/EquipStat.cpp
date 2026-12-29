@@ -48,6 +48,7 @@ std::array<const char *, Id::LENGTH> names = {
     "伤害抗性",
     "击退抗性",
     "状态抗性",
-    "武器熟练度"
+    "武器熟练度",
+    "庇护"
 };
 }  // namespace ms::EquipStat

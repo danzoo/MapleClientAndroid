@@ -135,7 +135,8 @@ public:
               bool playerdrop,
               bool playsound,
               int16_t delay,
-              bool autocollect);
+              bool autocollect,
+              int8_t affixcount);
 
     bool is_meso() const;
 
@@ -144,6 +145,8 @@ public:
     int32_t get_itemid() const;
 
     int32_t get_oid() const;
+
+    int8_t get_affix_count() const;
 
     // Take the update that just went by off the wait and report whether the drop may come out yet.
     bool elapsed();
@@ -167,6 +170,7 @@ private:
     bool play_sound_;
     int16_t delay_;
     bool auto_collect_;
+    int8_t affix_count_;
 };
 
 struct PetSpawn {
@@ -197,11 +201,17 @@ public:
 
     void set_mount(int32_t itemid) { mount_itemid_ = itemid; }
     void set_energy_full(bool full) { energy_full_ = full; }
+    void set_combo_orbs(int32_t orbs) {
+        has_combo_orbs_ = true;
+        combo_orbs_ = orbs;
+    }
 
 private:
     std::vector<PetSpawn> pets_;
     int32_t mount_itemid_ = 0;
     bool energy_full_ = false;
+    bool has_combo_orbs_ = false;
+    int32_t combo_orbs_ = 0;
     int32_t cid_;
     uint8_t level_;
     int16_t job_;

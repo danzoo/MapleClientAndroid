@@ -252,6 +252,12 @@ void UIStatsInfo::update_all_stats() {
     update_buffed(DetailLabel::ACCURACY, EquipStat::Id::ACC);
     update_buffed(DetailLabel::AVOIDANCE, EquipStat::Id::AVOID);
 
+    update_buffed_percent(
+        DetailLabel::SHELTER,
+        stats_.get_total(EquipStat::Id::SHELTER),
+        stats_.get_buffdelta(EquipStat::Id::SHELTER),
+        &stats_.get_buff_contributions(EquipStat::Id::SHELTER));
+
     update_buffed(DetailLabel::PHYSICAL_DEFENSE, EquipStat::Id::WDEF);
     update_buffed(DetailLabel::MAGIC_DEFENSE, EquipStat::Id::MDEF);
 

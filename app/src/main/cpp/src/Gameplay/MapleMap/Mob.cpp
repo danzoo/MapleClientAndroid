@@ -2000,6 +2000,13 @@ void Mob::kill(int8_t animation) {
 
     cancel_active_action();
 
+    // The server broadcasts the burn/poison status before it settles the damage, so a
+    // one-shot burn kill arrives with the status still pending. The dead mob's drain must
+    // end with it: without this the local killing blow would reveal the burn and pop a
+    // drain number on the corpse.
+    cancel_poison();
+    dot_numbers_.clear();
+
     switch (animation) {
         case 0:
             pending_hits_.clear();

@@ -258,7 +258,9 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
             src["effect"]["0"].data_type() == img::node::type::bitmap;
         bool has_effect1 = src["effect"]["1"].size() > 0;
 
-        if (is_animation) {
+        if (skill_id_ == SkillId::COMBO) {
+            use_effect_ = std::make_unique<ComboUseEffect>(src);
+        } else if (is_animation) {
             use_effect_ = std::make_unique<SingleUseEffect>(src);
         } else if (has_effect1) {
             use_effect_ = std::make_unique<TwoHandedUseEffect>(src);

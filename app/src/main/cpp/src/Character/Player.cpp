@@ -323,6 +323,37 @@ void Player::recalc_stats(bool equipchanged) {
         }
     }
 
+    // 斗气集中 (1111002) / 进阶斗气 (1120003): each held orb adds an equal share of the
+    // skill level's damage bonus as final damage; the buff's value is orbs + 1.
+    if (const Buff *combo = find_buff(Buffstat::Id::COMBO);
+        combo != nullptr && combo->skillid == SkillId::COMBO && combo->value > 1) {
+        const int32_t orbs = combo->value - 1;
+        int32_t skill_id = SkillId::COMBO;
+        int32_t skill_level = skill_book_.get_level(SkillId::COMBO);
+
+        if (orbs > 5) {
+            const int32_t advanced_level =
+                skill_book_.get_level(SkillId::ADVANCED_COMBO_ATTACK);
+
+            if (advanced_level > 0) {
+                skill_id = SkillId::ADVANCED_COMBO_ATTACK;
+                skill_level = advanced_level;
+            }
+        }
+
+        if (skill_level > 0) {
+            const SkillData::Stats &combo_stats =
+                SkillData::get(skill_id).get_stats(skill_level);
+
+            if (combo_stats.x > 0 && combo_stats.damage > 1.0f) {
+                const int32_t held = std::min(orbs, combo_stats.x);
+                stats_.add_damagepercent(
+                    static_cast<float>(held) * (combo_stats.damage - 1.0f)
+                    / static_cast<float>(combo_stats.x));
+            }
+        }
+    }
+
     stats_.close_totalstats();
 
     if (auto statsinfo = UI::get().get_element<UIStatsInfo>()) {
@@ -713,25 +744,6 @@ bool Player::can_shoot_bow_in_air() const {
     return bow_attack_capabilities_.airborne;
 }
 
-bool Player::can_shoot_at_close_range() const {
-    // UIStatsInfo prints this same percentage (50% base plus mastery skills). Rounding to
-    // whole percent keeps the float sum (0.5 + mastery) from landing just under the bar.
-    const int32_t mastery =
-        static_cast<int32_t>(std::lround(stats_.get_mastery() * 100.0f));
-
-    switch (get_weapontype()) {
-        case Weapon::BOW:
-        case Weapon::CROSSBOW:
-            return bow_attack_capabilities_.close_range
-                   || mastery >= Constants::BOW_CLOSE_RANGE_MASTERY;
-        case Weapon::CLAW:
-        case Weapon::GUN:
-            return mastery >= Constants::CLAW_GUN_CLOSE_RANGE_MASTERY;
-        default:
-            return false;
-    }
-}
-
 SpecialMove::ForbidReason Player::can_use(const SpecialMove &move, bool ignore_prone) const {
     const Weapon::Type weapon = get_weapontype();
     const int32_t move_id = move.get_id();
@@ -1073,6 +1085,11 @@ bool Player::is_invincible() const {
     return Char::is_invincible();
 }
 
+int32_t Player::get_hit_invincible_ms() const {
+    return static_cast<int32_t>(
+        std::lround(Char::get_hit_invincible_ms() * stats_.get_shelter()));
+}
+
 MobAttackResult Player::damage(const MobAttack &attack) {
     int32_t damage;
     if (attack.type == Attack::Type::MAGIC) {
@@ -1225,6 +1242,11 @@ void Player::give_buff(Buff buff) {
         return;
     }
 
+    if (buff.stat == Buffstat::Id::COMBO
+        && buff.skillid == SkillId::COMBO) {
+        set_combo_orbs(buff.value > 1 ? buff.value - 1 : 0);
+    }
+
     if (buff.stat == Buffstat::Id::MONSTER_RIDING) {
         if (buff.skillid == SkillId::BATTLE_SHIP_ITEM
             && battleship_board_delay_ > 0) {
@@ -1280,6 +1302,10 @@ int32_t Player::cancel_buff(Buffstat::Id stat) {
         return skillid;
     }
 
+    if (stat == Buffstat::Id::COMBO && skillid == SkillId::COMBO) {
+        clear_combo_orbs();
+    }
+
     if (stat == Buffstat::Id::MONSTER_RIDING) {
         battleship_board_delay_ = 0;
         battleship_board_pending_ = false;
@@ -1319,6 +1345,7 @@ void Player::clear_buffs() {
     cooldowns_.erase(5221999);
     remove_recurring_effect();
     remove_magnet_effect();
+    clear_combo_orbs();
     // Map transitions drop the clone outright: a ghost fading in on the new field reads as a bug.
     set_shadow_partner(false, false);
     set_stealth(false, false);

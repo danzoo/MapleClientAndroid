@@ -18,6 +18,14 @@
 #include "StringHandling.h"
 
 namespace ms {
+namespace {
+// 1111002/effect's rune circle centre sits at (-4, -47) from the feet anchor when unflipped
+// and mirrors to (+4, -47) when facing right; the persistent swirl is drawn at (-1, -34).
+// Shift the cast animation by the difference so both share the same centre.
+constexpr Point<int16_t> COMBO_CAST_OFFSET_LEFT(3, 13);
+constexpr Point<int16_t> COMBO_CAST_OFFSET_RIGHT(-5, 13);
+}  // namespace
+
 SingleUseEffect::SingleUseEffect(const img::node &src) :
     effect_(src["effect"], src["effect_ship"]) {}
 
@@ -26,6 +34,20 @@ void SingleUseEffect::apply(Char &target) const {
 }
 
 void SingleUseEffect::collect_textures(
+    std::vector<const Texture *> &textures) const {
+    effect_.collect_textures(textures);
+}
+
+ComboUseEffect::ComboUseEffect(const img::node &src) :
+    effect_(src["effect"]) {}
+
+void ComboUseEffect::apply(Char &target) const {
+    effect_.apply(target,
+                  target.getflip() ? COMBO_CAST_OFFSET_RIGHT
+                                   : COMBO_CAST_OFFSET_LEFT);
+}
+
+void ComboUseEffect::collect_textures(
     std::vector<const Texture *> &textures) const {
     effect_.collect_textures(textures);
 }

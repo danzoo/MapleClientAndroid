@@ -268,6 +268,13 @@ void CancelBuffHandler::handle_buff(InPacket &, Buffstat::Id bs) const {
         return;
     }
 
+    if (bs == Buffstat::Id::COMBO && skillid == SkillId::COMBO) {
+        if (auto bufflist = UI::get().get_element<UIBuffList>()) {
+            bufflist->get().remove_buff(SkillId::buff_icon_source(skillid));
+        }
+        return;
+    }
+
     if (skillid > 0) {
         const int32_t icon_id = SkillId::buff_icon_source(skillid);
         // Mount buffs arrive named by the mount item id but use the riding

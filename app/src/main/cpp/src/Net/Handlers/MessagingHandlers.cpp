@@ -840,7 +840,7 @@ void ShowItemGainInChatHandler::handle(InPacket &recv) const {
         const uint8_t index = recv.read_ubyte();
         auto &pets = Stage::get().get_player().get_pets();
         if (index < pets.size() && pets[index].get_itemid()) {
-            pets[index].play_levelup(Char::char_effect(CharEffect::LEVEL_UP));
+            pets[index].play_levelup();
         }
     } else if (mode1 == 13)  // card effect
     {

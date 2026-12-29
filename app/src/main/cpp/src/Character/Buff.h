@@ -96,6 +96,7 @@ enum Id {
     SLOW,
     MESO_MAGNET,
     WINGS,
+    SHELTER,
     LENGTH
 };
 

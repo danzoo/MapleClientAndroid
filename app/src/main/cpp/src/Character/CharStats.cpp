@@ -49,6 +49,9 @@ void CharStats::init_totalstats() {
     total_stats_[EquipStat::Id::LUK] = get_stat(MapleStat::Id::LUK);
     total_stats_[EquipStat::Id::SPEED] = 100;
     total_stats_[EquipStat::Id::JUMP] = 100;
+    // 庇护 is a percentage multiplier on the post-hit invincibility window: 100 is the
+    // unmodified 2000 ms, 150 stretches it by half.
+    total_stats_[EquipStat::Id::SHELTER] = 100;
 
     max_damage_ = 0;
     min_damage_ = 0;
@@ -93,10 +96,12 @@ void CharStats::close_totalstats() {
     int32_t primary = get_primary_stat();
     int32_t secondary = get_secondary_stat();
     int32_t attack = get_total(EquipStat::Id::WATK);
-    float multiplier = damage_percent_ + static_cast<float>(attack) / 100;
-    max_damage_ = static_cast<int32_t>((primary + secondary) * multiplier);
+    float multiplier = static_cast<float>(attack) / 100;
+    float final_multiplier = 1.0f + damage_percent_;
+    max_damage_ = static_cast<int32_t>((primary + secondary) * multiplier
+                                       * final_multiplier);
     min_damage_ = static_cast<int32_t>(((primary * 0.9f * mastery_) + secondary)
-                                       * multiplier);
+                                       * multiplier * final_multiplier);
 }
 
 int32_t CharStats::calculate_accuracy() const {
@@ -375,6 +380,10 @@ float CharStats::get_damagepercent() const {
 
 float CharStats::get_stance() const {
     return stance_;
+}
+
+float CharStats::get_shelter() const {
+    return static_cast<float>(total_stats_[EquipStat::Id::SHELTER]) / 100.0f;
 }
 
 float CharStats::get_resistance() const {

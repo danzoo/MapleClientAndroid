@@ -71,6 +71,8 @@ ActiveBuffs::ActiveBuffs() {
         std::make_unique<PercentageStatBuff<EquipStat::Id::HP>>();
     buffs_[Buffstat::Id::HYPERBODYMP] =
         std::make_unique<PercentageStatBuff<EquipStat::Id::MP>>();
+    buffs_[Buffstat::Id::SHELTER] =
+        std::make_unique<SimpleStatBuff<EquipStat::Id::SHELTER>>();
 }
 
 void ActiveBuffs::apply_buff(CharStats &stats,

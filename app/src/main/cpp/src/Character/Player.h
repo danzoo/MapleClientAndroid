@@ -108,18 +108,13 @@ public:
     // Return whether the player can attack or not.
     bool can_attack() const;
 
-    // Independent character unlocks; only waive the bow/crossbow ground and minimum-range rules.
+    // Independent character unlocks; only waive the bow/crossbow ground rule.
     // Future proficiency/level systems supply the complete snapshot; no unlock is granted by default.
     struct BowAttackCapabilities {
         bool airborne = false;
-        bool close_range = false;
     };
     void set_bow_attack_capabilities(BowAttackCapabilities capabilities);
     bool can_shoot_bow_in_air() const;
-
-    // Whether the equipped ranged weapon may fire at a mob it is standing on. Weapon mastery
-    // supplies this: 70% for bow/crossbow, 80% for claw/gun (plus the bow capability override).
-    bool can_shoot_at_close_range() const;
 
     // Validate the requested skill before choosing a prone/basic fallback when ignore_prone is set.
     SpecialMove::ForbidReason can_use(const SpecialMove &move, bool ignore_prone = false) const;
@@ -148,6 +143,8 @@ public:
 
     // Check whether the player is invincible
     bool is_invincible() const override;
+
+    int32_t get_hit_invincible_ms() const override;
 
     bool is_dead() const { return state_ == Char::State::DIED; }
 

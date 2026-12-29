@@ -504,11 +504,14 @@ constexpr bool claw_has_minimum_range(int32_t id) {
 }
 
 // A bullet cannot leave at a mob the character is standing on either; a gun swings instead
-// of firing. Grenade, Blank Shot, Recoil Shot, Homing Beacon and Air Strike are exempt.
+// of firing. Grenade, Blank Shot, Homing Beacon and Air Strike remain exempt.
 constexpr bool gun_has_minimum_range(int32_t id) {
     switch (id) {
         case 0:
+        case DOUBLE_SHOT_PIRATE:  // 5001003 双弹射击
+        case BURST_FIRE:          // 5210000 三连射杀, the form 5001003 casts through once learnt
         case 5201001:  // 快枪手 (Double Shot)
+        case RECOIL_SHOT:  // 5201006 激退射杀
         case 5211004:  // 烈焰喷射 (Flamethrower)
         case 5211005:  // 寒冰喷射 (Ice Splitter)
         case 5221004:  // 金属风暴 (Rapid Fire)
