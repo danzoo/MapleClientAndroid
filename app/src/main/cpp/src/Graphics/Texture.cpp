@@ -132,6 +132,15 @@ void Texture::init(img::node src, const ColorLut *lut, TintCache *cache) {
     }
 }
 
+Texture::Texture(img::bitmap bitmap) : bitmap_(std::move(bitmap)) {
+    dimensions_ = Point<int16_t>(bitmap_.width(), bitmap_.height());
+    origin_ = Point<int16_t>(0, 0);
+
+    if (bitmap_) {
+        GraphicsGL::get().add_bitmap(bitmap_);
+    }
+}
+
 Texture::Texture() = default;
 
 void Texture::draw(const DrawArgument &args) const {

@@ -50,6 +50,8 @@ public:
 
     void add_damagepercent(float damagepercent);
 
+    void add_buff_damagepercent(float damagepercent);
+
     void add_reducedamage(float reducedamage);
 
     void add_stance(float stance);

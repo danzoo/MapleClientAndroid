@@ -315,7 +315,7 @@ void Player::recalc_stats(bool equipchanged) {
                 stats_.add_buff(EquipStat::Id::WATK, src["pad"].get_integer(0));
                 stats_.add_buff(EquipStat::Id::ACC, src["acc"].get_integer(0));
                 stats_.add_buff(EquipStat::Id::AVOID, src["eva"].get_integer(0));
-                stats_.add_damagepercent(
+                stats_.add_buff_damagepercent(
                     static_cast<float>(src["damage"].get_integer(0)) / 100.0f);
                 stats_.add_stance(
                     static_cast<float>(src["prop"].get_integer(0)) / 100.0f);
@@ -347,7 +347,7 @@ void Player::recalc_stats(bool equipchanged) {
 
             if (combo_stats.x > 0 && combo_stats.damage > 1.0f) {
                 const int32_t held = std::min(orbs, combo_stats.x);
-                stats_.add_damagepercent(
+                stats_.add_buff_damagepercent(
                     static_cast<float>(held) * (combo_stats.damage - 1.0f)
                     / static_cast<float>(combo_stats.x));
             }

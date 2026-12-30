@@ -389,15 +389,18 @@ private:
     // Calculate the hit chance
     float calculate_hitchance(int16_t leveldelta, int32_t accuracy) const;
 
-    // Calculate the minimum damage.
+    // Calculate the minimum damage. ignoredef is the share of the mob's defense ignored, in
+    // percent points (5 means 5%).
     double calculate_mindamage(int16_t leveldelta,
                                double mindamage,
-                               bool magic) const;
+                               bool magic,
+                               float ignoredef) const;
 
     // Calculate the maximum damage.
     double calculate_maxdamage(int16_t leveldelta,
                                double maxdamage,
-                               bool magic) const;
+                               bool magic,
+                               float ignoredef) const;
 
     // Calculate a random damage line based on the specified values.
     std::pair<int32_t, bool> next_damage(double mindamage,

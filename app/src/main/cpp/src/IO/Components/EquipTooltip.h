@@ -74,6 +74,8 @@ private:
     Text wepspeed_preview_;
     Text slots_;
     Text slots_preview_;
+    Text affix_sep_;
+    Text affix_sep_preview_;
     Text atkinc_;
     // Attack (weapon + magic) the piece under the finger would add over the piece worn in its slot.
     // The worn piece's own panel carries no such reading: the comparison belongs to the new piece.

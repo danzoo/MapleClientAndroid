@@ -32,6 +32,16 @@ constexpr int16_t STAT_X = 13;
 constexpr int16_t DESC_X = 9;
 constexpr int16_t SUMMARY_X = 239;
 constexpr int16_t SUMMARY_W = 11;
+// One line of the stat block, shared by the height the panel reserves and the pen that draws it so
+// the foot room the controls stand in stays the same distance from the last line at any row count.
+constexpr int16_t LINE_HEIGHT = 15;
+// Where the stat block begins below the panel top once the fixed requirement and job art has been
+// walked past, how far the potential line pushes it down, and the clearance kept between the last
+// line of the body and the controls at the foot.
+constexpr int16_t CONTENT_TOP = 44 + 12 + 88 + 49;
+constexpr int16_t POTENTIAL_OFFSET = 16;
+constexpr int16_t PANEL_BORDER = 13;
+constexpr int16_t FOOT_CLEARANCE = 5;
 
 // Two labels are not laid out from the left of their column: the potential line is centred on the
 // panel, and the attack label ends where its digits end. Their origin is the anchor, not the column,
@@ -172,6 +182,13 @@ EnumMap<EquipStat::Id, int16_t> affix_totals(const Equip &equip) {
 
 std::vector<Text> build_affix_lines(const Equip &equip) {
     std::vector<Text> lines;
+    static const Color::Name affix_colors[] = {
+        Color::Name::MEDIUMBLUE,
+        Color::Name::YELLOW,
+        Color::Name::LIGHTVIOLET,
+    };
+    constexpr size_t affix_color_count = sizeof(affix_colors) / sizeof(affix_colors[0]);
+    size_t affix_index = 0;
 
     for (const Equip::Affix &affix : equip.get_affixes()) {
         if (affix.bonuses.empty()) {
@@ -183,27 +200,34 @@ std::vector<Text> build_affix_lines(const Equip &equip) {
 
         for (size_t i = 0; i < affix.bonuses.size(); i++) {
             const Equip::AffixBonus &bonus = affix.bonuses[i];
+            EquipStat::Id stat = affix_stat(bonus.label);
+            const std::string suffix =
+                stat != EquipStat::Id::LENGTH && is_percent_stat(stat) ? "%" : "";
 
             if (i > 0) {
                 header += "、";
                 rolled += "、";
             }
 
-            header += "+" + std::to_string(bonus.min) + " ～ +"
-                      + std::to_string(bonus.max) + " " + bonus.label;
-            rolled += "+" + std::to_string(bonus.value) + " " + bonus.label;
+            header += "+" + std::to_string(bonus.min) + suffix + " ～ +"
+                      + std::to_string(bonus.max) + suffix + " " + bonus.label;
+            rolled += "+" + std::to_string(bonus.value) + suffix + " " + bonus.label;
         }
 
         header += "）";
 
+        Color::Name color = affix_index < affix_color_count
+                                ? affix_colors[affix_index]
+                                : Color::Name::WHITE;
         lines.emplace_back(Text::Font::A11M,
                            Text::Alignment::LEFT,
-                           Color::Name::WHITE,
+                           color,
                            header);
         lines.emplace_back(Text::Font::A11M,
                            Text::Alignment::LEFT,
                            Color::Name::WHITE,
                            rolled);
+        affix_index++;
     }
 
     return lines;
@@ -535,8 +559,6 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                 const EquipData &equipdata = EquipData::get(item_id);
                 const ItemData &itemdata = equipdata.get_itemdata();
 
-                height_preview_ = 522;
-
                 item_icon_preview_ = itemdata.get_icon(false);
 
                 for (auto &ms : requirements_) {
@@ -588,7 +610,7 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                     case Equip::Potential::POT_LEGENDARY:
                         potstr_preview = UIStrings::Tooltip::POTENTIAL_LEGENDARY;
                         break;
-                    default: height_preview_ -= 16; break;
+                    default: break;
                 }
 
                 if (prank_preview_ != Equip::Potential::POT_NONE) {
@@ -661,7 +683,6 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                                          Color::Name::WHITE,
                                          desctext,
                                          desc_w);
-                    height_preview_ += desc_preview_.height() + 10;
                 }
 
                 category_preview_ = Text(Text::Font::A11M,
@@ -678,8 +699,6 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                              Text::Alignment::LEFT,
                              Color::Name::WHITE,
                              UIStrings::Tooltip::ATTACK_SPEED_PREFIX + weapon.getspeedstring());
-                } else {
-                    height_preview_ -= 18;
                 }
 
                 has_slots_preview_ =
@@ -692,34 +711,68 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                              Color::Name::WHITE,
                              UIStrings::Tooltip::REMAINING_UPGRADES_PREFIX
                                  + std::to_string(equip.get_slots()));
-                } else {
-                    height_preview_ -= 18;
                 }
 
                 stat_labels_preview_.clear();
                 const EnumMap<EquipStat::Id, int16_t> affix_sums_preview =
                     affix_totals(equip);
+                int16_t stat_rows_preview = 0;
 
                 for (EquipStat::Id es = EquipStat::Id::STR;
                      es <= EquipStat::Id::SHELTER;
                      es = static_cast<EquipStat::Id>(es + 1)) {
                     int16_t defstat = equipdata.get_defstat(es);
                     int16_t actual = static_cast<int16_t>(equip.get_stat(es));
-                    bool extended = es > EquipStat::Id::JUMP;
 
                     if (defstat > 0 || actual > 0) {
                         stat_labels_preview_[es] =
                             make_stat_label(equipdata, equip, affix_sums_preview, es);
-                        if (extended) {
-                            height_preview_ += 18;
-                        }
-                    } else if (!extended) {
-                        height_preview_ -= 18;
+                        stat_rows_preview++;
                     }
                 }
 
                 affix_lines_preview_ = build_affix_lines(equip);
-                height_preview_ += static_cast<int16_t>(affix_lines_preview_.size() * 18);
+                if (!affix_lines_preview_.empty()) {
+                    affix_sep_preview_ =
+                        Text(Text::Font::A11M,
+                             Text::Alignment::LEFT,
+                             Color::Name::LIGHTGREY,
+                             UIStrings::Tooltip::AFFIX_SEPARATOR);
+                }
+
+                int16_t content_bottom_preview = CONTENT_TOP;
+
+                if (prank_preview_ != Equip::Potential::POT_NONE) {
+                    content_bottom_preview += POTENTIAL_OFFSET;
+                }
+
+                content_bottom_preview += LINE_HEIGHT;
+
+                if (is_weapon_preview_) {
+                    content_bottom_preview += LINE_HEIGHT;
+                }
+
+                content_bottom_preview +=
+                    static_cast<int16_t>(stat_rows_preview * LINE_HEIGHT);
+
+                if (has_slots_preview_) {
+                    content_bottom_preview += LINE_HEIGHT;
+                }
+
+                if (!affix_lines_preview_.empty()) {
+                    content_bottom_preview +=
+                        static_cast<int16_t>((affix_lines_preview_.size() + 1)
+                                             * LINE_HEIGHT);
+                }
+
+                if (has_desc_preview_) {
+                    content_bottom_preview +=
+                        static_cast<int16_t>(4 + desc_preview_.height());
+                }
+
+                height_preview_ = static_cast<int16_t>(content_bottom_preview
+                                                       + FOOT_CLEARANCE
+                                                       - PANEL_BORDER);
 
                 inv_pos_preview_ = 1;
             }
@@ -736,8 +789,6 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
 
     const EquipData &equipdata = EquipData::get(item_id);
     const ItemData &itemdata = equipdata.get_itemdata();
-
-    height_ = 522;
 
     item_icon_ = itemdata.get_icon(false);
 
@@ -789,7 +840,7 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
         case Equip::Potential::POT_LEGENDARY:
             potstr = UIStrings::Tooltip::POTENTIAL_LEGENDARY;
             break;
-        default: height_ -= 16; break;
+        default: break;
     }
 
     if (prank_ != Equip::Potential::POT_NONE) {
@@ -856,7 +907,6 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                      Color::Name::WHITE,
                      desctext,
                      desc_w);
-        height_ += desc_.height() + 10;
     }
 
     category_ = Text(Text::Font::A11M,
@@ -872,8 +922,6 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
                          Text::Alignment::LEFT,
                          Color::Name::WHITE,
                          UIStrings::Tooltip::ATTACK_SPEED_PREFIX + weapon.getspeedstring());
-    } else {
-        height_ -= 18;
     }
 
     has_slots_ = (equip.get_slots() > 0) || (equip.get_level() > 0);
@@ -884,32 +932,61 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
             Text::Alignment::LEFT,
             Color::Name::WHITE,
             UIStrings::Tooltip::REMAINING_UPGRADES_PREFIX + std::to_string(equip.get_slots()));
-    } else {
-        height_ -= 18;
     }
 
     stat_labels_.clear();
     const EnumMap<EquipStat::Id, int16_t> affix_sums = affix_totals(equip);
+    int16_t stat_rows = 0;
 
     for (EquipStat::Id es = EquipStat::Id::STR;
          es <= EquipStat::Id::SHELTER;
          es = static_cast<EquipStat::Id>(es + 1)) {
         int16_t defstat = equipdata.get_defstat(es);
         int16_t actual = static_cast<int16_t>(equip.get_stat(es));
-        bool extended = es > EquipStat::Id::JUMP;
 
         if (defstat > 0 || actual > 0) {
             stat_labels_[es] = make_stat_label(equipdata, equip, affix_sums, es);
-            if (extended) {
-                height_ += 18;
-            }
-        } else if (!extended) {
-            height_ -= 18;
+            stat_rows++;
         }
     }
 
     affix_lines_ = build_affix_lines(equip);
-    height_ += static_cast<int16_t>(affix_lines_.size() * 18);
+    if (!affix_lines_.empty()) {
+        affix_sep_ = Text(Text::Font::A11M,
+                          Text::Alignment::LEFT,
+                          Color::Name::LIGHTGREY,
+                          UIStrings::Tooltip::AFFIX_SEPARATOR);
+    }
+
+    int16_t content_bottom = CONTENT_TOP;
+
+    if (prank_ != Equip::Potential::POT_NONE) {
+        content_bottom += POTENTIAL_OFFSET;
+    }
+
+    content_bottom += LINE_HEIGHT;
+
+    if (is_weapon_) {
+        content_bottom += LINE_HEIGHT;
+    }
+
+    content_bottom += static_cast<int16_t>(stat_rows * LINE_HEIGHT);
+
+    if (has_slots_) {
+        content_bottom += LINE_HEIGHT;
+    }
+
+    if (!affix_lines_.empty()) {
+        content_bottom +=
+            static_cast<int16_t>((affix_lines_.size() + 1) * LINE_HEIGHT);
+    }
+
+    if (has_desc_) {
+        content_bottom += static_cast<int16_t>(16 + desc_.height());
+    }
+
+    height_ = static_cast<int16_t>(content_bottom + FOOT_CLEARANCE
+                                   - PANEL_BORDER);
 }
 
 bool EquipTooltip::build(NativeTooltip::List &list, Point<int16_t> pos) const {
@@ -1058,7 +1135,7 @@ bool EquipTooltip::build(NativeTooltip::List &list, Point<int16_t> pos) const {
     pos.shift_y(49);
 
     int16_t stat_x = STAT_X;
-    int16_t stat_y = 15;
+    int16_t stat_y = LINE_HEIGHT;
 
     list.text(category_, pos + Point<int16_t>(stat_x, 0));
 
@@ -1096,13 +1173,18 @@ bool EquipTooltip::build(NativeTooltip::List &list, Point<int16_t> pos) const {
         pos.shift_y(stat_y);
     }
 
-    for (const Text &line : affix_lines_) {
-        list.text(line, pos + Point<int16_t>(stat_x, 0));
+    if (has_slots_) {
+        list.text(slots_, pos + Point<int16_t>(stat_x, 0));
         pos.shift_y(stat_y);
     }
 
-    if (has_slots_) {
-        list.text(slots_, pos + Point<int16_t>(stat_x, 0));
+    if (!affix_lines_.empty()) {
+        list.text(affix_sep_, pos + Point<int16_t>(stat_x, 0));
+        pos.shift_y(stat_y);
+    }
+
+    for (const Text &line : affix_lines_) {
+        list.text(line, pos + Point<int16_t>(stat_x, 0));
         pos.shift_y(stat_y);
     }
 
@@ -1219,7 +1301,7 @@ void EquipTooltip::build_preview(NativeTooltip::List &list, Point<int16_t> pos) 
     pos.shift_y(49);
 
     int16_t stat_x = STAT_X;
-    int16_t stat_y = 15;
+    int16_t stat_y = LINE_HEIGHT;
 
     list.text(category_preview_, pos + Point<int16_t>(stat_x, 0));
 
@@ -1257,13 +1339,18 @@ void EquipTooltip::build_preview(NativeTooltip::List &list, Point<int16_t> pos) 
         pos.shift_y(stat_y);
     }
 
-    for (const Text &line : affix_lines_preview_) {
-        list.text(line, pos + Point<int16_t>(stat_x, 0));
+    if (has_slots_preview_) {
+        list.text(slots_preview_, pos + Point<int16_t>(stat_x, 0));
         pos.shift_y(stat_y);
     }
 
-    if (has_slots_preview_) {
-        list.text(slots_preview_, pos + Point<int16_t>(stat_x, 0));
+    if (!affix_lines_preview_.empty()) {
+        list.text(affix_sep_preview_, pos + Point<int16_t>(stat_x, 0));
+        pos.shift_y(stat_y);
+    }
+
+    for (const Text &line : affix_lines_preview_) {
+        list.text(line, pos + Point<int16_t>(stat_x, 0));
         pos.shift_y(stat_y);
     }
 

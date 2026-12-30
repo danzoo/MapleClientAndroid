@@ -233,10 +233,11 @@ void UIStatsInfo::update_all_stats() {
         stats_.get_buffdelta(EquipStat::Id::WATK) > 0 ? Color::Name::RED
                                                      : Color::Name::EMPEROR);
     update_buffed(DetailLabel::MAGIC_ATTACK, EquipStat::Id::MAGIC);
-    detail_values_[DetailLabel::FINAL_DAMAGE].change_text(
-        std::to_string(static_cast<int32_t>(stats_.get_damagepercent() * 100.0f
-                                            + 0.5f))
-        + "%");
+    update_buffed_percent(
+        DetailLabel::FINAL_DAMAGE,
+        static_cast<int32_t>(stats_.get_damagepercent() * 100.0f + 0.5f),
+        stats_.get_buffdelta(EquipStat::Id::FINAL_DAMAGE),
+        &stats_.get_buff_contributions(EquipStat::Id::FINAL_DAMAGE));
     detail_values_[DetailLabel::CRITICAL_RATE].change_text(
         std::to_string(static_cast<int32_t>(stats_.get_critical() * 100))
         + "%");

@@ -247,6 +247,13 @@ void CharStats::add_damagepercent(float d) {
     damage_percent_ += d;
 }
 
+void CharStats::add_buff_damagepercent(float d) {
+    add_damagepercent(d);
+    const int32_t percent = static_cast<int32_t>(d * 100.0f + 0.5f);
+    buff_deltas_[EquipStat::Id::FINAL_DAMAGE] += percent;
+    buff_contributions_[EquipStat::Id::FINAL_DAMAGE].push_back(percent);
+}
+
 void CharStats::add_reducedamage(float r) {
     reduce_damage_ += r;
 }

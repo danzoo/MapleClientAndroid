@@ -171,11 +171,16 @@ private:
     Texture projectile_;
     Texture disabled_;
     Texture cash_coin_;
+    Texture affix_badge_1_;
+    Texture affix_badge_2_;
+    Texture affix_badge_3_;
     Text meso_label_;
     Text maple_points_label_;
     Slider slider_;
 
     std::map<int16_t, std::unique_ptr<Icon>> icons_;
+    std::map<int16_t, Texture> affix_glows_;
+    std::map<int32_t, Texture> affix_glow_cache_;
     std::map<InventoryType::Id, std::pair<int16_t, int16_t>> slot_range_;
 
     InventoryType::Id tab_;

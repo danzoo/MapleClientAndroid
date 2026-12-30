@@ -2144,20 +2144,38 @@ float Mob::calculate_hitchance(int16_t leveldelta,
     return hitchance;
 }
 
+namespace {
+// Each ignore-defense point counts triple: the defense left is (1 - ignore/100)^3, so points
+// stay useful all the way to 100% while early points feel ~3x stronger.
+constexpr double IGNORE_DEFENSE_EXPONENT = 3.0;
+
+double remaining_defense(float ignoredef) {
+    const double ignore =
+        std::clamp(static_cast<double>(ignoredef) / 100.0, 0.0, 1.0);
+    return std::pow(1.0 - ignore, IGNORE_DEFENSE_EXPONENT);
+}
+}  // namespace
+
 double Mob::calculate_mindamage(int16_t leveldelta,
                                 double damage,
-                                bool magic) const {
-    double mindamage = magic ? damage - (1 + 0.01 * leveldelta) * mdef_ * 0.6
-                             : damage * (1 - 0.01 * leveldelta) - wdef_ * 0.6;
+                                bool magic,
+                                float ignoredef) const {
+    const double defense_share = remaining_defense(ignoredef);
+    double mindamage =
+        magic ? damage - (1 + 0.01 * leveldelta) * mdef_ * defense_share * 0.6
+              : damage * (1 - 0.01 * leveldelta) - wdef_ * defense_share * 0.6;
 
     return mindamage < 1.0 ? 1.0 : mindamage;
 }
 
 double Mob::calculate_maxdamage(int16_t leveldelta,
                                 double damage,
-                                bool magic) const {
-    double maxdamage = magic ? damage - (1 + 0.01 * leveldelta) * mdef_ * 0.5
-                             : damage * (1 - 0.01 * leveldelta) - wdef_ * 0.5;
+                                bool magic,
+                                float ignoredef) const {
+    const double defense_share = remaining_defense(ignoredef);
+    double maxdamage =
+        magic ? damage - (1 + 0.01 * leveldelta) * mdef_ * defense_share * 0.5
+              : damage * (1 - 0.01 * leveldelta) - wdef_ * defense_share * 0.5;
 
     return maxdamage < 1.0 ? 1.0 : maxdamage;
 }
@@ -2183,11 +2201,13 @@ std::vector<std::pair<int32_t, bool>> Mob::calculate_damage(
             mindamage = calculate_mindamage(
                 leveldelta,
                 attack.mindamage,
-                damagetype == Attack::DamageType::DMG_MAGIC);
+                damagetype == Attack::DamageType::DMG_MAGIC,
+                attack.ignoredef);
             maxdamage = calculate_maxdamage(
                 leveldelta,
                 attack.maxdamage,
-                damagetype == Attack::DamageType::DMG_MAGIC);
+                damagetype == Attack::DamageType::DMG_MAGIC,
+                attack.ignoredef);
             hitchance = calculate_hitchance(leveldelta, attack.accuracy);
             critical = attack.critical;
             critdamage = attack.critdamage;

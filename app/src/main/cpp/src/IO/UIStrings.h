@@ -152,6 +152,7 @@ namespace Tooltip {
 inline constexpr const char *TYPE_PREFIX = "类型：";
 inline constexpr const char *ATTACK_SPEED_PREFIX = "攻击速度：";
 inline constexpr const char *REMAINING_UPGRADES_PREFIX = "剩余强化次数：";
+inline constexpr const char *AFFIX_SEPARATOR = "--------------";
 inline constexpr const char *MALE_SUFFIX = "（男）";
 inline constexpr const char *FEMALE_SUFFIX = "（女）";
 inline constexpr const char *ATTACK_INCREASE = "攻击提升";

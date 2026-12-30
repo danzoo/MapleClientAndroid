@@ -36,6 +36,7 @@ public:
 
     Texture(img::node source);
     Texture(img::node source, const ColorLut &lut, TintCache &cache);
+    explicit Texture(img::bitmap bitmap);
 
     Texture();
 
