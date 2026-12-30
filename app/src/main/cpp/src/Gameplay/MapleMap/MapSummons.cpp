@@ -25,6 +25,19 @@ void MapSummons::draw(Layer::Id layer, double viewx, double viewy, float alpha) 
 }
 
 void MapSummons::update(const Physics &physics, MapMobs &mobs) {
+    flush_spawns(physics);
+
+    // Owned summons swing on their own tick; the packet is sent from within.
+    for (auto &entry : summons_) {
+        if (auto *summon = static_cast<Summon *>(entry.second.get())) {
+            summon->tick_attack(mobs);
+        }
+    }
+
+    summons_.update(physics);
+}
+
+void MapSummons::flush_spawns(const Physics &physics) {
     const int32_t player_oid = Stage::get().get_player().get_oid();
 
     for (; !spawns_.empty(); spawns_.pop()) {
@@ -52,15 +65,10 @@ void MapSummons::update(const Physics &physics, MapMobs &mobs) {
             summons_.add(std::move(object));
         }
     }
+}
 
-    // Owned summons swing on their own tick; the packet is sent from within.
-    for (auto &entry : summons_) {
-        if (auto *summon = static_cast<Summon *>(entry.second.get())) {
-            summon->tick_attack(mobs);
-        }
-    }
-
-    summons_.update(physics);
+void MapSummons::collect_textures(std::vector<const Texture *> &textures) const {
+    summons_.collect_textures(textures);
 }
 
 void MapSummons::spawn(SummonSpawn &&spawn) {

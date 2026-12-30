@@ -472,7 +472,8 @@ void UIItemInventory::update_slot(int16_t slot) {
     if (int32_t item_id = inventory_.get_item_id(tab_, slot)) {
         int16_t count;
 
-        if (tab_ == InventoryType::Id::EQUIP) {
+        if (tab_ == InventoryType::Id::EQUIP
+            || InventoryType::is_equip_item(item_id)) {
             count = -1;
         } else {
             count = inventory_.get_item_count(tab_, slot);
@@ -598,7 +599,7 @@ void UIItemInventory::doubleclick(Point<int16_t> cursorpos) {
                     // the result (and over the dialog).
                     clear_tooltip();
                     if (can_wear_equip(slot)) {
-                        fn_equip_item(slot, inventory_.find_equipslot(item_id));
+                        fn_equip_item(slot, inventory_.find_equipslot(item_id), tab_);
                         Sound(Sound::Name::DRAG_END).play();
                     }
                     break;
@@ -612,7 +613,14 @@ void UIItemInventory::doubleclick(Point<int16_t> cursorpos) {
                     }
                     break;
                 case InventoryType::Id::CASH:
-                    if (item_id / 10000 == 500) {
+                    if (InventoryType::is_equip_item(item_id)) {
+                        clear_tooltip();
+                        if (can_wear_equip(slot)) {
+                            fn_equip_item(slot, inventory_.find_equipslot(item_id),
+                                          tab_);
+                            Sound(Sound::Name::DRAG_END).play();
+                        }
+                    } else if (item_id / 10000 == 500) {
                         clear_tooltip();
                         fn_spawn_pet(static_cast<uint8_t>(slot), false);
                     } else if (item_id / 10000 == 517) {
@@ -652,7 +660,9 @@ bool UIItemInventory::send_icon(const Icon &icon, Point<int16_t> cursorpos) {
         EquipSlot::Id eqslot;
         bool equip;
 
-        if (item_id && tab_ == InventoryType::Id::EQUIP) {
+        if (item_id
+            && (tab_ == InventoryType::Id::EQUIP
+                || InventoryType::is_equip_item(item_id))) {
             eqslot = inventory_.find_equipslot(item_id);
             equip = true;
         } else {
@@ -925,8 +935,10 @@ void UIItemInventory::show_item(int16_t slot) {
     const Point<int16_t> centre = position_ + get_slotpos(slot)
         + Point<int16_t>(ICON_WIDTH_ / 2, ICON_HEIGHT_ / 2);
 
-    if (tab_ == InventoryType::Id::EQUIP) {
-        UI::get().show_equip(Tooltip::Parent::ITEM_INVENTORY, slot, centre);
+    if (tab_ == InventoryType::Id::EQUIP
+        || InventoryType::is_equip_item(item_id)) {
+        UI::get().show_equip(Tooltip::Parent::ITEM_INVENTORY, slot, centre,
+                             tab_);
     } else {
         UI::get().show_item(Tooltip::Parent::ITEM_INVENTORY, item_id, centre);
     }
@@ -935,23 +947,25 @@ void UIItemInventory::show_item(int16_t slot) {
     // the slot that was touched, not from the bag as it stands when the control is pressed: the
     // preview stands still while the slots underneath it are scrolled or refilled.
     const InventoryType::Id tab = tab_;
-    const int16_t count = tab == InventoryType::Id::EQUIP
+    const int16_t count = (tab == InventoryType::Id::EQUIP
+                           || InventoryType::is_equip_item(item_id))
                               ? 1
                               : inventory_.get_item_count(tab, slot);
     const bool untradable = ItemData::get(item_id).is_untradable();
     const bool cashitem = ItemData::get(item_id).is_cashitem();
 
-    if (tab == InventoryType::Id::EQUIP) {
+    if (tab == InventoryType::Id::EQUIP
+        || InventoryType::is_equip_item(item_id)) {
         // Wearing straight from the preview, the same path a double-tap on the slot takes. It stands
         // left of the drop control, a thumb's width apart, so the two are not one mistaken press.
-        UI::get().add_tooltip_action(UIStrings::Inventory::ACTION_EQUIP, [this, slot] {
+        UI::get().add_tooltip_action(UIStrings::Inventory::ACTION_EQUIP, [this, slot, tab] {
             clear_tooltip();
 
             if (can_wear_equip(slot)) {
                 fn_equip_item(slot,
                               inventory_.find_equipslot(
-                                  inventory_.get_item_id(InventoryType::Id::EQUIP,
-                                                         slot)));
+                                  inventory_.get_item_id(tab, slot)),
+                              tab);
                 Sound(Sound::Name::DRAG_END).play();
             }
         });
@@ -985,7 +999,8 @@ void UIItemInventory::show_item(int16_t slot) {
                 }
             });
         }
-    } else if (tab == InventoryType::Id::CASH) {
+    } else if (tab == InventoryType::Id::CASH
+               && !InventoryType::is_equip_item(item_id)) {
         switch (item_id / 10000) {
             case 500: {
                 bool summoned = false;
@@ -1065,8 +1080,7 @@ bool UIItemInventory::can_wear_equip(int16_t slot) const {
         return true;
     }
 
-    const int32_t item_id =
-        inventory_.get_item_id(InventoryType::Id::EQUIP, slot);
+    const int32_t item_id = inventory_.get_item_id(tab_, slot);
     const EquipData &equipdata = EquipData::get(item_id);
     const ItemData &itemdata = equipdata.get_itemdata();
 
@@ -1244,7 +1258,12 @@ void UIItemInventory::ItemIcon::drop_on_stage() const {
 
 void UIItemInventory::ItemIcon::drop_on_equips(EquipSlot::Id eqslot) const {
     switch (source_tab_) {
-        case InventoryType::Id::EQUIP: {
+        case InventoryType::Id::EQUIP:
+        case InventoryType::Id::CASH: {
+            if (source_tab_ == InventoryType::Id::CASH
+                && !InventoryType::is_equip_item(item_id_)) {
+                break;
+            }
             const bool pet_slot =
                 eqsource_ >= EquipSlot::Id::PET_EQUIP1
                 && eqsource_ <= EquipSlot::Id::PET_EQUIP3;
@@ -1257,7 +1276,7 @@ void UIItemInventory::ItemIcon::drop_on_equips(EquipSlot::Id eqslot) const {
 
             if (same_slot || free_pet_slot) {
                 if (parent_.can_wear_equip(source_)) {
-                    fn_equip_item(source_, eqslot);
+                    fn_equip_item(source_, eqslot, source_tab_);
                 }
             }
 

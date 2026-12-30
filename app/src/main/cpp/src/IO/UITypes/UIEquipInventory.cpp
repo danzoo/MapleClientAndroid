@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "UIEquipInventory.h"
 
+#include <algorithm>
+
 #include <imgwz/wz.hpp>
 
 #include "../../Audio/Audio.h"
@@ -200,8 +202,26 @@ UIEquipInventory::UIEquipInventory(const Inventory &invent) :
 
     for (int i = Buttons::BT_TAB0; i < Buttons::BT_TABE; i++) {
         for (const auto &slot : Equip[tab_source_[i]]["Slots"]) {
-            if (slot.name().find('_') == std::string::npos) {
-                slots_[i].emplace_back(slot);
+            if (slot.name().find('_') != std::string::npos) {
+                continue;
+            }
+
+            // The newer slots ship twice, under a legacy id and a current one, on the same
+            // cell (21/49 medal, 26/52 pocket, 31/65 pendant, ...). Keep only the later
+            // sprite for a cell, or both blend on top of each other.
+            const Point<int16_t> origin = slot["origin"];
+            auto &tab_slots = slots_[i];
+            auto existing = std::find_if(
+                tab_slots.begin(),
+                tab_slots.end(),
+                [&](const Texture &placed) {
+                    return placed.get_origin() == origin;
+                });
+
+            if (existing != tab_slots.end()) {
+                *existing = Texture(slot);
+            } else {
+                tab_slots.emplace_back(slot);
             }
         }
     }
@@ -430,8 +450,11 @@ void UIEquipInventory::doubleclick(Point<int16_t> cursorpos) {
     EquipSlot::Id slot = slot_by_position(cursorpos);
 
     if (icons_[slot]) {
-        if (int16_t freeslot =
-                inventory_.find_free_slot(InventoryType::Id::EQUIP)) {
+        const int32_t item_id =
+            inventory_.get_item_id(InventoryType::Id::EQUIPPED, slot);
+        // Cash equipment returns to the Cash tab; ordinary gear returns to the Equip tab.
+        InventoryType::Id home = InventoryType::by_item_id(item_id);
+        if (int16_t freeslot = inventory_.find_free_slot(home)) {
             fn_unequip_item(slot, freeslot);
         }
     }
@@ -604,10 +627,15 @@ bool UIEquipInventory::EquipIcon::drop_on_items(InventoryType::Id tab,
                                                 EquipSlot::Id eqslot,
                                                 int16_t slot,
                                                 bool equip) const {
-    if (tab != InventoryType::Id::EQUIP) {
+    const Inventory &inventory = Stage::get().get_player().get_inventory();
+    const int32_t worn =
+        inventory.get_item_id(InventoryType::Id::EQUIPPED, source_);
+    const InventoryType::Id home = InventoryType::by_item_id(worn);
+
+    if (tab != home) {
         if (auto iteminventory = UI::get().get_element<UIItemInventory>()) {
             if (iteminventory->get().is_active()) {
-                iteminventory->get().change_tab(InventoryType::Id::EQUIP);
+                iteminventory->get().change_tab(home);
                 return false;
             }
         }
@@ -615,7 +643,7 @@ bool UIEquipInventory::EquipIcon::drop_on_items(InventoryType::Id tab,
 
     if (equip) {
         if (eqslot == source_) {
-            fn_equip_item(slot, eqslot);
+            fn_equip_item(slot, eqslot, tab);
         }
     } else {
         fn_unequip_item(source_, slot);

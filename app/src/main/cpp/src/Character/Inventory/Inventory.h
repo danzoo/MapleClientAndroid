@@ -162,6 +162,9 @@ public:
     // Return the id of an item. Returns 0 if the slot is empty.
     int32_t get_item_id(InventoryType::Id type, int16_t slot) const;
 
+    // Bumps whenever an item slot is added, removed or its count changes.
+    int32_t change_revision() const { return change_revision_; }
+
     // Return a pointer to an equip
     std::optional<std::reference_wrapper<const Equip>> get_equip(
         InventoryType::Id type,
@@ -206,6 +209,7 @@ private:
     std::unordered_map<int32_t, Equip> equips_;
     std::unordered_map<int32_t, Pet> pets_;
     int32_t running_uid_;
+    int32_t change_revision_ = 0;
 
     EnumMap<EquipStat::Id, uint16_t> total_stats_;
     EnumMap<InventoryType::Id, uint64_t> slot_maxima_;

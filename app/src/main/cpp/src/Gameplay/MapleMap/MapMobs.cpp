@@ -36,6 +36,14 @@ void MapMobs::update(const Physics &physics) {
     mobs_.update(physics);
 }
 
+void MapMobs::flush_spawns() {
+    flush_spawn_events();
+}
+
+void MapMobs::collect_textures(std::vector<const Texture *> &textures) const {
+    mobs_.collect_textures(textures);
+}
+
 void MapMobs::flush_spawn_events() {
     for (; !spawn_events_.empty(); spawn_events_.pop()) {
         const auto &event = spawn_events_.front();

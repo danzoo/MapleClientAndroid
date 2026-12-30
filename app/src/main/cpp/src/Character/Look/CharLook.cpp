@@ -1331,6 +1331,38 @@ namespace ms {
         return delay + static_cast<uint16_t>(no) * Constants::MULTI_HIT_SPREAD_MS;
     }
 
+    uint16_t CharLook::get_pose_remaining_delay() const {
+        if (action_) {
+            const BodyAction *frame = draw_info_.get_action(actionstr_, actframe_);
+            if (frame == nullptr) {
+                return 0;
+            }
+
+            uint32_t total = frame->get_delay() > st_elapsed_
+                ? frame->get_delay() - st_elapsed_ : 0;
+            uint8_t next = draw_info_.next_action_frame(actionstr_, actframe_);
+            for (int guard = 0; next != 0 && guard < 256; ++guard) {
+                const BodyAction *sub = draw_info_.get_action(actionstr_, next);
+                if (sub == nullptr) {
+                    break;
+                }
+                total += sub->get_delay();
+                next = draw_info_.next_action_frame(actionstr_, next);
+            }
+            return static_cast<uint16_t>(std::min<uint32_t>(total, 65535));
+        }
+
+        const Stance::Id stance = stance_.get();
+        const uint16_t current = get_delay(stance, st_frame_.get());
+        uint32_t total = current > st_elapsed_ ? current - st_elapsed_ : 0;
+        uint8_t next = draw_info_.next_frame(stance, st_frame_.get());
+        for (int guard = 0; next != 0 && guard < 256; ++guard) {
+            total += get_delay(stance, next);
+            next = draw_info_.next_frame(stance, next);
+        }
+        return static_cast<uint16_t>(std::min<uint32_t>(total, 65535));
+    }
+
     uint8_t CharLook::get_frame() const {
         return st_frame_.get();
     }

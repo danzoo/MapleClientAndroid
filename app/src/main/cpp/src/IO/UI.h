@@ -122,7 +122,8 @@ namespace ms {
         // UIState.h.
         void show_equip(Tooltip::Parent parent,
                         int16_t slot,
-                        Point<int16_t> anchor);
+                        Point<int16_t> anchor,
+                        InventoryType::Id type = InventoryType::Id::EQUIP);
 
         void show_item(Tooltip::Parent parent,
                        int32_t item_id,

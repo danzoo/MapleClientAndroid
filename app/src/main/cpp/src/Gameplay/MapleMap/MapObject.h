@@ -15,10 +15,14 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <vector>
+
 #include "../Camera.h"
 #include "../Physics/Physics.h"
 
 namespace ms {
+class Texture;
+
 // Base for objects on a map, e.g., Mobs, NPCs, Characters, etc.
 class MapObject {
 public:
@@ -27,6 +31,9 @@ public:
     // Draws the object at the given position and with the specified
     // interpolation.
     virtual void draw(double viewx, double viewy, float alpha) const = 0;
+
+    // Adds every texture this object can draw to the scene preload set.
+    virtual void collect_textures(std::vector<const Texture *> &) const {}
 
     // Updates the object and returns the updated layer.
     virtual int8_t update(const Physics &physics);

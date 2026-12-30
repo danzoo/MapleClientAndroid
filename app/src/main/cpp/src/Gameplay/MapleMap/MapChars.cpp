@@ -40,6 +40,11 @@ void MapChars::draw_chat_balloons(double viewx,
 }
 
 void MapChars::update(const Physics &physics) {
+    flush_spawns();
+    chars_.update(physics);
+}
+
+void MapChars::flush_spawns() {
     for (; !spawns_.empty(); spawns_.pop_front()) {
         const auto &pending = spawns_.front();
         const CharSpawn &spawn = pending.spawn;
@@ -58,8 +63,10 @@ void MapChars::update(const Physics &physics) {
             }
         }
     }
+}
 
-    chars_.update(physics);
+void MapChars::collect_textures(std::vector<const Texture *> &textures) const {
+    chars_.collect_textures(textures);
 }
 
 void MapChars::spawn(CharSpawn &&spawn) {

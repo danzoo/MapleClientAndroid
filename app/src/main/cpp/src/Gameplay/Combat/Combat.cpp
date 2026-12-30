@@ -60,18 +60,36 @@ uint64_t next_hit_token() {
 
 // Vertical gap between the parallel projectiles of one cast at the victim. 断魂箭's reworked
 // 11+ double shot launches its two glowing arrows tight on the aim line and fans them apart
-// toward the victim (ARROW_BLOW_SPREAD_Y), while every other multi-hit shot keeps the tight
-// ARROW_SPREAD_Y from muzzle to target.
+// toward the victim (ARROW_BLOW_SPREAD_Y); 箭扫射 fans its four arrows out to STRAFE_SPREAD_Y so
+// they form the diagonal chain of the reference recording; every other multi-hit shot keeps the
+// tight ARROW_SPREAD_Y from muzzle to target.
 int16_t projectile_spread_y(int32_t skill) {
-    return skill == SkillId::ARROW_BLOW ? Constants::ARROW_BLOW_SPREAD_Y
-                                        : Constants::ARROW_SPREAD_Y;
+    switch (skill) {
+        case SkillId::ARROW_BLOW: return Constants::ARROW_BLOW_SPREAD_Y;
+        case SkillId::STRAFE_BOW: return Constants::STRAFE_SPREAD_Y;
+        default: return Constants::ARROW_SPREAD_Y;
+    }
 }
 
-// Vertical gap between the same projectiles at the muzzle. Only the reworked double shot
-// starts narrow and widens; everything else flies parallel to its spread line.
+// Vertical gap between the same projectiles at the muzzle. Only the reworked double shot and
+// 箭扫射 start narrow and widen; everything else flies parallel to its spread line.
 int16_t projectile_launch_spread_y(int32_t skill) {
-    return skill == SkillId::ARROW_BLOW ? Constants::ARROW_SPREAD_Y
-                                        : projectile_spread_y(skill);
+    switch (skill) {
+        case SkillId::ARROW_BLOW:
+        case SkillId::STRAFE_BOW: return Constants::ARROW_SPREAD_Y;
+        default: return projectile_spread_y(skill);
+    }
+}
+
+// 箭扫射 (31007) fans its arrows around the hand-height line, which keeps the stream level with
+// the shooter when the victim overlaps that line. A victim standing above or below it does not:
+// every lane then clamps onto the same sprite edge and the fan collapses back into one line, so
+// those shots centre the fan on the victim's body instead.
+int16_t strafe_fan_center_y(const MapMobs &mobs,
+                            int32_t oid,
+                            int16_t aim_y,
+                            Point<int16_t> body) {
+    return mobs.clamp_mob_hit_y(oid, aim_y) == aim_y ? aim_y : body.y();
 }
 
 // Extra real-time delay inserted between the successive projectiles of one cast. The first
@@ -225,6 +243,7 @@ void Combat::clear() {
     damage_numbers_.clear();
     explosions_.clear();
     falling_effects_.clear();
+    eruption_effects_.clear();
     tile_effects_.clear();
     chain_effects_.clear();
     bombs_.clear();
@@ -266,10 +285,12 @@ bool Combat::preload() {
 }
 
 void Combat::collect_preload_textures(std::vector<const Texture *> &textures) const {
+    const uint16_t level = player_.get_level();
     for (int32_t id : player_.get_skills().collect_active_ids()) {
         const auto found = skills_.find(id);
         if (found != skills_.end()) {
-            found->second.collect_textures(textures);
+            found->second.collect_textures(textures, level,
+                                           player_.get_skills().get_level(id));
         }
     }
 }
@@ -325,6 +346,10 @@ void Combat::draw(double viewx, double viewy, float alpha) const {
         falling.draw(viewx, viewy, alpha);
     }
 
+    for (const auto &eruption : eruption_effects_) {
+        eruption.draw(viewx, viewy, alpha);
+    }
+
     for (const auto &tile : tile_effects_) {
         tile.draw(viewx, viewy, alpha);
     }
@@ -372,6 +397,27 @@ void Combat::TileEffect::draw(double viewx, double viewy, float alpha) const {
         static_cast<int16_t>(ground.x() + viewx),
         static_cast<int16_t>(ground.y() + viewy));
     animation.draw(DrawArgument(screen, flip), alpha);
+}
+
+bool Combat::EruptionEffect::update(uint16_t timestep) {
+    elapsed += timestep;
+    return elapsed >= delay + travel_ms;
+}
+
+void Combat::EruptionEffect::draw(double viewx, double viewy, float alpha) const {
+    if (elapsed < delay) {
+        return;
+    }
+
+    const int32_t t = std::min(elapsed - delay, travel_ms);
+    const int32_t travel = rise + height;
+    const int32_t climb = static_cast<int32_t>(
+        static_cast<int64_t>(travel) * t / travel_ms);
+    const int16_t top = static_cast<int16_t>(feet.y() - climb);
+    const Point<int16_t> origin = arrow.get_origin();
+    const Point<int16_t> screen(static_cast<int16_t>(feet.x() + viewx),
+                                static_cast<int16_t>(top + origin.y() + viewy));
+    arrow.draw(DrawArgument(screen), alpha);
 }
 
 bool Combat::ChainEffect::update(uint16_t timestep) {
@@ -712,13 +758,17 @@ void Combat::update() {
                 // launched at, so the arrow lands where the blast appears.
                 const Point<int16_t> body =
                     mobs_.get_mob_body_position(target_oid);
+                const int16_t line_y =
+                    mb.damageeffect.move_id == SkillId::STRAFE_BOW
+                        ? strafe_fan_center_y(mobs_, target_oid, mb.aim_y, body)
+                        : mb.aim_y;
                 mb.target = Point<int16_t>(
                     mobs_.clamp_mob_hit_x(
                         target_oid,
                         static_cast<int16_t>(body.x() + mb.hit_offset.x())),
                     mobs_.clamp_mob_hit_y(
                         target_oid,
-                        static_cast<int16_t>(mb.aim_y + mb.hit_offset.y())));
+                        static_cast<int16_t>(line_y + mb.hit_offset.y())));
             }
             Bullet::Flight flight = mb.bullet->update(mb.target);
 
@@ -783,6 +833,9 @@ void Combat::update() {
         return explosion.animation.update();
     });
     falling_effects_.remove_if([](FallingEffect &fx) {
+        return fx.update(static_cast<uint16_t>(Constants::TIMESTEP));
+    });
+    eruption_effects_.remove_if([](EruptionEffect &fx) {
         return fx.update(static_cast<uint16_t>(Constants::TIMESTEP));
     });
     tile_effects_.remove_if([](TileEffect &fx) {
@@ -2137,31 +2190,46 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
     if (marker_only) {
         // 挑衅 keeps the skill's hit sprite and sound, but never damages or staggers.
         mobs_.apply_hit_effects(effect.target_oid, effect.user, move, effect.flash);
-    } else if (effect.reaction_only) {
-        // The hit sprite and its buildup already started on the hit frame; this is the
-        // `hitAfter` frame where the impact lands, so the mob reacts and the impact sample
-        // plays now together with the damage number.
-        mobs_.apply_damage_only(effect.target_oid,
-                                effect.damage,
-                                effect.toleft,
-                                effect.knockback,
-                                effect.push_target_x,
-                                effect.attack_id,
-                                effect.knockback_chance,
-                                effect.push_speed);
-        move.play_impact_sound();
     } else {
-        mobs_.apply_damage(effect.target_oid,
-                           effect.damage,
-                           effect.toleft,
-                           effect.user,
-                           move,
-                           effect.knockback,
-                           effect.push_target_x,
-                           effect.flash,
-                           effect.attack_id,
-                           effect.knockback_chance,
-                           effect.push_speed);
+        const FallingEffectData falling = move.get_falling_effect();
+        if (!effect.reaction_only && falling.is_arrow_eruption()) {
+            // 箭之爆发: each struck monster gets its own arrows erupting from its feet,
+            // fanned across the victim's body width instead of one vertical column.
+            int16_t half_width = 32;
+            if (auto mob = mobs_.get_mobs()->get<Mob>(effect.target_oid)) {
+                half_width = static_cast<int16_t>(std::clamp<int32_t>(
+                    mob->get().get_hit_bounds().width() / 2 - 6, 24, 56));
+            }
+            queue_arrow_eruption(falling,
+                                 mobs_.get_mob_position(effect.target_oid),
+                                 half_width);
+        }
+        if (effect.reaction_only) {
+            // The hit sprite and its buildup already started on the hit frame; this is the
+            // `hitAfter` frame where the impact lands, so the mob reacts and the impact sample
+            // plays now together with the damage number.
+            mobs_.apply_damage_only(effect.target_oid,
+                                    effect.damage,
+                                    effect.toleft,
+                                    effect.knockback,
+                                    effect.push_target_x,
+                                    effect.attack_id,
+                                    effect.knockback_chance,
+                                    effect.push_speed);
+            move.play_impact_sound();
+        } else {
+            mobs_.apply_damage(effect.target_oid,
+                               effect.damage,
+                               effect.toleft,
+                               effect.user,
+                               move,
+                               effect.knockback,
+                               effect.push_target_x,
+                               effect.flash,
+                               effect.attack_id,
+                               effect.knockback_chance,
+                               effect.push_speed);
+        }
     }
     mobs_.finish_hit(effect.target_oid, effect.hit_token);
 }
@@ -2736,6 +2804,132 @@ void Combat::queue_tile_barrage(const FallingEffectData &data,
     }
 }
 
+void Combat::queue_arrow_rain(const FallingEffectData &data,
+                              Point<int16_t> origin,
+                              const Rectangle<int16_t> &box,
+                              bool toleft,
+                              uint16_t base_delay) {
+    if (!data.is_arrow_rain() || box.empty()) {
+        return;
+    }
+
+    // Mirror the skill's lt/rb box exactly like apply_move mirrors its attack box.
+    int32_t left = toleft ? static_cast<int32_t>(origin.x()) + box.left()
+                          : static_cast<int32_t>(origin.x()) - box.right();
+    int32_t right = toleft ? static_cast<int32_t>(origin.x()) + box.right()
+                           : static_cast<int32_t>(origin.x()) - box.left();
+    int32_t top = static_cast<int32_t>(origin.y()) + box.top();
+    int32_t bottom = static_cast<int32_t>(origin.y()) + box.bottom();
+    if (left > right) {
+        std::swap(left, right);
+    }
+    if (top > bottom) {
+        std::swap(top, bottom);
+    }
+    left = std::clamp<int32_t>(left, -32768, 32767);
+    right = std::clamp<int32_t>(right, -32768, 32767);
+    bottom = std::clamp<int32_t>(bottom, -32768, 32767);
+
+    Randomizer rng;
+    const int32_t count = std::max<int32_t>(1, data.count);
+    std::vector<int32_t> order(static_cast<size_t>(count));
+    for (int32_t i = 0; i < count; ++i) {
+        order[static_cast<size_t>(i)] = i;
+    }
+    for (int32_t i = count - 1; i > 0; --i) {
+        std::swap(order[static_cast<size_t>(i)],
+                  order[static_cast<size_t>(rng.next_int<int32_t>(i + 1))]);
+    }
+
+    const int32_t start = std::max<int32_t>(0, data.start);
+    const int32_t interval = std::max<int32_t>(0, data.interval);
+    const int32_t fall_ms = std::max<int32_t>(1, data.fall);
+    // WZ `special/y` places the spawn line above the caster; the arrows then fall the
+    // whole way to the bottom edge of the skill's hit box.
+    const int32_t spawn_y =
+        static_cast<int32_t>(origin.y()) - std::max<int32_t>(1, data.height_extra);
+    const int32_t drop = std::max<int32_t>(1, bottom - spawn_y);
+    const int32_t span = std::max<int32_t>(0, right - left);
+
+    for (int32_t i = 0; i < count; ++i) {
+        // Split the attack box into `count` horizontal bands and shuffle which band
+        // each launch slot gets, so the arrows cover the whole range without falling
+        // left-to-right. No foothold lookup: every arrow lands on the hit box's bottom
+        // edge and plays out even over gaps or platforms.
+        const int32_t band = order[static_cast<size_t>(i)];
+        const int32_t band_left = left + span * band / count;
+        const int32_t band_right = left + span * (band + 1) / count;
+        const int32_t x = band_left
+            + rng.next_int<int32_t>(std::max<int32_t>(1, band_right - band_left + 1));
+
+        FallingEffect fx;
+        fx.rock = data.rocks[rng.next_int<size_t>(data.rocks.size())];
+        fx.ground = Point<int16_t>(static_cast<int16_t>(x),
+                                   static_cast<int16_t>(bottom));
+        fx.delay = static_cast<int32_t>(base_delay) + start + i * interval;
+        fx.height = drop;
+        fx.fall_ms = fall_ms;
+        fx.burn_ms = 0;
+        fx.flip = !toleft;
+
+        // The arrow art is diagonal; derive the flight slope from its own aspect ratio
+        // so the descent glides along the streak instead of dropping straight down.
+        const Point<int16_t> dims = fx.rock.get_dimensions();
+        const float slope = dims.y() > 0
+            ? static_cast<float>(dims.x()) / static_cast<float>(dims.y())
+            : 1.0f;
+        const int32_t drift = static_cast<int32_t>(drop * slope);
+        fx.drift_x = fx.flip ? -drift : drift;
+
+        falling_effects_.push_back(std::move(fx));
+    }
+}
+
+void Combat::queue_arrow_eruption(const FallingEffectData &data,
+                                  Point<int16_t> feet,
+                                  int16_t half_width) {
+    if (!data.is_arrow_eruption()) {
+        return;
+    }
+
+    Randomizer rng;
+    const int32_t start = std::max<int32_t>(0, data.start);
+    const int32_t interval = std::max<int32_t>(0, data.interval);
+    const int32_t count = std::max<int32_t>(1, data.count);
+    const int32_t rise = std::max<int32_t>(1, -data.height_extra);
+    const int32_t rise_ms = std::max<int32_t>(1, data.fall);
+    const int32_t spread = data.spread_x > 0
+        ? std::max<int32_t>(0, data.spread_x)
+        : std::max<int32_t>(0, half_width);
+    const int32_t jitter_range = std::max<int32_t>(1, spread / 6);
+
+    for (int32_t i = 0; i < count; ++i) {
+        EruptionEffect fx;
+        fx.arrow = data.rocks[rng.next_int<size_t>(data.rocks.size())];
+        int32_t offset = 0;
+        if (count > 1) {
+            const int32_t span = spread * 2;
+            offset = -spread + span * i / (count - 1)
+                     + rng.next_int<int32_t>(-jitter_range, jitter_range + 1);
+        } else {
+            offset = rng.next_int<int32_t>(-spread, spread + 1);
+        }
+        offset = std::clamp<int32_t>(offset, -spread, spread);
+        fx.feet = Point<int16_t>(static_cast<int16_t>(feet.x() + offset),
+                                 feet.y());
+        fx.delay = start + i * interval;
+        fx.rise = rise;
+        fx.height = std::max<int32_t>(1, fx.arrow.get_dimensions().y());
+        // Climb at `rise` px per `fall` ms; the arrow starts with its top on the feet
+        // line, so it also has to clear its own sprite height before stopping `rise` up.
+        fx.travel_ms = std::max<int32_t>(
+            1, static_cast<int32_t>(std::lround(
+                   static_cast<double>(rise + fx.height) * rise_ms
+                   / static_cast<double>(rise))));
+        eruption_effects_.push_back(std::move(fx));
+    }
+}
+
 int32_t Combat::queue_burst_effects(const FallingEffectData &data,
                                     Point<int16_t> origin,
                                     const Rectangle<int16_t> &box,
@@ -2818,6 +3012,14 @@ void Combat::extract_effects(const Char &user,
             SkillData::get(move.get_id()).get_stats(attack_user.skill_level);
         queue_tile_barrage(falling, user.get_position(), stats.range,
                            result.toleft, result);
+    }
+    if (falling.is_arrow_rain()) {
+        // 箭雨 starts only after the shot action finishes, falls across the caster's
+        // whole attack box, and a whiffed cast still shows the shower.
+        const SkillData::Stats &stats =
+            SkillData::get(move.get_id()).get_stats(attack_user.skill_level);
+        queue_arrow_rain(falling, user.get_position(), stats.range, result.toleft,
+                         user.get_attack_animation_remaining());
     }
     int32_t burst_hit_delay = 0;
     if (falling.is_burst()) {
@@ -3059,12 +3261,18 @@ void Combat::extract_effects(const Char &user,
 
     if (result.bullet && !SkillId::is_shotgun(result.skill)
         && !SkillId::is_stream_spray(result.skill)
-        && !SkillId::is_aerial_strike(result.skill)) {
+        && !SkillId::is_aerial_strike(result.skill)
+        && !SkillId::fires_no_projectile(result.skill)) {
         // 断魂箭 3001004 11级起的双箭沿用技能自带的光箭（WZ ball）贴图，两支同时离弦后
         // 一上一下向两端微微散开（ARROW_BLOW_SPREAD_Y 是到达目标处的总间隔）。
         const bool arrow_blow_double =
             result.skill == SkillId::ARROW_BLOW && result.hitcount >= 2;
-        const Bullet::Sprite &bullet_sprite = move.get_bullet_sprite();
+        // 无形箭 (31005) replaces the equipped arrows of a plain attack with the skill's
+        // own ball sprite for as long as the buff is up.
+        const Bullet::Sprite &bullet_sprite =
+            move.get_id() == 0 && user.has_soul_arrow()
+                ? get_move(SkillId::SOUL_ARROW).get_bullet_sprite()
+                : move.get_bullet_sprite();
         const int32_t bullet_rotate_period =
             bullet_sprite.rotate_period(user, result.bullet);
         Point<int16_t> origin = user.get_position();
@@ -3350,6 +3558,7 @@ void Combat::extract_effects(const Char &user,
             // A claw lobs its stars; a bow or gun keeps the flat line. This branch is the
             // aimed shot, so every star here flies at its own victim and the bow is safe.
             const bool arc = tosses_arc(user, result.skill);
+            const bool strafe_fan = result.skill == SkillId::STRAFE_BOW;
             int32_t star = 0;
 
             for (const auto &[oid, wait] : order) {
@@ -3410,17 +3619,29 @@ void Combat::extract_effects(const Char &user,
                         projectile_hit_scatter(arc, i, n);
                     const int16_t target_x = mobs_.clamp_mob_hit_x(
                         oid, static_cast<int16_t>(body.x() + scatter.x()));
+                    // 箭扫射的扇形绕手部高度线展开；敌人站在这条线之外（斜方向）时绕敌人身体
+                    // 中心展开，否则四支箭会全部压到敌人同一侧边缘、又叠成一条直线。
+                    const int16_t line_y = strafe_fan
+                        ? static_cast<int16_t>(
+                            strafe_fan_center_y(mobs_, oid, aim_y, body)
+                            + flight_yoff)
+                        : flight_y;
                     const int16_t target_y = mobs_.clamp_mob_hit_y(
-                        oid, static_cast<int16_t>(flight_y + scatter.y()));
+                        oid, static_cast<int16_t>(line_y + scatter.y()));
 
-                    bullet_effects_.emplace(hitdelay,
-                                            std::move(effect),
-                                            std::move(hit_bullet),
-                                            Point<int16_t>(target_x, target_y),
-                                            flight_y,
-                                            std::vector<DamageEffect> {},
-                                            std::vector<PierceHit> {},
-                                            scatter);
+                    bullet_effects_.emplace(
+                        hitdelay,
+                        std::move(effect),
+                        std::move(hit_bullet),
+                        Point<int16_t>(target_x, target_y),
+                        strafe_fan ? aim_y : flight_y,
+                        std::vector<DamageEffect> {},
+                        std::vector<PierceHit> {},
+                        strafe_fan
+                            ? Point<int16_t>(
+                                  scatter.x(),
+                                  static_cast<int16_t>(flight_yoff + scatter.y()))
+                            : scatter);
                     i++;
                 }
             }

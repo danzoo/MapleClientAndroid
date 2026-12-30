@@ -108,6 +108,13 @@ void Npc::draw(double viewx, double viewy, float alpha) const {
     }
 }
 
+void Npc::collect_textures(std::vector<const Texture *> &textures) const {
+    for (const auto &entry : animations_) {
+        entry.second.collect_textures(textures);
+    }
+    quest_icon_.collect_textures(textures);
+}
+
 int8_t Npc::update(const Physics &physics) {
     if (!active_) {
         return phobj_.fhlayer;

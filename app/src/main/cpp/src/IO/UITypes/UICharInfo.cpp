@@ -44,7 +44,7 @@ constexpr int16_t ITEM_ICON_DY = 2;
 constexpr int16_t ITEM_NAME_X = 52;
 constexpr int16_t ITEM_NAME_DY = -2;
 constexpr int16_t ITEM_LV_X = 85;
-constexpr int16_t ITEM_LV_DY = 16;
+constexpr int16_t ITEM_LV_DY = 15;
 constexpr uint16_t ITEM_NAME_W = 94;
 constexpr uint16_t ITEM_LV_W = 72;
 
@@ -405,10 +405,24 @@ UICharInfo::UICharInfo(int32_t cid) :
     dimension_ = backgrnd_dim;
     drag_area_ = Point<int16_t>(dimension_.x(), 20);
 
+    // With no recorded position the card opens flush with the top of the screen, centred
+    // horizontally; a position saved by dragging is used as it is.
+    if (Setting<PosCHARINFO>::get().is_default()) {
+        position_ = Point<int16_t>(
+            (Constants::Constants::get().get_ui_viewwidth() - dimension_.x()) / 2,
+            0);
+    }
+
     target_character_ = &Stage::get().get_character(cid)->get();
 
     load_equips();
     refresh_pets();
+
+    // Open with the pet panel already unfolded when this character has a pet to show.
+    if (pet_available_ && is_self()) {
+        pet_enabled_ = true;
+        update_pet_buttons();
+    }
 
     fn_char_info_request(cid);
 }
@@ -978,7 +992,8 @@ Cursor::State UICharInfo::send_cursor(bool pressed, Point<int16_t> cursorpos) {
             UI::get().show_equip(
                 Tooltip::Parent::CHAR_INFO,
                 static_cast<int16_t>(EquipSlot::Id::PET_EQUIP1 + eq_row),
-                centre);
+                centre,
+                InventoryType::Id::EQUIPPED);
             return Cursor::State::IDLE;
         }
     }
@@ -1265,7 +1280,7 @@ void UICharInfo::update_pet_equips() {
             const ItemData &data = ItemData::get(item_id);
             pet_equip_icons_[row] =
                 std::make_unique<Icon>(std::make_unique<Icon::NullType>(),
-                                       data.get_icon(true),
+                                       data.get_icon(false),
                                        -1);
             pet_equip_names_[row].change_text(data.get_name());
             pet_equip_reqlvs_[row].change_text(
@@ -1597,7 +1612,8 @@ void UICharInfo::draw_pet_panel(float inter) const {
                              PET_EQUIP_REQLV_X - PET_EQUIP_X,
                              centered_text_y(pet_equip_reqlvs_[row],
                                              PET_EQUIP_REQLV_BOX_Y,
-                                             PET_EQUIP_REQLV_BOX_H))));
+                                             PET_EQUIP_REQLV_BOX_H)
+                                 + 1)));
     }
 
     pet_type_.draw(

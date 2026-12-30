@@ -39,6 +39,7 @@ void Inventory::clear_items() {
     bullet_slot_ = 0;
     selected_bullet_slot_ = 0;
     selected_bullet_id_ = 0;
+    change_revision_++;
 }
 
 void Inventory::recalc_stats(Weapon::Type type, uint16_t level) {
@@ -242,16 +243,10 @@ void Inventory::remove(InventoryType::Id type, int16_t slot) {
 
     int32_t unique_id = iter->second.unique_id;
     inventories_[type].erase(iter);
-
-    switch (type) {
-        case InventoryType::Id::EQUIPPED:
-        case InventoryType::Id::EQUIP: equips_.erase(unique_id); break;
-        case InventoryType::Id::CASH:
-            items_.erase(unique_id);
-            pets_.erase(unique_id);
-            break;
-        default: items_.erase(unique_id); break;
-    }
+    items_.erase(unique_id);
+    equips_.erase(unique_id);
+    pets_.erase(unique_id);
+    change_revision_++;
 }
 
 void Inventory::swap(InventoryType::Id firsttype,
@@ -279,6 +274,7 @@ int32_t Inventory::add_slot(InventoryType::Id type,
                             bool cash) {
     running_uid_++;
     inventories_[type][slot] = { running_uid_, item_id, count, cash };
+    change_revision_++;
 
     return running_uid_;
 }
@@ -290,6 +286,7 @@ void Inventory::change_count(InventoryType::Id type,
 
     if (iter != inventories_[type].end()) {
         iter->second.count = count;
+        change_revision_++;
     }
 }
 
@@ -298,6 +295,8 @@ void Inventory::modify(InventoryType::Id type,
                        int8_t mode,
                        int16_t arg,
                        Movement move) {
+    const InventoryType::Id home = type;
+
     if (slot < 0) {
         slot = -slot;
         type = InventoryType::Id::EQUIPPED;
@@ -313,16 +312,10 @@ void Inventory::modify(InventoryType::Id type,
                     swap(type, slot, type, arg);
                     break;
                 case Movement::MOVE_UNEQUIP:
-                    swap(InventoryType::Id::EQUIPPED,
-                         slot,
-                         InventoryType::Id::EQUIP,
-                         arg);
+                    swap(InventoryType::Id::EQUIPPED, slot, home, arg);
                     break;
                 case Movement::MOVE_EQUIP:
-                    swap(InventoryType::Id::EQUIP,
-                         slot,
-                         InventoryType::Id::EQUIPPED,
-                         arg);
+                    swap(type, slot, InventoryType::Id::EQUIPPED, arg);
                     break;
                 default: break;
             }
@@ -470,7 +463,8 @@ std::optional<std::reference_wrapper<const Equip>> Inventory::get_equip(
     InventoryType::Id type,
     int16_t slot) const {
     if (type != InventoryType::Id::EQUIPPED
-        && type != InventoryType::Id::EQUIP) {
+        && type != InventoryType::Id::EQUIP
+        && type != InventoryType::Id::CASH) {
         return {};
     }
 

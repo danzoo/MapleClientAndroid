@@ -18,7 +18,13 @@
 #include <array>
 #include <iostream>
 
+#include "../../Data/ItemData.h"
+
 namespace ms {
+bool InventoryType::is_equip_item(int32_t item_id) {
+    return item_id / 1000000 == 1;
+}
+
 InventoryType::Id InventoryType::by_item_id(int32_t item_id) {
     constexpr std::array<Id, 6> values_by_id = { NONE,  EQUIP, USE,
                                                  SETUP, ETC,   CASH };
@@ -33,6 +39,10 @@ InventoryType::Id InventoryType::by_item_id(int32_t item_id) {
     }
 
     int32_t prefix = item_id / 1000000;
+
+    if (prefix == Id::EQUIP && ItemData::get(item_id).is_cashitem()) {
+        return Id::CASH;
+    }
 
     return (prefix > Id::NONE && prefix <= Id::CASH) ? values_by_id[prefix]
                                                      : Id::NONE;

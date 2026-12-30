@@ -218,14 +218,14 @@ void ShowStatusInfoHandler::handle(InPacket &recv) const {
             show_status(Color::Name::WHITE, "背包已满，无法再拾取物品。");
         } else if (mode2 == -2) {
             show_status(Color::Name::WHITE, "该物品当前无法拾取。");
-        } else if (mode2 == -3) {
+        } else if (mode2 == -3 || mode2 == -4) {
             if (recv.length() < 3 * sizeof(int32_t)) {
                 return;
             }
             const int32_t mapid = recv.read_int();
             const int32_t oid = recv.read_int();
             const int32_t retry_after_ms = recv.read_int();
-            Stage::get().note_pickup_failure(mapid, oid, retry_after_ms);
+            Stage::get().note_pickup_failure(mapid, oid, retry_after_ms, mode2 == -4);
         } else if (mode2 == 0) {
             int32_t itemid = recv.read_int();
             int32_t qty = recv.read_int();

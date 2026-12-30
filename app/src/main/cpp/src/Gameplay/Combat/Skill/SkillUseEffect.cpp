@@ -34,7 +34,9 @@ void SingleUseEffect::apply(Char &target) const {
 }
 
 void SingleUseEffect::collect_textures(
-    std::vector<const Texture *> &textures) const {
+    std::vector<const Texture *> &textures,
+    uint16_t,
+    int32_t) const {
     effect_.collect_textures(textures);
 }
 
@@ -48,7 +50,9 @@ void ComboUseEffect::apply(Char &target) const {
 }
 
 void ComboUseEffect::collect_textures(
-    std::vector<const Texture *> &textures) const {
+    std::vector<const Texture *> &textures,
+    uint16_t,
+    int32_t) const {
     effect_.collect_textures(textures);
 }
 
@@ -60,7 +64,9 @@ void PrepareUseEffect::apply(Char &target) const {
 }
 
 void PrepareUseEffect::collect_textures(
-    std::vector<const Texture *> &textures) const {
+    std::vector<const Texture *> &textures,
+    uint16_t,
+    int32_t) const {
     effect_.collect_textures(textures);
 }
 
@@ -73,7 +79,9 @@ void TwoHandedUseEffect::apply(Char &target) const {
 }
 
 void TwoHandedUseEffect::collect_textures(
-    std::vector<const Texture *> &textures) const {
+    std::vector<const Texture *> &textures,
+    uint16_t,
+    int32_t) const {
     effects_[false].collect_textures(textures);
     effects_[true].collect_textures(textures);
 }
@@ -97,7 +105,9 @@ void MultiUseEffect::apply(Char &target) const {
 }
 
 void MultiUseEffect::collect_textures(
-    std::vector<const Texture *> &textures) const {
+    std::vector<const Texture *> &textures,
+    uint16_t,
+    int32_t) const {
     for (const auto &effect : effects_) {
         effect.collect_textures(textures);
     }
@@ -128,10 +138,23 @@ void ByLevelUseEffect::apply(Char &target) const {
 }
 
 void ByLevelUseEffect::collect_textures(
-    std::vector<const Texture *> &textures) const {
-    for (const auto &effect : effects_) {
-        effect.second.collect_textures(textures);
+    std::vector<const Texture *> &textures,
+    uint16_t level,
+    int32_t) const {
+    // Only the variant apply() would pick for this character level can ever be drawn.
+    if (effects_.empty()) {
+        return;
     }
+
+    auto iter = effects_.begin();
+    for (; iter != effects_.end() && level > iter->first; ++iter) {
+    }
+
+    if (iter != effects_.begin()) {
+        iter--;
+    }
+
+    iter->second.collect_textures(textures);
 }
 
 void IronBodyUseEffect::apply(Char &target) const {

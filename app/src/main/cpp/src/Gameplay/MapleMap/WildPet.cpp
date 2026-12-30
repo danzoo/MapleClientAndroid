@@ -115,6 +115,13 @@ void WildPet::draw(double viewx, double viewy, float alpha) const {
     }
 }
 
+void WildPet::collect_textures(std::vector<const Texture *> &textures) const {
+    move_.collect_textures(textures);
+    stand_.collect_textures(textures);
+    jump_.collect_textures(textures);
+    poof_.collect_textures(textures);
+}
+
 int8_t WildPet::update(const Physics &physics) {
     if (disappearing_) {
         if (disappear_ms_ <= Constants::TIMESTEP) {

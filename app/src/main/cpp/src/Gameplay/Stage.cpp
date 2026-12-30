@@ -15,6 +15,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "Stage.h"
 
+#include <algorithm>
 #include <imgwz/wz.hpp>
 #include <android/log.h>
 #include <unordered_set>
@@ -92,13 +93,23 @@ void Stage::start_preload() {
     preload_begin_ = std::chrono::steady_clock::now();
     preload_textures_.clear();
     preload_texture_index_ = 0;
-    preload_critical_count_ = 0;
+    preload_visible_count_ = 0;
     preload_collected_ = false;
     preload_scene_ready_ = false;
     preload_missing_textures_ = 0;
+    preload_skipped_ = 0;
     preload_settling_ = false;
+    preload_resources_done_ = false;
     preload_upload_count_ = 0;
     combat_.start_preload();
+}
+
+void Stage::wait_character_info(int16_t parts) {
+    character_info_parts_ = std::max<int16_t>(0, parts);
+}
+
+void Stage::advance_character_info(int16_t remaining) {
+    character_info_parts_ = std::max<int16_t>(0, remaining);
 }
 
 bool Stage::preload() {
@@ -107,39 +118,65 @@ bool Stage::preload() {
         return false;
     }
 
+    // Spawn packets arrive during the fade (and can trail in while the black preload runs) and
+    // wait in the map queues until Stage::update, which is not called before the reveal. Flush
+    // them every preload frame so everything the first visible frame draws is warmed or drawn
+    // behind the black mask.
+    npcs_.flush_spawns(physics_);
+    mobs_.flush_spawns();
+    reactors_.flush_spawns(physics_);
+    summons_.flush_spawns(physics_);
+    chars_.flush_spawns();
+    wild_pets_.flush_spawns(physics_);
+
     if (!preload_collected_) {
         if (!combat_.preload()) {
             return false;
         }
-        // Critical textures first: these are always visible or triggered by the player's own
-        // actions, so they must be resident regardless of atlas pressure.
-        player_.get_look().collect_textures(preload_textures_);
-        if (player_.has_mount()) {
-            player_.get_mount().collect_textures(preload_textures_);
-        }
-        combat_.collect_preload_textures(preload_textures_);
-        Char::collect_char_effect_textures(preload_textures_);
 
         std::unordered_set<size_t> seen;
         std::vector<const Texture *> unique;
-        unique.reserve(preload_textures_.size());
-        for (const auto *texture : preload_textures_) {
-            if (texture && texture->is_valid() && seen.insert(texture->bitmap().id()).second) {
-                unique.push_back(texture);
-            }
-        }
-        preload_critical_count_ = unique.size();
 
-        // Bulk map textures second: portals and backgrounds are small, tiles/objs are the mass.
+        const auto append = [&](const std::vector<const Texture *> &batch) {
+            for (const auto *texture : batch) {
+                if (texture && texture->is_valid()
+                    && seen.insert(texture->bitmap().id()).second) {
+                    unique.push_back(texture);
+                }
+            }
+        };
+
+        // Visible first: the reveal shows the player, the map and every object standing on it.
+        // A character carrying many skills can contribute more skill art than the scene atlas
+        // holds, so skill/effect art must not take slots ahead of what the first frame draws.
+        preload_textures_.clear();
+        player_.collect_textures(preload_textures_);
+        append(preload_textures_);
+
         preload_textures_.clear();
         portals_.collect_textures(preload_textures_);
         backgrounds_.collect_textures(preload_textures_);
         tiles_objs_.collect_textures(preload_textures_);
-        for (const auto *texture : preload_textures_) {
-            if (texture && texture->is_valid() && seen.insert(texture->bitmap().id()).second) {
-                unique.push_back(texture);
-            }
-        }
+        append(preload_textures_);
+
+        preload_textures_.clear();
+        npcs_.collect_textures(preload_textures_);
+        mobs_.collect_textures(preload_textures_);
+        chars_.collect_textures(preload_textures_);
+        summons_.collect_textures(preload_textures_);
+        wild_pets_.collect_textures(preload_textures_);
+        reactors_.collect_textures(preload_textures_);
+        append(preload_textures_);
+
+        preload_visible_count_ = unique.size();
+
+        // Skill and effect art is not drawn until the player acts, so it only takes the slots
+        // left under the atlas budget after the visible set.
+        preload_textures_.clear();
+        combat_.collect_preload_textures(preload_textures_);
+        Char::collect_char_effect_textures(preload_textures_);
+        append(preload_textures_);
+
         preload_textures_ = std::move(unique);
         GraphicsGL::get().prepare_preload_atlas();
         preload_collected_ = true;
@@ -154,8 +191,12 @@ bool Stage::preload() {
                               + std::chrono::milliseconds(PRELOAD_BUDGET_MS);
         while (preload_texture_index_ < preload_textures_.size()
                && std::chrono::steady_clock::now() < deadline) {
-            if (preload_texture_index_ >= preload_critical_count_
-                && GraphicsGL::get().scene_atlas_usage() > PRELOAD_ATLAS_LIMIT) {
+            if (GraphicsGL::get().scene_atlas_usage() > PRELOAD_ATLAS_LIMIT) {
+                // Budget the same headroom for every texture, visible or not. The settle frames
+                // below still lazily upload whatever the real scene/UI draws; a full atlas would
+                // make the first such texture overflow, blank the frame white and trigger a full
+                // reclaim on the visible screen.
+                preload_skipped_ = preload_textures_.size() - preload_texture_index_;
                 preload_texture_index_ = preload_textures_.size();
                 break;
             }
@@ -182,6 +223,11 @@ bool Stage::preload() {
         preload_upload_count_ = uploads;
         preload_last_upload_ = now;
     }
+    // A settle frame overflowed the scene atlas; the next frame starts with a reclaim and
+    // re-uploads the visible sprites into a fresh atlas, still behind the black mask.
+    if (GraphicsGL::get().has_pending_reclaim()) {
+        return false;
+    }
     // Continue drawing real scene/UI frames behind the black mask rather than sleeping or
     // letting the map simulation run. Newly discovered sprites/glyphs extend the quiet window.
     if (now - preload_settle_start_ < std::chrono::milliseconds(PRELOAD_SETTLE_MS)
@@ -189,27 +235,34 @@ bool Stage::preload() {
         return false;
     }
 
-    // Queue exhaustion is not GPU completion. Finish pending uploads and hidden draws while
-    // the black frame is still on screen, before the handler releases input or starts fading in.
-    GraphicsGL::get().finish_preload_gpu();
-    const auto ms_between = [](std::chrono::steady_clock::time_point from,
-                               std::chrono::steady_clock::time_point to) {
-        return static_cast<long long>(
-            std::chrono::duration_cast<std::chrono::milliseconds>(to - from).count());
-    };
-    __android_log_print(ANDROID_LOG_INFO, "Preload",
-                        "%zu textures (%zu critical), %zu nonresident, %zu uploads, atlas %.0f%%; "
-                        "load %lld ms, collect %lld ms, upload %lld ms, settle %lld ms",
-                        preload_textures_.size(), preload_critical_count_,
-                        preload_missing_textures_, uploads,
-                        GraphicsGL::get().scene_atlas_usage() * 100.0,
-                        ms_between(preload_load_start_, preload_begin_),
-                        ms_between(preload_begin_, preload_collect_done_),
-                        ms_between(preload_collect_done_, preload_settle_start_),
-                        ms_between(preload_settle_start_, now));
-    GraphicsGL::get().end_preload();
-    preload_textures_.clear();
-    preload_texture_index_ = 0;
+    if (!preload_resources_done_) {
+        // Queue exhaustion is not GPU completion. Finish pending uploads and hidden draws while
+        // the black frame is still on screen, before the handler releases input or starts fading in.
+        GraphicsGL::get().finish_preload_gpu();
+        const auto ms_between = [](std::chrono::steady_clock::time_point from,
+                                   std::chrono::steady_clock::time_point to) {
+            return static_cast<long long>(
+                std::chrono::duration_cast<std::chrono::milliseconds>(to - from).count());
+        };
+        __android_log_print(ANDROID_LOG_INFO, "Preload",
+                            "%zu textures (%zu visible), %zu skipped, %zu nonresident, "
+                            "%zu uploads, atlas %.0f%%; "
+                            "load %lld ms, collect %lld ms, upload %lld ms, settle %lld ms",
+                            preload_textures_.size(), preload_visible_count_,
+                            preload_skipped_, preload_missing_textures_, uploads,
+                            GraphicsGL::get().scene_atlas_usage() * 100.0,
+                            ms_between(preload_load_start_, preload_begin_),
+                            ms_between(preload_begin_, preload_collect_done_),
+                            ms_between(preload_collect_done_, preload_settle_start_),
+                            ms_between(preload_settle_start_, now));
+        GraphicsGL::get().end_preload();
+        preload_textures_.clear();
+        preload_texture_index_ = 0;
+        preload_resources_done_ = true;
+    }
+    if (character_info_parts_ > 0) {
+        return false;
+    }
     state_ = State::ACTIVE;
     return true;
 }
@@ -232,9 +285,13 @@ void Stage::clear() {
     state_ = State::INACTIVE;
     preload_textures_.clear();
     preload_texture_index_ = 0;
+    preload_visible_count_ = 0;
     preload_collected_ = false;
     preload_scene_ready_ = false;
     preload_settling_ = false;
+    preload_resources_done_ = false;
+    preload_skipped_ = 0;
+    character_info_parts_ = 0;
     preload_upload_count_ = 0;
     // The next field re-sends its buffs; let the magnet edge fire again so the coin effect and
     // the pickup start time are both rebuilt on the new map.
@@ -505,6 +562,10 @@ void Stage::pick_up() {
 
 void Stage::update_pet_pickup() {
     const Inventory &inventory = player_.get_inventory();
+    if (inventory.change_revision() != pet_ignore_inventory_revision_) {
+        pet_ignore_inventory_revision_ = inventory.change_revision();
+        drops_.clear_pet_ignored();
+    }
     const bool can_meso = inventory.find_item(InventoryType::Id::EQUIPPED, 1812000) != 0;
     const bool can_item = inventory.find_item(InventoryType::Id::EQUIPPED, 1812001) != 0;
     const bool use_ignore = inventory.find_item(InventoryType::Id::EQUIPPED, 1812007) != 0;
@@ -545,12 +606,10 @@ void Stage::update_pet_pickup() {
         } else {
             auto target = drops_.find_pet_target(pet.get_position(), sweep_range,
                                                  can_meso, can_item, excluded, owner);
-            // Drop bounds span destination.x..+32; walk to the icon center so the pet's
-            // zero-width pickup line overlaps it.
+            // find_pet_target returns the centre of the drop's icon box, so the pet's
+            // zero-width pickup line lands inside it from either approach direction.
             pet.set_pickup_target(target.first
-                                      ? std::optional<Point<int16_t>>(Point<int16_t>(
-                                            target.second.x() + 16,
-                                            target.second.y()))
+                                      ? std::optional<Point<int16_t>>(target.second)
                                       : std::nullopt);
         }
         // Always synchronize this exact foot position before its loot request.
@@ -590,9 +649,10 @@ void Stage::update_auto_pickup() {
     }
 }
 
-void Stage::note_pickup_failure(int32_t mapid, int32_t oid, int32_t retry_after_ms) {
+void Stage::note_pickup_failure(int32_t mapid, int32_t oid, int32_t retry_after_ms,
+                                bool inventory_full) {
     if (state_ == State::ACTIVE && mapid == map_id_) {
-        drops_.note_pickup_failure(oid, retry_after_ms);
+        drops_.note_pickup_failure(oid, retry_after_ms, inventory_full);
     }
 }
 

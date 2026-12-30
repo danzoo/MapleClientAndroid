@@ -83,6 +83,16 @@ PetLook::PetLook() {
     flip_ = false;
 }
 
+void PetLook::collect_textures(std::vector<const Texture *> &textures) const {
+    for (const auto &entry : animations_) {
+        entry.second.collect_textures(textures);
+    }
+    action_.collect_textures(textures);
+    warp_effect_.collect_textures(textures);
+    teleport_effect_.collect_textures(textures);
+    levelup_effect_.collect_textures(textures);
+}
+
 void PetLook::draw(double viewx, double viewy, float alpha, float opacity) const {
     Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
     const float fade = opacity * fade_opacity();
@@ -522,8 +532,13 @@ int16_t PetLook::get_sprite_height() const {
     return animations_[stance_].get_dimensions().y();
 }
 
-void PetLook::start_fading_out() {
-    if (!item_id_ || fading_out_) {
+void PetLook::start_fading_out(bool hunger) {
+    if (!item_id_ || fading_out_ || hungry_) {
+        return;
+    }
+
+    if (hunger && play_action("cry")) {
+        hungry_ = true;
         return;
     }
 
@@ -540,6 +555,22 @@ void PetLook::start_fading_out() {
 void PetLook::update_ghost() {
     if (chat_balloon_) {
         chat_balloon_->update();
+    }
+
+    if (hungry_) {
+        action_.update();
+        if (action_timer_ > Constants::TIMESTEP) {
+            action_timer_ -= Constants::TIMESTEP;
+        } else {
+            hungry_ = false;
+            cancel_action();
+            start_fading_out();
+        }
+        advance_fade();
+        if (warp_effect_active_ && warp_effect_.update()) {
+            warp_effect_active_ = false;
+        }
+        return;
     }
 
     animations_[stance_].update();
@@ -705,19 +736,20 @@ void PetLook::cancel_action() {
     hold_position_ = false;
 }
 
-void PetLook::play_action(const std::string &actname) {
+bool PetLook::play_action(const std::string &actname) {
     if (actname.empty() || !item_id_) {
-        return;
+        return false;
     }
 
     img::node src =
         img::wz::item["Pet"][std::to_string(item_id_) + ".img"][actname];
     if (!src) {
-        return;
+        return false;
     }
 
     action_ = Animation(src);
     action_timer_ = std::max<uint32_t>(action_.get_total_delay(), 500);
     action_active_ = true;
+    return true;
 }
 }  // namespace ms

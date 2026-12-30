@@ -36,7 +36,9 @@ public:
     // belongs. 0 when the skill data has no such offset.
     virtual int32_t get_hit_delay(const AttackUser &) const { return 0; }
 
-    virtual void collect_textures(std::vector<const Texture *> &textures) const {}
+    virtual void collect_textures(std::vector<const Texture *> &textures,
+                                  uint16_t = 0,
+                                  int32_t = 0) const {}
 
 protected:
     class Effect {
@@ -164,7 +166,9 @@ public:
                Mob &target,
                const HitFlash &flash) const override;
 
-    void collect_textures(std::vector<const Texture *> &textures) const override;
+    void collect_textures(std::vector<const Texture *> &textures,
+                          uint16_t level,
+                          int32_t skill_level) const override;
 
 private:
     Effect hit_;
@@ -185,7 +189,9 @@ public:
         return effect_.get_hit_delay();
     }
 
-    void collect_textures(std::vector<const Texture *> &textures) const override;
+    void collect_textures(std::vector<const Texture *> &textures,
+                          uint16_t level,
+                          int32_t skill_level) const override;
 
 private:
     Effect effect_;
@@ -204,7 +210,9 @@ public:
         return effects_[user.second_weapon].get_hit_delay();
     }
 
-    void collect_textures(std::vector<const Texture *> &textures) const override;
+    void collect_textures(std::vector<const Texture *> &textures,
+                          uint16_t level,
+                          int32_t skill_level) const override;
 
 private:
     BoolPair<Effect> effects_;
@@ -235,7 +243,9 @@ public:
         return iter->second.get_hit_delay();
     }
 
-    void collect_textures(std::vector<const Texture *> &textures) const override;
+    void collect_textures(std::vector<const Texture *> &textures,
+                          uint16_t level,
+                          int32_t skill_level) const override;
 
 private:
     std::map<uint16_t, Effect> effects_;
@@ -266,7 +276,9 @@ public:
         return iter->second[user.second_weapon].get_hit_delay();
     }
 
-    void collect_textures(std::vector<const Texture *> &textures) const override;
+    void collect_textures(std::vector<const Texture *> &textures,
+                          uint16_t level,
+                          int32_t skill_level) const override;
 
 private:
     std::map<uint16_t, BoolPair<Effect>> effects_;
@@ -286,7 +298,9 @@ public:
         return iter != effects_.end() ? iter->second.get_hit_delay() : 0;
     }
 
-    void collect_textures(std::vector<const Texture *> &textures) const override;
+    void collect_textures(std::vector<const Texture *> &textures,
+                          uint16_t level,
+                          int32_t skill_level) const override;
 
 private:
     std::map<int32_t, Effect> effects_;

@@ -25,6 +25,11 @@ void MapReactors::draw(Layer::Id layer,
 
 // Spawns all reactors to map with proper footholds
 void MapReactors::update(const Physics &physics) {
+    flush_spawns(physics);
+    reactors_.update(physics);
+}
+
+void MapReactors::flush_spawns(const Physics &physics) {
     for (; !spawns_.empty(); spawns_.pop()) {
         const ReactorSpawn &spawn = spawns_.front();
 
@@ -36,8 +41,10 @@ void MapReactors::update(const Physics &physics) {
             reactors_.add(spawn.instantiate(physics));
         }
     }
+}
 
-    reactors_.update(physics);
+void MapReactors::collect_textures(std::vector<const Texture *> &textures) const {
+    reactors_.collect_textures(textures);
 }
 
 void MapReactors::trigger(int32_t oid, int8_t state) {

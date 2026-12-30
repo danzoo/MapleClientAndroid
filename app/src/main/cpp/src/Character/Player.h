@@ -146,6 +146,8 @@ public:
 
     int32_t get_hit_invincible_ms() const override;
 
+    bool has_soul_arrow() const override;
+
     bool is_dead() const { return state_ == Char::State::DIED; }
 
     // Handle an attack to the player.

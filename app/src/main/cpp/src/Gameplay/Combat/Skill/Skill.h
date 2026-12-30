@@ -76,7 +76,9 @@ public:
 
     void reset_hit_budget() const override;
 
-    void collect_textures(std::vector<const Texture *> &textures) const;
+    void collect_textures(std::vector<const Texture *> &textures,
+                          uint16_t level = 0,
+                          int32_t skill_level = 0) const;
 
     bool is_attack() const override;
 

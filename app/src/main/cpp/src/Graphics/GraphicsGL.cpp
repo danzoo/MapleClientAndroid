@@ -730,6 +730,13 @@ namespace ms {
         }
     }
 
+    bool GraphicsGL::has_pending_reclaim() const {
+        return scene_atlas_.overflow_pending
+               || ui_atlas_.overflow_pending
+               || panel_atlas_.overflow_pending
+               || overlay_atlas_.overflow_pending;
+    }
+
     void GraphicsGL::add_bitmap(const img::bitmap &bmp) {
         if (!preloading_) {
             get_offset(scene_atlas_, bmp);
@@ -749,7 +756,9 @@ namespace ms {
     }
 
     bool GraphicsGL::preload_bitmap(const img::bitmap &bmp) {
+        preload_warming_ = true;
         const auto &offset = get_offset(scene_atlas_, bmp);
+        preload_warming_ = false;
         return bmp.width() <= 0 || bmp.height() <= 0
                || (offset.right > offset.left && offset.bottom > offset.top);
     }
@@ -889,10 +898,10 @@ namespace ms {
                 // clearest victim: one picture sampled a stale slot and looked as though the
                 // animation had started over. Remember the overflow and reclaim at the start
                 // of the next frame instead; this bitmap sits out the rest of this one.
-                if (preloading_) {
-                    // A set larger than one atlas cannot be made resident by retrying it.
-                    // Keep successful warmups; do not queue a reclaim that destroys them on
-                    // the first visible frame, or poison this bitmap's future draw offset.
+                if (preloading_ && preload_warming_) {
+                    // The warm list never exceeds the occupied budget, so a miss here is a single
+                    // bitmap that does not fit the remaining shelf space. Skip it instead of
+                    // triggering a reclaim that would discard every earlier warm upload.
                     ++preload_capacity_misses_;
                     return null_offset_;
                 }

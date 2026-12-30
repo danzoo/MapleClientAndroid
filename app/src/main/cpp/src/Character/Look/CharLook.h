@@ -125,6 +125,11 @@ public:
 
     uint16_t get_attackdelay(size_t no, uint8_t first_frame) const;
 
+    // Remaining WZ-time of the current action or stance cycle, from the pose's current
+    // frame/elapsed clock until it wraps back to frame 0. Used to hold follow-up visuals
+    // until an attack animation (e.g. 箭雨's shot) has finished playing.
+    uint16_t get_pose_remaining_delay() const;
+
     // The current pose's navel offset from the foot anchor (WZ map/navel),
     // used to seat the rider on a mount's own map/navel point.
     Point<int16_t> get_navel() const;

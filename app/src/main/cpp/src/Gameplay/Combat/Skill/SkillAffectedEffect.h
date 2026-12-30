@@ -29,7 +29,9 @@ public:
 
     virtual void apply(Char &target) const = 0;
 
-    virtual void collect_textures(std::vector<const Texture *> &textures) const {}
+    virtual void collect_textures(std::vector<const Texture *> &textures,
+                                  uint16_t = 0,
+                                  int32_t = 0) const {}
 
 protected:
     class Effect {
@@ -68,7 +70,9 @@ public:
 
     void apply(Char &target) const override;
 
-    void collect_textures(std::vector<const Texture *> &textures) const override;
+    void collect_textures(std::vector<const Texture *> &textures,
+                          uint16_t level,
+                          int32_t skill_level) const override;
 
 private:
     Effect effect_;

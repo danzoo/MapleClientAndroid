@@ -1663,6 +1663,18 @@ bool Mob::has_buff() const {
     return buff_active_;
 }
 
+void Mob::collect_textures(std::vector<const Texture *> &textures) const {
+    for (const auto &entry : animations_) {
+        entry.second.collect_textures(textures);
+    }
+    for (const auto &entry : skill_stands_) {
+        entry.second.collect_textures(textures);
+    }
+    for (const auto &entry : attack_stands_) {
+        entry.second.collect_textures(textures);
+    }
+}
+
 void Mob::draw(double viewx, double viewy, float alpha) const {
     Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
     Point<int16_t> headpos = get_head_position(absp);
@@ -3195,12 +3207,23 @@ void Mob::apply_active_attack_impact() {
         ? std::max<int32_t>(1, special.get_attack_count())
         : 1;
     MobAttack attack = build_active_attack();
+    bool landed = false;
     for (int32_t i = 0; i < hits; i++) {
         if (player.is_dead()) {
             break;
         }
         MobAttackResult result = player.damage(attack);
+        if (result.damage > 0) {
+            landed = true;
+        }
         TakeDamagePacket(result, static_cast<int8_t>(result.index)).dispatch();
+    }
+    if (landed && special.has_hit()) {
+        player.show_effect(special.get_hit(),
+                           player.get_look().get_navel(),
+                           0,
+                           flip_,
+                           EFFECT_KEY_HIT);
     }
     special.get_char_dam_sound().play();
 }

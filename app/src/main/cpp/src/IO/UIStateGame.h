@@ -74,7 +74,8 @@ public:
 
     void show_equip(Tooltip::Parent parent,
                     int16_t slot,
-                    Point<int16_t> anchor) override;
+                    Point<int16_t> anchor,
+                    InventoryType::Id type) override;
 
     void show_item(Tooltip::Parent parent,
                    int32_t itemid,

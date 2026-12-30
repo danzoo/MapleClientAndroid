@@ -77,6 +77,8 @@ public:
     // Draw the mob
     void draw(double viewx, double viewy, float alpha) const override;
 
+    void collect_textures(std::vector<const Texture *> &textures) const override;
+
     // Update movement and animations.
     int8_t update(const Physics &physics) override;
 

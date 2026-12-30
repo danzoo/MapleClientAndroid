@@ -24,7 +24,9 @@ void SingleAffectedEffect::apply(Char &target) const {
 }
 
 void SingleAffectedEffect::collect_textures(
-    std::vector<const Texture *> &textures) const {
+    std::vector<const Texture *> &textures,
+    uint16_t,
+    int32_t) const {
     effect_.collect_textures(textures);
 }
 }  // namespace ms

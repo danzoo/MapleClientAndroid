@@ -25,6 +25,8 @@
 #include "../../IO/Window.h"
 #include "../Packets/GameplayPackets.h"
 #include "Helpers/CharacterParser.h"
+#include "Helpers/ItemParser.h"
+#include "../../Character/Inventory/Inventory.h"
 #include "Helpers/LoginParser.h"
 #include "../../Timer.h"
 
@@ -148,6 +150,15 @@ void SetFieldHandler::set_field(InPacket &recv) const {
     CharacterParser::parse_nyinfo(recv);
     CharacterParser::parse_areainfo(recv);
 
+    // New servers follow SET_FIELD with CHAR_INFO_PART chunks carrying the unequipped
+    // inventories; the trailing count keeps the screen hidden until they are all applied.
+    // The character info ends with the legacy trailing short + login timestamp long.
+    int16_t pending_parts = 0;
+    if (recv.available() >= 12) {
+        recv.skip(10);
+        pending_parts = recv.read_short();
+    }
+
     player.recalc_stats(true);
 
     fn_player_update();
@@ -161,5 +172,27 @@ void SetFieldHandler::set_field(InPacket &recv) const {
     // Rebuild the buff row too: the old session's icons must not keep counting behind black.
     UI::get().change_state(UI::State::GAME);
     transition(mapid, portalid);
+    Stage::get().wait_character_info(pending_parts);
+}
+
+void CharInfoPartHandler::handle(InPacket &recv) const {
+    const int16_t remaining = recv.read_short();
+    const uint8_t count = recv.read_ubyte();
+    Player &player = Stage::get().get_player();
+    Inventory &inventory = player.get_inventory();
+
+    for (uint8_t i = 0; i < count; i++) {
+        const InventoryType::Id type = InventoryType::by_value(recv.read_byte());
+        const int16_t pos = recv.read_short();
+        ItemParser::parse_item(recv, type, pos, inventory);
+    }
+
+    Stage::get().advance_character_info(remaining);
+    if (remaining <= 0) {
+        // Deferred tabs include bullets and equipment; recompute derived stats once the
+        // whole character has arrived.
+        player.recalc_stats(true);
+        QuestMarkers::invalidate();
+    }
 }
 }  // namespace ms

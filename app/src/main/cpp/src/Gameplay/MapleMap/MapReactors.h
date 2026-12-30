@@ -31,6 +31,12 @@ public:
     // Update all reactors.
     void update(const Physics &physics);
 
+    // Create the queued spawns now so the preload can see them before the first update.
+    void flush_spawns(const Physics &physics);
+
+    // Add every reactor's textures to the scene preload set.
+    void collect_textures(std::vector<const Texture *> &textures) const;
+
     // Trigger a reactor
     void trigger(int32_t oid, int8_t state);
 

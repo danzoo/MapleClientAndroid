@@ -620,6 +620,13 @@ uint16_t Char::get_attackdelay(size_t no) const {
     return static_cast<uint16_t>(delay / fspeed);
 }
 
+uint16_t Char::get_attack_animation_remaining() const {
+    const float fspeed = get_real_attackspeed();
+    const float rate = fspeed > 0.0f ? fspeed : 1.0f;
+    return static_cast<uint16_t>(std::lround(
+        static_cast<float>(look_.get_pose_remaining_delay()) / rate));
+}
+
 int8_t Char::update(const Physics &physics) {
     // A character that is not walked or climbed by the stance - a mob, an npc - has no ground covered
     // to measure against, so its animation simply runs at real time.
@@ -645,6 +652,18 @@ void Char::show_attack_effect(const Animation &toshow,
                  DrawArgument(facing_right_) + DrawArgument(offset),
                  z,
                  attackspeed);
+}
+
+void Char::show_effect(const Animation &animation,
+                       Point<int16_t> offset,
+                       int8_t z,
+                       bool flip,
+                       uint32_t key) {
+    if (key != 0) {
+        effects_.add_restarting(key, animation, DrawArgument(offset, flip), z);
+    } else {
+        effects_.add(animation, DrawArgument(offset, flip), z);
+    }
 }
 
 void Char::show_looping_attack_effect(uint32_t key,
@@ -1106,7 +1125,7 @@ void Char::remove_pet(uint8_t index, bool hunger) {
     }
 
     if (pets_[index].get_itemid()) {
-        pets_[index].start_fading_out();
+        pets_[index].start_fading_out(hunger);
         pet_ghosts_.push_back(std::move(pets_[index]));
     }
 
@@ -1114,10 +1133,6 @@ void Char::remove_pet(uint8_t index, bool hunger) {
         pets_[i] = std::move(pets_[i + 1]);
     }
     pets_.back() = PetLook();
-
-    if (hunger) {
-        // TODO: Empty
-    }
 }
 
 void Char::reorder_pets(const std::array<int64_t, 3> &uniqueids) {
@@ -1291,6 +1306,17 @@ void Char::init() {
 
     for (auto iter : CharEffect::PATHS) {
         char_effects_.emplace(iter.first, src.resolve(iter.second));
+    }
+}
+
+void Char::collect_textures(std::vector<const Texture *> &textures) const {
+    look_.collect_textures(textures);
+    mount_.collect_textures(textures);
+    for (const auto &pet : pets_) {
+        pet.collect_textures(textures);
+    }
+    for (const auto &pet : pet_ghosts_) {
+        pet.collect_textures(textures);
     }
 }
 

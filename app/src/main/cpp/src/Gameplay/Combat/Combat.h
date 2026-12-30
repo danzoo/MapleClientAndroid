@@ -189,6 +189,22 @@ private:
         void draw(double viewx, double viewy, float alpha) const;
     };
 
+    // One arrow of 箭之爆发 (3211004): starts just below the victim's feet and shoots up
+    // `rise` px above them over `travel_ms`, then vanishes. Drawn above the mobs so it reads
+    // as the arrow drilling out of the ground at the victim's position.
+    struct EruptionEffect {
+        Animation arrow;
+        Point<int16_t> feet;
+        int32_t delay = 0;
+        int32_t elapsed = 0;
+        int32_t travel_ms = 0;
+        int32_t rise = 0;
+        int32_t height = 0;
+
+        bool update(uint16_t timestep);
+        void draw(double viewx, double viewy, float alpha) const;
+    };
+
     // One `tile` impact of a sky-fall ultimate. The animation itself already starts high
     // above the anchor, so it is placed directly on a foothold surface inside the cast
     // rectangle and simply played through once.
@@ -230,13 +246,16 @@ private:
         std::unique_ptr<Bullet> bullet;
         Point<int16_t> target;
         // World y of an aimed shot's desired flight line (shooter's hand height plus the
-        // multi-shot spread). The per-frame re-target re-clamps it into the victim's sprite,
-        // and the flash is then pinned to the point the shot stops at. Unused by fixed-target
+        // multi-shot spread; 箭扫射 keeps the unspread hand line here and carries its lane in
+        // hit_offset.y). The per-frame re-target re-clamps it into the victim's sprite, and
+        // the flash is then pinned to the point the shot stops at. Unused by fixed-target
         // shots (explosion arrows), which keep `target` as launched.
         int16_t aim_y = 0;
-        // Offset of this shot's impact point from the victim's body centre. Multi-star throws
-        // scatter their hit points into a small cluster on the mob and keep each shot on its
-        // own spot while the victim moves. Zero for single shots and fixed-target arrows.
+        // Offset of this shot's impact point from the aimed line (the hand-height line, or the
+        // victim's body centre for 箭扫射's diagonal fan). Multi-star throws scatter their hit
+        // points into a small cluster on the mob and keep each shot on its own spot while the
+        // victim moves; 箭扫射 carries its vertical lane here. Zero for single shots and
+        // fixed-target arrows.
         Point<int16_t> hit_offset;
         // Explosion-arrow victims: one projectile lands, then every listed blow is applied.
         std::vector<DamageEffect> splash;
@@ -422,6 +441,25 @@ private:
                             bool toleft,
                             const AttackResult &result);
 
+    // 箭雨 (3111004): rain the WZ `special` arrow over the skill's lt/rb box after
+    // `base_delay` (the caster's shot action finishing). Each arrow launches `interval` ms
+    // apart from `start`, drops from `y` px above the caster to the hit box's bottom edge
+    // in `fall` ms, and vanishes on landing with no platform or foothold lookup. `toleft`
+    // mirrors the box and the arrow art the same way apply_move mirrors the attack.
+    void queue_arrow_rain(const FallingEffectData &data,
+                          Point<int16_t> origin,
+                          const Rectangle<int16_t> &box,
+                          bool toleft,
+                          uint16_t base_delay);
+
+    // 箭之爆发 (3211004): fire the WZ `special` arrows straight up from one victim's feet,
+    // spread across `half_width` px either side so a volley does not stack on one column.
+    // `count` arrows launch `interval` ms apart from `start`, each climbing `-y` px above
+    // the feet over `fall` ms after emerging from the ground line.
+    void queue_arrow_eruption(const FallingEffectData &data,
+                              Point<int16_t> feet,
+                              int16_t half_width);
+
     // Explosion-style bursts: scatter `count` one-shot special animations at random
     // points across the full skill lt/rb box (both axes, not just standable surfaces).
     // The first blast waits for the `prepare` charge-up to reach its impact frame
@@ -482,6 +520,7 @@ private:
     std::list<DamageNumber> damage_numbers_;
     std::list<Explosion> explosions_;
     std::list<FallingEffect> falling_effects_;
+    std::list<EruptionEffect> eruption_effects_;
     std::list<TileEffect> tile_effects_;
     std::list<ChainEffect> chain_effects_;
     std::list<PlacedBomb> bombs_;

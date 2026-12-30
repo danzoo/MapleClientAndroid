@@ -220,17 +220,20 @@ int8_t Drop::update(const Physics &physics) {
         // where it lies, over the length of the pickup hop across level ground. Either way it is
         // one unit of opacity for the whole flight, so what this update takes is its share of a
         // second. The slower toss must not hold a vanished drop on screen.
-        const double flight = looter_ ? air_seconds_ : Constants::PICKUP_FLIGHT_SECONDS;
+        const bool has_looter = looter_ != nullptr || has_looter_point_;
+        const double flight = has_looter ? air_seconds_ : Constants::PICKUP_FLIGHT_SECONDS;
         const float step = static_cast<float>(Constants::TICK_SECONDS / flight);
 
-        if (looter_) {
+        if (has_looter) {
             fallen_ += Constants::TICK_SECONDS;
 
             const double progress = fallen_ / air_seconds_;
 
             // Aimed at where the hand is now rather than where it was when the item left the ground,
-            // so walking off with a flight already under way still ends at the character.
-            const double handx = looter_->x.get();
+            // so walking off with a flight already under way still ends at the character. A pet
+            // pickup has no live physics object to track, so it flies to the pet's position at claim.
+            const double handx = looter_ ? looter_->x.get()
+                                         : static_cast<double>(looter_point_.x());
 
             phobj_.x = launch_.x() + (handx - launch_.x()) * progress;
 
@@ -258,15 +261,20 @@ int8_t Drop::update(const Physics &physics) {
     return phobj_.fhlayer;
 }
 
-void Drop::expire(int8_t type, const PhysicsObject *lt) {
+void Drop::expire(int8_t type, const PhysicsObject *lt,
+                  std::optional<Point<int16_t>> target) {
     switch (type) {
         case 0: state_ = Drop::State::PICKED_UP; break;
         case 1: deactivate(); break;
         case 2:
-        case 5:  // Pet pickup is also final, even without a local pet physics object.
+        case 5:  // Pet pickup flies to the pet too when its position is known.
             angle_.set(0.0f);
             state_ = Drop::State::PICKED_UP;
             looter_ = lt;
+            has_looter_point_ = !lt && target.has_value();
+            if (has_looter_point_) {
+                looter_point_ = *target;
+            }
 
             // The toss it got coming out of the mob, aimed at the hand instead of at the ground and
             // peaked a little lower, because being collected reads as handed over rather than as
@@ -276,8 +284,9 @@ void Drop::expire(int8_t type, const PhysicsObject *lt) {
             fallen_ = 0.0;
 
             {
-                const double landing =
-                    lt ? lt->y.get() : static_cast<double>(launch_.y());
+                const double landing = lt ? lt->y.get()
+                    : (has_looter_point_ ? static_cast<double>(looter_point_.y())
+                                         : static_cast<double>(launch_.y()));
 
                 rise_ = PICKUP.rise;
                 apex_ = std::min(static_cast<double>(launch_.y()), landing) - PICKUP.rise;

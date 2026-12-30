@@ -31,6 +31,9 @@ public:
     // Draw all MapObjects that are on the specified layer
     void draw(Layer::Id layer, double viewx, double viewy, float alpha) const;
 
+    // Add every texture these objects can draw to the scene preload set
+    void collect_textures(std::vector<const Texture *> &textures) const;
+
     // Update all mapobjects of this type. Also updates layers eg. drawing
     // order.
     void update(const Physics &physics);

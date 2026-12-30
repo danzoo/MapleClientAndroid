@@ -445,6 +445,17 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
         !falling_effect_.rocks.empty() && falling_effect_.count > 0
         && falling_effect_.duration > 0 && falling_effect_.fall <= 0
         && falling_effect_.flames.empty();
+    // 箭雨 (3111004): the same `special` timing params drive a pure arrow shower;
+    // there is no `tile` flame subtree, so it cannot use the meteor `valid()` path.
+    falling_effect_.arrow_rain =
+        SkillId::is_arrow_rain(skill_id_) && !falling_effect_.rocks.empty()
+        && falling_effect_.count > 0 && falling_effect_.fall > 0;
+    // 箭之爆发 (3211004): the same `special` timing params drive an upward eruption:
+    // negative `y` is the height the arrow climbs above the victim's feet.
+    falling_effect_.arrow_eruption =
+        SkillId::is_arrow_eruption(skill_id_) && !falling_effect_.rocks.empty()
+        && falling_effect_.count > 0 && falling_effect_.fall > 0
+        && falling_effect_.height_extra < 0;
 
     if (falling_effect_.is_burst() && src["prepare"].size() > 0) {
         use_effect_ = std::make_unique<PrepareUseEffect>(src);
@@ -616,9 +627,10 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
     }
 
     if (SkillId::is_shotgun(skill_id_) || SkillId::is_stream_spray(skill_id_)
-        || SkillId::is_aerial_strike(skill_id_)) {
-        // The scatter / spray / bombing run resolves on the strike frame; nothing leaves the
-        // muzzle to draw.
+        || SkillId::is_aerial_strike(skill_id_)
+        || SkillId::fires_no_projectile(skill_id_)) {
+        // The scatter / spray / bombing run / area arrow shower resolves on the cast;
+        // nothing leaves the muzzle to draw.
         attack.bullet = 0;
     }
 
@@ -675,7 +687,7 @@ std::vector<Animation> Skill::get_chain_bullets(const Char &) const {
 }
 
 int32_t Skill::get_own_bullet(int32_t skill_level) const {
-    if (!projectile_) {
+    if (!projectile_ || SkillId::fires_no_projectile(skill_id_)) {
         return 0;
     }
     if (skill_id_ == SkillId::THREE_SNAILS) {
@@ -724,15 +736,17 @@ void Skill::reset_hit_budget() const {
     sound_->reset_hit_budget();
 }
 
-void Skill::collect_textures(std::vector<const Texture *> &textures) const {
+void Skill::collect_textures(std::vector<const Texture *> &textures,
+                             uint16_t level,
+                             int32_t skill_level) const {
     if (use_effect_) {
-        use_effect_->collect_textures(textures);
+        use_effect_->collect_textures(textures, level, skill_level);
     }
     if (hit_effect_) {
-        hit_effect_->collect_textures(textures);
+        hit_effect_->collect_textures(textures, level, skill_level);
     }
     if (affected_effects_) {
-        affected_effects_->collect_textures(textures);
+        affected_effects_->collect_textures(textures, level, skill_level);
     }
     bullet_sprite_.collect_textures(textures);
     for (const auto &bullet : chain_bullets_) {
@@ -754,7 +768,8 @@ void Skill::collect_textures(std::vector<const Texture *> &textures) const {
         effect.collect_textures(textures);
     }
     if (falling_effect_.valid() || falling_effect_.has_tile_barrage()
-        || falling_effect_.is_burst()) {
+        || falling_effect_.is_burst() || falling_effect_.is_arrow_rain()
+        || falling_effect_.is_arrow_eruption()) {
         for (const auto &rock : falling_effect_.rocks) {
             rock.collect_textures(textures);
         }

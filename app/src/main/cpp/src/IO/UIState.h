@@ -19,6 +19,7 @@
 #include <list>
 #include <memory>
 
+#include "../Character/Inventory/InventoryType.h"
 #include "../Components/Icon.h"
 #include "../Template/EnumMap.h"
 #include "Components/Tooltip.h"
@@ -88,7 +89,8 @@ public:
     // with no piece of art behind it - a place on the minimap, a line of plain text - still does.
     virtual void show_equip(Tooltip::Parent parent,
                             int16_t slot,
-                            Point<int16_t> anchor) = 0;
+                            Point<int16_t> anchor,
+                            InventoryType::Id type) = 0;
 
     virtual void show_item(Tooltip::Parent parent,
                            int32_t itemid,
@@ -151,7 +153,7 @@ class UIStateNull : public UIState {
     void send_close() override {}
     void drag_icon(Icon *) override {}
     void clear_tooltip(Tooltip::Parent) override {}
-    void show_equip(Tooltip::Parent, int16_t, Point<int16_t>) override {}
+    void show_equip(Tooltip::Parent, int16_t, Point<int16_t>, InventoryType::Id) override {}
     void show_item(Tooltip::Parent, int32_t, Point<int16_t>) override {}
     void show_skill(Tooltip::Parent,
                     int32_t,

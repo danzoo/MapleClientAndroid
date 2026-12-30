@@ -58,6 +58,8 @@ public:
 
     void draw(double viewx, double viewy, float alpha, float opacity = 1.0f) const;
 
+    void collect_textures(std::vector<const Texture *> &textures) const;
+
     void update(const Physics &physics,
                 Point<int16_t> charpos,
                 const PhysicsObject &owner);
@@ -82,7 +84,8 @@ public:
     int16_t get_sprite_height() const;
 
     // Starts the fade-out; the owner keeps drawing this copy until is_gone() turns true.
-    void start_fading_out();
+    // A hungry pet holds its cry animation at full opacity before fading out.
+    void start_fading_out(bool hunger = false);
     bool is_gone() const { return gone_ && !warp_effect_active_; }
     // Advances only the animation and the fade-out clock, without chasing or moving.
     void update_ghost();
@@ -106,7 +109,7 @@ public:
     void play_levelup();
 
 private:
-    void play_action(const std::string &actname);
+    bool play_action(const std::string &actname);
     void cancel_action();
     void advance_fade();
     float fade_opacity() const;
@@ -122,6 +125,7 @@ private:
     uint16_t fade_ms_ = 0;
     bool fading_out_ = false;
     bool gone_ = false;
+    bool hungry_ = false;
     Animation warp_effect_;
     Animation teleport_effect_;
     Point<int16_t> warp_pos_;

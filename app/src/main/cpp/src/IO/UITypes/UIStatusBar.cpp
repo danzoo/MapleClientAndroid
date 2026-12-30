@@ -251,15 +251,15 @@ UIStatusBar::UIStatusBar(const CharStats &st, uint8_t channel_count) :
     // Three buttons remain after the calendar and gear entries were removed; keep the original
     // 35px pitch and pack them left against where the row used to start. The submenu anchors
     // above are offset by the same 35px so each popup stays over its button.
-    const Point<int16_t> menuButtonPos = buttonPos + Point<int16_t>(-70, 0);
+    menu_button_pos_ = buttonPos + Point<int16_t>(-70, 0);
 
     buttons_[Buttons::BT_CHARACTER] =
-        std::make_unique<MapleButton>(menu["button:Character"], menuButtonPos);
+        std::make_unique<MapleButton>(menu["button:Character"], menu_button_pos_);
     buttons_[Buttons::BT_COMMUNITY] =
-        std::make_unique<MapleButton>(menu["button:Community"], menuButtonPos);
+        std::make_unique<MapleButton>(menu["button:Community"], menu_button_pos_);
     buttons_[Buttons::BT_SYSTEM_BUTTONS] =
         std::make_unique<MapleButton>(menu["button:Menu"],
-                                      menuButtonPos + Point<int16_t>(-35, 0));
+                                      menu_button_pos_ + Point<int16_t>(-35, 0));
 
     if (quickslot_active_ && VWIDTH_ > 800) {
         buttons_[Buttons::BT_CHARACTER]->set_active(false);
@@ -328,6 +328,27 @@ UIStatusBar::UIStatusBar(const CharStats &st, uint8_t channel_count) :
     } else {
         buttons_[Buttons::BT_FOLD_QS]->set_active(false);
     }
+
+    // The strip is drawn QUICKSLOT_MAX_ further right while folded. Shift the meters and the three
+    // menu buttons by that same gap minus the buttons' own width, so in the folded state the row
+    // ends flush against the strip's left edge; as the strip opens, status_shift() hands the same
+    // distance back to the panel so the strip pushes it left again.
+    const int16_t art_adj = (VWIDTH_ > 800 && VWIDTH_ < 1366) ? -1 : 0;
+    int16_t cluster_right = 0;
+    for (uint16_t id :
+         { Buttons::BT_CHARACTER, Buttons::BT_COMMUNITY, Buttons::BT_SYSTEM_BUTTONS }) {
+        const Rectangle<int16_t> bounds = buttons_[id]->bounds(Point<int16_t>());
+        cluster_right = std::max(cluster_right, bounds.get_right_bottom().x());
+    }
+
+    status_shift_max_ = static_cast<int16_t>(
+        quickslot_pos_.x() + art_adj + QUICKSLOT_MAX_ - 2 - cluster_right);
+
+    if (status_shift_max_ < 0) {
+        status_shift_max_ = 0;
+    }
+
+    apply_status_button_positions();
 
 #pragma region Menu
     menu_background_[0] = submenu["backgrnd"]["0"];
@@ -460,26 +481,28 @@ UIStatusBar::UIStatusBar(const CharStats &st, uint8_t channel_count) :
 void UIStatusBar::draw(float alpha) const {
     UIElement::draw_sprites(alpha);
 
+    const Point<int16_t> shift = status_shift();
+
     buttons_.at(Buttons::BT_CHARACTER)->draw(position_);
     buttons_.at(Buttons::BT_COMMUNITY)->draw(position_);
     buttons_.at(Buttons::BT_SYSTEM_BUTTONS)->draw(position_);
 
-    hpmp_sprites_[0].draw(position_, alpha);
+    hpmp_sprites_[0].draw(position_ + shift, alpha);
 
     exp_bar_.draw(position_ + exp_pos_);
-    hp_bar_.draw(position_ + hpmp_pos_);
-    mp_bar_.draw(position_ + hpmp_pos_);
+    hp_bar_.draw(position_ + hpmp_pos_ + shift);
+    mp_bar_.draw(position_ + hpmp_pos_ + shift);
 
-    hpmp_sprites_[1].draw(position_, alpha);
-    hpmp_sprites_[2].draw(position_, alpha);
+    hpmp_sprites_[1].draw(position_ + shift, alpha);
+    hpmp_sprites_[2].draw(position_ + shift, alpha);
 
     const Player &player = Stage::get().get_player();
 
     if (player.get_energy_bar_alpha() > 0.0f) {
-        player.draw_energy_bar(position_ + energy_bar_pos_, alpha);
+        player.draw_energy_bar(position_ + energy_bar_pos_ + shift, alpha);
     }
     if (energy_gain_shown_ > 0) {
-        energy_gain_label_.draw(position_ + energy_gain_pos_,
+        energy_gain_label_.draw(position_ + energy_gain_pos_ + shift,
                                 player.get_energy_gain_alpha());
     }
 
@@ -497,14 +520,14 @@ void UIStatusBar::draw(float alpha) const {
                    position_ + statset_pos_);
 
     hpmp_set_.draw("[" + std::to_string(hp) + "/" + std::to_string(maxhp) + "]",
-                   position_ + hpset_pos_);
+                   position_ + hpset_pos_ + shift);
 
     hpmp_set_.draw("[" + std::to_string(mp) + "/" + std::to_string(maxmp) + "]",
-                   position_ + mpset_pos_);
+                   position_ + mpset_pos_ + shift);
 
-    level_set_.draw(std::to_string(level), position_ + levelset_pos_);
+    level_set_.draw(std::to_string(level), position_ + levelset_pos_ + shift);
 
-    name_label_.draw(position_ + namelabel_pos_);
+    name_label_.draw(position_ + namelabel_pos_ + shift);
 
     // The header's free slot runs from the name to the plate's right inner edge. A job name that
     // would run into the name is dropped rather than drawn over it.
@@ -513,6 +536,7 @@ void UIStatusBar::draw(float alpha) const {
         job_right - (namelabel_pos_.x() + name_label_.width() + 4);
     if (job_label_.width() > 0 && job_label_.width() <= job_room) {
         job_label_.draw(position_
+                        + shift
                         + Point<int16_t>(job_right, namelabel_pos_.y() + 2));
     }
 
@@ -531,7 +555,7 @@ void UIStatusBar::draw(float alpha) const {
 
     if (notice_balloon_.is_active()) {
         const Point<int16_t> anchor =
-            position_ + hpmp_pos_ + Point<int16_t>(196, -14);
+            position_ + hpmp_pos_ + shift + Point<int16_t>(196, -14);
         notice_balloon_.draw(anchor);
     }
 
@@ -584,13 +608,13 @@ void UIStatusBar::draw(float alpha) const {
 
     uint16_t mid_y = end_y - mid_pos.y();
 
-    menu_background_[0].draw(position_ + pos + pos_adj);
-    menu_background_[1].draw(DrawArgument(position_ + pos + pos_adj)
+    menu_background_[0].draw(position_ + pos + pos_adj + shift);
+    menu_background_[1].draw(DrawArgument(position_ + pos + pos_adj + shift)
                              + DrawArgument(mid_pos, Point<int16_t>(0, mid_y)));
-    menu_background_[2].draw(position_ + pos + pos_adj
+    menu_background_[2].draw(position_ + pos + pos_adj + shift
                              + Point<int16_t>(0, end_y));
 
-    menu_title_[menutitle_index].draw(position_ + pos + pos_adj);
+    menu_title_[menutitle_index].draw(position_ + pos + pos_adj + shift);
 
     for (size_t i = Buttons::BT_MENU_QUEST; i <= Buttons::BT_EVENT_DAILY; i++) {
         buttons_.at(i)->draw(position_);
@@ -649,6 +673,10 @@ void UIStatusBar::update() {
         }
     }
 
+    apply_status_button_positions();
+
+    const Point<int16_t> shift = status_shift();
+
     for (size_t i = Buttons::BT_MENU_QUEST; i <= Buttons::BT_MENU_CLAIM; i++) {
         Point<int16_t> menu_adj = Point<int16_t>(0, 0);
 
@@ -656,7 +684,7 @@ void UIStatusBar::update() {
             menu_adj = Point<int16_t>(3, 1);
         }
 
-        buttons_[i]->set_position(menu_pos_ + menu_adj + pos_adj);
+        buttons_[i]->set_position(menu_pos_ + menu_adj + pos_adj + shift);
     }
 
     for (size_t i = Buttons::BT_SETTING_CHANNEL; i <= Buttons::BT_SETTING_QUIT;
@@ -664,23 +692,23 @@ void UIStatusBar::update() {
         const Point<int16_t> button_adj =
             i == Buttons::BT_SETTING_QUIT ? kSettingQuitOffset
                                           : Point<int16_t>(0, 0);
-        buttons_[i]->set_position(setting_pos_ + pos_adj + button_adj);
+        buttons_[i]->set_position(setting_pos_ + pos_adj + button_adj + shift);
     }
 
     for (size_t i = Buttons::BT_COMMUNITY_FRIENDS;
          i <= Buttons::BT_COMMUNITY_MAPLECHAT;
          i++) {
-        buttons_[i]->set_position(community_pos_ + pos_adj);
+        buttons_[i]->set_position(community_pos_ + pos_adj + shift);
     }
 
     for (size_t i = Buttons::BT_CHARACTER_INFO; i <= Buttons::BT_CHARACTER_ITEM;
          i++) {
-        buttons_[i]->set_position(character_pos_ + pos_adj);
+        buttons_[i]->set_position(character_pos_ + pos_adj + shift);
     }
 
     for (size_t i = Buttons::BT_EVENT_SCHEDULE; i <= Buttons::BT_EVENT_DAILY;
          i++) {
-        buttons_[i]->set_position(event_pos_ + pos_adj);
+        buttons_[i]->set_position(event_pos_ + pos_adj + shift);
     }
 }
 
@@ -916,7 +944,7 @@ bool UIStatusBar::is_in_range(Point<int16_t> cursorpos) const {
         // the box ~112px too low, leaving the top entries (stat/skill/info) outside it and dead
         // to the touch.
         Point<int16_t> pos_adj = get_quickslot_pos();
-        pos = position_ + pos + pos_adj;
+        pos = position_ + pos + pos_adj + status_shift();
 
         uint16_t end_y = std::floor(28.2 * button_count);
 
@@ -1100,6 +1128,19 @@ Point<int16_t> UIStatusBar::get_quickslot_pos() const {
     }
 
     return Point<int16_t>(0, 0);
+}
+
+Point<int16_t> UIStatusBar::status_shift() const {
+    return Point<int16_t>(std::min(quickslot_adj_.x(), status_shift_max_), 0);
+}
+
+void UIStatusBar::apply_status_button_positions() {
+    const Point<int16_t> shift = status_shift();
+
+    buttons_[Buttons::BT_CHARACTER]->set_position(menu_button_pos_ + shift);
+    buttons_[Buttons::BT_COMMUNITY]->set_position(menu_button_pos_ + shift);
+    buttons_[Buttons::BT_SYSTEM_BUTTONS]
+        ->set_position(menu_button_pos_ + Point<int16_t>(-35, 0) + shift);
 }
 
 Point<int16_t> UIStatusBar::quickslot_art_pos() const {

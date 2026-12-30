@@ -54,6 +54,13 @@ void Reactor::draw(double viewx, double viewy, float alpha) const {
     }
 }
 
+void Reactor::collect_textures(std::vector<const Texture *> &textures) const {
+    for (const auto &entry : animations_) {
+        entry.second.collect_textures(textures);
+    }
+    normal_.collect_textures(textures);
+}
+
 int8_t Reactor::update(const Physics &physics) {
     physics.move_object(phobj_);
 

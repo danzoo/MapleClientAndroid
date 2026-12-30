@@ -51,6 +51,11 @@ public:
     void start_preload();
     bool preload();
 
+    // Character inventory arrives split across follow-up CHAR_INFO_PART packets; the
+    // preload step keeps the screen hidden until the last one has been applied.
+    void wait_character_info(int16_t parts);
+    void advance_character_info(int16_t remaining);
+
     // Remove all map objects and graphics.
     void clear();
 
@@ -144,7 +149,8 @@ public:
     void pick_up();
 
     // An opted-in rejection includes both the map and drop, never the last requested OID.
-    void note_pickup_failure(int32_t mapid, int32_t oid, int32_t retry_after_ms);
+    void note_pickup_failure(int32_t mapid, int32_t oid, int32_t retry_after_ms,
+                             bool inventory_full = false);
 
 private:
     void load_map(int32_t mapid);
@@ -198,13 +204,17 @@ private:
     uint16_t level_before_;
     int64_t exp_before_;
     bool magnet_active_ = false;
+    int32_t pet_ignore_inventory_revision_ = -1;
     std::vector<const Texture *> preload_textures_;
     size_t preload_texture_index_ = 0;
-    size_t preload_critical_count_ = 0;
+    size_t preload_visible_count_ = 0;
     bool preload_collected_ = false;
     bool preload_scene_ready_ = false;
     size_t preload_missing_textures_ = 0;
+    size_t preload_skipped_ = 0;
     bool preload_settling_ = false;
+    bool preload_resources_done_ = false;
+    int16_t character_info_parts_ = 0;
     size_t preload_upload_count_ = 0;
     std::chrono::steady_clock::time_point preload_settle_start_;
     std::chrono::steady_clock::time_point preload_last_upload_;

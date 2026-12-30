@@ -36,7 +36,9 @@ void BarrageHitEffect::apply(const AttackUser &user,
 }
 
 void BarrageHitEffect::collect_textures(
-    std::vector<const Texture *> &textures) const {
+    std::vector<const Texture *> &textures,
+    uint16_t,
+    int32_t) const {
     hit_.collect_textures(textures);
     hit0_.collect_textures(textures);
     hit1_.collect_textures(textures);
@@ -52,7 +54,9 @@ void SingleHitEffect::apply(const AttackUser &user,
 }
 
 void SingleHitEffect::collect_textures(
-    std::vector<const Texture *> &textures) const {
+    std::vector<const Texture *> &textures,
+    uint16_t,
+    int32_t) const {
     effect_.collect_textures(textures);
 }
 
@@ -66,7 +70,9 @@ void TwoHandedHitEffect::apply(const AttackUser &user,
 }
 
 void TwoHandedHitEffect::collect_textures(
-    std::vector<const Texture *> &textures) const {
+    std::vector<const Texture *> &textures,
+    uint16_t,
+    int32_t) const {
     effects_[false].collect_textures(textures);
     effects_[true].collect_textures(textures);
 }
@@ -97,10 +103,23 @@ void ByLevelHitEffect::apply(const AttackUser &user,
 }
 
 void ByLevelHitEffect::collect_textures(
-    std::vector<const Texture *> &textures) const {
-    for (const auto &effect : effects_) {
-        effect.second.collect_textures(textures);
+    std::vector<const Texture *> &textures,
+    uint16_t level,
+    int32_t) const {
+    // Only the variant apply() would pick for this character level can ever be drawn.
+    if (effects_.empty()) {
+        return;
     }
+
+    auto iter = effects_.begin();
+    for (; iter != effects_.end() && level > iter->first; ++iter) {
+    }
+
+    if (iter != effects_.begin()) {
+        iter--;
+    }
+
+    iter->second.collect_textures(textures);
 }
 
 ByLevelTwoHandedHitEffect::ByLevelTwoHandedHitEffect(const img::node &src) {
@@ -133,11 +152,25 @@ void ByLevelTwoHandedHitEffect::apply(const AttackUser &user,
 }
 
 void ByLevelTwoHandedHitEffect::collect_textures(
-    std::vector<const Texture *> &textures) const {
-    for (const auto &effect : effects_) {
-        effect.second[false].collect_textures(textures);
-        effect.second[true].collect_textures(textures);
+    std::vector<const Texture *> &textures,
+    uint16_t level,
+    int32_t) const {
+    // Only the variant apply() would pick for this character level can ever be drawn; both
+    // weapon layouts are kept because the equipped weapon is not part of the warm pass.
+    if (effects_.empty()) {
+        return;
     }
+
+    auto iter = effects_.begin();
+    for (; iter != effects_.end() && level > iter->first; ++iter) {
+    }
+
+    if (iter != effects_.begin()) {
+        iter--;
+    }
+
+    iter->second[false].collect_textures(textures);
+    iter->second[true].collect_textures(textures);
 }
 
 BySkillLevelHitEffect::BySkillLevelHitEffect(const img::node &src) {
@@ -158,9 +191,12 @@ void BySkillLevelHitEffect::apply(const AttackUser &user,
 }
 
 void BySkillLevelHitEffect::collect_textures(
-    std::vector<const Texture *> &textures) const {
-    for (const auto &effect : effects_) {
-        effect.second.collect_textures(textures);
+    std::vector<const Texture *> &textures,
+    uint16_t,
+    int32_t skill_level) const {
+    auto iter = effects_.find(skill_level);
+    if (iter != effects_.end()) {
+        iter->second.collect_textures(textures);
     }
 }
 }  // namespace ms

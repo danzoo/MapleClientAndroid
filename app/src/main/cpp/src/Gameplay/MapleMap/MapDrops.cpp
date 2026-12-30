@@ -164,7 +164,8 @@ void MapDrops::spawn(DropSpawn &&spawn) {
     spawns_.emplace(std::move(spawn));
 }
 
-void MapDrops::remove(int32_t oid, int8_t mode, const PhysicsObject *looter) {
+void MapDrops::remove(int32_t oid, int8_t mode, const PhysicsObject *looter,
+                      std::optional<Point<int16_t>> target) {
     // Another player can collect it while its local death animation still delays the spawn.
     // A final removal must cancel that queue entry too, or it later reappears as phantom loot.
     for (size_t pending = spawns_.size(); pending > 0; --pending) {
@@ -175,7 +176,7 @@ void MapDrops::remove(int32_t oid, int8_t mode, const PhysicsObject *looter) {
         }
     }
     if (auto drop = drops_.get<Drop>(oid)) {
-        drop->get().expire(mode, looter);
+        drop->get().expire(mode, looter, target);
     }
 }
 
@@ -197,7 +198,7 @@ void MapDrops::note_magnet_start() {
     magnet_since_ = PickupClock::now();
 }
 
-void MapDrops::note_pickup_failure(int32_t oid, int32_t retry_after_ms) {
+void MapDrops::note_pickup_failure(int32_t oid, int32_t retry_after_ms, bool inventory_full) {
     auto drop = drops_.get<Drop>(oid);
 
     if (!drop || !drop->get().consume_pickup_reply()) {
@@ -206,6 +207,18 @@ void MapDrops::note_pickup_failure(int32_t oid, int32_t retry_after_ms) {
 
     pickup_reject_at_[drop->get().itemid()] =
         PickupClock::now() + std::chrono::milliseconds(std::clamp(retry_after_ms, 100, 5000));
+
+    if (inventory_full) {
+        drop->get().set_pet_ignored(true);
+    }
+}
+
+void MapDrops::clear_pet_ignored() {
+    for (auto oid : drops_.draw_order()) {
+        if (auto drop = drops_.get<Drop>(oid)) {
+            drop->get().set_pet_ignored(false);
+        }
+    }
 }
 
 MapDrops::Loot MapDrops::find_loot_at(Point<int16_t> playerpos, int32_t height) {
@@ -283,6 +296,7 @@ MapDrops::Loot MapDrops::find_pet_target(Point<int16_t> petpos, int32_t range, b
 
         if ((meso ? !can_meso : !can_item)
             || std::find(excluded.begin(), excluded.end(), excluded_id) != excluded.end()
+            || candidate.pet_ignored()
             || !candidate.landed() || !candidate.can_request_pickup(now)
             || !type_pickup_ready(itemid, now)
             || !pet_eligible(candidate, owner, now)) {
@@ -290,15 +304,20 @@ MapDrops::Loot MapDrops::find_pet_target(Point<int16_t> petpos, int32_t range, b
         }
 
         const Point<int16_t> pos = candidate.get_pickup_position();
-        const int32_t deltax = static_cast<int32_t>(pos.x()) - petpos.x();
-        const int32_t deltay = static_cast<int32_t>(pos.y()) - petpos.y();
+        const Rectangle<int32_t> box = candidate.bounds();
+        const int32_t centerx = box.right() > box.left()
+            ? (box.left() + box.right()) / 2
+            : static_cast<int32_t>(pos.x());
+        const Point<int16_t> target(static_cast<int16_t>(centerx), pos.y());
+        const int32_t deltax = static_cast<int32_t>(target.x()) - petpos.x();
+        const int32_t deltay = static_cast<int32_t>(target.y()) - petpos.y();
 
         if (std::abs(deltax) > range
             || std::abs(deltay) > Constants::PET_SWEEP_VERTICAL_RANGE) {
             continue;
         }
 
-        return { oid, pos };
+        return { oid, target };
     }
 
     return { 0, {} };
@@ -345,7 +364,7 @@ MapDrops::Loot MapDrops::find_loot(Point<int16_t> looterpos, int32_t height, boo
         // A filtered pet candidate must not consume the frame gate or start its pickup retry.
         if ((meso ? !can_meso : !can_item)
             || std::find(excluded.begin(), excluded.end(), excluded_id) != excluded.end()
-            || (pet && !pet_eligible(drop->get(), *pet, now))) {
+            || (pet && (drop->get().pet_ignored() || !pet_eligible(drop->get(), *pet, now)))) {
             continue;
         }
 

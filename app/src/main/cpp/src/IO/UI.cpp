@@ -645,9 +645,10 @@ namespace ms {
 
     void UI::show_equip(Tooltip::Parent parent,
                         int16_t slot,
-                        Point<int16_t> anchor) {
+                        Point<int16_t> anchor,
+                        InventoryType::Id type) {
         Sound(Sound::Name::TOOLTIP).play();
-        state_->show_equip(parent, slot, anchor);
+        state_->show_equip(parent, slot, anchor, type);
     }
 
     void UI::show_item(Tooltip::Parent parent,

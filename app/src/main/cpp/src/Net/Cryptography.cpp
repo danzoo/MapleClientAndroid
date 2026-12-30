@@ -73,7 +73,10 @@ size_t Cryptography::check_length(const int8_t *bytes) const {
         headermask |= static_cast<uint8_t>(bytes[i]) << (8 * i);
     }
 
-    return static_cast<int16_t>((headermask >> 16) ^ (headermask & 0xFFFF));
+    // The header carries the body length in 16 bits (the server encodes it the same way
+    // from the low 16 bits). Casting to int16_t sign-extends lengths above 32767 into a
+    // huge size_t, which rejected a character's oversized SET_FIELD packet as framing lost.
+    return static_cast<uint16_t>((headermask >> 16) ^ (headermask & 0xFFFF));
 #else
     size_t length = 0;
 

@@ -1458,12 +1458,19 @@ void RemoveLootHandler::handle(InPacket &recv) const {
     int32_t oid = recv.read_int();
 
     std::optional<std::reference_wrapper<PhysicsObject>> looter = {};
+    std::optional<Point<int16_t>> pet_target = {};
 
     if (mode > 1) {
         int32_t cid = recv.read_int();
 
         if (recv.length() > 0) {
-            recv.read_byte();  // pet
+            const uint8_t slot = recv.read_ubyte();
+            if (auto character = Stage::get().get_character(cid)) {
+                const auto &pets = character->get().get_pets();
+                if (slot < pets.size() && pets[slot].get_itemid()) {
+                    pet_target = pets[slot].get_position();
+                }
+            }
         } else if (auto character = Stage::get().get_character(cid)) {
             looter = character->get().get_phobj();
         }
@@ -1471,7 +1478,8 @@ void RemoveLootHandler::handle(InPacket &recv) const {
         Sound(Sound::Name::PICKUP).play();
     }
 
-    Stage::get().get_drops().remove(oid, mode, looter ? &looter->get() : nullptr);
+    Stage::get().get_drops().remove(oid, mode, looter ? &looter->get() : nullptr,
+                                    pet_target);
 }
 
 void SpawnMistHandler::handle(InPacket &recv) const {

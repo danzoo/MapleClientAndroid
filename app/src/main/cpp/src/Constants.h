@@ -251,6 +251,10 @@ constexpr int16_t ARROW_SPREAD_Y = 2;
 // 并在一起同时射出，飞行中一上一下向两端微微散开，到达目标处上下共隔 20px（±10px）。
 constexpr int16_t ARROW_BLOW_SPREAD_Y = 20;
 
+// 箭扫射 (31007) 四支箭：从弓口贴近（±1/±3px）依次射出，向目标处上下扇形散开，
+// 相邻两箭上下相隔 18px（四箭共 ±9/±27px），飞行中连成参考录像里那条斜向箭链。
+constexpr int16_t STRAFE_SPREAD_Y = 18;
+
 // A claw throw of several stars fans its impact points into a small cluster on the victim
 // instead of stacking every star on the body centre: neighbouring stars step this far
 // sideways and alternate this far above/below the aim line, so each star's own hit sprite
@@ -486,7 +490,7 @@ constexpr int32_t PET_SWEEP_RANGE = 160;
 constexpr int32_t PET_SWEEP_RANGE_LONG = 320;
 constexpr int32_t PET_SWEEP_LEASH = 340;
 constexpr int32_t PET_SWEEP_VERTICAL_RANGE = 40;
-constexpr int16_t PET_SWEEP_STOP_X = 16;
+constexpr int16_t PET_SWEEP_STOP_X = 4;
 // Magic Scales only collects drops that have been unowned for over 30 seconds.
 constexpr int64_t PET_PICKUP_OTHERS_DELAY_MS = 30000;
 constexpr double DAMAGE_NUMBER_RISE = 31.25;

@@ -337,7 +337,8 @@ static const std::unordered_map<uint16_t, std::string_view> op_name_map {
     { 354, "VICIOUS_HAMMER" },
     { 358, "VEGA_SCROLL" },
     { 416, "WILD_PET" },
-    { 417, "NOTICE_BALLOON" }
+    { 417, "NOTICE_BALLOON" },
+    { 418, "CHAR_INFO_PART" }
 };
 
 // Opcodes for InPackets
@@ -475,7 +476,10 @@ enum Opcode : uint16_t {
     WILD_PET = 416,
 
     /// Server notice bubble with alert sound
-    NOTICE_BALLOON = 417
+    NOTICE_BALLOON = 417,
+
+    /// One chunk of the character inventory deferred out of SET_FIELD
+    CHAR_INFO_PART = 418
 };
 
 uint16_t packet_opcode(const int8_t *bytes, size_t length) {
@@ -522,6 +526,7 @@ PacketSwitch::PacketSwitch() {
 
     // SetField handlers
     emplace<SET_FIELD, SetFieldHandler>();
+    emplace<CHAR_INFO_PART, CharInfoPartHandler>();
 
     // // MapObject handlers
     emplace<SPAWN_CHAR, SpawnCharHandler>();

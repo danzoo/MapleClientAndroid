@@ -36,6 +36,12 @@ public:
 
     void clear();
 
+    // Create the queued spawns now so the preload can see them before the first update.
+    void flush_spawns(const Physics &physics);
+
+    // Add every wild pet's textures to the scene preload set.
+    void collect_textures(std::vector<const Texture *> &textures) const;
+
 private:
     struct Spawn {
         int32_t oid;

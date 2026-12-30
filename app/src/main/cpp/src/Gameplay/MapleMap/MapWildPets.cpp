@@ -30,6 +30,23 @@ void MapWildPets::draw(Layer::Id layer,
 
 void MapWildPets::update(const Physics &physics,
                          const Rectangle<int16_t> &player_body) {
+    flush_spawns(physics);
+
+    pets_.update(physics);
+
+    for (auto &entry : pets_) {
+        auto *pet = static_cast<WildPet *>(entry.second.get());
+        if (!pet || pet->is_disappearing()) {
+            continue;
+        }
+        if (pet->get_touch_bounds().overlaps(player_body)) {
+            pet->begin_disappear();
+            WildPetTouchPacket(pet->get_oid(), pet->get_position()).dispatch();
+        }
+    }
+}
+
+void MapWildPets::flush_spawns(const Physics &physics) {
     for (; !spawns_.empty(); spawns_.pop()) {
         const Spawn &spawn = spawns_.front();
 
@@ -48,19 +65,10 @@ void MapWildPets::update(const Physics &physics,
                                             spawn.position,
                                             spawn.fhid));
     }
+}
 
-    pets_.update(physics);
-
-    for (auto &entry : pets_) {
-        auto *pet = static_cast<WildPet *>(entry.second.get());
-        if (!pet || pet->is_disappearing()) {
-            continue;
-        }
-        if (pet->get_touch_bounds().overlaps(player_body)) {
-            pet->begin_disappear();
-            WildPetTouchPacket(pet->get_oid(), pet->get_position()).dispatch();
-        }
-    }
+void MapWildPets::collect_textures(std::vector<const Texture *> &textures) const {
+    pets_.collect_textures(textures);
 }
 
 void MapWildPets::spawn(int32_t oid,

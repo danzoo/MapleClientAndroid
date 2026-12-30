@@ -16,6 +16,8 @@
 #include "Slider.h"
 
 #include <imgwz/wz.hpp>
+#include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace ms {
@@ -86,7 +88,8 @@ void Slider::setrows(int16_t nr, int16_t ur, int16_t rm) {
     row_max_ = rm - ur;
 
     if (row_max_ > 0) {
-        row_height_ = (vertical_.length() - button_height_ * 2) / row_max_;
+        row_height_ = static_cast<double>(vertical_.length() - button_height_ * 2)
+                      / row_max_;
     } else {
         row_height_ = 0;
     }
@@ -106,7 +109,8 @@ void Slider::setvertical(Range<int16_t> ver) {
     next_.set_position(end_);
 
     if (row_max_ > 0) {
-        row_height_ = (vertical_.length() - button_height_ * 2) / row_max_;
+        row_height_ = static_cast<double>(vertical_.length() - button_height_ * 2)
+                      / row_max_;
     } else {
         row_height_ = 0;
     }
@@ -149,8 +153,11 @@ void Slider::draw(Point<int16_t> position) const {
 
 Point<int16_t> Slider::getthumbpos() const {
     int16_t y = row_ < row_max_
-                    ? vertical_.first() + row_ * row_height_ + button_height_
+                    ? static_cast<int16_t>(std::lround(
+                          vertical_.first() + row_ * row_height_ + button_height_))
                     : vertical_.second() - button_height_ * 2 - 2;
+
+    y = std::min<int16_t>(y, vertical_.second() - button_height_ * 2 - 2);
 
     return Point<int16_t>(x_, y);
 }
@@ -177,7 +184,8 @@ Cursor::State Slider::send_cursor(Point<int16_t> cursor, bool pressed) {
 
     if (scrolling_) {
         if (pressed) {
-            int16_t thumby = row_ * row_height_ + button_height_ * 2;
+            int16_t thumby = static_cast<int16_t>(
+                std::lround(row_ * row_height_ + button_height_ * 2));
             int16_t delta = relative.y() - thumby;
 
             if (delta > row_height_ / 2 && row_ < row_max_) {
@@ -254,7 +262,7 @@ Cursor::State Slider::send_cursor(Point<int16_t> cursor, bool pressed) {
 
     next_.set_state(Button::State::NORMAL);
 
-    if (cursor.y() < vertical_.second()) {
+    if (row_height_ > 0 && cursor.y() < vertical_.second()) {
         if (pressed) {
             auto yoffset =
                 static_cast<double>(relative.y() - button_height_ * 2);

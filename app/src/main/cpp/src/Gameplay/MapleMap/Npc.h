@@ -40,6 +40,8 @@ public:
     // Draws the current animation and name/function tags
     void draw(double viewx, double viewy, float alpha) const override;
 
+    void collect_textures(std::vector<const Texture *> &textures) const override;
+
     // Updates the current animation and physics.
     int8_t update(const Physics &physics) override;
 

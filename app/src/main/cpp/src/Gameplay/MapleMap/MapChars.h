@@ -36,6 +36,12 @@ public:
     // Update all characters.
     void update(const Physics &physics);
 
+    // Create the queued spawns now so the preload can see them before the first update.
+    void flush_spawns();
+
+    // Add every character's and pet's textures to the scene preload set.
+    void collect_textures(std::vector<const Texture *> &textures) const;
+
     // Spawn a new character, if it has not been spawned yet.
     void spawn(CharSpawn &&spawn);
 

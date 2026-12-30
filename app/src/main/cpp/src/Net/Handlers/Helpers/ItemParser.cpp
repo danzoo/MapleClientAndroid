@@ -179,11 +179,12 @@ void parse_item(InPacket &recv,
                 InventoryType::Id invtype,
                 int16_t slot,
                 Inventory &inventory) {
-    // Read type and item id
-    recv.read_byte();  // 'type' byte
+    // Read type (1 equip, 2 other, 3 pet) and item id. Cash equipment lives in the CASH tab, so
+    // the tab alone cannot tell an equip from an ordinary cash item.
+    const uint8_t type = recv.read_byte();
     int32_t iid = recv.read_int();
 
-    if (invtype == InventoryType::Id::EQUIP
+    if (type == 1 || invtype == InventoryType::Id::EQUIP
         || invtype == InventoryType::Id::EQUIPPED) {
         // Parse an equip
         add_equip(recv, invtype, slot, iid, inventory);

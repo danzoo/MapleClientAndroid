@@ -57,11 +57,11 @@ void CharacterParser::parse_inventory(InPacket &recv, Inventory &invent) {
                                      InventoryType::CASH };
 
     for (auto inv : toparse) {
-        int8_t pos = recv.read_byte();
+        int16_t pos = recv.read_short();
 
         while (pos != 0) {
             ItemParser::parse_item(recv, inv, pos, invent);
-            pos = recv.read_byte();
+            pos = recv.read_short();
         }
     }
 }

@@ -58,6 +58,12 @@ public:
 
     MapObjects *get_summons();
 
+    // Create the queued spawns now so the preload can see them before the first update.
+    void flush_spawns(const Physics &physics);
+
+    // Add every summon's textures to the scene preload set.
+    void collect_textures(std::vector<const Texture *> &textures) const;
+
 #ifdef MS_DEBUG_HITBOXES
     void draw_debug_hitboxes(double viewx, double viewy) const;
 #endif

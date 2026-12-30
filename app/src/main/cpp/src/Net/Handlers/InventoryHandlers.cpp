@@ -167,7 +167,7 @@ void ModifyInventoryHandler::handle(InPacket &recv) const {
                     }
 
                     if (itinvent) {
-                        itinvent->get().modify(InventoryType::Id::EQUIP,
+                        itinvent->get().modify(mod.type,
                                                mod.arg,
                                                mod.mode,
                                                0);
@@ -180,7 +180,7 @@ void ModifyInventoryHandler::handle(InPacket &recv) const {
                     }
 
                     if (itinvent) {
-                        itinvent->get().modify(InventoryType::Id::EQUIP,
+                        itinvent->get().modify(mod.type,
                                                mod.pos,
                                                Inventory::Modification::REMOVE,
                                                0);

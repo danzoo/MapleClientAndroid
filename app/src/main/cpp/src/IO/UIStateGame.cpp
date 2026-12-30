@@ -59,6 +59,7 @@ namespace ms {
                 case UIElement::Type::BUFF_LIST:
                 case UIElement::Type::NOTICE:
                 case UIElement::Type::PARTY_HP:
+                case UIElement::Type::CHAR_INFO:
                     return true;
                 default:
                     return false;
@@ -745,8 +746,9 @@ namespace ms {
 
     void UIStateGame::show_equip(Tooltip::Parent parent,
                                  int16_t slot,
-                                 Point<int16_t> anchor) {
-        eq_tooltip_.set_equip(parent, slot);
+                                 Point<int16_t> anchor,
+                                 InventoryType::Id type) {
+        eq_tooltip_.set_equip(parent, slot, type);
 
         if (slot) {
             tooltip_ = eq_tooltip_;

@@ -64,6 +64,8 @@ public:
            bool animated);
 
     void draw(double viewx, double viewy, float alpha) const override;
+
+    void collect_textures(std::vector<const Texture *> &textures) const override;
     int8_t update(const Physics &physics) override;
     // The layer this summon is registered on in MapObjects. It follows the owner's
     // draw layer (7 while the owner climbs), but must be a CACHED value: MapObjects

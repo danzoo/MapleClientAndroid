@@ -93,6 +93,12 @@ private:
 
     Point<int16_t> get_quickslot_pos() const;
 
+    // How far the HP/MP panel and the three menu buttons sit to the right of their extended-strip
+    // position: while the strip is folded they close the gap up to its left edge, and opening it
+    // pushes them back left as far as the strip travels.
+    Point<int16_t> status_shift() const;
+    void apply_status_button_positions();
+
     // Where the strip's art is drawn, which is the one place both the drawing and the hit test read.
     Point<int16_t> quickslot_art_pos() const;
     // The top-left of a slot's cell, in the same space the screen is drawn in.
@@ -173,6 +179,7 @@ private:
     Point<int16_t> statset_pos_;
     Point<int16_t> levelset_pos_;
     Point<int16_t> namelabel_pos_;
+    Point<int16_t> menu_button_pos_;
     Point<int16_t> quickslot_pos_;
     Point<int16_t> quickslot_adj_;
     Point<int16_t> quickslot_qs_adj_;
@@ -182,6 +189,7 @@ private:
     Point<int16_t> character_pos_;
     Point<int16_t> event_pos_;
     int16_t quickslot_min_;
+    int16_t status_shift_max_ = 0;
     int16_t position_x_;
     int16_t position_y_;
 

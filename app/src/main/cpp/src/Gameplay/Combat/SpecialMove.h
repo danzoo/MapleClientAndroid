@@ -66,6 +66,16 @@ struct FallingEffectData {
     // The caster's effect layer plays `prepare` at attack-speed rate, so Combat divides
     // this by the caster's real attack speed to line the blasts up with that frame.
     int32_t prepare_start = 0;
+    // 箭雨 (3111004): `special` carries one falling arrow frame and no `tile`/flames.
+    // Combat scatters `count` arrows over `x` px either side of the caster inside the
+    // attack box, dropping each from `y` px up over `fall` ms and keeping it planted
+    // for `duration` ms.
+    bool arrow_rain = false;
+    // 箭之爆发 (3211004): `special` carries one rising arrow frame with a negative `y`
+    // (the height it climbs above the victim's feet). Each hit victim fires `count` arrows
+    // `interval` ms apart from `start`, each emerging from the feet and shooting up `y`
+    // over `fall` ms.
+    bool arrow_eruption = false;
 
     bool valid() const {
         return !rocks.empty() && (no_tile || !flames.empty()) && count > 0
@@ -78,6 +88,15 @@ struct FallingEffectData {
 
     bool is_burst() const {
         return burst && !rocks.empty() && count > 0;
+    }
+
+    bool is_arrow_rain() const {
+        return arrow_rain && !rocks.empty() && count > 0 && fall > 0;
+    }
+
+    bool is_arrow_eruption() const {
+        return arrow_eruption && !rocks.empty() && count > 0 && fall > 0
+               && height_extra < 0;
     }
 };
 

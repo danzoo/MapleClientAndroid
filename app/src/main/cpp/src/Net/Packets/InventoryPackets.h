@@ -63,8 +63,10 @@ public:
 // Opcode: MOVE_ITEM(71)
 class EquipItemPacket : public MoveItemPacket {
 public:
-    EquipItemPacket(int16_t src, EquipSlot::Id dest) :
-        MoveItemPacket(InventoryType::Id::EQUIP, src, -dest, 1) {}
+    EquipItemPacket(int16_t src,
+                    EquipSlot::Id dest,
+                    InventoryType::Id tab = InventoryType::Id::EQUIP) :
+        MoveItemPacket(tab, src, -dest, 1) {}
 };
 
 // Packet which requests that an item is unequipped

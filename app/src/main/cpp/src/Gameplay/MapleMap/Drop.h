@@ -16,6 +16,7 @@
 #pragma once
 
 #include <chrono>
+#include <optional>
 
 #include "../Template/Interpolated.h"
 #include "../Template/Rectangle.h"
@@ -24,9 +25,15 @@
 namespace ms {
 class Drop : public MapObject {
 public:
+    // A pet cannot keep chasing a drop the bag has no room for. The flag clears once the
+    // inventory changes, so the pet retries after space is made.
+    bool pet_ignored() const { return pet_ignored_; }
+    void set_pet_ignored(bool ignored) { pet_ignored_ = ignored; }
+
     int8_t update(const Physics &physics) override;
 
-    void expire(int8_t, const PhysicsObject *);
+    // target is the fixed point a pet pickup flies to when no live physics object is available.
+    void expire(int8_t, const PhysicsObject *, std::optional<Point<int16_t>> target = std::nullopt);
 
     virtual Rectangle<int32_t> bounds() const;
 
@@ -117,6 +124,9 @@ private:
     bool auto_collect_ = false;
 
     const PhysicsObject *looter_;
+    Point<int16_t> looter_point_{};
+    bool has_looter_point_ = false;
+    bool pet_ignored_ = false;
     State state_;
 
     Point<int16_t> dest_;

@@ -369,19 +369,21 @@ EquipTooltip::EquipTooltip() {
     goods_id_ = 0;
 }
 
-void EquipTooltip::set_equip(Tooltip::Parent parent, int16_t ivp) {
+void EquipTooltip::set_equip(Tooltip::Parent parent, int16_t ivp,
+                             InventoryType::Id invtype) {
     // A control belongs to the piece it was put up for, so the first thing any new reading of the
     // panel does is drop the one the last piece had. The window that wants one hands it over again
     // once the preview has been pointed at the piece.
     clear_actions();
 
-    if (goods_id_ == 0 && inv_pos_ == ivp) {
+    if (goods_id_ == 0 && inv_pos_ == ivp && inv_type_ == invtype) {
         return;
     }
 
     goods_id_ = 0;
     goods_.reset();
     inv_pos_ = ivp;
+    inv_type_ = invtype;
     inv_pos_preview_ = 0;
 
     set_panel(parent);
@@ -451,9 +453,10 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
     InventoryType::Id invtype;
 
     switch (parent) {
-        case Tooltip::Parent::ITEM_INVENTORY:
+        case Tooltip::Parent::ITEM_INVENTORY: invtype = inv_type_; break;
         case Tooltip::Parent::SHOP: invtype = InventoryType::Id::EQUIP; break;
         case Tooltip::Parent::EQUIP_INVENTORY:
+        case Tooltip::Parent::CHAR_INFO:
             invtype = InventoryType::Id::EQUIPPED;
             break;
         default: invtype = InventoryType::Id::NONE;
@@ -531,7 +534,8 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
         return label;
     };
 
-    if (invtype == InventoryType::Id::EQUIP) {
+    if (invtype == InventoryType::Id::EQUIP
+        || invtype == InventoryType::Id::CASH) {
         const int32_t item_id = oequip->get().get_item_id();
         const EquipData &equipdata = EquipData::get(item_id);
         EquipSlot::Id eqslot = equipdata.get_eqslot();

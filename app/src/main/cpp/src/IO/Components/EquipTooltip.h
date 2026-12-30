@@ -20,6 +20,7 @@
 #include "../Graphics/Text.h"
 #include "../Template/BoolPair.h"
 #include "Charset.h"
+#include "../../Character/Inventory/InventoryType.h"
 #include "Tooltip.h"
 
 #include <optional>
@@ -29,7 +30,8 @@ class EquipTooltip : public Tooltip {
 public:
     EquipTooltip();
 
-    void set_equip(Tooltip::Parent parent, int16_t invpos);
+    void set_equip(Tooltip::Parent parent, int16_t invpos,
+                   InventoryType::Id invtype = InventoryType::Id::EQUIP);
 
     // An item for sale has never been held, so there is no slot of the character's to read it from.
     // The panel is built from the goods' own id instead, and the piece it would replace still comes
@@ -46,6 +48,7 @@ private:
     // it was drawn first.
     void build_preview(NativeTooltip::List &list, Point<int16_t> position) const;
     int16_t inv_pos_;
+    InventoryType::Id inv_type_ = InventoryType::Id::EQUIP;
     int32_t goods_id_;
     std::optional<Equip> goods_;
     int16_t inv_pos_preview_;

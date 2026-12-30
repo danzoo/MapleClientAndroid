@@ -29,4 +29,11 @@ private:
     void change_map(InPacket &recv, int32_t map_id) const;
     void set_field(InPacket &recv) const;
 };
+
+// One chunk of the character inventory deferred out of SET_FIELD (CHAR_INFO_PART).
+// Carries how many chunks still follow; 0 means the character is complete.
+class CharInfoPartHandler : public PacketHandler {
+public:
+    void handle(InPacket &recv) const override;
+};
 }  // namespace ms

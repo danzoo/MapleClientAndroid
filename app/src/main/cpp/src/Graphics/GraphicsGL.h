@@ -61,6 +61,10 @@ namespace ms {
         // Called once per drawn frame; it never touches an atlas that is merely well filled.
         void reclaim();
 
+        // True when a previous frame overflowed while drawing the scene, so the preload must wait
+        // for the next reclaim instead of revealing the screen on top of a white frame.
+        bool has_pending_reclaim() const;
+
         // Add a bitmap to the available resources.
         void add_bitmap(const img::bitmap &bmp);
 
@@ -528,6 +532,7 @@ namespace ms {
 
         bool locked_;
         bool preloading_ = false;
+        bool preload_warming_ = false;
         size_t preload_capacity_misses_ = 0;
         size_t preload_upload_count_ = 0;
 

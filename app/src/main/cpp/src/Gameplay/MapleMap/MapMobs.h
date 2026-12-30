@@ -181,6 +181,12 @@ public:
     // Return all mob map objects
     MapObjects *get_mobs();
 
+    // Create the queued spawns now so the preload can see them before the first update.
+    void flush_spawns();
+
+    // Add every mob's textures to the scene preload set.
+    void collect_textures(std::vector<const Texture *> &textures) const;
+
 private:
     using PickupClock = std::chrono::steady_clock;
     using PickupTime = PickupClock::time_point;

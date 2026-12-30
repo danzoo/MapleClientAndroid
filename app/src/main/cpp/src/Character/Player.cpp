@@ -1382,6 +1382,12 @@ const Buff *Player::find_buff(Buffstat::Id stat) const {
     return nullptr;
 }
 
+bool Player::has_soul_arrow() const {
+    const Buff *buff = find_buff(Buffstat::Id::SOULARROW);
+    return buff != nullptr && buff->value > 0
+           && buff->skillid == SkillId::SOUL_ARROW;
+}
+
 bool Player::is_transformed() const {
     const Buff *morph = find_buff(Buffstat::Id::MORPH);
     return morph != nullptr && morph->value > 0

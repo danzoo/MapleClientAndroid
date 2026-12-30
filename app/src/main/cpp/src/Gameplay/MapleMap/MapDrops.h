@@ -17,6 +17,7 @@
 
 #include <array>
 #include <chrono>
+#include <optional>
 #include <queue>
 #include <unordered_map>
 #include <vector>
@@ -50,14 +51,20 @@ public:
     // Spawn a new drop.
     void spawn(DropSpawn &&spawn);
 
-    // Remove a drop.
-    void remove(int32_t oid, int8_t mode, const PhysicsObject *looter);
+    // Remove a drop. target is the fixed point a pet pickup flies to when the server reports a
+    // pet rather than a character.
+    void remove(int32_t oid, int8_t mode, const PhysicsObject *looter,
+                std::optional<Point<int16_t>> target = std::nullopt);
 
     // Remove all drops, including delayed spawns.
     void clear();
 
-    // Only an explicit server rejection identifies which item type should wait.
-    void note_pickup_failure(int32_t oid, int32_t retry_after_ms);
+    // Only an explicit server rejection identifies which item type should wait. An inventory-full
+    // rejection also stops pets from chasing that drop until the inventory changes.
+    void note_pickup_failure(int32_t oid, int32_t retry_after_ms, bool inventory_full = false);
+
+    // Let pets retry drops that were skipped because the bag was full.
+    void clear_pet_ignored();
 
     // Find the first eligible drop in draw order; return its OID and stable server destination.
     using Loot = std::pair<int32_t, Point<int16_t>>;

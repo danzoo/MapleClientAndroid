@@ -28,6 +28,9 @@ Id by_item_id(int32_t item_id);
 // Return the inventory type by value.
 Id by_value(int8_t value);
 
+// True for any equipment id, cash or not.
+bool is_equip_item(int32_t item_id);
+
 // True if the item belongs to the dedicated scroll tab (204xxxx upgrade scrolls, 234xxxx).
 bool is_scroll_item(int32_t item_id);
 

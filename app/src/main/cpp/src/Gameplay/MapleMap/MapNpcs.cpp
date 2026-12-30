@@ -49,6 +49,11 @@ void MapNpcs::draw(Layer::Id layer,
 }
 
 void MapNpcs::update(const Physics &physics) {
+    flush_spawns(physics);
+    npcs_.update(physics);
+}
+
+void MapNpcs::flush_spawns(const Physics &physics) {
     for (; !spawns_.empty(); spawns_.pop()) {
         const NpcSpawn &spawn = spawns_.front();
 
@@ -61,8 +66,10 @@ void MapNpcs::update(const Physics &physics) {
             npcs_.add(spawn.instantiate(physics));
         }
     }
+}
 
-    npcs_.update(physics);
+void MapNpcs::collect_textures(std::vector<const Texture *> &textures) const {
+    npcs_.collect_textures(textures);
 }
 
 void MapNpcs::spawn(NpcSpawn &&spawn) {

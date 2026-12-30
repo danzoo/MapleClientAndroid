@@ -967,7 +967,7 @@ void UIShop::BuyState::show_item(int16_t slot, Point<int16_t> anchor) {
 
     int32_t itemid = items[absslot].get_id();
 
-    if (InventoryType::by_item_id(itemid) == InventoryType::Id::EQUIP) {
+    if (InventoryType::is_equip_item(itemid)) {
         // A piece for sale is in nobody's bag, so the plain item preview has only the name and the
         // picture to show: everything else an equip is described by is read off the piece itself, and
         // there is no piece to read off. The panel built from the goods' own id says what a piece the

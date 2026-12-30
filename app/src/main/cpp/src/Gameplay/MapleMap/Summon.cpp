@@ -1031,6 +1031,18 @@ void Summon::show_attack(
     }
 }
 
+void Summon::collect_textures(std::vector<const Texture *> &textures) const {
+    for (const auto &entry : animations_) {
+        entry.second.collect_textures(textures);
+    }
+    if (has_hit_effect_) {
+        hit_effect_.collect_textures(textures);
+    }
+    if (has_hit_effect_alt_) {
+        hit_effect_alt_.collect_textures(textures);
+    }
+}
+
 void Summon::draw(double viewx, double viewy, float alpha) const {
     const Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
 

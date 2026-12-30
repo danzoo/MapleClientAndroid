@@ -75,6 +75,9 @@ public:
     // Check whether the character is invincible
     virtual bool is_invincible() const;
 
+    // 无形箭 (31005) active: basic attacks fire the skill's own ball sprite.
+    virtual bool has_soul_arrow() const { return false; }
+
     // Post-hit flashing invincibility window in milliseconds; the player scales it by 庇护.
     virtual int32_t get_hit_invincible_ms() const;
 
@@ -92,6 +95,10 @@ public:
 
     // Return the delay until applying an attack.
     uint16_t get_attackdelay(size_t no) const;
+
+    // Real-time milliseconds left in the current attack action animation (stance or
+    // skill action), scaled by attack speed like get_attackdelay().
+    uint16_t get_attack_animation_remaining() const;
 
     // Set if the character sprite is mirrored (true = facing right)
     virtual void set_direction(bool flipped);
@@ -127,6 +134,15 @@ public:
     void show_attack_effect(const Animation &animation,
                             int8_t z,
                             Point<int16_t> offset);
+
+    // One-shot overlay anchored at an offset from the feet, played at the WZ frame delays
+    // rather than the character's attack speed. A nonzero key restarts any earlier effect
+    // carrying the same key.
+    void show_effect(const Animation &animation,
+                     Point<int16_t> offset,
+                     int8_t z,
+                     bool flip,
+                     uint32_t key = 0);
 
     // Looping attack effect, anchored to the character until remove_attack_effect(key).
     void show_looping_attack_effect(uint32_t key,
@@ -280,6 +296,9 @@ public:
 
     // Initialize character effects
     static void init();
+
+    // Adds the look, mount and pets' textures to the scene preload set.
+    void collect_textures(std::vector<const Texture *> &textures) const override;
 
     // Collect the textures of the shared character effects (BasicEff.img: level up, job change,
     // scroll, monster card, teleport arrival) so a map transition preloads them into the atlas.

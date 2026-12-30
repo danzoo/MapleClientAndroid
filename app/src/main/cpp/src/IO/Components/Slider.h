@@ -96,7 +96,7 @@ private:
     Point<int16_t> end_;
     int16_t type_;
     int16_t button_height_;
-    int16_t row_height_;
+    double row_height_;
     int16_t x_;
     int16_t row_;
     int16_t row_max_;

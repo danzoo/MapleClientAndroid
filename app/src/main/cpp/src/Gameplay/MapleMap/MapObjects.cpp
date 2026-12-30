@@ -37,6 +37,14 @@ void MapObjects::draw(Layer::Id layer,
     }
 }
 
+void MapObjects::collect_textures(std::vector<const Texture *> &textures) const {
+    for (const auto &entry : objects_) {
+        if (entry.second) {
+            entry.second->collect_textures(textures);
+        }
+    }
+}
+
 void MapObjects::update(const Physics &physics) {
     bool removed = false;
     for (auto iter = objects_.begin(); iter != objects_.end();) {

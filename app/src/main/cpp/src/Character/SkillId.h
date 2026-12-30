@@ -654,6 +654,12 @@ constexpr bool is_aerial_strike(int32_t id) {
     return id == AERIAL_STRIKE;
 }
 
+// 箭雨 (3111004) / 箭之爆发 (3211004) cover the whole attack box with falling/erupting
+// arrows: the bow does not also fire a projectile on cast.
+constexpr bool fires_no_projectile(int32_t id) {
+    return id == ARROW_RAIN || id == ARROW_ERUPTION;
+}
+
 // 挑衅 (41003) throws the skill's own show-card at the mobs instead of a throwing star.
 // It is a ranged claw strike with no ammunition requirement, and the server consumes none.
 constexpr bool needs_no_ammo(int32_t id) {
@@ -736,6 +742,21 @@ constexpr bool is_sky_fall_barrage(int32_t id) {
             return true;
         default: return false;
     }
+}
+
+// 箭雨 (3111004): the WZ `special` node is only the falling arrow art plus count/start/
+// interval/fall/duration/x/y. Unlike the sky-fall ultimates it has no `tile` impacts or
+// ground flames; the arrows themselves rain across the skill's attack box and linger for
+// `duration` after each `fall`.
+constexpr bool is_arrow_rain(int32_t id) {
+    return id == ARROW_RAIN;
+}
+
+// 箭之爆发 (3211004): the WZ `special` arrow erupts upward from the ground under every
+// victim it hits. `special/y` is negative (the rise distance above the feet), unlike
+// 箭雨's positive spawn height above the caster.
+constexpr bool is_arrow_eruption(int32_t id) {
+    return id == ARROW_ERUPTION;
 }
 
 // Skills that shake the whole screen on their impact frame: Dragon's Roar, the sky-fall
