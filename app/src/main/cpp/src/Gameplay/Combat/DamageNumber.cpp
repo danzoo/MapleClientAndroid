@@ -82,7 +82,9 @@ DamageNumber::DamageNumber() = default;
 
 void DamageNumber::draw(double viewx, double viewy, float alpha) const {
     Point<int16_t> absolute = move_obj_.get_absolute(viewx, viewy, alpha);
-    Point<int16_t> position = absolute - Point<int16_t>(0, shift_);
+    // Half-width centres the number on its x; it must not touch y, or wider critical
+    // numbers ride higher than normal ones and break the stacked row spacing.
+    Point<int16_t> position = absolute - Point<int16_t>(shift_, 0);
     float interopc = opacity_.get(alpha);
 
     if (miss_) {

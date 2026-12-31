@@ -501,10 +501,13 @@ private:
 
     // pair_base > 0 (lines == 2 * pair_base) stacks each 影分身 copy directly above its
     // source line instead of leaving all copies in a block past the originals.
+    // stack = false starts every line at the same fixed head position instead of stacking
+    // rows vertically.
     std::vector<DamageNumber> place_numbers(
         int32_t oid,
         const std::vector<std::pair<int32_t, bool>> &damage_lines,
-        size_t pair_base = 0);
+        size_t pair_base = 0,
+        bool stack = true);
 
     const SpecialMove &get_move(int32_t move_id);
 

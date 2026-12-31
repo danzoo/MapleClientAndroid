@@ -302,6 +302,25 @@ public:
     // Clear an active showdown, e.g. when the server cancels the status.
     void cancel_showdown();
 
+    // 封印术 (21006) cast by a player: the skill's WZ "mob" seal mark loops above the head and
+    // the mob cannot start its own skills until the server's clock runs out or cancels it.
+    void apply_seal(int32_t duration, int32_t skillid);
+
+    // Clear an active seal, e.g. when the server cancels the status.
+    void cancel_seal();
+
+    bool is_sealed() const { return seal_remaining_ > 0; }
+
+    // 防御崩坏 (11008) cast by a player: the skill's WZ "mob" burst plays once over every hit
+    // monster while the server's skill-seal status is live; the mob cannot start its own
+    // skills until the status is cancelled.
+    void apply_seal_skill(int32_t duration, int32_t skillid);
+
+    // Clear an active skill-seal, e.g. when the server cancels the status.
+    void cancel_seal_skill();
+
+    bool is_skill_sealed() const { return seal_skill_remaining_ > 0; }
+
     // 暗影之网 (4111003) applied by a player attack: the mob is held in place (no walking,
     // hopping or active attacks) and the skill's WZ web loop (mob0) flickers over its body
     // with the one-shot mob burst played once on the frame the bind becomes visible. A
@@ -556,6 +575,16 @@ private:
     // the marker; while set nothing is drawn and the status clock is held.
     bool showdown_pending_ = false;
     int32_t showdown_pending_wait_ = 0;
+    // 封印术 status mirrored from the server, like the showdown clock. While live the mob
+    // cannot start its own skills and the applying skill's WZ "mob" seal mark loops above
+    // the head.
+    int32_t seal_remaining_ = 0;
+    Animation seal_animation_;
+    bool seal_has_effect_ = false;
+    RecurringEffect seal_effects_;
+    // 防御崩坏 status mirrored from the server, like the seal clock. While live the mob cannot
+    // start its own skills; the applying skill's WZ "mob" burst plays once when it lands.
+    int32_t seal_skill_remaining_ = 0;
     // 暗影之网 status mirrored from the server, like the showdown clock. While live the mob is
     // rooted and the skill's WZ web overlays play on its body.
     int32_t shadow_web_remaining_ = 0;

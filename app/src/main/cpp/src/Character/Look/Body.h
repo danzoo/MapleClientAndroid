@@ -37,6 +37,7 @@ public:
         HAND_OVER_HAIR,
         HAND_OVER_WEAPON,
         HEAD,
+        BACK_HEAD,
         EARS,
         EARS_OVER_HAIR,
         NUM_LAYERS
@@ -54,6 +55,10 @@ public:
               const DrawArgument &args) const;
 
     void collect_textures(std::vector<const Texture *> &textures) const;
+
+    // Back-facing body frames (turnaround swings, climbing) hide the face via the frame's
+    // `face` flag and place the head behind the back hair/cap via the `backHead` z tag.
+    bool is_face_visible(Stance::Id stance, uint8_t frame) const;
 
     // Vertical span of the assembled head and body canvases for this pose.
     int32_t get_height(Stance::Id stance, uint8_t frame) const;
@@ -74,6 +79,9 @@ private:
 
     std::array<std::array<MapTex, Layer::NUM_LAYERS>, Stance::Id::LENGTH>
         stances_;
+
+    std::array<std::unordered_map<uint8_t, bool>, Stance::Id::LENGTH>
+        face_visible_;
 
     std::string name_;
 

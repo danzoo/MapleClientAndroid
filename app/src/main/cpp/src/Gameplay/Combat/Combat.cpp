@@ -4126,8 +4126,11 @@ void Combat::extract_effects(const Char &user,
                 }
             }
 
+            // 英雄 1121008 的两段伤害先后落地，数字各自从固定的头部位置冒出，
+            // 不做上下分行的叠加排布。
             std::vector<DamageNumber> numbers = place_numbers(
-                oid, vec, base_count < vec.size() ? base_count : 0);
+                oid, vec, base_count < vec.size() ? base_count : 0,
+                result.skill != SkillId::BRANDISH);
 
             size_t i = 0;
 
@@ -4162,7 +4165,8 @@ void Combat::extract_effects(const Char &user,
 std::vector<DamageNumber> Combat::place_numbers(
     int32_t oid,
     const std::vector<std::pair<int32_t, bool>> &damage_lines,
-    size_t pair_base) {
+    size_t pair_base,
+    bool stack) {
     std::vector<DamageNumber> numbers;
     int16_t head = mobs_.get_mob_head_position(oid).y();
 
@@ -4171,7 +4175,9 @@ std::vector<DamageNumber> Combat::place_numbers(
         DamageNumber::Type type = is_critical ? DamageNumber::Type::CRITICAL
                                               : DamageNumber::Type::NORMAL;
         DamageNumber number(type, amount, head);
-        head -= DamageNumber::row_height(is_critical);
+        if (stack) {
+            head -= DamageNumber::row_height(is_critical);
+        }
         return number;
     };
 

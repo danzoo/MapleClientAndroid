@@ -287,15 +287,14 @@ int32_t SkillData::flags_of(int32_t id) const {
         { SkillId::ARROW_BLOW, ATTACK | RANGED },
         { SkillId::DOUBLE_SHOT, ATTACK | RANGED },
         // F/P Mage
-        // 21005 缓速术 is a monster debuff with no damage: it goes through USE_SKILL so the
-        // server's StatEffect puts SPEED on the mobs in its lt/rb box. Marking it as an attack
-        // made the client send a damage packet that the skill cannot produce.
+        // 21005 缓速术 and 21006 封印术 are monster debuffs with no damage: they go through
+        // USE_SKILL so the server's StatEffect puts SPEED / SEAL on the mobs in their lt/rb box.
+        // Marking them as attacks made the client send damage packets the skills cannot produce.
         { SkillId::FIRE_ARROW, ATTACK | RANGED },
         { SkillId::POISON_BREATH, ATTACK | RANGED },
         // F/P ArchMage
         { SkillId::EXPLOSION, ATTACK },
         { SkillId::POISON_MIST, ATTACK | RANGED },
-        { SkillId::SEAL_FP, ATTACK },
         { SkillId::ELEMENT_COMPOSITION_FP, ATTACK | RANGED },
         //
         { SkillId::FIRE_DEMON, ATTACK },
@@ -314,7 +313,6 @@ int32_t SkillData::flags_of(int32_t id) const {
         // I/L Mage
         { SkillId::ICE_STRIKE, ATTACK | RANGED },         // 冰咆哮
         { SkillId::THUNDER_SPEAR, ATTACK | RANGED },         // 落雷枪
-        { SkillId::SEAL_FP, ATTACK },                  // 封印术
         { SkillId::ELEMENT_COMPOSITION, ATTACK | RANGED },         // 冰雷合击
         // I/L Archmage
         { SkillId::BIG_BANG, ATTACK | RANGED },         // 创世之破

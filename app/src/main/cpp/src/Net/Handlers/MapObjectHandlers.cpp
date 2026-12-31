@@ -941,14 +941,16 @@ void MobMoveResponseHandler::handle(InPacket &recv) const {
 }
 
 namespace {
-// MonsterStatus.SPEED is 0x40, STUN 0x80, FREEZE 0x100, POISON 0x200, SHOWDOWN 0x800 and
-// SHADOW_WEB 0x20000, all in the second mask.
+// MonsterStatus.SPEED is 0x40, STUN 0x80, FREEZE 0x100, POISON 0x200, SEAL 0x400, SHOWDOWN
+// 0x800, SHADOW_WEB 0x20000 and SEAL_SKILL 0x4000000, all in the second mask.
 constexpr int32_t MOB_SPEED_BIT = 0x40;
 constexpr int32_t MOB_STUN_BIT = 0x80;
 constexpr int32_t MOB_FREEZE_BIT = 0x100;
 constexpr int32_t MOB_POISON_BIT = 0x200;
+constexpr int32_t MOB_SEAL_BIT = 0x400;
 constexpr int32_t MOB_SHOWDOWN_BIT = 0x800;
 constexpr int32_t MOB_SHADOW_WEB_BIT = 0x20000;
+constexpr int32_t MOB_SEAL_SKILL_BIT = 0x4000000;
 
 struct MobStatusEntry {
     bool present = false;
@@ -1076,6 +1078,63 @@ int32_t mob_speed_change_duration(int32_t skillid) {
     return seconds > 0 ? static_cast<int32_t>(seconds * 1000) : FALLBACK_MS;
 }
 
+// 封印术's WZ `time` is its status duration in seconds, and the server writes -1 in the
+// packet. Mirror the duration from the caster's level; another player's cast falls back to
+// the longest level and the server's cancel ends it at the real time.
+int32_t mob_seal_duration(int32_t skillid) {
+    constexpr int32_t FALLBACK_MS = 10000;
+
+    if (skillid < 10000) {
+        return FALLBACK_MS;
+    }
+
+    std::string strid = skill_lookup::string_id(skillid);
+    img::node skill = img::wz::skill[skill_lookup::img_name(skillid)]["skill"][strid];
+
+    int32_t level = Stage::get().get_player().get_skilllevel(skillid);
+    if (level <= 0) {
+        for (const auto &sub : skill["level"]) {
+            const int32_t candidate =
+                string_conversion::or_default<int32_t>(sub.name(), 0);
+            if (candidate > level) {
+                level = candidate;
+            }
+        }
+    }
+
+    int64_t seconds = skill["level"][level]["time"].get_integer();
+
+    return seconds > 0 ? static_cast<int32_t>(seconds * 1000) : FALLBACK_MS;
+}
+
+// 防御崩坏's WZ level data carries no `time` node; the server's skill-seal window comes from
+// the cast effect length. Fall back to the same short window when no `time` exists.
+int32_t mob_seal_skill_duration(int32_t skillid) {
+    constexpr int32_t FALLBACK_MS = 1000;
+
+    if (skillid < 10000) {
+        return FALLBACK_MS;
+    }
+
+    std::string strid = skill_lookup::string_id(skillid);
+    img::node skill = img::wz::skill[skill_lookup::img_name(skillid)]["skill"][strid];
+
+    int32_t level = Stage::get().get_player().get_skilllevel(skillid);
+    if (level <= 0) {
+        for (const auto &sub : skill["level"]) {
+            const int32_t candidate =
+                string_conversion::or_default<int32_t>(sub.name(), 0);
+            if (candidate > level) {
+                level = candidate;
+            }
+        }
+    }
+
+    int64_t seconds = skill["level"][level]["time"].get_integer();
+
+    return seconds > 0 ? static_cast<int32_t>(seconds * 1000) : FALLBACK_MS;
+}
+
 // 挑衅's WZ `time` is its status duration in seconds, and the server writes -1 in the packet.
 // Mirror the duration from the caster's level; another player's cast falls back to the longest
 // level and the server's cancel ends it at the real time.
@@ -1147,16 +1206,20 @@ bool read_mob_status_entries(InPacket &recv,
                              MobStatusEntry &stun,
                              MobStatusEntry &freeze,
                              MobStatusEntry &poison,
+                             MobStatusEntry &seal,
                              MobStatusEntry &showdown,
-                             MobStatusEntry &web) {
+                             MobStatusEntry &web,
+                             MobStatusEntry &seal_skill) {
     const uint32_t masks[] = { static_cast<uint32_t>(first_mask),
                                static_cast<uint32_t>(second_mask) };
     const bool has_speed = (masks[1] & MOB_SPEED_BIT) != 0;
     const bool has_stun = (masks[1] & MOB_STUN_BIT) != 0;
     const bool has_freeze = (masks[1] & MOB_FREEZE_BIT) != 0;
     const bool has_poison = (masks[1] & MOB_POISON_BIT) != 0;
+    const bool has_seal = (masks[1] & MOB_SEAL_BIT) != 0;
     const bool has_showdown = (masks[1] & MOB_SHOWDOWN_BIT) != 0;
     const bool has_web = (masks[1] & MOB_SHADOW_WEB_BIT) != 0;
+    const bool has_seal_skill = (masks[1] & MOB_SEAL_SKILL_BIT) != 0;
 
     // The server writes one entry per set bit in bit order. Record where the speed and poison
     // bits sit so their own values are not confused with a status that shares the packet.
@@ -1228,6 +1291,10 @@ bool read_mob_status_entries(InPacket &recv,
         poison = { true, skillid, time, poison_value };
     }
 
+    if (has_seal) {
+        seal = { true, skillid, time, 0 };
+    }
+
     if (has_showdown) {
         showdown = { true, skillid, time, 0 };
     }
@@ -1236,8 +1303,12 @@ bool read_mob_status_entries(InPacket &recv,
         web = { true, skillid, time, 0 };
     }
 
-    return has_speed || has_stun || has_freeze || has_poison || has_showdown
-           || has_web;
+    if (has_seal_skill) {
+        seal_skill = { true, skillid, time, 0 };
+    }
+
+    return has_speed || has_stun || has_freeze || has_poison || has_seal
+           || has_showdown || has_web || has_seal_skill;
 }
 }  // namespace
 
@@ -1253,8 +1324,10 @@ void ApplyMobStatusHandler::handle(InPacket &recv) const {
     MobStatusEntry stun;
     MobStatusEntry freeze;
     MobStatusEntry poison;
+    MobStatusEntry seal;
     MobStatusEntry showdown;
     MobStatusEntry web;
+    MobStatusEntry seal_skill;
     read_mob_status_entries(recv,
                             first_mask,
                             second_mask,
@@ -1262,11 +1335,13 @@ void ApplyMobStatusHandler::handle(InPacket &recv) const {
                             stun,
                             freeze,
                             poison,
+                            seal,
                             showdown,
-                            web);
+                            web,
+                            seal_skill);
 
     if (!speed.present && !stun.present && !freeze.present && !poison.present
-        && !showdown.present && !web.present) {
+        && !seal.present && !showdown.present && !web.present && !seal_skill.present) {
         return;
     }
 
@@ -1312,6 +1387,14 @@ void ApplyMobStatusHandler::handle(InPacket &recv) const {
                 poison.skillid);
         }
 
+        if (seal.present) {
+            // 封印术: while sealed the monster cannot start its own skills, and the seal
+            // mark from the skill's WZ "mob" node loops above its head.
+            mob->get().apply_seal(
+                seal.time > 0 ? seal.time : mob_seal_duration(seal.skillid),
+                seal.skillid);
+        }
+
         if (showdown.present) {
             // 挑衅's status packet arrives with the attack; the show card loops above the
             // monster until the server's clock (or a cancel packet) ends it.
@@ -1327,6 +1410,15 @@ void ApplyMobStatusHandler::handle(InPacket &recv) const {
             mob->get().apply_shadow_web(
                 web.time > 0 ? web.time : mob_shadow_web_duration(web.skillid),
                 web.skillid);
+        }
+
+        if (seal_skill.present) {
+            // 防御崩坏: the applying skill's WZ "mob" burst plays once over every hit
+            // monster while the short skill-seal window is live.
+            mob->get().apply_seal_skill(
+                seal_skill.time > 0 ? seal_skill.time
+                                    : mob_seal_skill_duration(seal_skill.skillid),
+                seal_skill.skillid);
         }
     }
 }
@@ -1354,15 +1446,22 @@ void CancelMobStatusHandler::handle(InPacket &recv) const {
         if (second_mask & MOB_POISON_BIT) {
             mob->get().cancel_poison();
         }
+        if (second_mask & MOB_SEAL_BIT) {
+            mob->get().cancel_seal();
+        }
         if (second_mask & MOB_SHOWDOWN_BIT) {
             mob->get().cancel_showdown();
         }
         if (second_mask & MOB_SHADOW_WEB_BIT) {
             mob->get().cancel_shadow_web();
         }
+        if (second_mask & MOB_SEAL_SKILL_BIT) {
+            mob->get().cancel_seal_skill();
+        }
         if (!(second_mask
               & (MOB_SPEED_BIT | MOB_STUN_BIT | MOB_FREEZE_BIT | MOB_POISON_BIT
-                 | MOB_SHOWDOWN_BIT | MOB_SHADOW_WEB_BIT))) {
+                 | MOB_SEAL_BIT | MOB_SHOWDOWN_BIT | MOB_SHADOW_WEB_BIT
+                 | MOB_SEAL_SKILL_BIT))) {
             mob->get().cancel_buff(12345);  // TODO: other statuses still unimplemented
         }
     }

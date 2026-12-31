@@ -26,20 +26,33 @@ namespace {
 // 3-4, 6-7, 9-10, 12-13 and 17-18 are the punch contact + hold pairs, and 24 is the finisher.
 // The remaining frames are recoveries, spin/jump windups. Counting every positive frame put
 // all six damage lines in frames 3-8.
+// 英雄's 1121008 brandish1/brandish2 mark the whole follow-through of the second swing
+// positive as well. Each cast is two strikes:
+//   brandish1 frame 3 (swingOF contact, 360 ms) and frame 6 (stabOF contact, 720 ms)
+//   brandish2 frame 2 (swingT3 contact, 240 ms) and frame 6 (swingTF contact, 720 ms)
+// Counting every positive frame put both damage lines on the first swing.
 bool is_strike_frame(const std::string &action, int frame) {
-    if (action != "fist") {
-        return true;
+    if (action == "fist") {
+        switch (frame) {
+            case 3:
+            case 6:
+            case 9:
+            case 12:
+            case 17:
+            case 24: return true;
+            default: return false;
+        }
     }
 
-    switch (frame) {
-        case 3:
-        case 6:
-        case 9:
-        case 12:
-        case 17:
-        case 24: return true;
-        default: return false;
+    if (action == "brandish1") {
+        return frame == 3 || frame == 6;
     }
+
+    if (action == "brandish2") {
+        return frame == 2 || frame == 6;
+    }
+
+    return true;
 }
 }  // namespace
 

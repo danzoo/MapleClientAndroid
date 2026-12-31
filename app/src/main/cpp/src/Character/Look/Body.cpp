@@ -53,6 +53,11 @@ Body::Body(int32_t skin, const BodyDrawInfo &drawinfo, uint8_t ear) {
         }
 
         for (int frame = 0; img::node framenode = stancenode[frame]; ++frame) {
+            if (img::node facenode = framenode["face"]) {
+                face_visible_[stance][frame] =
+                    static_cast<int32_t>(facenode) != 0;
+            }
+
             for (const auto &partnode : framenode) {
                 std::string part = partnode.name();
 
@@ -91,7 +96,12 @@ Body::Body(int32_t skin, const BodyDrawInfo &drawinfo, uint8_t ear) {
                 Point<int16_t> shift =
                     drawinfo.get_head_position(stance, frame);
 
-                stances_[stance][Body::Layer::HEAD]
+                Body::Layer layer =
+                    std::string(headsfnode["z"]) == "backHead"
+                        ? Body::Layer::BACK_HEAD
+                        : Body::Layer::HEAD;
+
+                stances_[stance][layer]
                     .emplace(frame, headsfnode)
                     .first->second.shift(shift);
             }
@@ -149,6 +159,11 @@ void Body::collect_textures(std::vector<const Texture *> &textures) const {
     }
 }
 
+bool Body::is_face_visible(Stance::Id stance, uint8_t frame) const {
+    auto iter = face_visible_[stance].find(frame);
+    return iter == face_visible_[stance].end() || iter->second;
+}
+
 int32_t Body::get_height(Stance::Id stance, uint8_t frame) const {
     bool found = false;
     int32_t top = 0;
@@ -166,6 +181,7 @@ int32_t Body::get_height(Stance::Id stance, uint8_t frame) const {
     };
     include(get_texture(stance, Layer::BACK_BODY, frame));
     include(get_texture(stance, Layer::BODY, frame));
+    include(get_texture(stance, Layer::BACK_HEAD, frame));
     include(get_texture(stance, Layer::HEAD, frame));
     if (stance == Stance::Id::DEAD) {
         include(get_texture(Stance::Id::STAND1, Layer::HEAD, 1));
@@ -191,6 +207,7 @@ int32_t Body::get_center_x(Stance::Id stance, uint8_t frame) const {
     };
     include(get_texture(stance, Layer::BACK_BODY, frame));
     include(get_texture(stance, Layer::BODY, frame));
+    include(get_texture(stance, Layer::BACK_HEAD, frame));
     include(get_texture(stance, Layer::HEAD, frame));
     if (stance == Stance::Id::DEAD) {
         include(get_texture(Stance::Id::STAND1, Layer::HEAD, 1));
@@ -228,6 +245,7 @@ const std::unordered_map<std::string, Body::Layer> Body::layers_by_name_ = {
     { "handBelowWeapon", Body::Layer::HAND_BELOW_WEAPON },
     { "handOverHair", Body::Layer::HAND_OVER_HAIR },
     { "handOverWeapon", Body::Layer::HAND_OVER_WEAPON },
-    { "head", Body::Layer::HEAD }
+    { "head", Body::Layer::HEAD },
+    { "backHead", Body::Layer::BACK_HEAD }
 };
 }  // namespace ms

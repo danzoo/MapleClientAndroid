@@ -257,12 +257,28 @@ namespace ms {
                          Clothing::Layer::CAPE,
                          interframe,
                          args);
+            body_->draw(interstance, Body::Layer::BACK_HEAD, interframe, args);
             body_->draw(interstance, Body::Layer::HEAD, interframe, args);
             equips_.draw(EquipSlot::Id::EARACC,
                          interstance,
                          Clothing::Layer::EARRINGS,
                          interframe,
                          args);
+            const CharEquips::CapType captype = equips_.getcaptype();
+            switch (captype) {
+                case CharEquips::CapType::NONE:
+                case CharEquips::CapType::HEADBAND:
+                    hair_->draw(interstance, Hair::Layer::BACK, interframe, args);
+                    break;
+                case CharEquips::CapType::HALF_COVER:
+                    hair_->draw(interstance,
+                                Hair::Layer::BELOW_CAP,
+                                interframe,
+                                args);
+                    break;
+                case CharEquips::CapType::FULL_COVER:
+                    break;
+            }
             equips_.draw(EquipSlot::Id::HAT,
                          interstance,
                          Clothing::Layer::CAP_BACK_HAIR,
@@ -273,37 +289,12 @@ namespace ms {
                          Clothing::Layer::BACK_CAP,
                          interframe,
                          args);
-
-            switch (equips_.getcaptype()) {
-                case CharEquips::CapType::NONE:
-                    hair_->draw(interstance, Hair::Layer::BACK, interframe, args);
-                    break;
-                case CharEquips::CapType::HEADBAND:
-                    equips_.draw(EquipSlot::Id::HAT,
-                                 interstance,
-                                 Clothing::Layer::CAP,
-                                 interframe,
-                                 args);
-                    hair_->draw(interstance, Hair::Layer::BACK, interframe, args);
-                    break;
-                case CharEquips::CapType::HALF_COVER:
-                    hair_->draw(interstance,
-                                Hair::Layer::BELOW_CAP,
-                                interframe,
-                                args);
-                    equips_.draw(EquipSlot::Id::HAT,
-                                 interstance,
-                                 Clothing::Layer::CAP,
-                                 interframe,
-                                 args);
-                    break;
-                case CharEquips::CapType::FULL_COVER:
-                    equips_.draw(EquipSlot::Id::HAT,
-                                 interstance,
-                                 Clothing::Layer::CAP,
-                                 interframe,
-                                 args);
-                    break;
+            if (captype != CharEquips::CapType::NONE) {
+                equips_.draw(EquipSlot::Id::HAT,
+                             interstance,
+                             Clothing::Layer::CAP,
+                             interframe,
+                             args);
             }
 
             equips_.draw(EquipSlot::Id::SHIELD,
@@ -424,13 +415,18 @@ namespace ms {
             draw_equips(Clothing::Layer::BACK_PANTS);
             draw_equips(Clothing::Layer::BACK_SHOES);
             draw_equips(Clothing::Layer::BACK_PANTS_OVER_MAIL);
+            // backHead sits just behind backCape/backHair/backCap so the back of the head
+            // is covered by the hat and hair on turnaround frames instead of drawing over them.
+            body_->draw(interstance, Body::Layer::BACK_HEAD, interframe, args);
             draw_equips(Clothing::Layer::BACK_CAPE);
             hair_->draw(interstance, Hair::Layer::BELOW_CAP, interframe, args);
             draw_equips(Clothing::Layer::CAP_BACK_HAIR_BELOW_CAP);
             draw_equips(Clothing::Layer::BACK_WEAPON_OVER_HEAD);
-            draw_equips(Clothing::Layer::BACK_CAP);
             hair_->draw(interstance, Hair::Layer::BACK, interframe, args);
             draw_equips(Clothing::Layer::CAP_BACK_HAIR);
+            // The hat has to sit over the back hair on turnaround/back-facing frames, otherwise
+            // the hair ellipse (which covers the whole head) hides the cap completely.
+            draw_equips(Clothing::Layer::BACK_CAP);
             draw_equips(Clothing::Layer::BACK_CAP_OVER_HAIR);
             draw_equips(Clothing::Layer::BACK_SHIELD);
             draw_equips(Clothing::Layer::BACK_WEAPON_OVER_SHIELD);
@@ -511,7 +507,9 @@ namespace ms {
             // FACE_ACC items are keyed by expression, not by stance, so the
             // below-face layer has to land before the face itself.
             draw_equips(Clothing::Layer::FACE_ACC_BELOW_FACE);
-            face_->draw(interexpression, interexpframe, faceargs);
+            if (body_->is_face_visible(interstance, interframe)) {
+                face_->draw(interexpression, interexpframe, faceargs);
+            }
             body_->draw(interstance, Body::Layer::EARS, interframe, args);
             draw_equips(Clothing::Layer::FACE_ACC_OVER_FACE_BELOW_CAP);
             draw_equips(Clothing::Layer::CAP_BELOW_ACC);

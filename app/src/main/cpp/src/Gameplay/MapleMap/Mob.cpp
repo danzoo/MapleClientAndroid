@@ -673,6 +673,27 @@ int8_t Mob::update(const Physics &physics) {
         }
     }
 
+    // 封印术 mirrors the server's status clock like showdown. While live the seal mark loops
+    // above the head and the mob cannot start its own skills.
+    if (seal_remaining_ > 0) {
+        seal_remaining_ -= Constants::TIMESTEP;
+        seal_effects_.update();
+
+        if (seal_remaining_ <= 0) {
+            cancel_seal();
+        }
+    }
+
+    // 防御崩坏's skill-seal mirrors the server's status clock. The burst is a one-shot in
+    // effects_; only the skill block is clocked here.
+    if (seal_skill_remaining_ > 0) {
+        seal_skill_remaining_ -= Constants::TIMESTEP;
+
+        if (seal_skill_remaining_ <= 0) {
+            cancel_seal_skill();
+        }
+    }
+
     // 暗影之网 mirrors the server's status clock like showdown. A web waiting for its local
     // blow holds its clock until that damage number reveals it; while live the mob is rooted
     // in its idle pose under the web loop.
@@ -1605,6 +1626,71 @@ void Mob::cancel_showdown() {
     showdown_effects_ = RecurringEffect();
 }
 
+void Mob::apply_seal(int32_t duration, int32_t skillid) {
+    if (duration <= 0 || !is_alive()) {
+        return;
+    }
+
+    // Re-casting 封印术 on an already sealed mob only renews its clock.
+    if (seal_remaining_ > 0) {
+        seal_remaining_ = duration;
+        return;
+    }
+
+    seal_remaining_ = duration;
+    seal_effects_ = RecurringEffect();
+    seal_has_effect_ = false;
+
+    // 封印术's seal mark is authored as the "mob" node in Skill.wz; loop it above the head
+    // for as long as the server keeps the status on this monster.
+    std::string strid = skill_lookup::string_id(skillid);
+    img::node src = img::wz::skill[skill_lookup::img_name(skillid)]["skill"][strid]["mob"];
+    if (src.size() > 0) {
+        seal_animation_ = Animation(src);
+        seal_has_effect_ = true;
+        seal_effects_.add(seal_animation_, DrawArgument(), 0);
+    }
+
+    // A skill or attack already in progress is cut off when the seal lands.
+    if (active_action_ != ActiveAction::NONE) {
+        cancel_active_action();
+    }
+}
+
+void Mob::cancel_seal() {
+    seal_remaining_ = 0;
+    seal_has_effect_ = false;
+    seal_effects_ = RecurringEffect();
+}
+
+void Mob::apply_seal_skill(int32_t duration, int32_t skillid) {
+    if (duration <= 0 || !is_alive()) {
+        return;
+    }
+
+    seal_skill_remaining_ = duration;
+
+    // 防御崩坏's "mob" node is the expanding burst drawn once over every hit monster (the
+    // `effect` node is the caster's own cast animation). Play it as a one-shot overlay so
+    // the burst runs to its end even when the short server clock cancels the status.
+    std::string strid = skill_lookup::string_id(skillid);
+    img::node src = img::wz::skill[skill_lookup::img_name(skillid)]["skill"][strid]["mob"];
+    if (src.size() > 0) {
+        Animation burst(src);
+        burst.reset();
+        show_effect(burst, 0, 0, false);
+    }
+
+    // A skill or attack already in progress is cut off when the skill-seal lands.
+    if (active_action_ != ActiveAction::NONE) {
+        cancel_active_action();
+    }
+}
+
+void Mob::cancel_seal_skill() {
+    seal_skill_remaining_ = 0;
+}
+
 void Mob::apply_shadow_web(int32_t duration, int32_t skillid) {
     if (duration <= 0 || !is_alive()) {
         return;
@@ -1704,7 +1790,8 @@ double Mob::current_fly_speed() const {
 }
 
 void Mob::use_skill(const MobSkill &skill) {
-    if (!is_alive() || is_frozen() || is_webbed()) {
+    if (!is_alive() || is_frozen() || is_webbed() || is_sealed()
+        || is_skill_sealed()) {
         return;
     }
 
@@ -1881,6 +1968,12 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
     if (!dead_ && !dying_ && showdown_remaining_ > 0 && showdown_has_effect_
         && !showdown_pending_) {
         showdown_effects_.drawabove(headpos, alpha);
+    }
+
+    // 封印术's seal mark is authored as the skill's WZ "mob" node and loops above the head
+    // while the status is live.
+    if (!dead_ && !dying_ && seal_remaining_ > 0 && seal_has_effect_) {
+        seal_effects_.drawabove(headpos, alpha);
     }
 
     // 暗影之网 anchors its web frames at the feet: their WZ origins lift the 41x39 loop onto
@@ -3056,7 +3149,8 @@ void Mob::update_active_action(bool aniend) {
     }
 
     if (!is_alive() || dying_ || dead_ || !control_ || !aggro_
-        || is_frozen() || is_stunned() || is_webbed()) {
+        || is_frozen() || is_stunned() || is_webbed() || is_sealed()
+        || is_skill_sealed()) {
         cancel_active_action();
         return;
     }
@@ -3083,7 +3177,8 @@ bool Mob::try_start_active_action() {
         || active_recovery_ms_ > 0) {
         return false;
     }
-    if (is_frozen() || is_stunned() || is_webbed()) {
+    if (is_frozen() || is_stunned() || is_webbed() || is_sealed()
+        || is_skill_sealed()) {
         return false;
     }
     if (stance_ != Stance::STAND && stance_ != Stance::MOVE) {
