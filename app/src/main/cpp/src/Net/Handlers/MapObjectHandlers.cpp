@@ -941,13 +941,14 @@ void MobMoveResponseHandler::handle(InPacket &recv) const {
 }
 
 namespace {
-// MonsterStatus.SPEED is 0x40, STUN 0x80, FREEZE 0x100, POISON 0x200 and SHOWDOWN 0x800,
-// all in the second mask.
+// MonsterStatus.SPEED is 0x40, STUN 0x80, FREEZE 0x100, POISON 0x200, SHOWDOWN 0x800 and
+// SHADOW_WEB 0x20000, all in the second mask.
 constexpr int32_t MOB_SPEED_BIT = 0x40;
 constexpr int32_t MOB_STUN_BIT = 0x80;
 constexpr int32_t MOB_FREEZE_BIT = 0x100;
 constexpr int32_t MOB_POISON_BIT = 0x200;
 constexpr int32_t MOB_SHOWDOWN_BIT = 0x800;
+constexpr int32_t MOB_SHADOW_WEB_BIT = 0x20000;
 
 struct MobStatusEntry {
     bool present = false;
@@ -1104,6 +1105,35 @@ int32_t mob_showdown_duration(int32_t skillid) {
     return seconds > 0 ? static_cast<int32_t>(seconds * 1000) : FALLBACK_MS;
 }
 
+// 暗影之网's WZ `time` is its status duration in seconds, and the server writes -1 in the
+// packet. Mirror the duration from the caster's level; another player's cast falls back to the
+// longest level and the server's cancel ends it at the real time.
+int32_t mob_shadow_web_duration(int32_t skillid) {
+    constexpr int32_t FALLBACK_MS = 5000;
+
+    if (skillid < 10000) {
+        return FALLBACK_MS;
+    }
+
+    std::string strid = skill_lookup::string_id(skillid);
+    img::node skill = img::wz::skill[skill_lookup::img_name(skillid)]["skill"][strid];
+
+    int32_t level = Stage::get().get_player().get_skilllevel(skillid);
+    if (level <= 0) {
+        for (const auto &sub : skill["level"]) {
+            const int32_t candidate =
+                string_conversion::or_default<int32_t>(sub.name(), 0);
+            if (candidate > level) {
+                level = candidate;
+            }
+        }
+    }
+
+    int64_t seconds = skill["level"][level]["time"].get_integer();
+
+    return seconds > 0 ? static_cast<int32_t>(seconds * 1000) : FALLBACK_MS;
+}
+
 // Advance past one status entry. The server writes a short value, the int skill id (or a mob
 // skill id packed as two shorts, which is the same four bytes) and a short time for each set
 // bit in the two masks. The status map on the server is a ConcurrentHashMap, so its entry order
@@ -1117,7 +1147,8 @@ bool read_mob_status_entries(InPacket &recv,
                              MobStatusEntry &stun,
                              MobStatusEntry &freeze,
                              MobStatusEntry &poison,
-                             MobStatusEntry &showdown) {
+                             MobStatusEntry &showdown,
+                             MobStatusEntry &web) {
     const uint32_t masks[] = { static_cast<uint32_t>(first_mask),
                                static_cast<uint32_t>(second_mask) };
     const bool has_speed = (masks[1] & MOB_SPEED_BIT) != 0;
@@ -1125,6 +1156,7 @@ bool read_mob_status_entries(InPacket &recv,
     const bool has_freeze = (masks[1] & MOB_FREEZE_BIT) != 0;
     const bool has_poison = (masks[1] & MOB_POISON_BIT) != 0;
     const bool has_showdown = (masks[1] & MOB_SHOWDOWN_BIT) != 0;
+    const bool has_web = (masks[1] & MOB_SHADOW_WEB_BIT) != 0;
 
     // The server writes one entry per set bit in bit order. Record where the speed and poison
     // bits sit so their own values are not confused with a status that shares the packet.
@@ -1200,7 +1232,12 @@ bool read_mob_status_entries(InPacket &recv,
         showdown = { true, skillid, time, 0 };
     }
 
-    return has_speed || has_stun || has_freeze || has_poison || has_showdown;
+    if (has_web) {
+        web = { true, skillid, time, 0 };
+    }
+
+    return has_speed || has_stun || has_freeze || has_poison || has_showdown
+           || has_web;
 }
 }  // namespace
 
@@ -1217,6 +1254,7 @@ void ApplyMobStatusHandler::handle(InPacket &recv) const {
     MobStatusEntry freeze;
     MobStatusEntry poison;
     MobStatusEntry showdown;
+    MobStatusEntry web;
     read_mob_status_entries(recv,
                             first_mask,
                             second_mask,
@@ -1224,10 +1262,11 @@ void ApplyMobStatusHandler::handle(InPacket &recv) const {
                             stun,
                             freeze,
                             poison,
-                            showdown);
+                            showdown,
+                            web);
 
     if (!speed.present && !stun.present && !freeze.present && !poison.present
-        && !showdown.present) {
+        && !showdown.present && !web.present) {
         return;
     }
 
@@ -1245,9 +1284,15 @@ void ApplyMobStatusHandler::handle(InPacket &recv) const {
         if (stun.present) {
             // Arrow Bomb's status packet beats its blast to the client. Hold the ring and the
             // movement lock until Combat draws the explosion; other stun skills start at once.
+            // 忍者冲击 is a melee hit predicted locally on the action's strike frame, so hold
+            // its stun only while that local blow is still pending.
+            const bool wait_for_local_hit =
+                stun.skillid == SkillId::ARROW_BOMB
+                || (SkillId::is_ninja_storm(stun.skillid)
+                    && mob->get().has_pending_hits());
             mob->get().apply_stun(stun.time > 0 ? stun.time
                                                 : mob_stun_duration(stun.skillid),
-                                  stun.skillid == SkillId::ARROW_BOMB,
+                                  wait_for_local_hit,
                                   stun.skillid);
         }
 
@@ -1274,6 +1319,14 @@ void ApplyMobStatusHandler::handle(InPacket &recv) const {
                 showdown.time > 0 ? showdown.time
                                   : mob_showdown_duration(showdown.skillid),
                 showdown.skillid);
+        }
+
+        if (web.present) {
+            // 暗影之网 roots the monster under the skill's WZ web until the server's
+            // clock (or a cancel packet) ends it.
+            mob->get().apply_shadow_web(
+                web.time > 0 ? web.time : mob_shadow_web_duration(web.skillid),
+                web.skillid);
         }
     }
 }
@@ -1304,9 +1357,12 @@ void CancelMobStatusHandler::handle(InPacket &recv) const {
         if (second_mask & MOB_SHOWDOWN_BIT) {
             mob->get().cancel_showdown();
         }
+        if (second_mask & MOB_SHADOW_WEB_BIT) {
+            mob->get().cancel_shadow_web();
+        }
         if (!(second_mask
               & (MOB_SPEED_BIT | MOB_STUN_BIT | MOB_FREEZE_BIT | MOB_POISON_BIT
-                 | MOB_SHOWDOWN_BIT))) {
+                 | MOB_SHOWDOWN_BIT | MOB_SHADOW_WEB_BIT))) {
             mob->get().cancel_buff(12345);  // TODO: other statuses still unimplemented
         }
     }
@@ -1456,6 +1512,14 @@ void DropLootHandler::handle(InPacket &recv) const {
 void RemoveLootHandler::handle(InPacket &recv) const {
     int8_t mode = recv.read_byte();
     int32_t oid = recv.read_int();
+
+    if (mode == 4) {
+        // Exploded meso (PacketCreator.removeExplodedMesoFromMap): byte 4, oid, short delay.
+        // It carries no picker; the icon vanishes once the explosion delay runs out.
+        const int16_t delay = recv.read_short();
+        Stage::get().get_drops().remove_exploded(oid, delay);
+        return;
+    }
 
     std::optional<std::reference_wrapper<PhysicsObject>> looter = {};
     std::optional<Point<int16_t>> pet_target = {};

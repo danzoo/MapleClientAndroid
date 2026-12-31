@@ -42,6 +42,7 @@ namespace Inventory {
 inline constexpr const char *SORT = "排序";
 inline constexpr const char *GATHER = "集合";
 inline constexpr const char *ACTION_EQUIP = "装备";
+inline constexpr const char *ACTION_UNEQUIP = "卸下";
 inline constexpr const char *ACTION_USE = "使用";
 inline constexpr const char *ACTION_RENAME = "改名";
 inline constexpr const char *ACTION_DROP = "丢掉";
@@ -67,6 +68,7 @@ inline constexpr const char *FRIENDS = "好友";
 inline constexpr const char *PARTY = "组队";
 inline constexpr const char *GUILD = "工会";
 inline constexpr const char *QUEST_LOG = "任务";
+inline constexpr const char *QUICK_SLOTS = "快捷栏";
 inline constexpr const char *SAY = "对所有人";
 inline constexpr const char *FRIENDS_CHAT = "对好友";
 inline constexpr const char *PARTY_CHAT = "对组队";
@@ -83,6 +85,8 @@ inline constexpr const char *TOGGLE_SHOWN = "显示中，点击隐藏";
 inline constexpr const char *UNBIND = "取消绑定";
 inline constexpr const char *HIDE_DIRS_ON = "隐藏方位按钮：开";
 inline constexpr const char *HIDE_DIRS_OFF = "隐藏方位按钮：关";
+inline constexpr const char *HIDE_ALL = "隐藏所有按钮";
+inline constexpr const char *SHOW_ALL = "显示所有按钮";
 inline constexpr const char *OPACITY_PREFIX = "透明度 ";
 inline constexpr const char *SIZE_PREFIX = "大小 ";
 inline constexpr const char *CLOCK_ALPHA_PREFIX = "时钟背景 ";
@@ -97,12 +101,12 @@ inline constexpr const char *FILTER_LABELS[] = {
 
 inline constexpr const char *BUTTON_LABELS[] = {
     "^", ">", "v", "<", "L1", "L2", "R1", "R2", "X", "Y", "A", "B",
-    "Selct", "Start", "L3", "R3", "View",
+    "Selct", "Start", "L3", "R3", "View", "1", "2", "3", "4",
 };
 
 inline constexpr const char *BUTTON_BADGE_LABELS[] = {
     "^", ">", "v", "<", "L1", "L2", "R1", "R2", "X", "Y", "A", "B",
-    "Selct", "ST", "L3", "R3", "View",
+    "Selct", "ST", "L3", "R3", "View", "1", "2", "3", "4",
 };
 
 inline constexpr const char *STICK_DIR_LABELS[] = {
@@ -122,6 +126,10 @@ inline constexpr const char *CONTROL_NAMES[] = {
     "右摇杆",   // CONTROL_RIGHT_STICK
     "",         // CONTROL_CLOCK
     "视图",     // CONTROL_VIEW
+    "按键 1",   // CONTROL_BUTTON1
+    "按键 2",   // CONTROL_BUTTON2
+    "按键 3",   // CONTROL_BUTTON3
+    "按键 4",   // CONTROL_BUTTON4
 };
 }  // namespace Gamepad
 

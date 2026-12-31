@@ -26,7 +26,7 @@ class SkillUseEffect {
 public:
     virtual ~SkillUseEffect() = default;
 
-    virtual void apply(Char &target) const = 0;
+    virtual void apply(Char &target, float speed) const = 0;
 
     virtual void collect_textures(std::vector<const Texture *> &textures,
                                   uint16_t = 0,
@@ -44,17 +44,18 @@ protected:
             }
         }
 
-        void apply(Char &target) const {
-            apply(target, Point<int16_t>(0, 0));
+        void apply(Char &target, float speed) const {
+            apply(target, Point<int16_t>(0, 0), speed);
         }
 
-        void apply(Char &target, Point<int16_t> offset) const {
+        void apply(Char &target, Point<int16_t> offset, float speed) const {
             const bool on_ship =
                 has_ship_ && target.has_mount()
                 && target.get_mount().get_itemid() == SkillId::BATTLE_SHIP_ITEM;
             target.show_attack_effect(on_ship ? ship_animation_ : animation_,
                                       z_,
-                                      offset);
+                                      offset,
+                                      speed);
         }
 
         void collect_textures(std::vector<const Texture *> &textures) const {
@@ -75,7 +76,7 @@ protected:
 // No animation
 class NoUseEffect : public SkillUseEffect {
 public:
-    void apply(Char &) const override {}
+    void apply(Char &, float) const override {}
 };
 
 // An effect which displays an animation over the character's position
@@ -83,7 +84,7 @@ class SingleUseEffect : public SkillUseEffect {
 public:
     SingleUseEffect(const img::node &src);
 
-    void apply(Char &target) const override;
+    void apply(Char &target, float speed) const override;
 
     void collect_textures(std::vector<const Texture *> &textures,
                           uint16_t level,
@@ -98,7 +99,23 @@ class ComboUseEffect : public SkillUseEffect {
 public:
     ComboUseEffect(const img::node &src);
 
-    void apply(Char &target) const override;
+    void apply(Char &target, float speed) const override;
+
+    void collect_textures(std::vector<const Texture *> &textures,
+                          uint16_t level,
+                          int32_t skill_level) const override;
+
+private:
+    Effect effect_;
+};
+
+// 献祭's cast emblem: its canvas origin is the circle's exact centre so z0/z1 expands
+// outward evenly; shifted back onto the body from the feet anchor.
+class SacrificeUseEffect : public SkillUseEffect {
+public:
+    SacrificeUseEffect(const img::node &src);
+
+    void apply(Char &target, float speed) const override;
 
     void collect_textures(std::vector<const Texture *> &textures,
                           uint16_t level,
@@ -114,7 +131,7 @@ class PrepareUseEffect : public SkillUseEffect {
 public:
     PrepareUseEffect(const img::node &src);
 
-    void apply(Char &target) const override;
+    void apply(Char &target, float speed) const override;
 
     void collect_textures(std::vector<const Texture *> &textures,
                           uint16_t level,
@@ -130,7 +147,7 @@ class TwoHandedUseEffect : public SkillUseEffect {
 public:
     TwoHandedUseEffect(const img::node &src);
 
-    void apply(Char &target) const override;
+    void apply(Char &target, float speed) const override;
 
     void collect_textures(std::vector<const Texture *> &textures,
                           uint16_t level,
@@ -145,7 +162,7 @@ class MultiUseEffect : public SkillUseEffect {
 public:
     MultiUseEffect(const img::node &src);
 
-    void apply(Char &target) const override;
+    void apply(Char &target, float speed) const override;
 
     void collect_textures(std::vector<const Texture *> &textures,
                           uint16_t level,
@@ -160,7 +177,7 @@ class ByLevelUseEffect : public SkillUseEffect {
 public:
     ByLevelUseEffect(const img::node &src);
 
-    void apply(Char &target) const override;
+    void apply(Char &target, float speed) const override;
 
     void collect_textures(std::vector<const Texture *> &textures,
                           uint16_t level,
@@ -173,6 +190,6 @@ private:
 // Use effect for Iron Body
 class IronBodyUseEffect : public SkillUseEffect {
 public:
-    void apply(Char &target) const override;
+    void apply(Char &target, float speed) const override;
 };
 }  // namespace ms

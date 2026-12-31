@@ -336,10 +336,14 @@ bool Drop::claimed() const {
 }
 
 bool Drop::landed() const {
-    return state_ == Drop::State::FLOATING;
+    return state_ == Drop::State::FLOATING && !exploding_;
 }
 
 int32_t Drop::itemid() const {
+    return 0;
+}
+
+int32_t Drop::meso_amount() const {
     return 0;
 }
 

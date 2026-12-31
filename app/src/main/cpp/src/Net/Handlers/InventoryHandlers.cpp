@@ -99,6 +99,14 @@ void ModifyInventoryHandler::handle(InPacket &recv) const {
             case Inventory::Modification::SWAP:
                 mod.arg = recv.read_short();
                 break;
+            case Inventory::Modification::UPDATE_FLAG:
+                mod.arg = recv.read_short();
+                inventory.modify(mod.type,
+                                 mod.pos,
+                                 mod.mode,
+                                 mod.arg,
+                                 Inventory::Movement::MOVE_NONE);
+                break;
             case Inventory::Modification::REMOVE:
                 inventory.modify(mod.type,
                                  mod.pos,

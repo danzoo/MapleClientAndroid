@@ -23,6 +23,9 @@
 namespace ms {
 class Equip {
 public:
+    // Server item flag marking a pet functional item (1812xxx) as active while it stays in the bag.
+    static constexpr int16_t FLAG_PET_ACTIVE = 0x0400;
+
     enum Potential {
         POT_NONE,
         POT_HIDDEN,
@@ -65,6 +68,8 @@ public:
     const std::string &get_owner() const;
 
     int16_t get_flags() const;
+
+    void set_flags(int16_t flags) { flags_ = flags; }
 
     uint8_t get_slots() const;
 

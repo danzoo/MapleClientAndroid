@@ -126,6 +126,7 @@ namespace ms {
             {Kind::TEXT, Action::PARTY, 5, 1},
             {Kind::TEXT, Action::GUILD, 5, 2},
             {Kind::TEXT, Action::QUEST_LOG, 5, 3},
+            {Kind::TEXT, Action::QUICK_SLOTS, 5, 4},
             {Kind::TEXT, Action::CHANGE_CHANNEL, 5, 5},
             {Kind::TEXT, Action::CHANGE_CHARACTER, 5, 6},
 

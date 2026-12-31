@@ -35,6 +35,20 @@ namespace ms {
         return VIRTUAL_KEY + slot;
     }
 
+    uint8_t GamepadConfig::row_key(Slot slot) {
+        if (slot >= Slot::PAD1) {
+            return static_cast<uint8_t>(PAD_FIRST_KEY + (slot - Slot::PAD1));
+        }
+
+        return static_cast<uint8_t>(FIRST_KEY + slot);
+    }
+
+    bool GamepadConfig::owns_keymap_row(int32_t key) {
+        return (key >= FIRST_KEY && key < FIRST_KEY + Slot::PAD1)
+               || (key >= PAD_FIRST_KEY
+                   && key < PAD_FIRST_KEY + (Slot::LENGTH - Slot::PAD1));
+    }
+
     Keyboard::Mapping GamepadConfig::default_mapping(Slot slot) {
         using Action = KeyAction::Id;
 
@@ -102,7 +116,7 @@ namespace ms {
             const Keyboard::Mapping &current = mappings_[index];
             const bool changed = current != default_mapping(static_cast<Slot>(index));
 
-            updated.emplace_back(KeyConfig::actionbyid(FIRST_KEY + index),
+            updated.emplace_back(KeyConfig::actionbyid(row_key(static_cast<Slot>(index))),
                                  changed ? current.type : KeyType::Id::NONE,
                                  changed ? current.action : 0);
         }
@@ -111,7 +125,14 @@ namespace ms {
     }
 
     void GamepadConfig::assign_slot(int32_t key, uint8_t type, int32_t action) {
-        const int32_t slot = key - FIRST_KEY;
+        int32_t slot = -1;
+
+        if (key >= FIRST_KEY && key < FIRST_KEY + Slot::PAD1) {
+            slot = key - FIRST_KEY;
+        } else if (key >= PAD_FIRST_KEY
+                   && key < PAD_FIRST_KEY + (Slot::LENGTH - Slot::PAD1)) {
+            slot = Slot::PAD1 + (key - PAD_FIRST_KEY);
+        }
 
         if (slot < 0 || slot >= Slot::LENGTH) {
             return;

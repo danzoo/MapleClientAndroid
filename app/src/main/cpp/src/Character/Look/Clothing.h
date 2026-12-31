@@ -164,11 +164,20 @@ public:
     const std::string &get_vslot() const;
 
 private:
+    // One canvas of an equip, kept with the map anchor it hangs from so its shift can be
+    // computed for the body pose on screen (including a same-stance frame fallback).
+    struct Part {
+        Texture texture;
+        std::string parent;
+        Point<int16_t> parentpos;
+    };
+
     EnumMap<Stance::Id,
             EnumMap<Layer,
-                    std::unordered_multimap<uint8_t, Texture>,
+                    std::unordered_multimap<uint8_t, Part>,
                     Layer::NUM_LAYERS>>
         stances_;
+    const BodyDrawInfo *drawinfo_;
     int32_t item_id_;
     EquipSlot::Id eq_slot_;
     Stance::Id walk_;

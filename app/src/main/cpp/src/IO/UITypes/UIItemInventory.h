@@ -169,6 +169,7 @@ private:
     Animation new_item_slot_;
     Animation new_item_tab_;
     Texture projectile_;
+    Texture active_icon2_;
     Texture disabled_;
     Texture cash_coin_;
     Texture affix_badge_1_;

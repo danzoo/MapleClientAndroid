@@ -62,6 +62,43 @@ public:
             skip(4);
         }
 
+        if (attack.skill == SkillId::Id::MESO_EXPLOSION) {
+            // The server parses Meso Explosion on its own (parseMesoExplosion): every target
+            // carries its own damage-line byte instead of the shared hit count, and the
+            // packet ends with the exploded meso oids and the attack delay.
+            for (const auto &damage_to_mob : attack.damage_lines) {
+                write_int(damage_to_mob.first);
+                skip(4);
+
+                auto position_it = attack.target_positions.find(damage_to_mob.first);
+                Point<int16_t> position =
+                    position_it != attack.target_positions.end()
+                        ? position_it->second
+                        : Point<int16_t>(0, 0);
+
+                write_point(position);
+                write_point(position);
+
+                const auto &lines = damage_to_mob.second;
+                write_byte(static_cast<uint8_t>(lines.size()));
+                for (const auto &single_damage : lines) {
+                    write_int(single_damage.first);
+                }
+
+                skip(4);
+            }
+
+            skip(4);
+            write_byte(static_cast<uint8_t>(attack.exploded_mesos.size()));
+            for (int32_t meso_oid : attack.exploded_mesos) {
+                write_int(meso_oid);
+                skip(1);
+            }
+            // attack.hitdelay carries the caster's scaled strike delay for this skill.
+            write_short(static_cast<int16_t>(attack.hitdelay));
+            return;
+        }
+
         for (const auto &damage_to_mob : attack.damage_lines) {
             write_int(damage_to_mob.first);
 

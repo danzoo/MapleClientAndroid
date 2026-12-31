@@ -126,6 +126,9 @@ namespace ms {
     private:
         static bool prepare();
 
+        // Tells the window which character's saved lines to put up before it is shown.
+        static void select_character(int32_t cid);
+
         static bool open();
 
         static void close();

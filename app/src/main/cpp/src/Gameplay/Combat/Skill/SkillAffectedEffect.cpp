@@ -16,8 +16,8 @@
 #include "SkillAffectedEffect.h"
 
 namespace ms {
-SingleAffectedEffect::SingleAffectedEffect(const img::node &src) :
-    effect_(src["affected"]) {}
+SingleAffectedEffect::SingleAffectedEffect(const img::node &effect_node) :
+    effect_(effect_node) {}
 
 void SingleAffectedEffect::apply(Char &target) const {
     effect_.apply(target);

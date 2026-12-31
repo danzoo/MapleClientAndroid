@@ -23,6 +23,7 @@ class MesoDrop : public Drop {
 public:
     MesoDrop(int32_t oid,
              int32_t owner,
+             int32_t amount,
              Point<int16_t> start,
              Point<int16_t> dest,
              int8_t type,
@@ -34,11 +35,18 @@ public:
 
     Rectangle<int32_t> bounds() const override;
 
+    int32_t meso_amount() const override {
+        return amount_;
+    }
+
+    Rectangle<int16_t> explosion_bounds() const override;
+
 protected:
     // Coins, bundles and bags stay upright instead of tumbling through the toss.
     bool spins() const override;
 
 private:
     const Animation &icon_;
+    int32_t amount_;
 };
 }  // namespace ms

@@ -135,6 +135,13 @@ public:
                             int8_t z,
                             Point<int16_t> offset);
 
+    // Same as above at an explicit playback rate (1 = WZ frame delays); a non-positive
+    // rate falls back to the character's attack speed.
+    void show_attack_effect(const Animation &animation,
+                            int8_t z,
+                            Point<int16_t> offset,
+                            float speed);
+
     // One-shot overlay anchored at an offset from the feet, played at the WZ frame delays
     // rather than the character's attack speed. A nonzero key restarts any earlier effect
     // carrying the same key.
@@ -165,6 +172,9 @@ public:
 
     // 隐身: fade the body between opaque and the translucent stealth look.
     void set_stealth(bool on, bool animate = true);
+
+    // 闪身: hide the character body for `vanish_ms`, then fade it in over `fade_ms`.
+    void set_flash_vanish(uint16_t vanish_ms, uint16_t fade_ms = 0);
 
     // Morph buff (Oak Barrel 1002, Transformation 1000/1001/1003): draw the Morph art in
     // place of the character look. 0 restores the normal look. start_frame seeds the stance
@@ -212,6 +222,10 @@ public:
 
     // Display damage over the characters head.
     void show_damage(int32_t damage);
+
+    // A skill dodge (假动作) plays its own substitution animation instead of a MISS glyph, but
+    // still gets the post-hit invincibility window that paces touch damage.
+    void show_dodge();
 
     // Pop a healed amount over the character's head, as chairs and recovery effects report it.
     void show_recovery(int32_t amount);
@@ -357,6 +371,11 @@ protected:
     uint16_t shadow_fade_in_ms_ = 0;
     bool stealth_ = false;
     float stealth_opacity_ = 1.0f;
+    // Remaining body-vanish time for a flash step (0 when the body is visible).
+    uint16_t flash_vanish_ms_ = 0;
+    // Remaining/total fade-in time after the vanish ends.
+    uint16_t flash_fade_ms_ = 0;
+    uint16_t flash_fade_total_ms_ = 0;
     // Draw-side opacity while a remote character fades out after leaving the field.
     float leave_opacity_ = 1.0f;
     int32_t morph_id_ = 0;

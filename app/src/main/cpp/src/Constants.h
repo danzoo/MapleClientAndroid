@@ -484,6 +484,8 @@ constexpr uint16_t PET_ROPE_JUMP_DELAY_MS = 100;
 constexpr float WILD_PET_FADE_MS = 350.0f;
 // How long a summoned pet takes to fade in, and a recalled/disappearing pet to fade out.
 constexpr uint16_t PET_FADE_MS = 300;
+// A pet whose fullness falls below this shows its cry animation until fed back above it.
+constexpr uint8_t PET_HUNGRY_FULLNESS = 30;
 // Pet Wing Boots / Telescope sweep ranges (px from the pet) and the owner leash before the pet
 // gives up chasing a drop. The vertical tolerance keeps a pet on its own platform.
 constexpr int32_t PET_SWEEP_RANGE = 160;

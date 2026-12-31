@@ -566,12 +566,12 @@ void Stage::update_pet_pickup() {
         pet_ignore_inventory_revision_ = inventory.change_revision();
         drops_.clear_pet_ignored();
     }
-    const bool can_meso = inventory.find_item(InventoryType::Id::EQUIPPED, 1812000) != 0;
-    const bool can_item = inventory.find_item(InventoryType::Id::EQUIPPED, 1812001) != 0;
-    const bool use_ignore = inventory.find_item(InventoryType::Id::EQUIPPED, 1812007) != 0;
-    const bool sweep = inventory.find_item(InventoryType::Id::EQUIPPED, 1812004) != 0;
-    const bool long_range = inventory.find_item(InventoryType::Id::EQUIPPED, 1812005) != 0;
-    const bool pickup_others = inventory.find_item(InventoryType::Id::EQUIPPED, 1812006) != 0;
+    const bool can_meso = inventory.is_pet_functional_active(1812000);
+    const bool can_item = inventory.is_pet_functional_active(1812001);
+    const bool use_ignore = inventory.is_pet_functional_active(1812007);
+    const bool sweep = inventory.is_pet_functional_active(1812004);
+    const bool long_range = inventory.is_pet_functional_active(1812005);
+    const bool pickup_others = inventory.is_pet_functional_active(1812006);
     const MapDrops::PetOwnership owner{ player_.get_oid(),
                                         Party::get().id(),
                                         pickup_others };
@@ -595,6 +595,9 @@ void Stage::update_pet_pickup() {
     for (auto &pet : player_.get_pets()) {
         if (!pet.get_itemid() || !pet.get_uniqueid()) {
             continue;
+        }
+        if (auto data = inventory.get_pet_by_uniqueid(pet.get_uniqueid())) {
+            pet.set_fullness(data->get().get_fullness());
         }
         int32_t oid = 0;
         if (alive && (can_meso || can_item)) {

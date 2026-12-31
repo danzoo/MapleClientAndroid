@@ -47,6 +47,10 @@ namespace ms {
         // controller's so neither can swallow or release the other.
         bool on_virtual_key(int32_t keycode, bool pressed);
 
+        // Same for an on-screen pad button with no place on a physical controller, addressed by
+        // its slot directly.
+        bool on_virtual_slot(GamepadConfig::Slot slot, bool pressed);
+
         // Feed a thumbstick reading, in axis units (-1 to 1).
         void set_left_stick(double x, double y);
 

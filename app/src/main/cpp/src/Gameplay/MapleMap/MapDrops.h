@@ -24,6 +24,7 @@
 
 #include "../Graphics/Animation.h"
 #include "../Spawn.h"
+#include "../Template/Rectangle.h"
 #include "MapObjects.h"
 
 namespace ms {
@@ -55,6 +56,27 @@ public:
     // pet rather than a character.
     void remove(int32_t oid, int8_t mode, const PhysicsObject *looter,
                 std::optional<Point<int16_t>> target = std::nullopt);
+
+    // One meso 金钱炸弹 (4211006) may detonate: a landed meso owned by the caster (or their
+    // party) whose resting point lies inside the skill's selection box.
+    struct ExplodableMeso {
+        int32_t oid = 0;
+        int32_t amount = 0;
+        Point<int16_t> position;
+        Rectangle<int16_t> blast_range;
+    };
+
+    std::vector<ExplodableMeso> find_explodable_mesos(const Rectangle<int16_t> &box,
+                                                      int32_t owner,
+                                                      int32_t party_id) const;
+
+    // Reserve a meso for a local cast so it cannot be picked up or selected again before the
+    // server's removal packet arrives.
+    void mark_exploding(int32_t oid);
+
+    // REMOVE_ITEM_FROM_MAP mode 4 (exploded meso): the server reports the meso gone together
+    // with the delay before its icon should disappear, matching the explosion animation.
+    void remove_exploded(int32_t oid, int16_t delay_ms);
 
     // Remove all drops, including delayed spawns.
     void clear();
@@ -125,5 +147,12 @@ private:
     int16_t drop_sound_cooldown_;
 
     std::queue<DropSpawn> spawns_;
+
+    // Exploded meso icons waiting for their removal delay to run out.
+    struct PendingRemoval {
+        int32_t oid = 0;
+        int16_t remaining_ms = 0;
+    };
+    std::vector<PendingRemoval> delayed_removals_;
 };
 }  // namespace ms

@@ -84,7 +84,8 @@ public:
                       const HitFlash &flash = {},
                       uint64_t attack_id = 0,
                       uint8_t knockback_chance = 0,
-                      double push_speed = 0.0);
+                      double push_speed = 0.0,
+                      bool knockback_requires_chance = false);
 
     // Plays the skill's hit sprite/sound on a mob without damaging or staggering it
     // (挑衅 marks the target instead of hurting it).
@@ -103,7 +104,8 @@ public:
                            int16_t push_target_x = 0,
                            uint64_t attack_id = 0,
                            uint8_t knockback_chance = 0,
-                           double push_speed = 0.0);
+                           double push_speed = 0.0,
+                           bool knockback_requires_chance = false);
 
     // Shows the skill's hit sprite alone on a mob (no sound, no damage), starting the
     // animation whose `hitAfter` frame will bring the reaction and numbers later.
@@ -126,6 +128,9 @@ public:
 
     // Reveal a pending showdown marker when 挑衅's locally predicted blow lands.
     void reveal_showdown(int32_t oid);
+
+    // Reveal a pending 暗影之网 web when its locally predicted blow lands.
+    void reveal_shadow_web(int32_t oid);
 
     // Activate a server aggro grant held back for the locally predicted blow on this mob.
     void reveal_aggro(int32_t oid);

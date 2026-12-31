@@ -57,6 +57,7 @@ namespace ms {
         jmethodID g_show = nullptr;
         jmethodID g_hide = nullptr;
         jmethodID g_append = nullptr;
+        jmethodID g_select_character = nullptr;
         jmethodID g_pending = nullptr;
         jmethodID g_take = nullptr;
         jmethodID g_focus = nullptr;
@@ -68,6 +69,11 @@ namespace ms {
         bool g_ready = false;
         bool g_wanted = false;
         bool g_shown = false;
+        // The character whose chat history is to be loaded, and whether the window has been told
+        // about it yet. The window can only be told once the activity's class has been resolved, so
+        // a game entered before that has its binding held here and sent when the window opens.
+        int32_t g_character_id = 0;
+        bool g_character_bound = false;
         // Where the window stands relative to the interface, as the game last left it. The window
         // itself is the one that fades and gives its touches back; this is only kept so that a
         // controller held down does not ask for the same thing every frame.
@@ -152,8 +158,8 @@ namespace ms {
         }
 
         bool resolve(ANativeActivity *activity) {
-            if (g_class && g_show && g_hide && g_append && g_pending && g_take
-                && g_focus && g_take_click && g_set_floating && g_set_faded
+            if (g_class && g_show && g_hide && g_append && g_select_character && g_pending
+                && g_take && g_focus && g_take_click && g_set_floating && g_set_faded
                 && g_toggle_minimized && g_touched) {
                 return true;
             }
@@ -183,6 +189,8 @@ namespace ms {
             g_hide = env->GetStaticMethodID(g_class, "hide", "()V");
             g_append = env->GetStaticMethodID(g_class, "append",
                                               "(IILjava/lang/String;)V");
+            g_select_character = env->GetStaticMethodID(g_class, "selectCharacter",
+                                                        "(Ljava/lang/Object;I)V");
             g_pending = env->GetStaticMethodID(g_class, "pending", "()I");
             g_take = env->GetStaticMethodID(g_class, "take", "([I)Ljava/lang/String;");
             g_focus = env->GetStaticMethodID(g_class, "focus", "(I)V");
@@ -193,9 +201,9 @@ namespace ms {
             g_touched = env->GetStaticMethodID(g_class, "touched", "(II)Z");
 
             if (env->ExceptionCheck() || !g_show || !g_hide || !g_append
-                || !g_pending || !g_take || !g_focus || !g_take_click
-                || !g_set_floating || !g_set_faded || !g_toggle_minimized
-                || !g_touched) {
+                || !g_select_character || !g_pending || !g_take || !g_focus
+                || !g_take_click || !g_set_floating || !g_set_faded
+                || !g_toggle_minimized || !g_touched) {
                 __android_log_print(ANDROID_LOG_ERROR, "NativeChat",
                                     "JNI method lookup failed; chat window disabled");
                 env->ExceptionClear();
@@ -204,6 +212,7 @@ namespace ms {
                 g_show = nullptr;
                 g_hide = nullptr;
                 g_append = nullptr;
+                g_select_character = nullptr;
                 g_pending = nullptr;
                 g_take = nullptr;
                 g_focus = nullptr;
@@ -738,16 +747,55 @@ namespace ms {
         return g_ready;
     }
 
+    void NativeChat::select_character(int32_t cid) {
+        g_character_id = cid;
+        g_character_bound = false;
+
+        if (!g_class || !g_select_character) {
+            return;
+        }
+
+        GLFMDisplay *display = Window::get().get_display();
+
+        if (!display) {
+            return;
+        }
+
+        auto *activity = static_cast<ANativeActivity *>(glfmGetAndroidActivity(display));
+        JNIEnv *env = current_env();
+
+        if (!activity || !env) {
+            return;
+        }
+
+        env->CallStaticVoidMethod(g_class, g_select_character, activity->clazz,
+                                  static_cast<jint>(cid));
+
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            return;
+        }
+
+        g_character_bound = true;
+    }
+
     void NativeChat::activate() {
         g_wanted = true;
+        g_character_id = Stage::get().get_player().get_cid();
+        g_character_bound = false;
 
         if (prepare()) {
+            // Bound before the welcome line is posted: both reach the window in order, so the
+            // character's saved lines are restored first and the welcome lands at their end.
+            select_character(g_character_id);
             send_line("[Welcome] Welcome to MapleStory!!", YELLOW, NOTICE);
         }
     }
 
     void NativeChat::deactivate() {
         g_wanted = false;
+        g_character_id = 0;
+        g_character_bound = false;
 
         for (auto &members : g_online_members) {
             members.clear();
@@ -865,6 +913,12 @@ namespace ms {
 
         // The window is a window of its own, so Android composites it above the game's surface
         // rather than under it, and it is the game's own frame that says how far it may be dragged.
+        // A character bound while the window class was not yet resolved is told now, and the load
+        // it posts is queued ahead of the build below so the history is already there to draw.
+        if (!g_character_bound) {
+            select_character(g_character_id);
+        }
+
         env->CallStaticVoidMethod(g_class, g_show, activity->clazz, px_per_unit,
                                   x, y, width, rows, Constants::NATIVE_CHAT_MAX_LINES,
                                   surface_width, surface_height, origin_x, origin_y);
@@ -977,6 +1031,12 @@ namespace ms {
         if (!prepare()) {
             return;
         }
+
+        // A key or button of the game's own interface asking for the window is the reader asking
+        // for it: it comes up on top of the interface and takes touches at once. Left sunk under
+        // the interface, the form the toggle brings up would let the next press fall through to
+        // the game - it could not even be dragged until it was raised by a tap on it afterwards.
+        apply_floating(true);
 
         JNIEnv *env = current_env();
 

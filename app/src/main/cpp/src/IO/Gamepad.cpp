@@ -144,7 +144,15 @@ namespace ms {
             return false;
         }
 
-        const uint32_t held = bit(*slot);
+        return on_virtual_slot(*slot, pressed);
+    }
+
+    bool Gamepad::on_virtual_slot(GamepadConfig::Slot slot, bool pressed) {
+        if (slot >= GamepadConfig::Slot::LENGTH) {
+            return false;
+        }
+
+        const uint32_t held = bit(slot);
         connect_expiry_ = clock::now() + CONNECT_TIMEOUT;
         connected_ = true;
 
@@ -156,7 +164,7 @@ namespace ms {
             virtual_state_ |= held;
 
             if (!(state_ & held)) {
-                press(*slot);
+                press(slot);
             }
         }
         else {
@@ -167,7 +175,7 @@ namespace ms {
             virtual_state_ &= ~held;
 
             if (!(state_ & held)) {
-                release(*slot);
+                release(slot);
             }
         }
 

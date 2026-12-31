@@ -159,6 +159,7 @@ namespace ms {
         constexpr float kSliderBarHeight = 38.0f;
         constexpr float kSliderBarGap = 6.0f;
         constexpr float kFilterMenuHeight = 44.0f;
+        constexpr float kEditHideToggleHeight = 32.0f;
 
         struct ButtonLayout {
             int16_t x;
@@ -166,9 +167,10 @@ namespace ms {
             bool from_right;
         };
 
-        // D-pad, L1/L2, R1/R2, then the face cluster X, Y, A, B, Select. Everything sits above the
-        // status bar and clear of the quick-slot strip, the minimap and the chat band. Every button
-        // shares the R3 disc radius; the popup's size slider scales individual controls up from it.
+        // D-pad, L1/L2, R1/R2, then the face cluster X, Y, A, B, Select, and the four screen-only
+        // buttons 1..4. Everything sits above the status bar and clear of the quick-slot strip,
+        // the minimap and the chat band. Every button shares the R3 disc radius; the popup's size
+        // slider scales individual controls up from it.
         constexpr ButtonLayout kButtonLayouts[VirtualGamepad::BUTTON_COUNT] = {
             {275, 168, false},  // D-Pad Up
             {309, 134, false},  // D-Pad Right
@@ -187,6 +189,10 @@ namespace ms {
             {392, 243, false},  // L3
             {650, 204, false},  // R3
             {492, 330, false},  // View
+            {478, 162, false},  // Pad 1
+            {542, 162, false},  // Pad 2
+            {478, 98, false},   // Pad 3
+            {542, 98, false},   // Pad 4
         };
 
         constexpr GamepadConfig::Slot kButtonSlots[VirtualGamepad::BUTTON_COUNT] = {
@@ -207,6 +213,10 @@ namespace ms {
             GamepadConfig::Slot::LS_PRESS,
             GamepadConfig::Slot::RS_PRESS,
             GamepadConfig::Slot::DPAD_UP,  // View has its own action, never a slot
+            GamepadConfig::Slot::PAD1,
+            GamepadConfig::Slot::PAD2,
+            GamepadConfig::Slot::PAD3,
+            GamepadConfig::Slot::PAD4,
         };
 
         constexpr int32_t kButtonCodes[VirtualGamepad::BUTTON_COUNT] = {
@@ -227,6 +237,10 @@ namespace ms {
             GLFMKeyCodeGamepadLeftStick,
             GLFMKeyCodeGamepadRightStick,
             0,  // View has its own action, never a key
+            0,  // Pad 1..4 have no place on a physical controller, only the screen presses them
+            0,
+            0,
+            0,
         };
 
         const auto &kButtonLabels = UIStrings::Gamepad::BUTTON_LABELS;
@@ -282,6 +296,10 @@ namespace ms {
             Text::Font::A22B,  // L3
             Text::Font::A22B,  // R3
             Text::Font::A15B,  // View
+            Text::Font::A22B,  // Pad 1
+            Text::Font::A22B,  // Pad 2
+            Text::Font::A22B,  // Pad 3
+            Text::Font::A22B,  // Pad 4
         };
 
         constexpr float kPi = 3.14159265358979323846f;
@@ -487,6 +505,10 @@ namespace ms {
                           Text::Alignment::CENTER,
                           Color::Name::WHITE,
                           UIStrings::Gamepad::EDIT_HINT);
+        edit_hide_toggle_ = Text(Text::Font::A13B,
+                                 Text::Alignment::CENTER,
+                                 Color::Name::ENDEAVOUR,
+                                 UIStrings::Gamepad::HIDE_ALL);
         clock_date_ = StrokeOutlinedText(Text::Font::A13B,
                                          Text::Font::A13B_OUTLINE,
                                          Text::Alignment::CENTER,
@@ -564,6 +586,7 @@ namespace ms {
         update_clock_alpha_text();
         update_audio_texts();
         update_filter_texts();
+        update_edit_hide_text();
     }
 
     void VirtualGamepad::refresh_clock() {
@@ -711,6 +734,14 @@ namespace ms {
                 return CONTROL_R3;
             case BTN_VIEW:
                 return CONTROL_VIEW;
+            case BTN_PAD1:
+                return CONTROL_BUTTON1;
+            case BTN_PAD2:
+                return CONTROL_BUTTON2;
+            case BTN_PAD3:
+                return CONTROL_BUTTON3;
+            case BTN_PAD4:
+                return CONTROL_BUTTON4;
             default:
                 return static_cast<uint8_t>(button);
         }
@@ -726,6 +757,14 @@ namespace ms {
                 return BTN_R3;
             case CONTROL_VIEW:
                 return BTN_VIEW;
+            case CONTROL_BUTTON1:
+                return BTN_PAD1;
+            case CONTROL_BUTTON2:
+                return BTN_PAD2;
+            case CONTROL_BUTTON3:
+                return BTN_PAD3;
+            case CONTROL_BUTTON4:
+                return BTN_PAD4;
             default:
                 return control >= 0 && control < static_cast<int>(BTN_SELECT) + 1
                            ? control
@@ -734,7 +773,72 @@ namespace ms {
     }
 
     bool VirtualGamepad::is_bindable_button(int button) {
-        return button >= 0 && button < static_cast<int>(BTN_VIEW);
+        return button >= 0 && button < static_cast<int>(BUTTON_COUNT)
+               && button != static_cast<int>(BTN_VIEW);
+    }
+
+    uint8_t VirtualGamepad::layout_key(int control) {
+        if (control == CONTROL_VIEW) {
+            return VIEW_LAYOUT_KEY;
+        }
+
+        if (control >= CONTROL_BUTTON1) {
+            return static_cast<uint8_t>(EXTRA_LAYOUT_FIRST_KEY
+                                        + (control - CONTROL_BUTTON1));
+        }
+
+        return static_cast<uint8_t>(LAYOUT_FIRST_KEY + control);
+    }
+
+    uint8_t VirtualGamepad::style_key(int control) {
+        if (control == CONTROL_VIEW) {
+            return VIEW_STYLE_KEY;
+        }
+
+        if (control >= CONTROL_BUTTON1) {
+            return static_cast<uint8_t>(EXTRA_STYLE_FIRST_KEY
+                                        + (control - CONTROL_BUTTON1));
+        }
+
+        return static_cast<uint8_t>(STYLE_FIRST_KEY + control);
+    }
+
+    int VirtualGamepad::layout_control_for_key(int32_t key) {
+        if (key == VIEW_LAYOUT_KEY) {
+            return CONTROL_VIEW;
+        }
+
+        if (key >= LAYOUT_FIRST_KEY && key < STYLE_FIRST_KEY) {
+            return key - LAYOUT_FIRST_KEY;
+        }
+
+        if (key >= EXTRA_LAYOUT_FIRST_KEY && key < EXTRA_STYLE_FIRST_KEY) {
+            return CONTROL_BUTTON1 + (key - EXTRA_LAYOUT_FIRST_KEY);
+        }
+
+        return -1;
+    }
+
+    int VirtualGamepad::style_control_for_key(int32_t key) {
+        if (key == VIEW_STYLE_KEY) {
+            return CONTROL_VIEW;
+        }
+
+        if (key >= STYLE_FIRST_KEY && key < GamepadConfig::PAD_FIRST_KEY) {
+            return key - STYLE_FIRST_KEY;
+        }
+
+        if (key >= EXTRA_STYLE_FIRST_KEY && key < KEYMAP_END) {
+            return CONTROL_BUTTON1 + (key - EXTRA_STYLE_FIRST_KEY);
+        }
+
+        return -1;
+    }
+
+    bool VirtualGamepad::owns_keymap_row(int32_t key) {
+        return (key >= VISIBILITY_KEY && key < LAYOUT_FIRST_KEY)
+               || layout_control_for_key(key) >= 0
+               || style_control_for_key(key) >= 0;
     }
 
     bool VirtualGamepad::is_popup_control(int control) const {
@@ -949,6 +1053,10 @@ namespace ms {
             filter.chip_right[i] = filter.chip_left[i] + chip_width;
         }
         layout.filter = filter;
+        layout.hide_all_left = volume_left;
+        layout.hide_all_right = volume_left + kSliderBarWidth;
+        layout.hide_all_top = filter_top + kFilterMenuHeight + kSliderBarGap;
+        layout.hide_all_bottom = layout.hide_all_top + kEditHideToggleHeight;
 
         return layout;
     }
@@ -975,6 +1083,7 @@ namespace ms {
 
         hidden_[popup_control_] = !hidden_[popup_control_];
         update_popup_texts();
+        update_edit_hide_text();
         save_style();
     }
 
@@ -987,6 +1096,48 @@ namespace ms {
         stick_show_always_[stick] = !stick_show_always_[stick];
         update_popup_texts();
         save_style();
+    }
+
+    void VirtualGamepad::toggle_all_hidden() {
+        const bool all_hidden = [this]() {
+            for (int control = 0; control < CONTROL_COUNT; ++control) {
+                if (is_popup_control(control) && !hidden_[control]) {
+                    return false;
+                }
+            }
+
+            return true;
+        }();
+        const bool target = !all_hidden;
+
+        for (int control = 0; control < CONTROL_COUNT; ++control) {
+            if (is_popup_control(control)) {
+                hidden_[control] = target;
+            }
+        }
+
+        if (is_popup_control(popup_control_)) {
+            update_popup_texts();
+        }
+
+        update_edit_hide_text();
+        save_style();
+    }
+
+    void VirtualGamepad::update_edit_hide_text() {
+        bool all_hidden = true;
+
+        for (int control = 0; control < CONTROL_COUNT; ++control) {
+            if (is_popup_control(control) && !hidden_[control]) {
+                all_hidden = false;
+                break;
+            }
+        }
+
+        edit_hide_toggle_.change_text(all_hidden ? UIStrings::Gamepad::SHOW_ALL
+                                                 : UIStrings::Gamepad::HIDE_ALL);
+        edit_hide_toggle_.change_color(all_hidden ? Color::Name::WHITE
+                                                  : Color::Name::ENDEAVOUR);
     }
 
     void VirtualGamepad::clear_popup_binding() {
@@ -1283,14 +1434,13 @@ namespace ms {
             return;
         }
 
-        if (key == VIEW_LAYOUT_KEY
-            || (key >= LAYOUT_FIRST_KEY && key < STYLE_FIRST_KEY)) {
+        const int layout_control = layout_control_for_key(key);
+        if (layout_control >= 0) {
             if (key == VIEW_LAYOUT_KEY) {
                 server_rows_ = 0;
             }
 
-            const int control = key == VIEW_LAYOUT_KEY ? CONTROL_VIEW
-                                                       : key - LAYOUT_FIRST_KEY;
+            const int control = layout_control;
 
             if (control < 0 || control >= CONTROL_COUNT) {
                 return;
@@ -1309,10 +1459,9 @@ namespace ms {
             return;
         }
 
-        if (key == VIEW_STYLE_KEY
-            || (key >= STYLE_FIRST_KEY && key < KEYMAP_END)) {
-            const int control = key == VIEW_STYLE_KEY ? CONTROL_VIEW
-                                                      : key - STYLE_FIRST_KEY;
+        const int style_control = style_control_for_key(key);
+        if (style_control >= 0) {
+            const int control = style_control;
 
             if (control < 0 || control >= CONTROL_COUNT) {
                 return;
@@ -1449,9 +1598,7 @@ namespace ms {
 
         for (uint8_t control = 0; control < CONTROL_COUNT; ++control) {
             const Point<int16_t> &offset = offsets_[control];
-            const int32_t key = control == CONTROL_VIEW
-                                    ? VIEW_LAYOUT_KEY
-                                    : LAYOUT_FIRST_KEY + control;
+            const int32_t key = layout_key(control);
 
             if (offset.x() == 0 && offset.y() == 0) {
                 rows.emplace_back(KeyConfig::actionbyid(key), KeyType::Id::NONE, 0);
@@ -1481,9 +1628,7 @@ namespace ms {
         for (uint8_t control = 0; control < CONTROL_COUNT; ++control) {
             const int percent =
                 static_cast<int>(std::lround(opacity_[control] * 100.0f));
-            const int32_t key = control == CONTROL_VIEW
-                                    ? VIEW_STYLE_KEY
-                                    : STYLE_FIRST_KEY + control;
+            const int32_t key = style_key(control);
 
             if (control == CONTROL_CLOCK) {
                 if (percent
@@ -1707,6 +1852,8 @@ namespace ms {
 
             const Text::VerticalInk hint_ink = edit_hint_.ink_vertical();
             edit_hint_offset_ = static_cast<int16_t>(-(hint_ink.top + hint_ink.bottom) / 2);
+            const Text::VerticalInk hide_ink = edit_hide_toggle_.ink_vertical();
+            edit_hide_offset_ = static_cast<int16_t>(-(hide_ink.top + hide_ink.bottom) / 2);
             const Text::VerticalInk date_ink = clock_date_.inner.ink_vertical();
             clock_date_offset_ = static_cast<int16_t>(-(date_ink.top + date_ink.bottom) / 2);
             const Text::VerticalInk time_ink = clock_time_.inner.ink_vertical();
@@ -1926,6 +2073,29 @@ namespace ms {
                     static_cast<int16_t>((fm.chip_top + fm.chip_bottom) * 0.5f
                                          + filter_label_offsets_[i])));
             }
+
+            bool all_hidden = true;
+            for (int control = 0; control < CONTROL_COUNT; ++control) {
+                if (is_popup_control(control) && !hidden_[control]) {
+                    all_hidden = false;
+                    break;
+                }
+            }
+
+            fill_rect(s.hide_all_left - 1.2f,
+                      s.hide_all_top - 1.2f,
+                      s.hide_all_right + 1.2f,
+                      s.hide_all_bottom + 1.2f,
+                      kRim);
+            fill_rect(s.hide_all_left,
+                      s.hide_all_top,
+                      s.hide_all_right,
+                      s.hide_all_bottom,
+                      all_hidden ? kPressedFace : kFace);
+            edit_hide_toggle_.draw(Point<int16_t>(
+                static_cast<int16_t>((s.hide_all_left + s.hide_all_right) * 0.5f),
+                static_cast<int16_t>((s.hide_all_top + s.hide_all_bottom) * 0.5f
+                                     + edit_hide_offset_)));
         }
 
         const bool binding_drag =
@@ -2411,6 +2581,15 @@ namespace ms {
                 touches_[touch_id] = {TouchKind::IGNORE, 0};
                 return true;
             }
+
+            if (!on_control && px >= s.hide_all_left - 1.2f
+                && px <= s.hide_all_right + 1.2f
+                && py >= s.hide_all_top - 1.2f
+                && py <= s.hide_all_bottom + 1.2f) {
+                toggle_all_hidden();
+                touches_[touch_id] = {TouchKind::IGNORE, 0};
+                return true;
+            }
         }
 
         if (hit_clock(g, position)) {
@@ -2795,6 +2974,7 @@ namespace ms {
         clear_view_tooltip();
         editing_ = true;
         visible_ = true;
+        update_edit_hide_text();
         release_inputs();
     }
 
@@ -2909,6 +3089,12 @@ namespace ms {
         }
 
         button_held_[index] = true;
+
+        if (kButtonCodes[index] == 0) {
+            Gamepad::get().on_virtual_slot(kButtonSlots[index], true);
+            return;
+        }
+
         Gamepad::get().on_virtual_key(kButtonCodes[index], true);
     }
 
@@ -2920,6 +3106,11 @@ namespace ms {
         button_held_[index] = false;
 
         if (index == BTN_VIEW) {
+            return;
+        }
+
+        if (kButtonCodes[index] == 0) {
+            Gamepad::get().on_virtual_slot(kButtonSlots[index], false);
             return;
         }
 

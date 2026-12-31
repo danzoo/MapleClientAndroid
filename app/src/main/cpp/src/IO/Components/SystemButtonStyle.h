@@ -27,7 +27,8 @@
 
 namespace ms {
     // The button look shared by the SystemButton window and every icon bound from it: the
-    // SystemBt/bt plate, a face texture, or lettering over a slightly darker orange label plate.
+    // SystemBt/bt orange plate, the bt_b blue plate for direction and quick-slot toggles, a face
+    // texture, or lettering over the plate.
     class SystemButtonStyle {
     public:
         static std::unique_ptr<SystemButtonStyle> create(
@@ -55,6 +56,6 @@ namespace ms {
         static std::unique_ptr<SystemButtonStyle> create_label(
             const std::string &label,
             const char *base_name,
-            bool direction);
+            bool blue);
     };
 }  // namespace ms

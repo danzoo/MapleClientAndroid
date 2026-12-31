@@ -42,7 +42,7 @@ namespace ms {
     // behaviour come along with it.
     class VirtualGamepad : public Singleton<VirtualGamepad> {
     public:
-        static constexpr size_t BUTTON_COUNT = 17;
+        static constexpr size_t BUTTON_COUNT = 21;
 
         VirtualGamepad();
 
@@ -80,10 +80,14 @@ namespace ms {
 
         // Keymap ids of the pad's own per-character rows: LAYOUT_FIRST_KEY + control for position
         // offsets and STYLE_FIRST_KEY + control for visibility/opacity, control 0..18. The View
-        // button rides in two spare rows just below them so existing rows keep their ids.
+        // button rides in two spare rows just below them so existing rows keep their ids, and the
+        // four on-screen-only buttons (CONTROL_BUTTON1..4) get their own rows past the controller
+        // rows those buttons add, so ids already stored on the server never move.
         static constexpr uint8_t LAYOUT_FIRST_KEY = 160;
         static constexpr uint8_t STYLE_FIRST_KEY = 179;
-        static constexpr uint8_t KEYMAP_END = 198;
+        static constexpr uint8_t EXTRA_LAYOUT_FIRST_KEY = 202;
+        static constexpr uint8_t EXTRA_STYLE_FIRST_KEY = 206;
+        static constexpr uint8_t KEYMAP_END = 210;
         // Spare keymap id the server already stores and sends back, holding whether the whole pad
         // is shown; 156-159 sit between the controller slots and LAYOUT_FIRST_KEY unused. 159
         // holds this character's BGM/SFX volume and scene filter, packed into one action word.
@@ -92,12 +96,15 @@ namespace ms {
         static constexpr uint8_t VIEW_STYLE_KEY = 158;
         static constexpr uint8_t SETTINGS_KEY = 159;
 
-        static_assert(VISIBILITY_KEY >= GamepadConfig::FIRST_KEY + GamepadConfig::Slot::LENGTH
+        static_assert(VISIBILITY_KEY >= GamepadConfig::FIRST_KEY + GamepadConfig::Slot::PAD1
                           && VIEW_LAYOUT_KEY == VISIBILITY_KEY + 1
                           && VIEW_STYLE_KEY == VISIBILITY_KEY + 2
                           && SETTINGS_KEY == VIEW_STYLE_KEY + 1
                           && SETTINGS_KEY < LAYOUT_FIRST_KEY,
                       "visibility, view and settings rows have to take free keymap ids");
+
+        // True for a keymap id holding one of the pad's own layout/style rows.
+        static bool owns_keymap_row(int32_t key);
 
         // True while the layout editor is open (a long press on the clock box enters it).
         bool editing() const { return editing_; }
@@ -121,6 +128,10 @@ namespace ms {
             BTN_L3,
             BTN_R3,
             BTN_VIEW,
+            BTN_PAD1,
+            BTN_PAD2,
+            BTN_PAD3,
+            BTN_PAD4,
         };
 
         // Control ids of the saved layout. The original buttons keep their indices and the left
@@ -132,15 +143,27 @@ namespace ms {
         static constexpr uint8_t CONTROL_RIGHT_STICK = 17;
         static constexpr uint8_t CONTROL_CLOCK = 18;
         static constexpr uint8_t CONTROL_VIEW = 19;
+        static constexpr uint8_t CONTROL_BUTTON1 = 20;
+        static constexpr uint8_t CONTROL_BUTTON2 = 21;
+        static constexpr uint8_t CONTROL_BUTTON3 = 22;
+        static constexpr uint8_t CONTROL_BUTTON4 = 23;
         static constexpr uint8_t BASE_CONTROL_COUNT = 19;
-        static constexpr uint8_t CONTROL_COUNT = 20;
+        static constexpr uint8_t CONTROL_COUNT = 24;
         // Popup-only control ids for the four direction circles around each stick.
         static constexpr int STICK_DIR_POPUP_BASE = CONTROL_COUNT;
         static constexpr int STICK_DIR_POPUP_END = STICK_DIR_POPUP_BASE + 8;
 
         static_assert(LAYOUT_FIRST_KEY + BASE_CONTROL_COUNT == STYLE_FIRST_KEY
-                          && STYLE_FIRST_KEY + BASE_CONTROL_COUNT == KEYMAP_END,
-                      "layout and style rows have to cover every original control");
+                          && STYLE_FIRST_KEY + BASE_CONTROL_COUNT
+                                 == GamepadConfig::PAD_FIRST_KEY
+                          && GamepadConfig::PAD_FIRST_KEY
+                                 + (GamepadConfig::Slot::LENGTH - GamepadConfig::Slot::PAD1)
+                                 == EXTRA_LAYOUT_FIRST_KEY
+                          && EXTRA_LAYOUT_FIRST_KEY + (CONTROL_BUTTON4 - CONTROL_BUTTON1 + 1)
+                                 == EXTRA_STYLE_FIRST_KEY
+                          && EXTRA_STYLE_FIRST_KEY + (CONTROL_BUTTON4 - CONTROL_BUTTON1 + 1)
+                                 == KEYMAP_END,
+                      "layout and style rows have to cover the original controls and the new buttons");
 
         struct ButtonGeometry {
             Point<int16_t> center;
@@ -235,6 +258,10 @@ namespace ms {
             SliderBar bgm;
             SliderBar sfx;
             SelectorLayout filter;
+            float hide_all_left;
+            float hide_all_right;
+            float hide_all_top;
+            float hide_all_bottom;
         };
 
         Geometry geometry() const;
@@ -258,6 +285,10 @@ namespace ms {
 
         static uint8_t layout_control(ButtonIndex button);
         static int button_for_control(int control);
+        static uint8_t layout_key(int control);
+        static uint8_t style_key(int control);
+        static int layout_control_for_key(int32_t key);
+        static int style_control_for_key(int32_t key);
         static bool is_bindable_button(int button);
         static int stick_index_for_control(int control);
         static bool is_stick_dir_popup(int control);
@@ -281,6 +312,8 @@ namespace ms {
         void close_popup();
         void toggle_popup_hidden();
         void toggle_popup_hide_dirs();
+        void toggle_all_hidden();
+        void update_edit_hide_text();
         void clear_popup_binding();
         void set_popup_opacity(const PopupLayout &layout, float x);
         void set_popup_size(const PopupLayout &layout, float x);
@@ -344,6 +377,7 @@ namespace ms {
         std::array<StrokeOutlinedText, BUTTON_COUNT> button_badges_;
         mutable std::array<int16_t, BUTTON_COUNT> badge_offsets_ = {};
         Text edit_hint_;
+        Text edit_hide_toggle_;
         Text popup_title_;
         Text popup_toggle_;
         Text popup_unbind_;
@@ -372,6 +406,7 @@ namespace ms {
         int16_t clock_time_slot_width_ = 0;
         mutable std::array<int16_t, BUTTON_COUNT> label_offsets_ = {};
         mutable int16_t edit_hint_offset_ = 0;
+        mutable int16_t edit_hide_offset_ = 0;
         mutable int16_t clock_date_offset_ = 0;
         mutable int16_t clock_time_offset_ = 0;
         mutable int16_t clock_latency_offset_ = 0;

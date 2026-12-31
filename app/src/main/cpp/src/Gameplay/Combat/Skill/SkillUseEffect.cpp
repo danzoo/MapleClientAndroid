@@ -24,13 +24,17 @@ namespace {
 // Shift the cast animation by the difference so both share the same centre.
 constexpr Point<int16_t> COMBO_CAST_OFFSET_LEFT(3, 13);
 constexpr Point<int16_t> COMBO_CAST_OFFSET_RIGHT(-5, 13);
+// 1311005/effect's canvas origin is the circle centre (80,80) so the emblem expands
+// outward from its own centre; shift it from the feet anchor back onto the body
+// (the original origin was (81,152)).
+constexpr Point<int16_t> SACRIFICE_CAST_OFFSET(-1, -72);
 }  // namespace
 
 SingleUseEffect::SingleUseEffect(const img::node &src) :
     effect_(src["effect"], src["effect_ship"]) {}
 
-void SingleUseEffect::apply(Char &target) const {
-    effect_.apply(target);
+void SingleUseEffect::apply(Char &target, float speed) const {
+    effect_.apply(target, speed);
 }
 
 void SingleUseEffect::collect_textures(
@@ -43,10 +47,11 @@ void SingleUseEffect::collect_textures(
 ComboUseEffect::ComboUseEffect(const img::node &src) :
     effect_(src["effect"]) {}
 
-void ComboUseEffect::apply(Char &target) const {
+void ComboUseEffect::apply(Char &target, float speed) const {
     effect_.apply(target,
                   target.getflip() ? COMBO_CAST_OFFSET_RIGHT
-                                   : COMBO_CAST_OFFSET_LEFT);
+                                   : COMBO_CAST_OFFSET_LEFT,
+                  speed);
 }
 
 void ComboUseEffect::collect_textures(
@@ -56,11 +61,25 @@ void ComboUseEffect::collect_textures(
     effect_.collect_textures(textures);
 }
 
+SacrificeUseEffect::SacrificeUseEffect(const img::node &src) :
+    effect_(src["effect"]) {}
+
+void SacrificeUseEffect::apply(Char &target, float speed) const {
+    effect_.apply(target, SACRIFICE_CAST_OFFSET, speed);
+}
+
+void SacrificeUseEffect::collect_textures(
+    std::vector<const Texture *> &textures,
+    uint16_t,
+    int32_t) const {
+    effect_.collect_textures(textures);
+}
+
 PrepareUseEffect::PrepareUseEffect(const img::node &src) :
     effect_(src["prepare"]) {}
 
-void PrepareUseEffect::apply(Char &target) const {
-    effect_.apply(target);
+void PrepareUseEffect::apply(Char &target, float speed) const {
+    effect_.apply(target, speed);
 }
 
 void PrepareUseEffect::collect_textures(
@@ -73,9 +92,9 @@ void PrepareUseEffect::collect_textures(
 TwoHandedUseEffect::TwoHandedUseEffect(const img::node &src) :
     effects_(src["effect"]["0"], src["effect"]["1"]) {}
 
-void TwoHandedUseEffect::apply(Char &target) const {
+void TwoHandedUseEffect::apply(Char &target, float speed) const {
     bool twohanded = target.is_twohanded();
-    effects_[twohanded].apply(target);
+    effects_[twohanded].apply(target, speed);
 }
 
 void TwoHandedUseEffect::collect_textures(
@@ -98,9 +117,9 @@ MultiUseEffect::MultiUseEffect(const img::node &src) {
     }
 }
 
-void MultiUseEffect::apply(Char &target) const {
+void MultiUseEffect::apply(Char &target, float speed) const {
     for (const auto &effect : effects_) {
-        effect.apply(target);
+        effect.apply(target, speed);
     }
 }
 
@@ -120,7 +139,7 @@ ByLevelUseEffect::ByLevelUseEffect(const img::node &src) {
     }
 }
 
-void ByLevelUseEffect::apply(Char &target) const {
+void ByLevelUseEffect::apply(Char &target, float speed) const {
     if (effects_.empty()) {
         return;
     }
@@ -134,7 +153,7 @@ void ByLevelUseEffect::apply(Char &target) const {
         iter--;
     }
 
-    iter->second.apply(target);
+    iter->second.apply(target, speed);
 }
 
 void ByLevelUseEffect::collect_textures(
@@ -157,7 +176,7 @@ void ByLevelUseEffect::collect_textures(
     iter->second.collect_textures(textures);
 }
 
-void IronBodyUseEffect::apply(Char &target) const {
+void IronBodyUseEffect::apply(Char &target, float) const {
     target.show_iron_body();
 }
 }  // namespace ms

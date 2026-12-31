@@ -52,6 +52,12 @@ public:
     void apply_to(CharStats &stats, img::node level) const override;
 };
 
+// Buff for 终极系 (最终伤害 passive; the weapon requirement comes from the skill's weapon nodes)
+class WeaponFinalDamageBuff : public ConditionlessBuff {
+public:
+    void apply_to(CharStats &stats, img::node level) const override;
+};
+
 // Buff for 疾风步
 class WindWalkBuff : public ConditionlessBuff {
 public:

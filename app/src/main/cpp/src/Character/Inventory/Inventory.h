@@ -38,7 +38,14 @@ public:
         MOVE_EQUIP = 2
     };
 
-    enum Modification : int8_t { ADD, CHANGE_COUNT, SWAP, REMOVE, ADD_COUNT };
+    enum Modification : int8_t { ADD, CHANGE_COUNT, SWAP, REMOVE, UPDATE_FLAG, ADD_COUNT };
+
+    // Pet functional items (181xxxx: magnet, pickup bag, auto pot packs, ...) stay in the bag while
+    // active and apply to every pet; only appearance pet equips wear in the pet slots.
+    static bool is_pet_functional_item(int32_t item_id);
+
+    // Whether the bag holds an active pet functional item of this id.
+    bool is_pet_functional_active(int32_t item_id) const;
 
     // Return the move type by value
     static Movement movementbyvalue(int8_t value);
@@ -177,6 +184,10 @@ public:
     std::optional<std::reference_wrapper<Pet>> get_pet(InventoryType::Id type,
                                                       int16_t slot);
 
+    // Return the pet with the given server pet id.
+    std::optional<std::reference_wrapper<const Pet>> get_pet_by_uniqueid(
+        int64_t unique_id) const;
+
 private:
     // Add an inventory slot and return the unique_id
     int32_t add_slot(InventoryType::Id type,
@@ -196,6 +207,9 @@ private:
 
     // Remove an item.
     void remove(InventoryType::Id type, int16_t slot);
+
+    // Replace the server flags of an equipped item in place.
+    void set_equip_flags(InventoryType::Id type, int16_t slot, int16_t flags);
 
     struct Slot {
         int32_t unique_id;

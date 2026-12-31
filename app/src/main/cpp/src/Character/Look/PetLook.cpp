@@ -18,6 +18,7 @@
 #include <imgwz/wz.hpp>
 #include <utility>
 
+#include "../../Audio/Audio.h"
 #include "../../Constants.h"
 #include "../../Gameplay/Physics/PhysicsParams.h"
 
@@ -54,6 +55,12 @@ PetLook::PetLook(int32_t iid,
     animations_[Stance::FLY] = src["fly"];
     animations_[Stance::HANG] = src["hang"];
 
+    img::node cry = src["cry"];
+    if (cry) {
+        has_cry_ = true;
+        cry_ = Animation(cry);
+    }
+
     img::node effsrc = img::wz::effect["PetEff.img"][strid];
 
     img::node warp = effsrc["warp"];
@@ -88,6 +95,9 @@ void PetLook::collect_textures(std::vector<const Texture *> &textures) const {
         entry.second.collect_textures(textures);
     }
     action_.collect_textures(textures);
+    if (has_cry_) {
+        cry_.collect_textures(textures);
+    }
     warp_effect_.collect_textures(textures);
     teleport_effect_.collect_textures(textures);
     levelup_effect_.collect_textures(textures);
@@ -99,6 +109,8 @@ void PetLook::draw(double viewx, double viewy, float alpha, float opacity) const
 
     if (action_active_) {
         action_.draw(DrawArgument(absp, flip_, fade), alpha);
+    } else if (low_fullness_ && has_cry_ && stance_ == Stance::STAND) {
+        cry_.draw(DrawArgument(absp, flip_, fade), alpha);
     } else {
         animations_[stance_].draw(DrawArgument(absp, flip_, fade), alpha);
     }
@@ -131,6 +143,10 @@ void PetLook::update(const Physics &physics,
 
     if (chat_balloon_) {
         chat_balloon_->update();
+    }
+
+    if (has_cry_ && low_fullness_) {
+        cry_.update();
     }
 
     if (action_active_) {
@@ -683,6 +699,18 @@ void PetLook::set_name(std::string name) {
     name_label_.change_text(name_);
 }
 
+void PetLook::set_fullness(uint8_t fullness) {
+    const bool low = fullness < Constants::PET_HUNGRY_FULLNESS;
+    if (low == low_fullness_) {
+        return;
+    }
+
+    low_fullness_ = low;
+    if (low && has_cry_) {
+        cry_.reset();
+    }
+}
+
 void PetLook::show_chat(const std::string &text) {
     if (!chat_balloon_) {
         chat_balloon_ = std::make_unique<ChatBalloon>(0);
@@ -723,6 +751,19 @@ void PetLook::show_food(bool success) {
 }
 
 void PetLook::play_levelup() {
+    if (!item_id_) {
+        return;
+    }
+
+    img::node petsound = img::wz::sound["Pet.img"];
+    img::node sound = petsound[std::to_string(item_id_)]["levelup"];
+    if (!sound) {
+        sound = petsound["5000000"]["levelup"];
+    }
+    if (sound) {
+        Sound(sound).play();
+    }
+
     if (!has_levelup_effect_) {
         return;
     }

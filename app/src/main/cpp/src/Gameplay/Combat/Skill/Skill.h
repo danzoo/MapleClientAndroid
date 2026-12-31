@@ -66,6 +66,10 @@ public:
 
     BombData get_bomb() const override;
 
+    Animation get_meso_explosion_burst() const override;
+
+    AssaulterEffectData get_assaulter_effect() const override;
+
     int32_t get_shake_delay() const override;
 
     const std::vector<uint16_t> &get_muzzle_times() const override;
@@ -130,6 +134,10 @@ private:
 
     // Planted bomb from the WZ `bomb` node; invalid when the skill does not plant one.
     BombData bomb_;
+
+    // 落叶斩 / 一出双击's dash trail from Effect.wz/BasicEff.img/Assaulter; invalid for
+    // other skills.
+    AssaulterEffectData assaulter_effect_;
 
     // WZ-time offsets of each muzzle-flash frame when the cast effect is a
     // [blank, (flash, residual)*, blank] sequence; one shot leaves on each flash.

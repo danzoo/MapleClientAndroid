@@ -15,9 +15,52 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "SkillHitEffect.h"
 
+#include <algorithm>
+#include <utility>
+
+#include "../../../Util/Randomizer.h"
+#include "../../Stage.h"
 #include "StringHandling.h"
 
 namespace ms {
+BandOfThievesHitEffect::BandOfThievesHitEffect(const img::node &src) :
+    hit0_(src["hit"]["0"]) {
+    for (const auto &sub : src["hit"]) {
+        if (string_conversion::or_default<int32_t>(sub.name(), 0) >= 1) {
+            clones_.emplace_back(sub);
+        }
+    }
+}
+
+void BandOfThievesHitEffect::apply(const AttackUser &user,
+                                   Mob &target,
+                                   const HitFlash &flash) const {
+    hit0_.apply(user, target, flash);
+
+    if (clones_.empty()) {
+        return;
+    }
+
+    Randomizer randomizer;
+    const auto index = static_cast<size_t>(randomizer.next_int<int32_t>(
+        0, static_cast<int32_t>(clones_.size())));
+    const Effect &clone = clones_[index];
+    const Point<int16_t> position =
+        target.get_position() + clone.shift_for(user, target, flash);
+    Stage::get().get_combat().spawn_world_effect(clone.get_animation(), position,
+                                                 user.flip);
+}
+
+void BandOfThievesHitEffect::collect_textures(
+    std::vector<const Texture *> &textures,
+    uint16_t,
+    int32_t) const {
+    hit0_.collect_textures(textures);
+    for (const Effect &clone : clones_) {
+        clone.collect_textures(textures);
+    }
+}
+
 BarrageHitEffect::BarrageHitEffect(const img::node &src) :
     hit_(src["hit"]["0"]),
     hit0_(src["hit0"]["0"]),
@@ -42,6 +85,57 @@ void BarrageHitEffect::collect_textures(
     hit_.collect_textures(textures);
     hit0_.collect_textures(textures);
     hit1_.collect_textures(textures);
+}
+
+MesoExplosionHitEffect::MesoExplosionHitEffect(const img::node &src) {
+    std::vector<std::pair<int32_t, img::node>> variants;
+    for (const auto &sub : src["hit"]) {
+        if (sub.size() > 0) {
+            variants.emplace_back(
+                string_conversion::or_default<int32_t>(sub.name(), 0), sub);
+        }
+    }
+
+    std::sort(variants.begin(), variants.end(),
+              [](const auto &left, const auto &right) {
+                  return left.first < right.first;
+              });
+    for (const auto &[index, node] : variants) {
+        variants_.emplace_back(node);
+    }
+}
+
+void MesoExplosionHitEffect::apply(const AttackUser &user,
+                                   Mob &target,
+                                   const HitFlash &flash) const {
+    if (user.hit_index != 0 || variants_.empty()) {
+        return;
+    }
+
+    Randomizer randomizer;
+    const auto index = static_cast<size_t>(randomizer.next_int<int32_t>(
+        0, static_cast<int32_t>(variants_.size())));
+    variants_[index].apply(user, target, flash);
+}
+
+void MesoExplosionHitEffect::collect_textures(
+    std::vector<const Texture *> &textures,
+    uint16_t,
+    int32_t) const {
+    for (const Effect &variant : variants_) {
+        variant.collect_textures(textures);
+    }
+}
+
+Animation MesoExplosionHitEffect::get_random_hit_animation() const {
+    if (variants_.empty()) {
+        return Animation();
+    }
+
+    Randomizer randomizer;
+    const auto index = static_cast<size_t>(randomizer.next_int<int32_t>(
+        0, static_cast<int32_t>(variants_.size())));
+    return variants_[index].get_animation();
 }
 
 SingleHitEffect::SingleHitEffect(const img::node &src) :

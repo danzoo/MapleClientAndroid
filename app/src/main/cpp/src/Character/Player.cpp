@@ -221,6 +221,8 @@ void Player::respawn(Point<int16_t> pos,
     backstep_after_move_ = false;
     rushing_ = false;
     dash_special_walking_ = false;
+    meso_guard_special_playing_ = false;
+    shadow_shifter_special_playing_ = false;
 
     if (wings_loop_channel_ != 0) {
         Sound::stop_channel(wings_loop_channel_);
@@ -414,6 +416,8 @@ void Player::draw(Layer::Id layer,
         draw_wings(viewx, viewy, alpha);
         draw_dash_special(viewx, viewy, alpha);
         Char::draw(viewx, viewy, alpha);
+        draw_meso_guard_special(viewx, viewy, alpha);
+        draw_shadow_shifter_special(viewx, viewy, alpha);
     }
 }
 
@@ -576,6 +580,8 @@ int8_t Player::update(const Physics &physics) {
 
         update_wings();
         update_dash_special();
+        update_meso_guard_special();
+        update_shadow_shifter_special();
     }
 
     uint8_t stancebyte = facing_right_ ? state_ : state_ + 1;
@@ -793,6 +799,12 @@ SpecialMove::ForbidReason Player::can_use(const SpecialMove &move, bool ignore_p
         return SpecialMove::ForbidReason::FBR_OTHER;
     }
 
+    if (move.is_skill() && SkillId::meso_explosion_requires_ground(move.get_id())
+        && (!phobj_.onground || phobj_.vforce < 0.0)) {
+        // 金钱炸弹 kneels the caster onto the floor to reach the mesos lying there.
+        return SpecialMove::ForbidReason::FBR_OTHER;
+    }
+
     if (move.is_attack()
         && (weapon == Weapon::BOW || weapon == Weapon::CROSSBOW)
         && SkillId::bow_requires_ground(move.get_id())
@@ -821,6 +833,13 @@ SpecialMove::ForbidReason Player::can_use(const SpecialMove &move, bool ignore_p
     uint16_t hp = stats_.get_stat(MapleStat::Id::HP);
     uint16_t mp = stats_.get_stat(MapleStat::Id::MP);
     uint16_t bullets = inventory_.get_bulletcount();
+
+    // 龙咆哮 (1311006) only goes off while HP is above 50% of its maximum.
+    if (move.is_skill() && move_id == SkillId::DRAGONS_ROAR
+        && static_cast<int32_t>(hp) * 2
+               <= static_cast<int32_t>(stats_.get_stat(MapleStat::Id::MAXHP))) {
+        return SpecialMove::ForbidReason::FBR_HPCOST;
+    }
 
     const SpecialMove::ForbidReason reason =
         move.can_use(level, weapon, job, hp, mp, bullets);
@@ -876,6 +895,14 @@ Attack Player::prepare_attack(int32_t skill_id, bool close) const {
         // throwing stars in the inventory it must stay RANGED instead of degenerating into
         // a weak weapon swing; Skill::apply_stats supplies the skill ball for the visual.
         attacktype = Attack::Type::RANGED;
+        degenerate = false;
+    } else if (skill
+               && (skill_id == SkillId::SHADOW_WEB
+                   || SkillId::is_ninja_storm(skill_id))) {
+        // 暗影之网 (action swingO1) and 忍者冲击 (action ninjastorm) are close-range casts
+        // whose lt/rb box decides the victims; they throw no star, so they stay melee attacks
+        // even with a claw equipped.
+        attacktype = Attack::Type::CLOSE;
         degenerate = false;
     } else {
         Weapon::Type weapontype;
@@ -990,6 +1017,45 @@ void Player::rush(int32_t distance_px) {
     phobj_.movexuntil(rush_target_x_, delay);
     phobj_.set_flag(PhysicsObject::Flag::TURN_AT_EDGES);
     rushing_ = true;
+}
+
+void Player::assaulter_blink(Point<int16_t> destination) {
+    const FootholdTree &fht = Stage::get().get_physics().get_fht();
+    const Range<int16_t> walls = fht.get_walls();
+    const int16_t dest_x = static_cast<int16_t>(std::clamp(
+        static_cast<int32_t>(destination.x()),
+        static_cast<int32_t>(walls.first()),
+        static_cast<int32_t>(walls.second())));
+    double dest_y = destination.y();
+    const uint16_t ground_fhid = fht.get_fhid_below(dest_x, dest_y);
+    bool grounded = false;
+
+    if (ground_fhid) {
+        const double surface = fht.get_foothold(ground_fhid).ground_below(dest_x);
+
+        if (std::abs(surface - dest_y) <= 8.0) {
+            dest_y = surface - 1.0;
+            grounded = true;
+        }
+    }
+
+    set_position(dest_x, static_cast<int16_t>(std::lround(dest_y)));
+    phobj_.hspeed = 0.0;
+
+    if (rushing_) {
+        rushing_ = false;
+        phobj_.clear_flag(PhysicsObject::Flag::TURN_AT_EDGES);
+    }
+
+    if (grounded) {
+        phobj_.vspeed = 0.0;
+        phobj_.onground = true;
+        phobj_.fhid = ground_fhid;
+        phobj_.fhlayer = fht.get_foothold(ground_fhid).layer();
+    } else {
+        phobj_.onground = false;
+        phobj_.fhid = ground_fhid;
+    }
 }
 
 void Player::backstep(int32_t distance_px) {
@@ -1128,7 +1194,47 @@ MobAttackResult Player::damage(const MobAttack &attack) {
         }
     }
 
-    show_damage(damage);
+    // 假动作 (40002): passive chance to sidestep an attack outright. The level's prop is the
+    // percentage (30 at max level), and a successful roll joins the avoid dodge above: the hit
+    // turns into a MISS with no damage, knockback or hit reaction, and the skill's `special`
+    // substitution-log animation plays in the character's place.
+    bool shifter_dodged = false;
+
+    if (damage > 0 && !attack.trap) {
+        const int32_t shifter_level = skill_book_.get_level(SkillId::SHADOW_SHIFTER);
+
+        if (shifter_level > 0) {
+            img::node src = img::wz::skill["4.img"]["skill"]["40002"]["level"]
+                                          [std::to_string(shifter_level)];
+            const float prop =
+                static_cast<float>(src["prop"].get_integer(0)) / 100.0f;
+
+            if (prop > 0.0f && randomizer_.below(prop)) {
+                damage = 0;
+                shifter_dodged = true;
+                play_shadow_shifter_special();
+            }
+        }
+    }
+
+    // The substitution log replaces the MISS glyph: the dodge is already shown by the effect.
+    if (shifter_dodged) {
+        show_dodge();
+    } else {
+        show_damage(damage);
+    }
+
+    if (damage > 0 && has_buff(Buffstat::Id::MESOGUARD)
+        && !has_buff(Buffstat::Id::MAGIC_GUARD)
+        && inventory_.get_meso() > 0) {
+        if (!meso_guard_special_loaded_) {
+            meso_guard_special_ = Animation(
+                img::wz::skill["421.img"]["skill"]["4211005"]["special"]);
+            meso_guard_special_loaded_ = true;
+        }
+        meso_guard_special_.reset();
+        meso_guard_special_playing_ = true;
+    }
 
     bool fromleft = attack.origin.x() > phobj_.get_x();
 
@@ -1809,6 +1915,62 @@ void Player::draw_dash_special(double viewx, double viewy, float alpha) const {
 
     const Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
     dash_special_.draw(DrawArgument(absp, facing_right_), alpha);
+}
+
+void Player::update_meso_guard_special() {
+    if (!meso_guard_special_playing_) {
+        return;
+    }
+
+    if (meso_guard_special_.update(Constants::TIMESTEP)) {
+        meso_guard_special_playing_ = false;
+    }
+}
+
+void Player::draw_meso_guard_special(double viewx,
+                                     double viewy,
+                                     float alpha) const {
+    if (!meso_guard_special_playing_) {
+        return;
+    }
+
+    const Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
+    meso_guard_special_.draw(DrawArgument(absp, facing_right_), alpha);
+}
+
+void Player::play_shadow_shifter_special() {
+    if (!shadow_shifter_special_loaded_) {
+        shadow_shifter_special_ = Animation(
+            img::wz::skill["4.img"]["skill"]["40002"]["special"]);
+        shadow_shifter_sound_ =
+            Sound(img::wz::sound["Skill.img"]["40002"]["Use"]);
+        shadow_shifter_special_loaded_ = true;
+    }
+
+    shadow_shifter_special_.reset();
+    shadow_shifter_special_playing_ = true;
+    shadow_shifter_sound_.play();
+}
+
+void Player::update_shadow_shifter_special() {
+    if (!shadow_shifter_special_playing_) {
+        return;
+    }
+
+    if (shadow_shifter_special_.update(Constants::TIMESTEP)) {
+        shadow_shifter_special_playing_ = false;
+    }
+}
+
+void Player::draw_shadow_shifter_special(double viewx,
+                                         double viewy,
+                                         float alpha) const {
+    if (!shadow_shifter_special_playing_) {
+        return;
+    }
+
+    const Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
+    shadow_shifter_special_.draw(DrawArgument(absp, facing_right_), alpha);
 }
 
 float Player::get_walkforce() const {

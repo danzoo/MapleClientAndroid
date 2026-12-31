@@ -204,11 +204,24 @@ void Char::draw(double viewx, double viewy, float alpha) const {
     }
     ship_opacity *= leave_opacity_;
 
-    if (mount_.is_drawable()) {
-        mount_.draw_rear(DrawArgument(absp, facing_right_, ship_opacity));
+    const float flash_opacity = [&] {
+        if (flash_vanish_ms_ > 0) {
+            return 0.0f;
+        }
+        if (flash_fade_ms_ > 0 && flash_fade_total_ms_ > 0) {
+            return 1.0f - static_cast<float>(flash_fade_ms_)
+                              / static_cast<float>(flash_fade_total_ms_);
+        }
+        return 1.0f;
+    }();
+    const bool body_vanished = flash_opacity <= 0.0f;
+
+    if (mount_.is_drawable() && !body_vanished) {
+        mount_.draw_rear(DrawArgument(absp, facing_right_,
+                                      ship_opacity * flash_opacity));
     }
 
-    if (shadow_partner_ || shadow_fade_ms_ > 0) {
+    if (!body_vanished && (shadow_partner_ || shadow_fade_ms_ > 0)) {
         // 影分身 is its own art set (Skill.wz/411.img/4111002/special), a dark silhouette
         // with one run per stance. It shares the caster's stance frame, so the clone copies
         // every walk and attack swing on the same frame.
@@ -228,7 +241,7 @@ void Char::draw(double viewx, double viewy, float alpha) const {
         shadow_partner_animation(look_.get_stance())
             .draw_frame(look_.get_frame(),
                         DrawArgument(absp + offset, facing_right_,
-                                     opacity * leave_opacity_));
+                                     opacity * leave_opacity_ * flash_opacity));
     }
 
     Color color;
@@ -254,6 +267,10 @@ void Char::draw(double viewx, double viewy, float alpha) const {
         color = Color(color.r(), color.g(), color.b(), color.a() * leave_opacity_);
     }
 
+    if (flash_opacity < 1.0f) {
+        color = Color(color.r(), color.g(), color.b(), color.a() * flash_opacity);
+    }
+
     Point<int16_t> lookpos = absp;
     if (mount_.is_drawable()) {
         // Seat the rider so its navel meets the mount frame's map/navel point;
@@ -274,7 +291,9 @@ void Char::draw(double viewx, double viewy, float alpha) const {
                          / static_cast<float>(Constants::MORPH_FADE_MS)
             : 1.0f;
 
-    if (morphed) {
+    if (body_vanished) {
+        // 闪身 mid-dash: the body is gone until the reappear timer runs out.
+    } else if (morphed) {
         Point<int16_t> mpos = lookpos;
         mpos.set_y(static_cast<int16_t>(mpos.y() + morph_offset_y_));
 
@@ -282,11 +301,13 @@ void Char::draw(double viewx, double viewy, float alpha) const {
             const Color old_color(color.r(), color.g(), color.b(),
                                   color.a() * (1.0f - morph_progress));
             look_.draw(DrawArgument(lookpos, old_color), alpha);
-            morph_anim_.draw(DrawArgument(mpos, facing_right_, leave_opacity_)
+            morph_anim_.draw(DrawArgument(mpos, facing_right_,
+                                          leave_opacity_ * flash_opacity)
                                  + morph_progress,
                              alpha);
         } else {
-            morph_anim_.draw(DrawArgument(mpos, facing_right_, leave_opacity_),
+            morph_anim_.draw(DrawArgument(mpos, facing_right_,
+                                          leave_opacity_ * flash_opacity),
                              alpha);
         }
     } else if (morph_fading_out_ && morph_fade_ms_ > 0) {
@@ -296,33 +317,38 @@ void Char::draw(double viewx, double viewy, float alpha) const {
 
         Point<int16_t> mpos = lookpos;
         mpos.set_y(static_cast<int16_t>(mpos.y() + morph_fade_out_offset_y_));
-        morph_fade_out_anim_.draw(DrawArgument(mpos, facing_right_, leave_opacity_)
+        morph_fade_out_anim_.draw(DrawArgument(mpos, facing_right_,
+                                                leave_opacity_ * flash_opacity)
                                       + (1.0f - morph_progress),
                                   alpha);
     } else {
         look_.draw(DrawArgument(lookpos, color), alpha);
     }
 
-    if (mount_.is_drawable()) {
-        mount_.draw_front(DrawArgument(absp, facing_right_, ship_opacity));
+    if (mount_.is_drawable() && !body_vanished) {
+        mount_.draw_front(DrawArgument(absp, facing_right_,
+                                       ship_opacity * flash_opacity));
     }
 
-    if (!morphed) {
+    if (!body_vanished && !morphed) {
         after_image_.draw(look_.get_frame(),
-                          DrawArgument(lookpos, facing_right_, leave_opacity_),
+                          DrawArgument(lookpos, facing_right_,
+                                       leave_opacity_ * flash_opacity),
                           alpha);
 
         if (iron_body_) {
             float ibalpha = iron_body_.alpha();
             float scale = 1.0f + ibalpha;
-            float opacity = 1.0f - ibalpha;
+            float opacity = (1.0f - ibalpha) * flash_opacity;
 
             look_.draw(DrawArgument(lookpos, scale, scale, opacity), alpha);
         }
     }
 
-    energy_charge_.draw_aura(lookpos, facing_right_, alpha);
-    combo_orbs_.draw(lookpos, leave_opacity_);
+    if (!body_vanished) {
+        energy_charge_.draw_aura(lookpos, facing_right_, alpha);
+        combo_orbs_.draw(lookpos, leave_opacity_ * flash_opacity);
+    }
 
     for (const auto &pet : pets_) {
         if (pet.get_itemid()) {
@@ -452,6 +478,19 @@ bool Char::update(const Physics &physics, float speed) {
         stealth_opacity_ = stealth_target > stealth_opacity_
                                ? std::min(stealth_target, stealth_opacity_ + step)
                                : std::max(stealth_target, stealth_opacity_ - step);
+    }
+
+    if (flash_vanish_ms_ > 0) {
+        if (flash_vanish_ms_ > Constants::TIMESTEP) {
+            flash_vanish_ms_ = static_cast<uint16_t>(flash_vanish_ms_ - Constants::TIMESTEP);
+        } else {
+            flash_vanish_ms_ = 0;
+            flash_fade_ms_ = flash_fade_total_ms_;
+        }
+    } else if (flash_fade_ms_ > 0) {
+        flash_fade_ms_ = flash_fade_ms_ > Constants::TIMESTEP
+                             ? static_cast<uint16_t>(flash_fade_ms_ - Constants::TIMESTEP)
+                             : 0;
     }
 
     if (morph_fade_ms_ > 0) {
@@ -646,12 +685,19 @@ void Char::show_attack_effect(const Animation &toshow, int8_t z) {
 void Char::show_attack_effect(const Animation &toshow,
                               int8_t z,
                               Point<int16_t> offset) {
-    float attackspeed = get_real_attackspeed();
+    show_attack_effect(toshow, z, offset, get_real_attackspeed());
+}
+
+void Char::show_attack_effect(const Animation &toshow,
+                              int8_t z,
+                              Point<int16_t> offset,
+                              float speed) {
+    const float rate = speed > 0.0f ? speed : get_real_attackspeed();
 
     effects_.add(toshow,
                  DrawArgument(facing_right_) + DrawArgument(offset),
                  z,
-                 attackspeed);
+                 rate);
 }
 
 void Char::show_effect(const Animation &animation,
@@ -748,6 +794,12 @@ void Char::set_stealth(bool on, bool animate) {
     if (!animate) {
         stealth_opacity_ = on ? Constants::STEALTH_OPACITY : 1.0f;
     }
+}
+
+void Char::set_flash_vanish(uint16_t vanish_ms, uint16_t fade_ms) {
+    flash_vanish_ms_ = vanish_ms;
+    flash_fade_ms_ = 0;
+    flash_fade_total_ms_ = fade_ms;
 }
 
 void Char::set_morph(int32_t morph_id, int16_t start_frame) {
@@ -895,6 +947,10 @@ void Char::show_damage(int32_t damage) {
     }
 
     invincible_.set_for(invincible_ms);
+}
+
+void Char::show_dodge() {
+    invincible_.set_for(get_hit_invincible_ms());
 }
 
 int32_t Char::get_hit_invincible_ms() const {

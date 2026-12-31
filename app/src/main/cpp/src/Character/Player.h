@@ -127,6 +127,9 @@ public:
     // edge or on the skill's natural finish without overshooting on slopes.
     void rush(int32_t distance_px);
 
+    // 落叶斩 (4211002): flash to the struck mob; only called when the cast actually hit.
+    void assaulter_blink(Point<int16_t> destination);
+
     // 回马 (5101002): the backward recoil on the strike frame. Covers the whole distance
     // in one tick opposite the facing direction, stopping at platform edges and walls.
     void backstep(int32_t distance_px);
@@ -345,6 +348,15 @@ private:
     void update_dash_special();
     void draw_dash_special(double viewx, double viewy, float alpha) const;
 
+    // 4211005 Meso Guard: one-shot `special` hit effect whenever damage is paid for with mesos.
+    void update_meso_guard_special();
+    void draw_meso_guard_special(double viewx, double viewy, float alpha) const;
+
+    // 假动作 (40002): one-shot substitution-log `special` played when the passive dodges a hit.
+    void play_shadow_shifter_special();
+    void update_shadow_shifter_special();
+    void draw_shadow_shifter_special(double viewx, double viewy, float alpha) const;
+
     // An undrawn cast look uses the same frame delays/completion as a ground cast.
     std::optional<CharLook> rope_cast_;
 
@@ -442,6 +454,19 @@ private:
     Animation dash_special_;
     bool dash_special_loaded_ = false;
     bool dash_special_walking_ = false;
+
+    // 4211005 Meso Guard's hit effect comes from Skill.wz/421.img/4211005/special and restarts
+    // on every hit whose damage the buff pays for with mesos.
+    Animation meso_guard_special_;
+    bool meso_guard_special_loaded_ = false;
+    bool meso_guard_special_playing_ = false;
+
+    // 假动作 (40002): the substitution-log dodge from Skill.wz/4.img/40002/special, with its
+    // Use sample from Sound.wz/Skill.img/40002, restarted on every dodge the passive rolls.
+    Animation shadow_shifter_special_;
+    Sound shadow_shifter_sound_;
+    bool shadow_shifter_special_loaded_ = false;
+    bool shadow_shifter_special_playing_ = false;
 
     // The speed the hop leaves with, the character's own run included, and whether the tick that
     // launches it is still owed. The launch tick is a ground tick, so it needs the drive that

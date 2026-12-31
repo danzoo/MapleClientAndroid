@@ -55,6 +55,12 @@ namespace ms {
             RS_DOWN,
             RS_LEFT,
             RS_PRESS,
+            // Four more on-screen buttons with no place on a physical controller: only the
+            // screen presses them.
+            PAD1,
+            PAD2,
+            PAD3,
+            PAD4,
             LENGTH
         };
 
@@ -68,13 +74,25 @@ namespace ms {
         // packet per character, which is what makes the bindings belong to one character instead
         // of to the device.
         static constexpr uint8_t FIRST_KEY = 132;
+        // The four on-screen-only buttons ride past the rows the on-screen pad already stores:
+        // their rows sit at 198-201, between the pad's original layout/style rows and the ones
+        // these same buttons add for themselves (see VirtualGamepad).
+        static constexpr uint8_t PAD_FIRST_KEY = 198;
 
-        static_assert(FIRST_KEY + Slot::LENGTH <= 160,
-                      "the controller table has to fit inside the keymap packet");
+        static_assert(FIRST_KEY + Slot::PAD1 <= 160,
+                      "the original controller slots have to fit inside the keymap packet");
+        static_assert(VIRTUAL_KEY + Slot::LENGTH <= 0x220,
+                      "the controller's virtual codes have to stay below the quick-slot cells");
 
         GamepadConfig();
 
         static int32_t keycode(Slot slot);
+
+        // Keymap row id a slot's binding travels under.
+        static uint8_t row_key(Slot slot);
+
+        // True for a keymap id that holds one of the controller table's bindings.
+        static bool owns_keymap_row(int32_t key);
 
         // What a slot holds unless the character's keymap carries a row for it.
         static Keyboard::Mapping default_mapping(Slot slot);

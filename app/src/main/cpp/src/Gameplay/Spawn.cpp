@@ -207,6 +207,7 @@ bool DropSpawn::plays_sound() const {
 std::unique_ptr<MapObject> DropSpawn::instantiate(const Animation &icon) const {
     return std::make_unique<MesoDrop>(oid_,
                                       owner_,
+                                      id_,
                                       start_,
                                       dest_,
                                       drop_type_,

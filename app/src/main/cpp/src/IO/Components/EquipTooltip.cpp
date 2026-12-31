@@ -546,7 +546,8 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
             piece.get_stat(EquipStat::Id::WATK) + piece.get_stat(EquipStat::Id::MAGIC));
         atk_delta_ = attack;
 
-        if (inventory.has_equipped(eqslot)) {
+        if (!Inventory::is_pet_functional_item(item_id)
+            && inventory.has_equipped(eqslot)) {
             auto eequip =
                 inventory.get_equip(InventoryType::Id::EQUIPPED, eqslot);
 

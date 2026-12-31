@@ -79,6 +79,12 @@ SkillData::SkillData(int32_t id) {
         float critical = 0.0f;
         float ignoredef = 0.0f;
         float hrange = (float)sub["range"].get_real(100.0) / 100;
+        // 忍者冲击's `range` is not a reach multiplier; its hit box comes entirely from the
+        // level lt/rb rectangle, and its push target is that box's edge.
+        const bool ninja_storm = SkillId::is_ninja_storm(id);
+        if (ninja_storm) {
+            hrange = 1.0f;
+        }
         Rectangle<int16_t> range = sub;
         // For Teleport skills the same `range` node is the horizontal displacement in
         // pixels, not a ranged-attack multiplier. Read it as an integer distance.
@@ -350,11 +356,12 @@ int32_t SkillData::flags_of(int32_t id) const {
         // Assassin
         { SkillId::DRAIN, ATTACK | RANGED },         // 生命吸收
         // Hermit
+        { SkillId::SHADOW_WEB, ATTACK }, // 暗影之网
         { SkillId::AVENGER, ATTACK | RANGED }, // 吸血镖
         // Night Lord
         { SkillId::NINJA_AMBUSH, ATTACK | RANGED },         // 忍者伏击
         { SkillId::TAUNT, ATTACK | RANGED }, // 挑衅
-        { SkillId::NINJA_STORM, ATTACK | RANGED },         // 忍者冲击
+        { SkillId::NINJA_STORM, ATTACK },         // 忍者冲击
         { SkillId::TRIPLE_THROW, ATTACK | RANGED }, // 三飞杀
         // Bandit
         { SkillId::STEAL, ATTACK },                  // 神通术
@@ -362,6 +369,7 @@ int32_t SkillData::flags_of(int32_t id) const {
         // Chief Bandit
         { SkillId::ASSAULTER, ATTACK },                  // 落叶斩
         { SkillId::BAND_OF_THIEVES, ATTACK },                  // 分身术
+        { SkillId::MESO_EXPLOSION, ATTACK },                  // 金钱炸弹
         // Shadower
         { SkillId::ASSASSINATE, ATTACK },                  // 暗杀
         { SkillId::NINJA_AMBUSH, ATTACK },                  // 忍者伏击

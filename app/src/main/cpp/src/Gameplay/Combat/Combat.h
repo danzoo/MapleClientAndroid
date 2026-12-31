@@ -88,6 +88,20 @@ public:
                           int32_t fuse_ms,
                           int32_t level);
 
+    // Spawn a one-shot effect anchored to the world at `position`, so it keeps playing in
+    // place even if the mob it was placed on walks or dies.
+    void spawn_world_effect(const Animation &animation,
+                            Point<int16_t> position,
+                            bool flip);
+
+    // 金钱炸弹 (4211006): explosion burst on an exploded meso's resting spot, using a random
+    // one of the skill's `hit` variants. Driven by the server's meso removal packet so the
+    // coins pop in the same staggered timing for every player in view.
+    void spawn_meso_explosion_burst(Point<int16_t> position);
+
+    // 金钱炸弹's explosion sample, played when the mesos detonate even if no monster was hit.
+    void play_meso_explosion_sound();
+
     // Show a buff effect.
     void show_buff(int32_t cid, int32_t skillid, int8_t level);
 
@@ -363,6 +377,12 @@ private:
                     int32_t charge_ms = 0,
                     bool channel_shot = false);
 
+    // 金钱炸弹 (4211006): explodes the caster's own mesos lying in the skill's lt/rb box in
+    // front of them. Each selected meso deals raw damage derived from its amount and the
+    // skill's mastery `x` to the nearest victim in the box; the attack packet carries the
+    // exploded meso ids so the server removes them.
+    void apply_meso_explosion(const SpecialMove &move);
+
     // Spawn the move's map-anchored cast effects (5111006 碎石乱击's shockwave trails) at
     // the caster's current position, so they stay put after the action releases him.
     void spawn_anchored_use_effects(const SpecialMove &move, const Char &user);
@@ -390,6 +410,12 @@ private:
                                const AttackResult &result);
 
     void apply_rush(const SpecialMove &move, const AttackResult &result);
+
+    // 落叶斩 (4211002) flashes to the struck mob and shows the landing slash from
+    // BasicEff.img/Assaulter; a cast that hits nothing stays put like Rush.
+    // 一出双击 (4221007) stays in place, plays the same flash effect and hides the body
+    // until its own effect reaches frame 11, then fades back in.
+    void apply_assaulter(const SpecialMove &move, const AttackResult &result);
 
     void apply_bullet_effect(const BulletEffect &effect);
 
@@ -546,6 +572,12 @@ private:
     // to pick mobs, anchored at the caster's feet for a short window after the cast.
     std::optional<Rectangle<int16_t>> debug_slow_range_;
     TimedBool debug_slow_range_timer_;
+
+    // 金钱炸弹 (4211006): the WZ lt/rb box from which mesos are picked, plus one blast box
+    // per exploded coin (centred on that coin) in which the coin damages monsters.
+    std::optional<Rectangle<int16_t>> debug_meso_range_;
+    std::vector<Rectangle<int16_t>> debug_meso_blast_ranges_;
+    TimedBool debug_meso_range_timer_;
 #endif
 
     // Skill preloading state

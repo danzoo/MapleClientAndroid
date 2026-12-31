@@ -260,11 +260,13 @@ void MapMobs::apply_damage(int32_t oid,
                            const HitFlash &flash,
                            uint64_t attack_id,
                            uint8_t knockback_chance,
-                           double push_speed) {
+                           double push_speed,
+                           bool knockback_requires_chance) {
     flush_spawn_events();
     if (auto mob = mobs_.get<Mob>(oid); mob && mob->get().can_receive_hit()) {
         mob->get().apply_damage(damage, toleft, knockback, push_target_x,
-                                attack_id, knockback_chance, push_speed);
+                                attack_id, knockback_chance, push_speed,
+                                knockback_requires_chance);
         move.apply_hiteffects(user, *mob, flash);
     }
 }
@@ -286,11 +288,13 @@ void MapMobs::apply_damage_only(int32_t oid,
                                 int16_t push_target_x,
                                 uint64_t attack_id,
                                 uint8_t knockback_chance,
-                                double push_speed) {
+                                double push_speed,
+                                bool knockback_requires_chance) {
     flush_spawn_events();
     if (auto mob = mobs_.get<Mob>(oid); mob && mob->get().can_receive_hit()) {
         mob->get().apply_damage(damage, toleft, knockback, push_target_x,
-                                attack_id, knockback_chance, push_speed);
+                                attack_id, knockback_chance, push_speed,
+                                knockback_requires_chance);
     }
 }
 
@@ -336,6 +340,13 @@ void MapMobs::reveal_showdown(int32_t oid) {
     flush_spawn_events();
     if (auto mob = mobs_.get<Mob>(oid); mob) {
         mob->get().reveal_showdown();
+    }
+}
+
+void MapMobs::reveal_shadow_web(int32_t oid) {
+    flush_spawn_events();
+    if (auto mob = mobs_.get<Mob>(oid); mob) {
+        mob->get().reveal_shadow_web();
     }
 }
 

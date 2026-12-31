@@ -66,7 +66,7 @@ public:
 // An effect which displays an animation over the character's position
 class SingleAffectedEffect : public SkillAffectedEffect {
 public:
-    SingleAffectedEffect(const img::node &src);
+    SingleAffectedEffect(const img::node &effect_node);
 
     void apply(Char &target) const override;
 

@@ -199,6 +199,8 @@ Mob::Mob(int32_t oi,
     first_attack_ = info["firstAttack"].get_integer(0) != 0;
     max_mp_ = static_cast<int32_t>(info["maxMP"].get_integer(0));
     mp_ = max_mp_;
+    max_hp_ = static_cast<int32_t>(info["maxHP"].get_integer(0));
+    hp_ = max_hp_;
     can_jump_ = art["jump"].size() > 0;
     can_fly_ = art["fly"].size() > 0;
     can_hit_ = art["hit1"].size() > 0;
@@ -567,8 +569,9 @@ int8_t Mob::update(const Physics &physics) {
         } else {
             // Hold the idle pose too. Zeroing the forces stops the mob walking, but leaving it in
             // a MOVE/JUMP stance would play a walk cycle in place beneath the stun ring. A frozen
-            // mob keeps its flinch pose instead.
-            if (phobj_.onground && !dying_ && !dead_ && !is_frozen()
+            // mob keeps its flinch pose instead. A push (忍者冲击) still slides it, so leave the
+            // HIT pose alone until the slide finishes.
+            if (phobj_.onground && !dying_ && !dead_ && !is_frozen() && !pushing_
                 && stance_ != Stance::STAND) {
                 set_stance(Stance::STAND);
             }
@@ -623,6 +626,12 @@ int8_t Mob::update(const Physics &physics) {
             poison_tick_ = 1000;
 
             if (poison_damage_ > 0) {
+                // The server settles this tick silently; mirror it so the HP estimate
+                // used by 暗影之网's damage share stays close to the real value.
+                if (hp_ > 0) {
+                    hp_ = std::max<int32_t>(1, hp_ - poison_damage_);
+                }
+
                 const Point<int16_t> head = get_head_position(get_position());
                 dot_numbers_.emplace_back(DamageNumber::Type::NORMAL,
                                           poison_damage_,
@@ -661,6 +670,29 @@ int8_t Mob::update(const Physics &physics) {
 
         if (showdown_remaining_ <= 0) {
             cancel_showdown();
+        }
+    }
+
+    // 暗影之网 mirrors the server's status clock like showdown. A web waiting for its local
+    // blow holds its clock until that damage number reveals it; while live the mob is rooted
+    // in its idle pose under the web loop.
+    if (shadow_web_pending_) {
+        shadow_web_pending_wait_ -= Constants::TIMESTEP;
+
+        if (shadow_web_pending_wait_ <= 0) {
+            reveal_shadow_web();
+        }
+    } else if (shadow_web_remaining_ > 0) {
+        shadow_web_remaining_ -= Constants::TIMESTEP;
+        shadow_web_effects_.update();
+
+        if (phobj_.onground && !dying_ && !dead_ && !is_frozen()
+            && stance_ != Stance::STAND) {
+            set_stance(Stance::STAND);
+        }
+
+        if (shadow_web_remaining_ <= 0) {
+            cancel_shadow_web();
         }
     }
 
@@ -755,7 +787,7 @@ int8_t Mob::update(const Physics &physics) {
             // Held at an edge. Keep the wall check armed without turning a second time; the hold
             // is released below only after the body has genuinely retreated inside the margin.
             phobj_.set_flag(PhysicsObject::Flag::TURN_AT_EDGES);
-        } else if (!can_fly_ && !is_frozen()
+        } else if (!can_fly_ && !is_frozen() && !is_webbed()
                    && phobj_.is_flag_not_set(
                        PhysicsObject::Flag::TURN_AT_EDGES)) {
             // The physics layer stopped this mob at the real end of its foothold. Turn once here
@@ -763,7 +795,7 @@ int8_t Mob::update(const Physics &physics) {
             flip_ = !flip_;
             phobj_.set_flag(PhysicsObject::Flag::TURN_AT_EDGES);
 
-            if (stance_ == Stance::HIT && !is_frozen()) {
+            if (stance_ == Stance::HIT && !is_frozen() && !is_webbed()) {
                 set_stance(Stance::STAND);
             }
         }
@@ -773,14 +805,19 @@ int8_t Mob::update(const Physics &physics) {
         // The position stays authoritative with the server, so this is purely the local motion.
         // A frozen mob is held the same way even in the air, except that gravity is left alone so
         // a ground mob caught mid-air falls straight down instead of hanging where it was hit.
-        const bool held_by_stun = is_stunned() && phobj_.onground;
+        // A webbed mob is rooted too; a ground mob caught mid-air still drops to the floor first,
+        // and a flyer is held where it hovers.
+        // A push-in-progress (忍者冲击's knockback slide) overrides the stun hold so the victim
+        // still travels to its push target; once the slide ends the stun holds it in place.
+        const bool held_by_stun = is_stunned() && phobj_.onground && !pushing_;
         const bool held_by_freeze = is_frozen();
+        const bool held_by_web = is_webbed();
 
-        if (held_by_stun || held_by_freeze) {
+        if (held_by_stun || held_by_freeze || held_by_web) {
             phobj_.hforce = 0.0;
             phobj_.hspeed = 0.0;
 
-            if (phobj_.onground || held_by_freeze) {
+            if (phobj_.onground || held_by_freeze || (held_by_web && can_fly_)) {
                 phobj_.vforce = 0.0;
             }
         }
@@ -788,7 +825,7 @@ int8_t Mob::update(const Physics &physics) {
         // Where an angry mob goes is decided at the roll point in next_move, not here: re-deriving
         // the facing every update is what made it glue itself to the player and walk him down, and
         // the wander's own cadence is what gives the chase back up.
-        if (!held_by_stun && !held_by_freeze) switch (stance_) {
+        if (!held_by_stun && !held_by_freeze && !held_by_web) switch (stance_) {
             case Stance::MOVE:
                 if (can_fly_) {
                     const double drive =
@@ -981,9 +1018,9 @@ int8_t Mob::update(const Physics &physics) {
                         phobj_.hspeed = 0.0;
                     }
 
-                    // A frozen mob is held where the ice caught it; defer the turn until the
-                    // status ends, as the physics-driven edge flip already does.
-                    if (edge_side_ == 0 && !is_frozen()) {
+                    // A frozen or webbed mob is held where it was caught; defer the turn until
+                    // the status ends, as the physics-driven edge flip already does.
+                    if (edge_side_ == 0 && !is_frozen() && !is_webbed()) {
                         edge_side_ = past_right ? 1 : -1;
                         // Turn once when the edge is first reached. The wall flag stays set so
                         // the physics layer still blocks a real foothold wall; the top of update()
@@ -1031,13 +1068,14 @@ int8_t Mob::update(const Physics &physics) {
             bool next = false;
             bool started_active = false;
             if (active_action_ == ActiveAction::NONE && !is_frozen()
-                && !is_stunned() && !dying_ && try_start_active_action()) {
+                && !is_stunned() && !is_webbed() && !dying_
+                && try_start_active_action()) {
                 started_active = true;
                 counter_ = 0;
                 sync_counter_ = 0;
             }
 
-            if (!started_active && !is_frozen()
+            if (!started_active && !is_frozen() && !is_webbed()
                 && (!is_stunned() || !phobj_.onground)) {
                 switch (stance_) {
                     // A queued line still in flight is part of the same volley: no matter how
@@ -1096,8 +1134,9 @@ void Mob::next_move() {
         return;
     }
 
-    // A frozen mob takes no new action until the status is over, even across a control handoff.
-    if (is_frozen()) {
+    // A frozen or webbed mob takes no new action until the status is over, even across a
+    // control handoff.
+    if (is_frozen() || is_webbed()) {
         return;
     }
 
@@ -1251,20 +1290,23 @@ void Mob::give_buff(const MobBuff &buff) {
     buff_active_ = true;
 }
 
-void Mob::apply_stun(int32_t duration, bool wait_for_explosion, int32_t skillid) {
+void Mob::apply_stun(int32_t duration, bool wait_for_reveal, int32_t skillid) {
     if (duration <= 0 || !is_alive()) {
         return;
     }
 
     cancel_active_action();
 
-    // A stunned victim no longer travels with the arrow.
-    pushing_ = false;
-    push_target_x_ = 0;
-    push_speed_ = 0.0;
+    // A stunned victim no longer travels with the arrow. 忍者冲击 stuns while it also pushes
+    // its victims away, so that skill keeps the slide the hit started.
+    if (skillid != SkillId::NINJA_STORM) {
+        pushing_ = false;
+        push_target_x_ = 0;
+        push_speed_ = 0.0;
+    }
 
     stun_remaining_ = duration;
-    stun_visual_pending_ = wait_for_explosion;
+    stun_visual_pending_ = wait_for_reveal;
     stun_visual_wait_ = 1000;
     stun_effects_ = RecurringEffect();
     stun_has_effect_ = false;
@@ -1278,7 +1320,7 @@ void Mob::apply_stun(int32_t duration, bool wait_for_explosion, int32_t skillid)
         stun_has_effect_ = true;
     }
 
-    if (!wait_for_explosion) {
+    if (!wait_for_reveal) {
         start_stun_effect();
     }
 
@@ -1563,6 +1605,90 @@ void Mob::cancel_showdown() {
     showdown_effects_ = RecurringEffect();
 }
 
+void Mob::apply_shadow_web(int32_t duration, int32_t skillid) {
+    if (duration <= 0 || !is_alive()) {
+        return;
+    }
+
+    // Re-casting on a mob that is already webbed only renews its clock: restarting here
+    // would visibly blink the web away and back.
+    if (shadow_web_remaining_ > 0 && !shadow_web_pending_) {
+        shadow_web_remaining_ = duration;
+        return;
+    }
+
+    cancel_active_action();
+    pushing_ = false;
+    push_target_x_ = 0;
+    push_speed_ = 0.0;
+
+    shadow_web_remaining_ = duration;
+    shadow_web_pending_ = false;
+    shadow_web_pending_wait_ = 0;
+    shadow_web_has_effect_ = false;
+    shadow_web_has_burst_ = false;
+    shadow_web_effects_ = RecurringEffect();
+
+    // Both overlays are authored in the applying skill's WZ: `mob0` is the repeating web
+    // (repeat=1), `mob` the one-shot burst that closes it over the monster.
+    std::string strid = skill_lookup::string_id(skillid);
+    img::node src = img::wz::skill[skill_lookup::img_name(skillid)]["skill"][strid];
+    img::node loop = src["mob0"];
+    if (loop.size() > 0) {
+        shadow_web_animation_ = Animation(loop);
+        shadow_web_has_effect_ = true;
+    }
+    img::node burst = src["mob"];
+    if (burst.size() > 0) {
+        shadow_web_burst_ = Animation(burst);
+        shadow_web_has_burst_ = true;
+    }
+
+    if (has_pending_hits()) {
+        // The status packet usually beats the locally predicted blow; hold the web until
+        // that blow's damage number lands so it appears together with the hit.
+        shadow_web_pending_ = true;
+        shadow_web_pending_wait_ = 3000;
+        return;
+    }
+
+    shadow_web_pending_ = true;
+    reveal_shadow_web();
+}
+
+void Mob::reveal_shadow_web() {
+    if (!shadow_web_pending_ || shadow_web_remaining_ <= 0) {
+        return;
+    }
+
+    shadow_web_pending_ = false;
+    shadow_web_pending_wait_ = 0;
+
+    if (!is_alive()) {
+        shadow_web_remaining_ = 0;
+        return;
+    }
+
+    if (shadow_web_has_burst_) {
+        shadow_web_burst_.reset();
+        show_effect(shadow_web_burst_, Point<int16_t>(), 0, false);
+    }
+
+    if (shadow_web_has_effect_) {
+        shadow_web_animation_.reset();
+        shadow_web_effects_.add(shadow_web_animation_, DrawArgument(), 0);
+    }
+}
+
+void Mob::cancel_shadow_web() {
+    shadow_web_remaining_ = 0;
+    shadow_web_pending_ = false;
+    shadow_web_pending_wait_ = 0;
+    shadow_web_has_effect_ = false;
+    shadow_web_has_burst_ = false;
+    shadow_web_effects_ = RecurringEffect();
+}
+
 double Mob::current_walk_speed() const {
     const double speed = static_cast<double>(speed_)
                          + speed_change_ * Constants::MOB_WALK_SPEED_PER_POINT;
@@ -1578,7 +1704,7 @@ double Mob::current_fly_speed() const {
 }
 
 void Mob::use_skill(const MobSkill &skill) {
-    if (!is_alive() || is_frozen()) {
+    if (!is_alive() || is_frozen() || is_webbed()) {
         return;
     }
 
@@ -1614,7 +1740,7 @@ void Mob::use_skill(const MobSkill &skill) {
 }
 
 void Mob::use_attack(const MobSpecialAttack &attack) {
-    if (!is_alive() || is_frozen()) {
+    if (!is_alive() || is_frozen() || is_webbed()) {
         return;
     }
 
@@ -1629,7 +1755,7 @@ void Mob::use_attack(const MobSpecialAttack &attack) {
 }
 
 void Mob::use_some_attack() {
-    if (!is_alive() || is_frozen() || stance_ == Stance::SKILL
+    if (!is_alive() || is_frozen() || is_webbed() || stance_ == Stance::SKILL
         || attack_stands_.empty()) {
         return;
     }
@@ -1755,6 +1881,13 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
     if (!dead_ && !dying_ && showdown_remaining_ > 0 && showdown_has_effect_
         && !showdown_pending_) {
         showdown_effects_.drawabove(headpos, alpha);
+    }
+
+    // 暗影之网 anchors its web frames at the feet: their WZ origins lift the 41x39 loop onto
+    // the mob's torso, so it wraps the body instead of floating over the head.
+    if (!dead_ && !dying_ && shadow_web_remaining_ > 0 && shadow_web_has_effect_
+        && !shadow_web_pending_) {
+        shadow_web_effects_.drawabove(absp, alpha);
     }
 
     for (const auto &number : dot_numbers_) {
@@ -2031,6 +2164,7 @@ void Mob::kill(int8_t animation) {
             aggro_pending_wait_ = 0;
             cancel_stun();
             cancel_freeze();
+            cancel_shadow_web();
             deactivate();
             break;
         case 1:
@@ -2062,6 +2196,7 @@ void Mob::kill(int8_t animation) {
             aggro_pending_wait_ = 0;
             cancel_stun();
             cancel_freeze();
+            cancel_shadow_web();
             fading_ = true;
             dying_ = true;
             break;
@@ -2089,6 +2224,10 @@ void Mob::show_hp(int8_t percent, uint16_t playerlevel) {
 
     hp_percent_ = percent;
     has_hp_percent_ = true;
+    if (max_hp_ > 0) {
+        // The server floors the percentage, so this lands at or just under its real HP.
+        hp_ = std::max<int32_t>(1, static_cast<int32_t>(max_hp_) * percent / 100);
+    }
     show_hp_.set_for(Constants::MOB_HP_SHOW_MS);
 }
 
@@ -2101,6 +2240,9 @@ void Mob::set_hp_percent(int8_t percent) {
 
     hp_percent_ = percent;
     has_hp_percent_ = true;
+    if (max_hp_ > 0) {
+        hp_ = std::max<int32_t>(1, static_cast<int32_t>(max_hp_) * percent / 100);
+    }
 }
 
 void Mob::show_effect(const Animation &animation,
@@ -2192,6 +2334,24 @@ double Mob::calculate_maxdamage(int16_t leveldelta,
     return maxdamage < 1.0 ? 1.0 : maxdamage;
 }
 
+int32_t Mob::calculate_raw_damage(double mindamage,
+                                  double maxdamage,
+                                  float ignoredef,
+                                  int32_t playerlevel) const {
+    int16_t leveldelta = static_cast<int16_t>(level_ - playerlevel);
+
+    if (leveldelta < 0) {
+        leveldelta = 0;
+    }
+
+    const double defended_min =
+        calculate_mindamage(leveldelta, mindamage, false, ignoredef);
+    const double defended_max =
+        calculate_maxdamage(leveldelta, maxdamage, false, ignoredef);
+
+    return next_damage(defended_min, defended_max, 1.0f, 0.0f, 1.0f).first;
+}
+
 std::vector<std::pair<int32_t, bool>> Mob::calculate_damage(
     const Attack &attack) {
     double mindamage;
@@ -2207,7 +2367,21 @@ std::vector<std::pair<int32_t, bool>> Mob::calculate_damage(
 
     Attack::DamageType damagetype = attack.damagetype;
 
-    switch (damagetype) {
+    if (attack.skill == SkillId::SHADOW_WEB) {
+        // 暗影之网 deals a small share of the monster's current HP: the server caps each
+        // hit at hp / (50 - skillLevel) and then applies the usual physical defense, so
+        // roll that same base through the same defense math and never miss.
+        const int32_t level = std::max<int32_t>(1, attack.skilllevel);
+        const int32_t current = max_hp_ > 0 ? std::clamp(hp_, 1, max_hp_) : 1;
+        const int32_t base = current / std::max<int32_t>(1, 50 - level);
+        mindamage =
+            calculate_mindamage(leveldelta, base, false, attack.ignoredef);
+        maxdamage =
+            calculate_maxdamage(leveldelta, base, false, attack.ignoredef);
+        hitchance = 1.0f;
+        critical = 0.0f;
+        critdamage = 1.0f;
+    } else switch (damagetype) {
         case Attack::DamageType::DMG_WEAPON:
         case Attack::DamageType::DMG_MAGIC:
             mindamage = calculate_mindamage(
@@ -2281,9 +2455,14 @@ void Mob::apply_damage(int32_t damage,
                        int16_t push_target_x,
                        uint64_t attack_id,
                        uint8_t knockback_chance,
-                       double push_speed) {
+                       double push_speed,
+                       bool knockback_requires_chance) {
     if (!can_receive_hit()) {
         return;
+    }
+
+    if (damage > 0 && hp_ > 0) {
+        hp_ = std::max<int32_t>(1, hp_ - damage);
     }
 
     cancel_active_action();
@@ -2325,13 +2504,26 @@ void Mob::apply_damage(int32_t damage,
 
     const bool same_attack = attack_id != 0
                              && attack_id == last_knockback_attack_;
-    const bool knockback_hit =
-        control_ && is_alive() && !is_boss_
-        && (damage >= knockback_
-            || (knockback_chance > 0
-                && randomizer_.below(static_cast<float>(knockback_chance)
-                                     / 100.0f))
-            || same_attack);
+    bool knockback_hit = false;
+    if (control_ && is_alive() && !is_boss_ && !is_webbed()) {
+        if (knockback_requires_chance) {
+            // 忍者冲击: `prop` is the only path to the push, regardless of the victim's
+            // `pushed` threshold. Roll once per cast: the first line decides for the whole
+            // attack, so 影分身's extra line does not roll a second time.
+            if (!same_attack) {
+                last_knockback_attack_ = attack_id;
+                knockback_hit = knockback_chance > 0
+                                && randomizer_.below(
+                                    static_cast<float>(knockback_chance) / 100.0f);
+            }
+        } else {
+            knockback_hit = damage >= knockback_
+                            || (knockback_chance > 0
+                                && randomizer_.below(
+                                    static_cast<float>(knockback_chance) / 100.0f))
+                            || same_attack;
+        }
+    }
 
     // A multi-hit skill delivers its lines as separate blows in quick succession. Every
     // line keeps the flinch up so the mob only starts recovering after the whole attack
@@ -2864,7 +3056,7 @@ void Mob::update_active_action(bool aniend) {
     }
 
     if (!is_alive() || dying_ || dead_ || !control_ || !aggro_
-        || is_frozen() || is_stunned()) {
+        || is_frozen() || is_stunned() || is_webbed()) {
         cancel_active_action();
         return;
     }
@@ -2891,7 +3083,7 @@ bool Mob::try_start_active_action() {
         || active_recovery_ms_ > 0) {
         return false;
     }
-    if (is_frozen() || is_stunned()) {
+    if (is_frozen() || is_stunned() || is_webbed()) {
         return false;
     }
     if (stance_ != Stance::STAND && stance_ != Stance::MOVE) {

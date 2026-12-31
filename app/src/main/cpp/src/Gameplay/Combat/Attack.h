@@ -63,6 +63,8 @@ struct Attack {
     uint8_t speed = 0;
     uint8_t stance = 0;
     int32_t skill = 0;
+    // Caster's level in that skill; read by damage formulas that scale with it (暗影之网).
+    int32_t skilllevel = 0;
     int32_t bullet = 0;
 
     // Hold-to-charge skills: the held time (already capped to the skill's charge time), the
@@ -200,6 +202,9 @@ struct AttackResult {
     // Chain Lightning: victims in the order the bolt visits them, first target included.
     // Echoed packets carry no chain order, so Combat rebuilds it there.
     std::vector<int32_t> chain_targets;
+    // 金钱炸弹 (4211006): map object ids of the mesos this cast detonates, in explosion order.
+    // Only the local cast carries them; the server broadcasts the damage alone.
+    std::vector<int32_t> exploded_mesos;
     // Impact-centred lt/rb skills (Arrow Bomb / Inferno / Blizzard): body centre of the mob
     // the arrow lands on. The client anchors its WZ lt/rb blast rectangle here; target
     // selection and packet damage stay client-authoritative.

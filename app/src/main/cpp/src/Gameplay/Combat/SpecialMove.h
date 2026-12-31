@@ -156,6 +156,35 @@ struct ChannelData {
     bool valid = false;
 };
 
+// 落叶斩 (4211002) / 一出双击 (4221007) flash trail from Effect.wz/BasicEff.img/Assaulter:
+// `effect0` and `remain` stay at the cast spot as the dash afterimage, `effect` plays where
+// the dash lands (for the in-place 一出双击 it plays at the cast spot too).
+struct AssaulterEffectData {
+    Animation effect;
+    Animation effect0;
+    Animation remain;
+    // Playback time of the skill's own cast effect at rate 1 (一出双击's 15-frame slash);
+    // 0 when the skill has no own `effect` node.
+    uint32_t effect_duration_ms = 0;
+    // 4221007: when the body reappears (start of effect frame 11) and how long its
+    // fade-in runs (the remaining frames 11..14).
+    uint32_t effect_appear_ms = 0;
+    uint32_t effect_fade_ms = 0;
+
+    bool effect_valid() const { return effect.get_dimensions().x() > 0; }
+
+    bool valid() const {
+        return effect_valid() || effect0.get_dimensions().x() > 0
+               || remain.get_dimensions().x() > 0;
+    }
+
+    void collect_textures(std::vector<const Texture *> &textures) const {
+        effect.collect_textures(textures);
+        effect0.collect_textures(textures);
+        remain.collect_textures(textures);
+    }
+};
+
 // Base class for attacks and buffs
 class SpecialMove {
 public:
@@ -231,6 +260,14 @@ public:
 
     // Planted-bomb timing (WZ `bomb` node); invalid for every other skill.
     virtual BombData get_bomb() const { return {}; }
+
+    // 金钱炸弹 (4211006): one random explosion burst from the skill's `hit` variants, drawn
+    // where an exploded meso lay on the ground. Invalid for every other skill.
+    virtual Animation get_meso_explosion_burst() const { return Animation(); }
+
+    // 落叶斩 (4211002) / 一出双击 (4221007) flash trail authored in
+    // Effect.wz/BasicEff.img/Assaulter; invalid for every other skill.
+    virtual AssaulterEffectData get_assaulter_effect() const { return {}; }
 
     // WZ-time offset from the cast until the skill's impact visuals start (the screen shake
     // fires on that frame); 0 for moves that shake on their action's hit frame instead.

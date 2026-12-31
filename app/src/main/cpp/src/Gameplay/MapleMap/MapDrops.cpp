@@ -25,6 +25,7 @@
 #include "../Audio/Audio.h"
 #include "../Constants.h"
 #include "../Data/ItemData.h"
+#include "../Stage.h"
 #include "Drop.h"
 #include "ItemDrop.h"
 #include "MesoDrop.h"
@@ -108,6 +109,30 @@ void MapDrops::update(const Physics &physics) {
         drop_sound_cooldown_ -= Constants::TIMESTEP;
     }
 
+    bool meso_exploded = false;
+    for (auto it = delayed_removals_.begin(); it != delayed_removals_.end();) {
+        it->remaining_ms = static_cast<int16_t>(
+            std::max<int32_t>(0, static_cast<int32_t>(it->remaining_ms)
+                                     - Constants::TIMESTEP));
+
+        if (it->remaining_ms <= 0) {
+            const int32_t oid = it->oid;
+            if (auto drop = drops_.get<Drop>(oid)) {
+                Stage::get().get_combat().spawn_meso_explosion_burst(
+                    drop->get().get_pickup_position());
+                meso_exploded = true;
+            }
+            remove(oid, 1, nullptr);
+            drops_.remove(oid);
+            it = delayed_removals_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    if (meso_exploded) {
+        Stage::get().get_combat().play_meso_explosion_sound();
+    }
+
     for (size_t pending = spawns_.size(); pending > 0; --pending) {
         DropSpawn spawn = std::move(spawns_.front());
 
@@ -183,9 +208,78 @@ void MapDrops::remove(int32_t oid, int8_t mode, const PhysicsObject *looter,
 void MapDrops::clear() {
     drops_.clear();
     spawns_ = {};
+    delayed_removals_.clear();
     loot_enabled_ = false;
     drop_sound_cooldown_ = 0;
     pickup_reject_at_.clear();
+}
+
+std::vector<MapDrops::ExplodableMeso> MapDrops::find_explodable_mesos(
+    const Rectangle<int16_t> &box, int32_t owner, int32_t party_id) const {
+    std::vector<ExplodableMeso> mesos;
+
+    for (const auto &entry : drops_) {
+        auto drop = drops_.get<const Drop>(entry.first);
+        if (!drop) {
+            continue;
+        }
+
+        // Only a meso lying on the ground can be detonated.
+        const Drop &candidate = drop->get();
+        if (!candidate.is_active() || !candidate.landed() || candidate.claimed()) {
+            continue;
+        }
+
+        const int32_t amount = candidate.meso_amount();
+        if (amount <= 0) {
+            continue;
+        }
+
+        const int32_t drop_owner = candidate.owner();
+        if (drop_owner != owner && !(party_id > 0 && drop_owner == party_id)) {
+            continue;
+        }
+
+        // The skill's detonation box only needs to intersect the coin's pickup box (its icon
+        // bounds), not contain the drop's anchor point.
+        const Point<int16_t> position = candidate.get_pickup_position();
+        const Rectangle<int32_t> pickup = candidate.bounds();
+        if (pickup.right() < box.left() || pickup.left() > box.right()
+            || pickup.bottom() < box.top() || pickup.top() > box.bottom()) {
+            continue;
+        }
+
+        mesos.push_back({ entry.first, amount, position, candidate.explosion_bounds() });
+    }
+
+    return mesos;
+}
+
+void MapDrops::mark_exploding(int32_t oid) {
+    if (auto drop = drops_.get<Drop>(oid)) {
+        drop->get().mark_exploding();
+    }
+}
+
+void MapDrops::remove_exploded(int32_t oid, int16_t delay_ms) {
+    if (!drops_.get<Drop>(oid)) {
+        return;
+    }
+
+    mark_exploding(oid);
+
+    if (delay_ms <= 0) {
+        if (auto drop = drops_.get<Drop>(oid)) {
+            Stage::get().get_combat().spawn_meso_explosion_burst(
+                drop->get().get_pickup_position());
+            Stage::get().get_combat().play_meso_explosion_sound();
+        }
+        remove(oid, 1, nullptr);
+        drops_.remove(oid);
+        return;
+    }
+
+    delayed_removals_.push_back({ oid, delay_ms });
 }
 
 bool MapDrops::type_pickup_ready(int32_t itemid, PickupTime now) const {
@@ -242,6 +336,7 @@ MapDrops::Loot MapDrops::find_auto_meso(Point<int16_t> playerpos) {
         const Drop &candidate = drop->get();
 
         if (candidate.itemid() != 0 || !candidate.auto_collect()
+            || candidate.exploding()
             || candidate.spawned_at() < magnet_since_
             || !candidate.can_request_pickup(now) || !type_pickup_ready(0, now)) {
             continue;

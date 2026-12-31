@@ -41,7 +41,6 @@ enum Id : uint32_t {
     SWORD_MASTERY_FIGHTER = 10000,
     AXE_MASTERY = 1100001,
     SWORD_FA_FIGHTER = 10003,
-    AXE_FA = 1100003,
     SWORD_BOOSTER_FIGHTER = 11004,
     AXE_BOOSTER = 1101005,
     RAGE = 1101006,
@@ -69,7 +68,6 @@ enum Id : uint32_t {
     SWORD_MASTERY_PAGE = 10000,
     BW_MASTERY = 1200001,
     SWORD_FA_PAGE = 10003,
-    BW_FA = 1200003,
     SWORD_BOOSTER_PAGE = 11004,
     BW_BOOSTER = 1201005,
     THREATEN = 1201006,
@@ -98,7 +96,6 @@ enum Id : uint32_t {
     SPEAR_MASTERY = 1300000,
     PA_MASTERY = 1300001,
     SPEAR_FA = 1300002,
-    PA_FA = 1300003,
     SPEAR_BOOSTER = 1301004,
     PA_BOOSTER = 1301005,
     IRON_WILL = 1301006,
@@ -186,8 +183,10 @@ enum Id : uint32_t {
     CRITICAL_SHOT = 3000001,
     WIND_WALK = 30000,
     BOW_MASTERY = 3100000,
+    BOW_FA = 3100001,
     BOW_EXPERT = 3120005,
     CROSSBOW_MASTERY = 3200000,
+    CROSSBOW_FA = 3200001,
     MARKSMAN_BOOST = 3220004,
     EYE_OF_AMAZON = 3000002,
     ARROW_BLOW = 3001004,
@@ -235,6 +234,7 @@ enum Id : uint32_t {
 
     // Hermit
     SHADOW_PARTNER = 4111002,
+    SHADOW_WEB = 4111003,
     AVENGER = 4111005,
     FLASH_JUMP = 4111006,
     MESO_UP = 4111001,
@@ -243,6 +243,7 @@ enum Id : uint32_t {
     TRIPLE_THROW = 4121007,
     SHADOW_STARS = 4121006,
     NINJA_STORM = 4121008,
+    SHADOW_SHIFTER = 40002,  // 假动作, shared by 412/422 (4.img)
     TAUNT = 41003,  // 挑衅, shared by 412/422 (4.img)
 
     // Bandit
@@ -472,6 +473,12 @@ constexpr bool rush_requires_ground(int32_t id) {
     return id == RUSH_HERO;
 }
 
+// 金钱炸弹 (4211006) kneels the caster down (action prone2) over the mesos on the floor,
+// so it can only be cast while standing on the ground.
+constexpr bool meso_explosion_requires_ground(int32_t id) {
+    return id == MESO_EXPLOSION;
+}
+
 constexpr bool bow_has_minimum_range(int32_t id) {
     switch (id) {
         case 0:
@@ -654,10 +661,18 @@ constexpr bool is_aerial_strike(int32_t id) {
     return id == AERIAL_STRIKE;
 }
 
+// 忍者冲击 (4121008): a close-range spin around the caster. Its WZ lt/rb is the hit box,
+// `range` is the knockback push distance in pixels (not a reach multiplier), `prop` the push
+// chance and `time` the stun duration in seconds. It throws no star and fires no projectile.
+constexpr bool is_ninja_storm(int32_t id) {
+    return id == NINJA_STORM;
+}
+
 // 箭雨 (3111004) / 箭之爆发 (3211004) cover the whole attack box with falling/erupting
-// arrows: the bow does not also fire a projectile on cast.
+// arrows: the bow does not also fire a projectile on cast. 忍者冲击 likewise resolves on
+// the cast and spawns no projectile.
 constexpr bool fires_no_projectile(int32_t id) {
-    return id == ARROW_RAIN || id == ARROW_ERUPTION;
+    return id == ARROW_RAIN || id == ARROW_ERUPTION || is_ninja_storm(id);
 }
 
 // 挑衅 (41003) throws the skill's own show-card at the mobs instead of a throwing star.

@@ -241,6 +241,7 @@ UIItemInventory::UIItemInventory(const Inventory &invent) :
     new_item_tab_ = New["Tab0"];
 
     projectile_ = Item["activeIcon"];
+    active_icon2_ = Item["activeIcon2"];
     disabled_ = Item["disabled"];
     cash_coin_ = img::wz::ui["CashShop.img"]["CashItem"]["0"];
 
@@ -391,6 +392,12 @@ void UIItemInventory::draw(float alpha) const {
                 }
 
                 icon->second->draw(position_ + slotpos);
+
+                // Active pet functional items stay in the bag and wear the highlighted frame.
+                if (equip && Inventory::is_pet_functional_item(item_id)
+                    && (equip->get().get_flags() & Equip::FLAG_PET_ACTIVE)) {
+                    active_icon2_.draw(position_ + slotpos);
+                }
 
                 if (item_id != 0 && ItemData::get(item_id).is_cashitem()) {
                     // The coin's origin is its bottom-right corner, so anchoring it there keeps it
@@ -875,6 +882,13 @@ void UIItemInventory::modify(InventoryType::Id type,
 
                 break;
             case Inventory::Modification::REMOVE: update_slot(slot); break;
+            case Inventory::Modification::UPDATE_FLAG:
+                if (selected_slot_ == slot) {
+                    clear_tooltip();
+                }
+
+                update_slot(slot);
+                break;
         }
     }
 
@@ -892,6 +906,7 @@ void UIItemInventory::modify(InventoryType::Id type,
             }
 
             break;
+        case Inventory::Modification::UPDATE_FLAG: break;
     }
 }
 
@@ -958,17 +973,24 @@ void UIItemInventory::show_item(int16_t slot) {
         || InventoryType::is_equip_item(item_id)) {
         // Wearing straight from the preview, the same path a double-tap on the slot takes. It stands
         // left of the drop control, a thumb's width apart, so the two are not one mistaken press.
-        UI::get().add_tooltip_action(UIStrings::Inventory::ACTION_EQUIP, [this, slot, tab] {
-            clear_tooltip();
+        // Active pet functional items toggle off again from here instead of being worn.
+        const bool pet_functional = Inventory::is_pet_functional_item(item_id);
+        const bool pet_active = pet_functional
+            && inventory_.is_pet_functional_active(item_id);
+        UI::get().add_tooltip_action(
+            pet_active ? UIStrings::Inventory::ACTION_UNEQUIP
+                       : UIStrings::Inventory::ACTION_EQUIP,
+            [this, slot, tab] {
+                clear_tooltip();
 
-            if (can_wear_equip(slot)) {
-                fn_equip_item(slot,
-                              inventory_.find_equipslot(
-                                  inventory_.get_item_id(tab, slot)),
-                              tab);
-                Sound(Sound::Name::DRAG_END).play();
-            }
-        });
+                if (can_wear_equip(slot)) {
+                    fn_equip_item(slot,
+                                  inventory_.find_equipslot(
+                                      inventory_.get_item_id(tab, slot)),
+                                  tab);
+                    Sound(Sound::Name::DRAG_END).play();
+                }
+            });
     } else if (tab == InventoryType::Id::USE) {
         // Projectiles can only be made current while the matching weapon is worn; other
         // consumables keep the plain use path. Wearing an equip may still change, so the weapon is
@@ -1262,6 +1284,19 @@ void UIItemInventory::ItemIcon::drop_on_equips(EquipSlot::Id eqslot) const {
         case InventoryType::Id::CASH: {
             if (source_tab_ == InventoryType::Id::CASH
                 && !InventoryType::is_equip_item(item_id_)) {
+                break;
+            }
+            if (Inventory::is_pet_functional_item(item_id_)) {
+                // Functional pet items stay in the bag; dropping on a pet slot toggles them on
+                // or off instead of occupying the slot.
+                if (eqslot >= EquipSlot::Id::PET_EQUIP1
+                    && eqslot <= EquipSlot::Id::PET_EQUIP3
+                    && parent_.can_wear_equip(source_)) {
+                    fn_equip_item(source_, eqslot, source_tab_);
+                }
+
+                Sound(Sound::Name::DRAG_END).play();
+
                 break;
             }
             const bool pet_slot =

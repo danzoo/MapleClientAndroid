@@ -30,6 +30,7 @@
 #include "../../Net/Packets/GameplayPackets.h"
 #include "../../Net/Packets/PlayerPackets.h"
 #include "../../Util/Randomizer.h"
+#include "../Party.h"
 #include "../Stage.h"
 #include "AttackHitbox.h"
 #include "Bullet/LobBullet.h"
@@ -204,6 +205,8 @@ constexpr uint32_t CHANNEL_FX_MAIN = 0x52210042;
 constexpr int64_t LTRB_BLAST_DEBUG_RANGE_MS = 1500;
 // Slow's effect is applied instantly; keep its area visible briefly after the cast.
 constexpr int64_t SLOW_DEBUG_RANGE_MS = 1500;
+// 金钱炸弹: keep the cast's coin box and per-coin blast boxes on screen through the kneel.
+constexpr int64_t MESO_DEBUG_RANGE_MS = 1800;
 #endif
 }  // namespace
 
@@ -258,6 +261,9 @@ void Combat::clear() {
     debug_explosion_range_timer_ = false;
     debug_slow_range_.reset();
     debug_slow_range_timer_ = false;
+    debug_meso_range_.reset();
+    debug_meso_blast_ranges_.clear();
+    debug_meso_range_timer_ = false;
 #endif
 }
 
@@ -333,9 +339,12 @@ void Combat::draw(double viewx, double viewy, float alpha) const {
         if (explosion.elapsed < explosion.delay) {
             continue;
         }
+        // Round like the mob and tile draws: truncating here steps at different fractional
+        // camera offsets and makes a world-fixed effect jitter 1px against the mob while the
+        // camera glides.
         Point<int16_t> screen(
-            static_cast<int16_t>(explosion.position.x() + viewx),
-            static_cast<int16_t>(explosion.position.y() + viewy));
+            static_cast<int16_t>(std::lround(explosion.position.x() + viewx)),
+            static_cast<int16_t>(std::lround(explosion.position.y() + viewy)));
         const float s = explosion.scale;
         explosion.animation.draw(
             DrawArgument(screen, screen, explosion.flip ? -s : s, s, 1.0f),
@@ -598,6 +607,29 @@ void Combat::draw_debug_hitboxes(double viewx, double viewy) const {
             });
     }
 
+    // 金钱炸弹: magenta is the WZ lt/rb box that picks landed mesos; green is each exploded
+    // coin's own explosion damage box, centred on that coin.
+    if (debug_meso_range_timer_) {
+        const Color meso_range_color(1.0f, 0.3f, 0.85f, 0.95f);
+        if (debug_meso_range_) {
+            AttackHitbox(*debug_meso_range_).for_each_outline_edge(
+                [viewx, viewy, &meso_range_color](Point<int32_t> from, Point<int32_t> to) {
+                    GraphicsGL::get().draw_debug_line(
+                        Point<double>(from.x() + viewx, from.y() + viewy),
+                        Point<double>(to.x() + viewx, to.y() + viewy), meso_range_color);
+                });
+        }
+        const Color meso_blast_color(0.25f, 1.0f, 0.55f, 0.95f);
+        for (const Rectangle<int16_t> &blast : debug_meso_blast_ranges_) {
+            AttackHitbox(blast).for_each_outline_edge(
+                [viewx, viewy, &meso_blast_color](Point<int32_t> from, Point<int32_t> to) {
+                    GraphicsGL::get().draw_debug_line(
+                        Point<double>(from.x() + viewx, from.y() + viewy),
+                        Point<double>(to.x() + viewx, to.y() + viewy), meso_blast_color);
+                });
+        }
+    }
+
     if (!player_.is_attacking() || !debug_attack_hitbox_
         || player_.get_stats().get_stat(MapleStat::Id::HP) == 0) {
         return;
@@ -665,6 +697,7 @@ void Combat::update() {
 #ifdef MS_DEBUG_HITBOXES
     debug_explosion_range_timer_.update();
     debug_slow_range_timer_.update();
+    debug_meso_range_timer_.update();
     if (!player_.is_attacking() || player_.get_stats().get_stat(MapleStat::Id::HP) == 0) {
         debug_attack_hitbox_.reset();
         debug_targets_.clear();
@@ -1298,6 +1331,11 @@ void Combat::apply_move(const SpecialMove &move,
                         int32_t charge_ms,
                         bool channel_shot) {
     if (move.is_attack()) {
+        if (move.get_id() == SkillId::MESO_EXPLOSION) {
+            apply_meso_explosion(move);
+            return;
+        }
+
         Attack attack = player_.prepare_attack(move.get_id(), close);
         // Skill::apply_stats caps this and derives the charge share the blast grows by.
         attack.charge = charge_ms;
@@ -1533,7 +1571,9 @@ void Combat::apply_move(const SpecialMove &move,
             const bool chain_lightning = SkillId::is_chain_lightning(result.skill);
             const uint8_t first_targets =
                 static_cast<uint8_t>(chain_lightning ? 1 : mobcount);
-            if (move.get_id() == SkillId::RUSH_HERO) {
+            if ((move.get_id() == SkillId::RUSH_HERO
+                 || move.get_id() == SkillId::ASSAULTER)
+                && player_.get_phobj().onground) {
                 mob_targets = find_rush_targets(mob_objs, attack, physical_origin);
             } else {
                 mob_targets = find_closest(mob_objs, hitbox, physical_origin,
@@ -1809,11 +1849,235 @@ void Combat::apply_move(const SpecialMove &move,
     }
 }
 
+void Combat::apply_meso_explosion(const SpecialMove &move) {
+    const int32_t skill_id = move.get_id();
+    const int32_t level = player_.get_skilllevel(skill_id);
+    const SkillData::Stats stats = SkillData::get(skill_id).get_stats(level);
+
+    if (stats.range.empty() || stats.attackcount <= 0) {
+        return;
+    }
+
+    const Point<int16_t> origin = player_.get_attack_origin();
+    const bool toleft = !player_.getflip();
+    Rectangle<int16_t> box = stats.range;
+    box = toleft
+        ? Rectangle<int16_t>(
+              static_cast<int16_t>(origin.x() + box.left()),
+              static_cast<int16_t>(origin.x() + box.right()),
+              static_cast<int16_t>(origin.y() + box.top()),
+              static_cast<int16_t>(origin.y() + box.bottom()))
+        : Rectangle<int16_t>(
+              static_cast<int16_t>(origin.x() - box.right()),
+              static_cast<int16_t>(origin.x() - box.left()),
+              static_cast<int16_t>(origin.y() + box.top()),
+              static_cast<int16_t>(origin.y() + box.bottom()));
+
+    MapDrops &drops = Stage::get().get_drops();
+    const int32_t owner = player_.get_oid();
+    const int32_t party_id = Party::get().id();
+    std::vector<MapDrops::ExplodableMeso> mesos =
+        drops.find_explodable_mesos(box, owner, party_id);
+
+    std::sort(mesos.begin(), mesos.end(),
+              [&](const MapDrops::ExplodableMeso &a,
+                  const MapDrops::ExplodableMeso &b) {
+                  const double da = std::hypot(
+                      static_cast<double>(a.position.x()) - origin.x(),
+                      static_cast<double>(a.position.y()) - origin.y());
+                  const double db = std::hypot(
+                      static_cast<double>(b.position.x()) - origin.x(),
+                      static_cast<double>(b.position.y()) - origin.y());
+                  return da < db;
+              });
+
+    const size_t meso_cap = static_cast<size_t>(stats.attackcount);
+    if (mesos.size() > meso_cap) {
+        mesos.resize(meso_cap);
+    }
+
+    Attack attack = player_.prepare_attack(skill_id, false);
+    attack.type = Attack::CLOSE;
+    attack.bullet = 0;
+
+    move.apply_useeffects(player_);
+    spawn_anchored_use_effects(move, player_);
+    move.apply_actions(player_, attack.type);
+    player_.set_afterimage(skill_id);
+    schedule_extra_attack_sounds(move, player_);
+    apply_screen_shake(move, player_);
+    move.apply_stats(player_, attack);
+    attack.origin = player_.get_attack_origin();
+
+    // Each exploded coin bursts around itself: the blast box is that drop's icon texture
+    // (coin / bill / money bag) expanded by 50 px on every side, computed by
+    // MesoDrop::explosion_bounds(). A monster overlapping a coin's blast takes that coin's
+    // damage; one cast still hits at most mobCount distinct monsters.
+    std::vector<Rectangle<int16_t>> blast_boxes;
+    blast_boxes.reserve(mesos.size());
+    for (const auto &meso : mesos) {
+        blast_boxes.push_back(meso.blast_range);
+    }
+
+#ifdef MS_DEBUG_HITBOXES
+    debug_meso_range_ = box;
+    debug_meso_blast_ranges_ = blast_boxes;
+    debug_meso_range_timer_.set_for(MESO_DEBUG_RANGE_MS);
+#endif
+
+    MapObjects *mob_objs = mobs_.get_mobs();
+
+    AttackResult result = attack;
+    result.attacker = owner;
+    result.type = Attack::CLOSE;
+    result.skill = skill_id;
+    result.toleft = toleft;
+    result.hitcount = 0;
+    result.mobcount = 0;
+    result.damage_lines.clear();
+    result.target_positions.clear();
+
+    result.exploded_mesos.reserve(mesos.size());
+    for (const auto &meso : mesos) {
+        result.exploded_mesos.push_back(meso.oid);
+        drops.mark_exploding(meso.oid);
+    }
+
+    // Pick the monsters covered by at least one coin blast, nearest to the caster first, up
+    // to mobCount. Stay within the server's attack-distance allowance.
+    constexpr double MESO_MAX_TARGET_DISTANCE = 420.0;
+    std::vector<std::pair<double, int32_t>> candidates;
+
+    for (const auto &entry : *mob_objs) {
+        const Mob *mob = static_cast<const Mob *>(entry.second.get());
+        if (!mob || !mob->is_alive()) {
+            continue;
+        }
+
+        const Point<int16_t> feet = mob->get_position();
+        const double distance = std::hypot(
+            static_cast<double>(feet.x()) - origin.x(),
+            static_cast<double>(feet.y()) - origin.y());
+        if (distance > MESO_MAX_TARGET_DISTANCE) {
+            continue;
+        }
+
+        bool covered = false;
+        for (const Rectangle<int16_t> &blast : blast_boxes) {
+            if (mob->is_in_range(AttackHitbox(blast))) {
+                covered = true;
+                break;
+            }
+        }
+        if (covered) {
+            candidates.emplace_back(distance, mob->get_oid());
+        }
+    }
+
+    std::sort(candidates.begin(), candidates.end(),
+              [](const auto &left, const auto &right) {
+                  return left.first < right.first;
+              });
+    const size_t target_cap = static_cast<size_t>(
+        std::max<int32_t>(1, attack.mobcount));
+    if (candidates.size() > target_cap) {
+        candidates.resize(target_cap);
+    }
+
+    std::unordered_map<int32_t, std::vector<int32_t>> target_damage;
+
+    for (size_t m = 0; m < mesos.size(); ++m) {
+        const AttackHitbox blast(blast_boxes[m]);
+        const double amount = static_cast<double>(mesos[m].amount);
+        const double high = static_cast<double>(stats.x) * 0.5
+                            * (1.0 + amount / (amount + 10.0));
+        const double low = high * 0.5;
+
+        for (const auto &[distance, oid] : candidates) {
+            auto mob = mob_objs->get<const Mob>(oid);
+            if (!mob || !mob->get().is_alive() || !mob->get().is_in_range(blast)) {
+                continue;
+            }
+
+            target_damage[oid].push_back(std::max<int32_t>(
+                1, mob->get().calculate_raw_damage(low, high, attack.ignoredef,
+                                                   player_.get_level())));
+        }
+    }
+
+    for (const auto &[oid, damages] : target_damage) {
+        if (damages.empty()) {
+            continue;
+        }
+
+        auto mob = mob_objs->get<const Mob>(oid);
+        if (!mob) {
+            continue;
+        }
+
+        // All mesos hitting one monster fold into at most five displayed lines while keeping
+        // the full total (the classic hidden-lines behaviour).
+        const size_t line_count = std::min<size_t>(5, damages.size());
+        std::vector<std::pair<int32_t, bool>> lines(line_count, { 0, false });
+        for (size_t i = 0; i < damages.size(); ++i) {
+            lines[i % line_count].first += damages[i];
+        }
+
+        result.damage_lines[oid] = std::move(lines);
+        result.target_positions[oid] = mob->get().get_position();
+        if (result.mobcount == 0) {
+            result.first_oid = oid;
+        }
+        result.last_oid = oid;
+        result.mobcount++;
+    }
+
+    // The strike lands on prone2's attack frame (after the kneel), scaled by attack speed.
+    // The server uses this same delay for its meso removal and monster damage timing.
+    result.hitdelay = player_.get_attackdelay(0);
+
+    extract_effects(player_, move, result);
+    apply_use_movement(move);
+    apply_result_movement(move, result);
+    fn_attack(result);
+}
+
+void Combat::spawn_world_effect(const Animation &animation,
+                                Point<int16_t> position,
+                                bool flip) {
+    if (animation.get_dimensions().x() <= 0) {
+        return;
+    }
+
+    explosions_.push_back({ animation, position, flip, 1.0f });
+}
+
+void Combat::spawn_meso_explosion_burst(Point<int16_t> position) {
+    const SpecialMove &move = get_move(SkillId::MESO_EXPLOSION);
+    const Animation burst = move.get_meso_explosion_burst();
+
+    if (burst.get_dimensions().x() <= 0) {
+        return;
+    }
+
+    Randomizer randomizer;
+    // The hit bursts are centred on their origin; lift the anchor a little so the blast reads
+    // as bursting up from the coin on the floor instead of being half buried in the ground.
+    const Point<int16_t> spot(position.x(),
+                              static_cast<int16_t>(position.y() - 24));
+    spawn_world_effect(burst, spot, randomizer.next_bool());
+}
+
+void Combat::play_meso_explosion_sound() {
+    get_move(SkillId::MESO_EXPLOSION).play_impact_sound();
+}
+
 void Combat::spawn_anchored_use_effects(const SpecialMove &move,
                                         const Char &user) {
     const std::vector<Animation> &effects = move.get_anchored_use_effects();
+    const AssaulterEffectData assaulter = move.get_assaulter_effect();
 
-    if (effects.empty()) {
+    if (effects.empty() && !assaulter.valid()) {
         return;
     }
 
@@ -1821,13 +2085,26 @@ void Combat::spawn_anchored_use_effects(const SpecialMove &move,
     const bool flip = user.getflip();
     const float speed = user.get_real_attackspeed();
 
-    for (const Animation &animation : effects) {
+    auto add_effect = [&](const Animation &animation) {
+        if (animation.get_dimensions().x() <= 0) {
+            return;
+        }
         Explosion effect;
         effect.animation = animation;
         effect.position = position;
         effect.flip = flip;
         effect.speed = speed;
         explosions_.push_back(std::move(effect));
+    };
+
+    for (const Animation &animation : effects) {
+        add_effect(animation);
+    }
+
+    if (assaulter.valid()) {
+        // 落叶斩 / 一出双击's dash afterimage and residual slash stay where the cast began.
+        add_effect(assaulter.effect0);
+        add_effect(assaulter.remain);
     }
 }
 
@@ -1852,9 +2129,9 @@ void Combat::schedule_extra_attack_sounds(const SpecialMove &move,
 std::vector<int32_t> Combat::find_rush_targets(MapObjects *objs,
                                                const Attack &attack,
                                                Point<int16_t> origin) const {
-    const int32_t level = player_.get_skilllevel(SkillId::Id::RUSH_HERO);
+    const int32_t level = player_.get_skilllevel(attack.skill);
     const SkillData::Stats stats =
-        SkillData::get(SkillId::Id::RUSH_HERO).get_stats(level);
+        SkillData::get(attack.skill).get_stats(level);
     const int32_t reach = rush_reach(stats);
 
     if (reach <= 0) {
@@ -2053,7 +2330,53 @@ void Combat::apply_result_movement(const SpecialMove &move,
                                    const AttackResult &result) {
     switch (move.get_id()) {
         case SkillId::Id::RUSH_HERO: apply_rush(move, result); break;  // 11006, shared rush
+        case SkillId::Id::ASSAULTER: apply_assaulter(move, result); break;
+        case SkillId::Id::BOOMERANG_STEP: apply_assaulter(move, result); break;
         default: break;
+    }
+}
+
+void Combat::apply_assaulter(const SpecialMove &move, const AttackResult &result) {
+    const AssaulterEffectData fx = move.get_assaulter_effect();
+
+    // 一出双击 plays the full flash step: the body vanishes at the cast spot and only
+    // fades back in once the skill's own cast `effect` reaches frame 11.
+    if (move.get_id() == SkillId::Id::BOOMERANG_STEP) {
+        uint32_t vanish_ms = fx.effect_appear_ms;
+        uint32_t fade_ms = fx.effect_fade_ms;
+        if (vanish_ms == 0) {
+            vanish_ms = fx.effect_duration_ms;
+            fade_ms = 0;
+        }
+        const float speed = player_.get_real_attackspeed();
+        if (speed > 0.0f) {
+            vanish_ms = static_cast<uint32_t>(
+                static_cast<float>(vanish_ms) / speed);
+            fade_ms = static_cast<uint32_t>(
+                static_cast<float>(fade_ms) / speed);
+        }
+        player_.set_flash_vanish(
+            static_cast<uint16_t>(std::min<uint32_t>(vanish_ms, 0xFFFF)),
+            static_cast<uint16_t>(std::min<uint32_t>(fade_ms, 0xFFFF)));
+    }
+
+    // 落叶斩 flashes to the struck mob; 一出双击 only plays its in-place flash effect.
+    if (move.get_id() == SkillId::Id::ASSAULTER && result.mobcount > 0) {
+        auto iter = result.target_positions.find(result.first_oid);
+
+        if (iter != result.target_positions.end()) {
+            player_.assaulter_blink(iter->second);
+        }
+    }
+
+    if (fx.effect_valid()) {
+        explosions_.push_back({ fx.effect,
+                                player_.get_position(),
+                                player_.getflip(),
+                                1.0f,
+                                0,
+                                0,
+                                player_.get_real_attackspeed() });
     }
 }
 
@@ -2182,6 +2505,15 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
     // 挑衅's show card waits for the same frame, so it never appears before the throw.
     mobs_.reveal_showdown(effect.target_oid);
 
+    // 暗影之网's web closes on the mob on the frame its damage number pops.
+    mobs_.reveal_shadow_web(effect.target_oid);
+
+    // 忍者冲击's stun waits for the local blow too, so the stun ring starts with the push
+    // and the damage number rather than before the cast animation reaches its strike frame.
+    if (SkillId::is_ninja_storm(effect.move_id)) {
+        mobs_.reveal_stun(effect.target_oid);
+    }
+
     // The server gives the attacker control with aggro the moment it reads the attack packet,
     // which for a thrown shot is before the projectile has flown to the victim. Start the aggro
     // on the same frame the hit lands and its damage number shows.
@@ -2204,6 +2536,49 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
                                  mobs_.get_mob_position(effect.target_oid),
                                  half_width);
         }
+
+        int16_t push_target_x = effect.push_target_x;
+        double push_speed = effect.push_speed;
+        uint8_t knockback_chance = effect.knockback_chance;
+        const bool ninja_storm = SkillId::is_ninja_storm(effect.move_id);
+
+        if (ninja_storm) {
+            // 忍者冲击: `prop` is the push chance. Each victim is pushed from the caster to
+            // the far edge of the skill's lt/rb hit box on its own side, not by `range` px
+            // past its current position. The mob is held still by the stun otherwise, so Mob
+            // allows this slide to finish while stunned.
+            const SkillData::Stats &stats = SkillData::get(effect.move_id)
+                                                .get_stats(effect.user.skill_level);
+            knockback_chance = static_cast<uint8_t>(std::lround(
+                std::clamp(stats.chance, 0.0f, 1.0f) * 100.0f));
+
+            const Rectangle<int16_t> &box = stats.range;
+            if (!box.empty()) {
+                const int16_t origin_x = effect.user.origin.x();
+                const int16_t mob_x = mobs_.get_mob_position(effect.target_oid).x();
+                int32_t dx = static_cast<int32_t>(mob_x)
+                             - static_cast<int32_t>(origin_x);
+                if (dx == 0) {
+                    dx = effect.toleft ? -1 : 1;
+                }
+
+                // Same world-space mirroring as Combat::apply_move builds the hit box. A mob
+                // whose body reaches the box while its feet already sit outside is left where
+                // it is (target = its current x) instead of being dragged back inward.
+                const int32_t left_edge = effect.toleft
+                                              ? static_cast<int32_t>(origin_x) + box.left()
+                                              : static_cast<int32_t>(origin_x) - box.right();
+                const int32_t right_edge = effect.toleft
+                                               ? static_cast<int32_t>(origin_x) + box.right()
+                                               : static_cast<int32_t>(origin_x) - box.left();
+                const int32_t target_x =
+                    dx > 0 ? std::max<int32_t>(mob_x, right_edge)
+                           : std::min<int32_t>(mob_x, left_edge);
+                push_target_x = static_cast<int16_t>(target_x);
+                push_speed = 0.0;
+            }
+        }
+
         if (effect.reaction_only) {
             // The hit sprite and its buildup already started on the hit frame; this is the
             // `hitAfter` frame where the impact lands, so the mob reacts and the impact sample
@@ -2212,10 +2587,11 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
                                     effect.damage,
                                     effect.toleft,
                                     effect.knockback,
-                                    effect.push_target_x,
+                                    push_target_x,
                                     effect.attack_id,
-                                    effect.knockback_chance,
-                                    effect.push_speed);
+                                    knockback_chance,
+                                    push_speed,
+                                    ninja_storm);
             move.play_impact_sound();
         } else {
             mobs_.apply_damage(effect.target_oid,
@@ -2224,11 +2600,12 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
                                effect.user,
                                move,
                                effect.knockback,
-                               effect.push_target_x,
+                               push_target_x,
                                effect.flash,
                                effect.attack_id,
-                               effect.knockback_chance,
-                               effect.push_speed);
+                               knockback_chance,
+                               push_speed,
+                               ninja_storm);
         }
     }
     mobs_.finish_hit(effect.target_oid, effect.hit_token);
@@ -3100,6 +3477,30 @@ void Combat::extract_effects(const Char &user,
                 : 0;
             order.emplace_back(oid, wait);
         }
+    }
+
+    // 金钱炸弹 (4211006): every exploded meso bursts on its victim on the prone2 strike frame.
+    // The mesos are already gone from the floor (server removal packets), so the whole cast
+    // resolves as hit bursts and damage numbers on the monsters, with no projectile.
+    if (result.skill == SkillId::MESO_EXPLOSION) {
+        const uint16_t hitdelay = user.get_attackdelay(0);
+
+        for (const auto &[oid, wait] : order) {
+            const auto &vec = result.damage_lines.at(oid);
+            std::vector<DamageNumber> numbers = place_numbers(oid, vec);
+            const size_t count = std::min(vec.size(), numbers.size());
+
+            for (size_t i = 0; i < count; ++i) {
+                DamageEffect effect { attack_user,   numbers[i], vec[i].first,
+                                      result.toleft, oid,        move.get_id() };
+                effect.user.hit_index = static_cast<uint8_t>(i);
+                effect.hit_token = reserve_hit(oid, i, hitdelay);
+                effect.attack_id = attack_id;
+                damage_effects_.emplace(hitdelay, std::move(effect));
+            }
+        }
+
+        return;
     }
 
     // A planted bomb from another player: the bomb and its blast are drawn from the

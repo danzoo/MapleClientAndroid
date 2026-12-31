@@ -306,6 +306,7 @@ void Inventory::modify(InventoryType::Id type,
 
     switch (mode) {
         case Modification::CHANGE_COUNT: change_count(type, slot, arg); break;
+        case Modification::UPDATE_FLAG: set_equip_flags(type, slot, arg); break;
         case Modification::SWAP:
             switch (move) {
                 case Movement::MOVE_INTERNAL:
@@ -343,6 +344,53 @@ bool Inventory::has_projectile() const {
 
 bool Inventory::has_equipped(EquipSlot::Id slot) const {
     return inventories_[InventoryType::Id::EQUIPPED].count(slot) > 0;
+}
+
+bool Inventory::is_pet_functional_item(int32_t item_id) {
+    return item_id / 10000 == 181;
+}
+
+bool Inventory::is_pet_functional_active(int32_t item_id) const {
+    if (!is_pet_functional_item(item_id)) {
+        return false;
+    }
+
+    for (auto type : { InventoryType::Id::CASH, InventoryType::Id::EQUIP,
+                       InventoryType::Id::EQUIPPED }) {
+        for (const auto &entry : inventories_[type]) {
+            if (entry.second.item_id != item_id) {
+                continue;
+            }
+
+            auto equip_iter = equips_.find(entry.second.unique_id);
+
+            if (equip_iter != equips_.end()
+                && (equip_iter->second.get_flags() & Equip::FLAG_PET_ACTIVE)) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+void Inventory::set_equip_flags(InventoryType::Id type,
+                                int16_t slot,
+                                int16_t flags) {
+    auto slot_iter = inventories_[type].find(slot);
+
+    if (slot_iter == inventories_[type].end()) {
+        return;
+    }
+
+    auto equip_iter = equips_.find(slot_iter->second.unique_id);
+
+    if (equip_iter == equips_.end()) {
+        return;
+    }
+
+    equip_iter->second.set_flags(flags);
+    change_revision_++;
 }
 
 int16_t Inventory::get_bulletslot() const {
@@ -383,6 +431,10 @@ EquipSlot::Id Inventory::find_equipslot(int32_t itemid) const {
     }
 
     if (eqslot == EquipSlot::Id::PET_EQUIP1) {
+        if (is_pet_functional_item(itemid)) {
+            return EquipSlot::Id::PET_EQUIP1;
+        }
+
         if (!has_equipped(EquipSlot::Id::PET_EQUIP1)) {
             return EquipSlot::Id::PET_EQUIP1;
         }
@@ -525,6 +577,17 @@ std::optional<std::reference_wrapper<Pet>> Inventory::get_pet(
     }
 
     return pet_iter->second;
+}
+
+std::optional<std::reference_wrapper<const Pet>> Inventory::get_pet_by_uniqueid(
+    int64_t unique_id) const {
+    for (const auto &iter : pets_) {
+        if (iter.second.get_unique_id() == unique_id) {
+            return iter.second;
+        }
+    }
+
+    return {};
 }
 
 Inventory::Movement Inventory::movementbyvalue(int8_t value) {

@@ -387,11 +387,12 @@ void KeymapHandler::handle(InPacket &recv) const {
     // logged in before leaves his skills in this character's quick slots.
     UI::get().get_keyboard().reset();
 
-    // 198, not the original 90: ids 100-131 are the quick-slot bar's 32 virtual cells, ids 132-155
-    // are the controller's 24 slots and ids 160-197 the on-screen pad's 19 layout and 19 style
-    // rows; all of them are stored per character. The packet is positional, so this has to reach
-    // as far as the server's getKeymap loop. Reading by remaining length keeps an older server's
-    // shorter packet working too.
+    // 210, not the original 90: ids 100-131 are the quick-slot bar's 32 virtual cells, ids 132-155
+    // are the controller's original 24 slots, ids 160-197 the on-screen pad's original 19 layout
+    // and 19 style rows, ids 198-201 the four screen-only buttons' controller slots and ids
+    // 202-209 those buttons' own layout and style rows; all of them are stored per character. The
+    // packet is positional, so this has to reach as far as the server's getKeymap loop. Reading
+    // by remaining length keeps an older server's shorter packet working too.
     int rows = 0;
 
     for (; rows < VirtualGamepad::KEYMAP_END && recv.length() >= 5; rows++) {

@@ -44,9 +44,8 @@ auto fn_unequip_item = []<typename... T>(T && ...args) {
 
 bool has_autopot_pack(bool hp) {
     const int32_t item_id = hp ? 1812002 : 1812003;
-    return Stage::get().get_player().get_inventory().find_item(
-               InventoryType::Id::EQUIPPED, item_id)
-           != 0;
+    return Stage::get().get_player().get_inventory().is_pet_functional_active(
+        item_id);
 }
 
 void prompt_autopot_setting(bool hp) {
@@ -92,8 +91,8 @@ void prompt_autopot_setting(bool hp) {
 
             if (item_id != 0 && !has_autopot_pack(hp)) {
                 UI::get().emplace<UIOk>(
-                    hp ? "请先在宠物装备栏装备自动服用HP药水包。"
-                       : "请先在宠物装备栏装备自动服用MP药水包。",
+                    hp ? "请先在背包中启用自动服用HP药水包。"
+                       : "请先在背包中启用自动服用MP药水包。",
                     [](bool) {});
                 return;
             }
@@ -332,7 +331,7 @@ Button::State UIEquipInventory::button_pressed(uint16_t id) {
         case Buttons::BT_CONSUMESETTING:
             if (!has_autopot_pack(true) && !has_autopot_pack(false)) {
                 UI::get().emplace<UIOk>(
-                    "请先为宠物装备自动服用HP药水包或MP药水包。",
+                    "请先启用自动服用HP药水包或MP药水包。",
                     [](bool) {});
                 return Button::State::NORMAL;
             }

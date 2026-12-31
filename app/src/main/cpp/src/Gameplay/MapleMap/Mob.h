@@ -136,10 +136,19 @@ public:
     std::vector<std::pair<int32_t, bool>> calculate_damage(
         const Attack &attack);
 
+    // Roll one physical hit from a raw pre-defense range that does not come from the
+    // attacker's weapon stats (金钱炸弹's meso value), applying this mob's defense and level
+    // difference. Always lands and never crits.
+    int32_t calculate_raw_damage(double mindamage,
+                                 double maxdamage,
+                                 float ignoredef,
+                                 int32_t playerlevel) const;
+
     // Apply damage to the mob. knockback is the swung weapon's img value (0 when it has none).
-    // knockback_chance is a percent chance to force knockback past the `pushed` threshold.
-    // push_target_x is set by Dragon Pulse and 突进: the victim slides to that world x until it
-    // arrives or is blocked; push_speed overrides the default slide speed when non-zero.
+    // knockback_chance is a percent chance to force knockback past the `pushed` threshold;
+    // knockback_requires_chance makes that roll the only way to knock back (忍者冲击's push).
+    // push_target_x is set by Dragon Pulse, 突进 and 忍者冲击: the victim slides to that world x
+    // until it arrives or is blocked; push_speed overrides the default slide speed when non-zero.
     // attack_id is shared by all lines of one attack so only its first blow knocks back.
     void apply_damage(int32_t damage,
                       bool toleft,
@@ -147,7 +156,8 @@ public:
                       int16_t push_target_x = 0,
                       uint64_t attack_id = 0,
                       uint8_t knockback_chance = 0,
-                      double push_speed = 0.0);
+                      double push_speed = 0.0,
+                      bool knockback_requires_chance = false);
 
     // Register each queued damage line once, then retire it on arrival or obstruction.
     // Tokens belong to this mob instance, so old effects cannot hit a replacement with the same oid.
@@ -221,8 +231,9 @@ public:
     // Stun applied by a player skill: the stun ring animation from that skill's WZ node is
     // played and the mob is held still once it has landed. Duration comes from the applied
     // status (milliseconds). Arrow Bomb's status packet arrives before its blast, so that
-    // skill waits for reveal_stun() instead of showing the ring while the arrow is in flight.
-    void apply_stun(int32_t duration, bool wait_for_explosion, int32_t skillid);
+    // skill waits for reveal_stun() instead of showing the ring while the arrow is in flight;
+    // 忍者冲击 waits for its locally predicted strike frame the same way.
+    void apply_stun(int32_t duration, bool wait_for_reveal, int32_t skillid);
 
     // Start a stun that was waiting for its explosion. Also the fallback for status packets whose
     // blast never plays locally (e.g. another player's arrow bomb).
@@ -290,6 +301,23 @@ public:
 
     // Clear an active showdown, e.g. when the server cancels the status.
     void cancel_showdown();
+
+    // 暗影之网 (4111003) applied by a player attack: the mob is held in place (no walking,
+    // hopping or active attacks) and the skill's WZ web loop (mob0) flickers over its body
+    // with the one-shot mob burst played once on the frame the bind becomes visible. A
+    // locally predicted blow still in flight holds the reveal until its damage number lands.
+    void apply_shadow_web(int32_t duration, int32_t skillid);
+
+    // Start a webbed mob's visuals once its local blow lands. Also the fallback for status
+    // packets whose matching blow never arrives on this client.
+    void reveal_shadow_web();
+
+    // Clear the web (duration over, server cancel, or the mob died).
+    void cancel_shadow_web();
+
+    bool is_webbed() const {
+        return shadow_web_remaining_ > 0 && !shadow_web_pending_;
+    }
 
     // True while a locally predicted blow is still on its way to some mob. The status packet
     // uses this to decide whether its freeze has a local damage number to wait for.
@@ -528,6 +556,20 @@ private:
     // the marker; while set nothing is drawn and the status clock is held.
     bool showdown_pending_ = false;
     int32_t showdown_pending_wait_ = 0;
+    // 暗影之网 status mirrored from the server, like the showdown clock. While live the mob is
+    // rooted and the skill's WZ web overlays play on its body.
+    int32_t shadow_web_remaining_ = 0;
+    // The applying skill's WZ mob0 loop (flickering web) stays on the mob for the duration.
+    Animation shadow_web_animation_;
+    bool shadow_web_has_effect_ = false;
+    RecurringEffect shadow_web_effects_;
+    // The applying skill's WZ mob burst, played once when the web closes around the mob.
+    Animation shadow_web_burst_;
+    bool shadow_web_has_burst_ = false;
+    // True between the status packet and the local blow whose damage number should reveal the
+    // web; while set is_webbed() is false and nothing is drawn yet.
+    bool shadow_web_pending_ = false;
+    int32_t shadow_web_pending_wait_ = 0;
     // Remaining freeze in milliseconds, mirrored from the server's status like the stun clock.
     // While set the mob is inert: no walk drive, no hop, no wander roll and no flinch knockback.
     int32_t freeze_remaining_ = 0;
@@ -622,6 +664,11 @@ private:
     FlyDirection fly_direction_;
     float walk_force_;
     int8_t hp_percent_;
+    // Current HP estimate: seeded from Mob.wz maxHP, decremented by every blow applied here
+    // (local and echoed) and resynced from the server's ShowMonsterHP percent. 暗影之网's
+    // damage is a share of the monster's current HP, mirroring the server's cap.
+    int32_t max_hp_ = 0;
+    int32_t hp_ = 0;
     bool fading_;
     bool fade_in_;
     // Set when the kill arrived while the client still had a blow coming for this mob: the flinch

@@ -40,6 +40,12 @@ public:
                                   uint16_t = 0,
                                   int32_t = 0) const {}
 
+    // One randomly picked hit animation variant, for effects that replay the skill's hit art
+    // without a victim (金钱炸弹 bursting on the exploded mesos themselves).
+    virtual Animation get_random_hit_animation() const {
+        return Animation();
+    }
+
 protected:
     class Effect {
     public:
@@ -139,6 +145,8 @@ protected:
             animation_.collect_textures(textures);
         }
 
+        const Animation &get_animation() const { return animation_; }
+
     private:
         Animation animation_;
         int8_t pos_;
@@ -174,6 +182,52 @@ private:
     Effect hit_;
     Effect hit0_;
     Effect hit1_;
+};
+
+// 分身术 (4211004): besides the per-mob hit/0 flash, each hit plays a random one of
+// hit/1..hit/5 shadow-ninja strikes. The clone is anchored at the victim's position on
+// the hit frame and then plays in place instead of trailing the mob as it moves.
+class BandOfThievesHitEffect : public SkillHitEffect {
+public:
+    BandOfThievesHitEffect(const img::node &src);
+
+    void apply(const AttackUser &user,
+               Mob &target,
+               const HitFlash &flash) const override;
+
+    int32_t get_hit_delay(const AttackUser &) const override {
+        return hit0_.get_hit_delay();
+    }
+
+    void collect_textures(std::vector<const Texture *> &textures,
+                          uint16_t level,
+                          int32_t skill_level) const override;
+
+private:
+    Effect hit0_;
+    std::vector<Effect> clones_;
+};
+
+// 金钱炸弹 (4211006): hit/0..hit/8 are nine independent explosion bursts for the mesos
+// attacking a monster. One random variant plays on the first damage line of each victim, so
+// a pile of mesos on the same target still reads as one blast instead of restarting the same
+// burst on every line.
+class MesoExplosionHitEffect : public SkillHitEffect {
+public:
+    MesoExplosionHitEffect(const img::node &src);
+
+    void apply(const AttackUser &user,
+               Mob &target,
+               const HitFlash &flash) const override;
+
+    void collect_textures(std::vector<const Texture *> &textures,
+                          uint16_t level,
+                          int32_t skill_level) const override;
+
+    Animation get_random_hit_animation() const override;
+
+private:
+    std::vector<Effect> variants_;
 };
 
 // A single animation

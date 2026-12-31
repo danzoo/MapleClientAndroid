@@ -103,6 +103,9 @@ public:
     void set_name(std::string name);
     const std::string &get_name() const { return name_; }
 
+    // Drives the low-fullness cry pose whenever fullness drops below the hungry threshold.
+    void set_fullness(uint8_t fullness);
+
     void show_chat(const std::string &text);
     void show_command(uint8_t command, bool success);
     void show_food(bool success);
@@ -149,6 +152,9 @@ private:
     bool remote_ = false;
 
     EnumMap<Stance, Animation> animations_;
+    Animation cry_;
+    bool has_cry_ = false;
+    bool low_fullness_ = false;
     PhysicsObject phobj_;
     Text name_label_;
 

@@ -31,8 +31,17 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -174,8 +183,8 @@ public final class NativeChat {
     private static WindowManager.LayoutParams typingParams;
     private static Rect screen;
     // The position both windows share, kept in one place because a drag moves the pair of them.
-    // Both forms are placed by their top edge, so one coordinate is the whole placement: putting the
-    // list away leaves the bar along the top of where the list was.
+    // The two forms share their bottom edge: the bar rests along the bottom of the area the list
+    // opens into, and the list grows upward from it. positionY is the top of that area.
     private static int positionX;
     private static int positionY;
     // Where the reader left the window, kept over the whole process rather than over one showing. A
@@ -183,9 +192,9 @@ public final class NativeChat {
     // ones back, so a placement that lived only in the views would be lost on every portal taken.
     private static int savedX = -1;
     private static int savedY = -1;
-    // How tall the list is, remembered across showings for the same reason: a window parked at the
-    // bottom edge as a bar has to be lifted back where the list fits, and the views handed over to
-    // the window manager have no height to measure until they have been laid out once.
+    // How tall the list is, remembered across showings for the same reason: the bar sits at the
+    // bottom of the area the list opens into, so its place follows the list's height, and the views
+    // handed over to the window manager have no height to measure until they have been laid out once.
     private static int listHeight;
     private static LinearLayout plate;
     private static LinearLayout bar;
@@ -215,6 +224,14 @@ public final class NativeChat {
 
     private static int selectedTab = TAB_ALL;
     private static int maxEntries = 200;
+    // The window belongs to the client, but what it has said so far belongs to the character in
+    // front of it: every character has a history of its own, restored when that character enters
+    // the game and written back as lines arrive. The entries list is the same for both, so the
+    // cap on how many lines are shown is also the cap on how many are kept.
+    private static int historyCharacter = 0;
+    private static File historyDir;
+    private static final String HISTORY_PREFIX = "chat_history_";
+    private static final String HISTORY_SUFFIX = ".json";
     private static boolean followNewest = true;
     // Out of the way until it is asked for: the window exists to be glanced at while playing, and a
     // reader who wants the list opens it. The placement survives from one showing to the next; this
@@ -300,6 +317,7 @@ public final class NativeChat {
         }
 
         owner = (Activity) activityObject;
+        historyDir = owner.getFilesDir();
         unit = Math.max(0.1f, unitPixels);
         originXpx = originX;
         originYpx = originY;
@@ -313,6 +331,128 @@ public final class NativeChat {
         final Activity target = owner;
 
         UI.post(() -> build(target, placeX, placeY, width, height));
+    }
+
+    /**
+     * Binds the window to a character and puts that character's saved lines back up. Called once
+     * as the character enters the game, before the welcome line is posted, so that line lands at
+     * the end of the restored history rather than being wiped by a load that came after it.
+     */
+    public static void selectCharacter(final Object activityObject, final int cid) {
+        if (!(activityObject instanceof Activity)) {
+            return;
+        }
+
+        final Activity activity = (Activity) activityObject;
+
+        UI.post(() -> {
+            historyDir = activity.getFilesDir();
+            historyCharacter = cid;
+            entries.clear();
+            loadHistory(cid);
+
+            if (plate != null) {
+                rebuildRows();
+                refreshBarLine();
+            }
+        });
+    }
+
+    private static File historyFile(int cid) {
+        if (historyDir == null) {
+            return null;
+        }
+
+        return new File(historyDir, HISTORY_PREFIX + cid + HISTORY_SUFFIX);
+    }
+
+    private static void loadHistory(int cid) {
+        File file = historyFile(cid);
+
+        if (file == null || !file.exists()) {
+            return;
+        }
+
+        try {
+            byte[] bytes;
+            try (FileInputStream in = new FileInputStream(file)) {
+                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                byte[] chunk = new byte[4096];
+                int read;
+
+                while ((read = in.read(chunk)) > 0) {
+                    buffer.write(chunk, 0, read);
+                }
+
+                bytes = buffer.toByteArray();
+            }
+
+            JSONArray array = new JSONArray(new String(bytes, StandardCharsets.UTF_8));
+
+            for (int i = 0; i < array.length(); ++i) {
+                JSONObject item = array.optJSONObject(i);
+
+                if (item == null) {
+                    continue;
+                }
+
+                String text = item.optString("text", "");
+
+                if (text.isEmpty()) {
+                    continue;
+                }
+
+                entries.add(new Entry(item.optInt("category", CAT_GENERAL),
+                        item.optInt("color", 0xFFFFFFFF), text));
+            }
+
+            while (entries.size() > maxEntries) {
+                entries.remove(0);
+            }
+        } catch (IOException | JSONException exception) {
+            entries.clear();
+        }
+    }
+
+    /**
+     * Writes the current lines out under the bound character. Every append saves, so a process
+     * killed mid-session still leaves the history whole up to its last line; the temp file keeps a
+     * kill during the write itself from leaving half a document in place of the old one.
+     */
+    private static void saveHistory() {
+        if (historyCharacter == 0 || historyDir == null) {
+            return;
+        }
+
+        File file = historyFile(historyCharacter);
+
+        if (file == null) {
+            return;
+        }
+
+        try {
+            JSONArray array = new JSONArray();
+
+            for (Entry entry : entries) {
+                JSONObject item = new JSONObject();
+                item.put("category", entry.category);
+                item.put("color", entry.color);
+                item.put("text", entry.text);
+                array.put(item);
+            }
+
+            File temp = new File(historyDir, file.getName() + ".tmp");
+            byte[] bytes = array.toString().getBytes(StandardCharsets.UTF_8);
+
+            try (FileOutputStream out = new FileOutputStream(temp)) {
+                out.write(bytes);
+            }
+
+            if (!temp.renameTo(file)) {
+                temp.delete();
+            }
+        } catch (IOException | JSONException ignored) {
+        }
     }
 
     public static void hide() {
@@ -363,6 +503,7 @@ public final class NativeChat {
             chatInput = null;
             rowViews.clear();
             entries.clear();
+            historyCharacter = 0;
             selectedTab = TAB_ALL;
             followNewest = true;
             // Back to the way it comes into the world: the reader who opened the list on this map is
@@ -398,6 +539,8 @@ public final class NativeChat {
             while (entries.size() > maxEntries) {
                 entries.remove(0);
             }
+
+            saveHistory();
 
             if (bar == null) {
                 return;
@@ -557,8 +700,14 @@ public final class NativeChat {
         }
 
         int height = worn.getHeight();
+        int top = positionY;
 
-        if (!putAway) {
+        if (putAway) {
+            // The bar sits at the bottom of the area the list opens into, so its top edge is that
+            // area's bottom edge less the bar's own height.
+            height = measuredHeight(bar);
+            top = barTop();
+        } else {
             // The list is the taller of the two forms and, parked against an edge, the window manager
             // clips what it reports back. How much room it needs is the number moveTo already keeps.
             height = Math.max(height, listHeight);
@@ -569,7 +718,7 @@ public final class NativeChat {
         }
 
         float x = uiX * unit + originXpx - positionX;
-        float y = uiY * unit + originYpx - positionY;
+        float y = uiY * unit + originYpx - top;
 
         return x >= 0 && x < params.width && y >= 0 && y < height;
     }
@@ -602,9 +751,6 @@ public final class NativeChat {
 
             return;
         }
-
-        positionX = clamp(x, screen.width() - width);
-        positionY = clamp(y, screen.height() - listHeight);
 
         // A window that has just come into the world is the reader's, not something to be worked
         // around; the game has the same state written down for it, because both are set as it opens.
@@ -689,12 +835,26 @@ public final class NativeChat {
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         int formWidth = Math.min(width, tabStrip.getMeasuredWidth());
 
+        // The list is measured before either window is added: the bar rests at the bottom of the
+        // area the list opens into, so that area's height is what tells the bar where it sits even
+        // on the very first frame.
+        plate.measure(View.MeasureSpec.makeMeasureSpec(formWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+
+        if (plate.getMeasuredHeight() > 0) {
+            listHeight = plate.getMeasuredHeight();
+        }
+
+        positionX = clamp(x, screen.width() - formWidth);
+        positionY = clamp(y, screen.height() - listHeight);
+
         windows = target.getWindowManager();
         // Comes in from nothing. The reader reaches the game through the screen's own fade, and a
         // window already at full strength on the other side of it is the one thing that did not fade.
         fade = 0.0f;
         plateParams = formParams(formWidth, !minimized);
         barParams = formParams(formWidth, minimized);
+        barParams.y = barTop();
         windows.addView(plate, plateParams);
         windows.addView(bar, barParams);
         fadeTo(1.0f);
@@ -713,8 +873,8 @@ public final class NativeChat {
     }
 
     /**
-     * The parameters of one of the two windows. Both are placed at the same point and as wide as the
-     * list, so the bar reads as the same window with its list put away rather than as a second one.
+     * The parameters of one of the two windows. Both are as wide as the list and share its bottom
+     * edge, so the bar reads as the same window with its list put away rather than as a second one.
      */
     private static WindowManager.LayoutParams formParams(int width, boolean shown) {
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
@@ -1033,7 +1193,12 @@ public final class NativeChat {
 
         typingParams = formParams(plateParams.width, true);
         typingParams.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        typingParams.y = positionY + bar.getHeight();
+        // The row a line is typed into opens out of the bar upward, the same direction the list
+        // does, so it sits directly above the bar instead of past the bottom of the screen.
+        typing.measure(View.MeasureSpec.makeMeasureSpec(plateParams.width,
+                        View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        typingParams.y = Math.max(0, barTop() - typing.getMeasuredHeight());
         windows.addView(typing, typingParams);
     }
 
@@ -1108,11 +1273,10 @@ public final class NativeChat {
      * something a thumb can find on a screen meant for a thumb: the art is set into the room the row
      * has for it, as near the top of the frame as the bar kept it and no nearer than that.
      *
-     * The two forms of the window share their top edge, and the row each handle sits in is as high as
-     * the art behind it, so the room below is the only thing that differs between them. The art is
-     * therefore held at the same distance from the top in both, the way the grip beside it is: centring
-     * it in the row instead would move the "-" and the "+" a unit apart from one another, and the eye
-     * catches the handle jumping when the window is put away and brought back.
+     * The row each handle sits in is as high as the art behind it, so the room below is the only
+     * thing that differs between the two forms. The art is therefore held at the same distance from
+     * the top in both, the way the grip beside it is, so the handle sits in the same corner of
+     * whichever form is worn.
      *
      * The row's own right padding is nothing and the button's margin nothing, because the space to the
      * right of the art is the inset this window keeps from its edge, and it has to come out the same
@@ -1348,9 +1512,8 @@ public final class NativeChat {
             releaseKeyboard();
             refreshBarLine();
         } else {
-            // The list needs room under it that the bar did not, so the pair is placed again for
-            // the taller form. Putting it away does not run this in reverse: the bar stays along
-            // the top of where the list was, which is the one position both forms agree on.
+            // The list opens upward from the bar's bottom edge; placing the pair again recomputes
+            // the list's height and keeps that shared bottom edge where the reader left it.
             moveTo(positionX, positionY);
         }
     }
@@ -1361,16 +1524,24 @@ public final class NativeChat {
      * are told so that whichever the reader comes back to is at the strength the moment asks for.
      */
     private static void fadeTo(float target) {
-        if (plate == null || bar == null || windows == null || fade == target) {
+        if (plate == null || bar == null || windows == null) {
+            return;
+        }
+
+        // A blend is stopped even when the target is the strength the window is already at: an
+        // order reversed before the blend has had a frame to tick would otherwise be left running
+        // and carry the window to the strength it was just told not to go to.
+        if (fader != null) {
+            fader.cancel();
+            fader = null;
+        }
+
+        if (fade == target) {
             return;
         }
 
         if (target == 0.0f) {
             releaseKeyboard();
-        }
-
-        if (fader != null) {
-            fader.cancel();
         }
 
         fader = blend(fade, target, value -> fade = value);
@@ -1379,12 +1550,17 @@ public final class NativeChat {
 
     /** Ease the window between full strength and the strength it sits out of the way at. */
     private static void sinkTo(float target) {
-        if (plate == null || bar == null || windows == null || sink == target) {
+        if (plate == null || bar == null || windows == null) {
             return;
         }
 
         if (sinker != null) {
             sinker.cancel();
+            sinker = null;
+        }
+
+        if (sink == target) {
+            return;
         }
 
         sinker = blend(sink, target, value -> sink = value);
@@ -1456,47 +1632,85 @@ public final class NativeChat {
             return;
         }
 
-        // The form being looked at decides how far down the pair may go, so that the bar can be put
-        // against the bottom edge of the screen and the list can be put where it needs no room under
-        // it. Opening out runs this again for the list, which is what keeps the list whole.
-        LinearLayout shown = minimized ? bar : plate;
-        int height = shown.getHeight();
+        // Ask how tall the list is every time: the bar rests on the bottom edge of the area the
+        // list opens into, so a change in the list's height moves where the bar sits even while the
+        // list itself is put away. Both forms are kept against that height so the list opens upward
+        // from the bar rather than hanging off the bottom of the screen.
+        //
+        // Asked how tall the list is, a clipped window answers with what it was allowed rather
+        // than what it needs: parked too low, the window manager cuts it off at the edge of the
+        // screen and its height comes back short by exactly the amount that was hanging off.
+        // That is the number which would have lifted it back into the picture, so measure the
+        // view unconstrained instead and the list stops shrinking itself into the floor.
+        //
+        // Only the height is left unconstrained. Measuring with no width either, a line that has
+        // to wrap is measured as though it had room to run on unbroken, so the window comes out
+        // shorter than the list inside it - and the narrower the window, the more often that is.
+        plate.measure(View.MeasureSpec.makeMeasureSpec(plateParams.width,
+                        View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int height = Math.max(plate.getHeight(), plate.getMeasuredHeight());
 
-        if (!minimized) {
-            // Asked how tall the list is, a clipped window answers with what it was allowed rather
-            // than what it needs: parked too low, the window manager cuts it off at the edge of the
-            // screen and its height comes back short by exactly the amount that was hanging off.
-            // That is the number which would have lifted it back into the picture, so measure the
-            // view unconstrained instead and the list stops shrinking itself into the floor.
-            //
-            // Only the height is left unconstrained. Measuring with no width either, a line that has
-            // to wrap is measured as though it had room to run on unbroken, so the window comes out
-            // shorter than the list inside it - and the narrower the window, the more often that is.
-            plate.measure(View.MeasureSpec.makeMeasureSpec(plateParams.width,
-                            View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-            height = Math.max(height, plate.getMeasuredHeight());
+        if (height > 0) {
             listHeight = height;
         }
 
+        // The shared bottom edge decides how far down the pair may go: both forms keep the list's
+        // whole height inside the screen, so the bar stops at the bottom edge and the list has room
+        // to open upward from it.
+        LinearLayout shown = minimized ? bar : plate;
+
         positionX = clamp(x, screen.width() - shown.getWidth());
-        positionY = clamp(y, screen.height() - height);
+        positionY = clamp(y, screen.height() - listHeight);
         savedX = positionX;
         savedY = positionY;
 
         plateParams.x = positionX;
         plateParams.y = positionY;
         barParams.x = positionX;
-        barParams.y = positionY;
+        barParams.y = barTop();
 
         windows.updateViewLayout(plate, plateParams);
         windows.updateViewLayout(bar, barParams);
 
         if (typing != null) {
             typingParams.x = positionX;
-            typingParams.y = positionY + bar.getHeight();
+            typingParams.y = typingTop();
             windows.updateViewLayout(typing, typingParams);
         }
+    }
+
+    /**
+     * Where the bar's top edge sits: along the bottom of the area the list opens into, so the two
+     * forms share a bottom edge and opening the list leaves the bar where it was.
+     */
+    private static int barTop() {
+        return positionY + Math.max(0, listHeight - measuredHeight(bar));
+    }
+
+    private static int typingTop() {
+        return Math.max(0, barTop() - measuredHeight(typing));
+    }
+
+    /** A laid-out view's height, measured unconstrained if it has not been laid out yet. */
+    private static int measuredHeight(View view) {
+        if (view == null) {
+            return 0;
+        }
+
+        int height = view.getHeight();
+
+        if (height > 0) {
+            return height;
+        }
+
+        if (plateParams != null && plateParams.width > 0) {
+            view.measure(View.MeasureSpec.makeMeasureSpec(plateParams.width,
+                            View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        }
+
+        return view.getMeasuredHeight();
     }
 
     private static int clamp(int value, int high) {

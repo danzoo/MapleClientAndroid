@@ -575,15 +575,18 @@ namespace ms {
     }
 
     void UI::add_keymapping(uint8_t no, uint8_t type, int32_t action) {
-        // The controller's 24 slots ride in the same positional packet, above every key Keytable
-        // knows about, and their live table belongs to GamepadConfig rather than to the keyboard.
-        // The on-screen pad's own layout/style/settings rows sit above those, owned by
-        // VirtualGamepad; their action words are packed fields, not KeyActions, so they must be
-        // routed before the cash-shop filter below reads an action as one.
-        if ((no >= VirtualGamepad::LAYOUT_FIRST_KEY && no < VirtualGamepad::KEYMAP_END)
-            || (no >= VirtualGamepad::VISIBILITY_KEY
-                && no < VirtualGamepad::LAYOUT_FIRST_KEY)) {
+        // The controller's slots and the on-screen pad's own layout/style/settings rows ride in
+        // the same positional packet, above every key Keytable knows about, and each lives in its
+        // own live table rather than in the keyboard. Their action words are packed fields, not
+        // KeyActions, so they must be routed before the cash-shop filter below reads an action as
+        // one.
+        if (VirtualGamepad::owns_keymap_row(no)) {
             VirtualGamepad::get().assign_key(no, type, action);
+            return;
+        }
+
+        if (GamepadConfig::owns_keymap_row(no)) {
+            GamepadConfig::get().assign_slot(no, type, action);
             return;
         }
 
@@ -598,11 +601,6 @@ namespace ms {
         // Keytable[91/92] (which both resolve to 0 and would overwrite each other).
         if (no == 91 || no == 92) {
             keyboard_.set_autopot(no, type == KeyType::Id::AUTOPOT ? action : 0);
-            return;
-        }
-
-        if (no >= GamepadConfig::FIRST_KEY) {
-            GamepadConfig::get().assign_slot(no, type, action);
             return;
         }
 

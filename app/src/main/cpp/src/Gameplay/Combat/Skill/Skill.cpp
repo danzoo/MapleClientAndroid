@@ -214,6 +214,31 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
     bomb_.blast_gap_ms =
         static_cast<int32_t>(src["bomb"]["blastGap"].get_integer(0));
 
+    if (skill_id_ == SkillId::ASSAULTER || skill_id_ == SkillId::BOOMERANG_STEP) {
+        img::node assaulter = img::wz::effect["BasicEff.img"]["Assaulter"];
+
+        if (assaulter.size() > 0) {
+            assaulter_effect_.effect = Animation(assaulter["effect"]);
+            assaulter_effect_.effect0 = Animation(assaulter["effect0"]);
+            assaulter_effect_.remain = Animation(assaulter["remain"]);
+        }
+
+        const Animation cast_effect(src["effect"]);
+        assaulter_effect_.effect_duration_ms = cast_effect.get_total_delay();
+
+        if (skill_id_ == SkillId::BOOMERANG_STEP) {
+            // The character reappears when the slash reaches frame 11; the body then
+            // fades in over the remaining frames.
+            uint32_t appear = 0;
+            for (int16_t frame = 0; frame < 11; ++frame) {
+                appear += cast_effect.get_delay(frame);
+            }
+            assaulter_effect_.effect_appear_ms = appear;
+            assaulter_effect_.effect_fade_ms =
+                assaulter_effect_.effect_duration_ms - appear;
+        }
+    }
+
     knockback_multiplier_ = static_cast<uint8_t>(
         std::max<int32_t>(1, src["knockback"].get_integer(1)));
 
@@ -244,7 +269,11 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
     bool multi_effect = src["effect0"].size() > 0;
 
     if (has_affected_effect) {
-        affected_effects_ = std::make_unique<SingleAffectedEffect>(src);
+        affected_effects_ = std::make_unique<SingleAffectedEffect>(src["affected"]);
+    } else if (skill_id_ == SkillId::DRAGON_BLOOD && src["special"].size() > 0) {
+        // 龙之血 has no `affected` node; its `special` is the periodic drain pulse the
+        // server triggers with a buff-effect packet every 4 seconds.
+        affected_effects_ = std::make_unique<SingleAffectedEffect>(src["special"]);
     } else {
         affected_effects_ = std::make_unique<NoAffectedEffect>();
     }
@@ -260,6 +289,8 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
 
         if (skill_id_ == SkillId::COMBO) {
             use_effect_ = std::make_unique<ComboUseEffect>(src);
+        } else if (skill_id_ == SkillId::SACRIFICE) {
+            use_effect_ = std::make_unique<SacrificeUseEffect>(src);
         } else if (is_animation) {
             use_effect_ = std::make_unique<SingleUseEffect>(src);
         } else if (has_effect1) {
@@ -280,7 +311,12 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
     bool has_hit0 = src["hit"]["0"].size() > 0;
     bool has_hit1 = src["hit"]["1"].size() > 0;
 
-    if (skill_id_ == SkillId::BARRAGE && has_hit0
+    if (skill_id_ == SkillId::BAND_OF_THIEVES && has_hit0
+        && src["hit"]["1"].size() > 0) {
+        hit_effect_ = std::make_unique<BandOfThievesHitEffect>(src);
+    } else if (skill_id_ == SkillId::MESO_EXPLOSION && has_hit0) {
+        hit_effect_ = std::make_unique<MesoExplosionHitEffect>(src);
+    } else if (skill_id_ == SkillId::BARRAGE && has_hit0
         && src["hit0"]["0"].size() > 0 && src["hit1"]["0"].size() > 0) {
         hit_effect_ = std::make_unique<BarrageHitEffect>(src);
     } else if (by_level_hit) {
@@ -477,7 +513,10 @@ Skill::Skill(int32_t id) : skill_id_(id), hit_on_mob_(false) {
 }
 
 void Skill::apply_useeffects(Char &user) const {
-    use_effect_->apply(user);
+    // Buff/utility casts' WZ effect timeline is authored against the fixed-speed Use sample
+    // (4211005's clink lands on the last of its 17 x 53 ms frames), so they stay in real time
+    // instead of speeding up with the caster's attack speed.
+    use_effect_->apply(user, is_attack() ? 0.0f : 1.0f);
 
     sound_->play_use();
 
@@ -524,6 +563,7 @@ void Skill::apply_stats(const Char &user, Attack &attack) const {
     }
 
     int32_t level = user.get_skilllevel(skill_id_);
+    attack.skilllevel = level;
     const SkillData &data = SkillData::get(skill_id_);
     const SkillData::Stats stats = data.get_stats(level);
 
@@ -728,6 +768,17 @@ BombData Skill::get_bomb() const {
     return bomb_;
 }
 
+Animation Skill::get_meso_explosion_burst() const {
+    if (skill_id_ != SkillId::MESO_EXPLOSION || !hit_effect_) {
+        return Animation();
+    }
+    return hit_effect_->get_random_hit_animation();
+}
+
+AssaulterEffectData Skill::get_assaulter_effect() const {
+    return assaulter_effect_;
+}
+
 void Skill::play_impact_sound() const {
     sound_->play_hit();
 }
@@ -767,6 +818,9 @@ void Skill::collect_textures(std::vector<const Texture *> &textures,
     for (const auto &effect : anchored_use_effects_) {
         effect.collect_textures(textures);
     }
+    if (assaulter_effect_.valid()) {
+        assaulter_effect_.collect_textures(textures);
+    }
     if (falling_effect_.valid() || falling_effect_.has_tile_barrage()
         || falling_effect_.is_burst() || falling_effect_.is_arrow_rain()
         || falling_effect_.is_arrow_eruption()) {
@@ -800,7 +854,7 @@ const ChannelData *Skill::get_channel() const {
 }
 
 void Skill::apply_channel_useeffects(Char &user) const {
-    use_effect_->apply(user);
+    use_effect_->apply(user, 0.0f);
 }
 
 void Skill::start_channel_sound() const {
@@ -849,7 +903,10 @@ SpecialMove::ForbidReason Skill::can_use(int32_t level,
 
     // 挑衅 (41003) throws the skill's own show-card rather than a throwing star; the server
     // bypasses its projectile handling for this skill, so it never needs ammunition.
-    if (SkillId::needs_no_ammo(skill_id_)) {
+    // 暗影之网 (4111003) and 忍者冲击 (4121008) are close-range casts that throw nothing
+    // either, so a claw needs no stars for them.
+    if (SkillId::needs_no_ammo(skill_id_) || skill_id_ == SkillId::SHADOW_WEB
+        || SkillId::is_ninja_storm(skill_id_)) {
         return FBR_NONE;
     }
 

@@ -111,14 +111,34 @@ void BodyDrawInfo::init() {
                                                      ? bodyshifts.at("navel")
                                                      : Point<int16_t>{};
 
-                arm_positions_[stance][frame] =
-                    bodyshiftmap.count(Body::Layer::ARM)
-                        ? (bodyshiftmap[Body::Layer::ARM]["hand"]
-                           - bodyshiftmap[Body::Layer::ARM]["navel"]
-                           + body_positions_[stance][frame])
-                        : (bodyshiftmap[Body::Layer::ARM_OVER_HAIR]["hand"]
-                           - bodyshiftmap[Body::Layer::ARM_OVER_HAIR]["navel"]
-                           + body_positions_[stance][frame]);
+                Point<int16_t> arm_position = body_positions_[stance][frame];
+                constexpr Body::Layer arm_layers[] = {
+                    Body::Layer::ARM,
+                    Body::Layer::ARM_OVER_HAIR,
+                    Body::Layer::ARM_BELOW_HEAD,
+                    Body::Layer::ARM_BELOW_HEAD_OVER_MAIL,
+                    Body::Layer::ARM_OVER_HAIR_BELOW_WEAPON,
+                };
+
+                for (Body::Layer layer : arm_layers) {
+                    auto layer_iter = bodyshiftmap.find(layer);
+
+                    if (layer_iter == bodyshiftmap.end()) {
+                        continue;
+                    }
+
+                    auto hand_iter = layer_iter->second.find("hand");
+                    auto navel_iter = layer_iter->second.find("navel");
+
+                    if (hand_iter != layer_iter->second.end()
+                        && navel_iter != layer_iter->second.end()) {
+                        arm_position = hand_iter->second - navel_iter->second
+                                       + body_positions_[stance][frame];
+                        break;
+                    }
+                }
+
+                arm_positions_[stance][frame] = arm_position;
 
                 hand_positions_[stance][frame] =
                     bodyshiftmap[Body::Layer::HAND_BELOW_WEAPON]["handMove"];

@@ -19,11 +19,12 @@
 #include <unordered_set>
 
 #include "../../Data/WeaponData.h"
+#include "StringHandling.h"
 
 namespace ms {
 Clothing::Clothing(int32_t id,
                    const BodyDrawInfo &drawinfo,
-                   bool placeholder) : item_id_(id) {
+                   bool placeholder) : drawinfo_(&drawinfo), item_id_(id) {
     const EquipData &equipdata = EquipData::get(item_id_);
 
     eq_slot_ = equipdata.get_eqslot();
@@ -111,7 +112,16 @@ Clothing::Clothing(int32_t id,
             continue;
         }
 
-        for (int frame = 0; img::node framenode = stancenode[frame]; ++frame) {
+        for (const img::node &framenode : stancenode) {
+            const int32_t parsed_frame =
+                string_conversion::or_default<int32_t>(framenode.name(), -1);
+
+            if (parsed_frame < 0 || parsed_frame > 255) {
+                continue;
+            }
+
+            const uint8_t frame = static_cast<uint8_t>(parsed_frame);
+
             for (const img::node &partnode : framenode) {
                 std::string part = partnode.name();
 
@@ -156,46 +166,8 @@ Clothing::Clothing(int32_t id,
                     }
                 }
 
-                img::node mapnode = partnode["map"];
-                Point<int16_t> shift;
-
-                switch (eq_slot_) {
-                    case EquipSlot::Id::FACE: shift -= parentpos; break;
-                    case EquipSlot::Id::SHOES:
-                    case EquipSlot::Id::GLOVES:
-                    case EquipSlot::Id::TOP:
-                    case EquipSlot::Id::TOP_DEFAULT:
-                    case EquipSlot::Id::BOTTOM:
-                    case EquipSlot::Id::BOTTOM_DEFAULT:
-                    case EquipSlot::Id::CAPE:
-                        shift = drawinfo.get_body_position(stance, frame)
-                                - parentpos;
-                        break;
-                    case EquipSlot::Id::HAT:
-                    case EquipSlot::Id::EARACC:
-                    case EquipSlot::Id::EYE_ACC:
-                        shift =
-                            drawinfo.get_face_pos(stance, frame) - parentpos;
-                        break;
-                    case EquipSlot::Id::SHIELD:
-                    case EquipSlot::Id::WEAPON:
-                        if (parent == "handMove") {
-                            shift += drawinfo.get_hand_position(stance, frame);
-                        } else if (parent == "hand") {
-                            shift += drawinfo.get_arm_position(stance, frame);
-                        } else if (parent == "navel") {
-                            shift += drawinfo.get_body_position(stance, frame);
-                        }
-
-                        shift -= parentpos;
-                        break;
-                    default:
-                        break;
-                }
-
-                stances_[stance][z]
-                    .emplace(frame, partnode)
-                    ->second.shift(shift);
+                Part piece { Texture(partnode), parent, parentpos };
+                stances_[stance][z].emplace(frame, piece);
 
                 if (eq_slot_ == EquipSlot::Id::WEAPON
                     && stance == Stance::Id::ALERT) {
@@ -203,8 +175,7 @@ Clothing::Clothing(int32_t id,
                     // alert shield so CharLook can draw the weapon on top of
                     // it when a shield is equipped.
                     stances_[stance][Clothing::Layer::WEAPON_OVER_SHIELD]
-                        .emplace(frame, partnode)
-                        ->second.shift(shift);
+                        .emplace(frame, std::move(piece));
                 }
             }
         }
@@ -219,10 +190,81 @@ void Clothing::draw(Stance::Id stance,
                     Layer layer,
                     uint8_t frame,
                     const DrawArgument &args) const {
-    auto range = stances_[stance][layer].equal_range(frame);
+    const auto &stance_parts = stances_[stance];
+    bool has_frame = false;
+
+    for (const auto &candidate : stance_parts) {
+        if (candidate.second.find(frame) != candidate.second.end()) {
+            has_frame = true;
+            break;
+        }
+    }
+
+    uint8_t draw_frame = frame;
+
+    if (!has_frame) {
+        // A missing frame borrows the nearest frame of the SAME stance, re-anchored to
+        // the requested body pose. Cross-stance borrowing stays disabled.
+        int32_t nearest_distance = 0x7FFFFFFF;
+
+        for (const auto &candidate : stance_parts) {
+            for (const auto &entry : candidate.second) {
+                const int32_t distance = entry.first > frame
+                                             ? entry.first - frame
+                                             : frame - entry.first;
+
+                if (distance < nearest_distance) {
+                    nearest_distance = distance;
+                    draw_frame = entry.first;
+                }
+            }
+        }
+
+        if (nearest_distance == 0x7FFFFFFF) {
+            return;
+        }
+    }
+
+    auto range = stances_[stance][layer].equal_range(draw_frame);
 
     for (auto iter = range.first; iter != range.second; ++iter) {
-        iter->second.draw(args);
+        const Part &part = iter->second;
+        Point<int16_t> shift;
+
+        switch (eq_slot_) {
+            case EquipSlot::Id::FACE: shift -= part.parentpos; break;
+            case EquipSlot::Id::SHOES:
+            case EquipSlot::Id::GLOVES:
+            case EquipSlot::Id::TOP:
+            case EquipSlot::Id::TOP_DEFAULT:
+            case EquipSlot::Id::BOTTOM:
+            case EquipSlot::Id::BOTTOM_DEFAULT:
+            case EquipSlot::Id::CAPE:
+                shift = drawinfo_->get_body_position(stance, frame)
+                        - part.parentpos;
+                break;
+            case EquipSlot::Id::HAT:
+            case EquipSlot::Id::EARACC:
+            case EquipSlot::Id::EYE_ACC:
+                shift = drawinfo_->get_face_pos(stance, frame) - part.parentpos;
+                break;
+            case EquipSlot::Id::SHIELD:
+            case EquipSlot::Id::WEAPON:
+                if (part.parent == "handMove") {
+                    shift += drawinfo_->get_hand_position(stance, frame);
+                } else if (part.parent == "hand") {
+                    shift += drawinfo_->get_arm_position(stance, frame);
+                } else if (part.parent == "navel") {
+                    shift += drawinfo_->get_body_position(stance, frame);
+                }
+
+                shift -= part.parentpos;
+                break;
+            default:
+                break;
+        }
+
+        part.texture.draw(args + DrawArgument(shift, false, Point<int16_t>{}));
     }
 }
 
@@ -230,7 +272,7 @@ void Clothing::collect_textures(std::vector<const Texture *> &textures) const {
     for (const auto &stance : stances_) {
         for (const auto &layer : stance.second) {
             for (const auto &frame : layer.second) {
-                textures.push_back(&frame.second);
+                textures.push_back(&frame.second.texture);
             }
         }
     }

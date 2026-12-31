@@ -30,13 +30,13 @@ namespace ms {
         constexpr Point<int16_t> kLeftColumnCenter(10, 0);
         constexpr Point<int16_t> kRightColumnCenter(22, 0);
 
-        StrokeOutlinedText make_label(bool direction) {
+        StrokeOutlinedText make_label(bool blue) {
             StrokeOutlinedText label(Text::Font::A11M,
                                      Text::Font::A11M_OUTLINE,
                                      Text::Alignment::CENTER,
                                      Color::Name::WHITE,
-                                     direction ? Color::Name::SYSTEM_DIRECTION_OUTLINE
-                                               : Color::Name::SYSTEM_LABEL_OUTLINE);
+                                     blue ? Color::Name::SYSTEM_DIRECTION_OUTLINE
+                                          : Color::Name::SYSTEM_LABEL_OUTLINE);
             return label;
         }
     }  // namespace
@@ -79,8 +79,9 @@ namespace ms {
         }
 
         if (const char *label = label_for(action)) {
-            const bool direction = is_direction(action);
-            return create_label(label, direction ? "bt_b" : "bt", direction);
+            const bool blue = is_direction(action)
+                              || action == KeyAction::Id::QUICK_SLOTS;
+            return create_label(label, blue ? "bt_b" : "bt", blue);
         }
 
         return nullptr;
@@ -102,7 +103,7 @@ namespace ms {
     std::unique_ptr<SystemButtonStyle> SystemButtonStyle::create_label(
         const std::string &label,
         const char *base_name,
-        bool direction) {
+        bool blue) {
         const std::vector<uint32_t> glyphs =
             string_conversion::to_utf8_vector(label);
         if (glyphs.empty()) {
@@ -118,7 +119,7 @@ namespace ms {
             const size_t count = std::min<size_t>(glyphs.size(), 4);
             for (size_t i = 0; i < count; ++i) {
                 Glyph glyph;
-                glyph.text = make_label(direction);
+                glyph.text = make_label(blue);
                 glyph.text.change_text(
                     string_conversion::to_utf8_string(glyphs[i]));
                 style->glyphs_.push_back(std::move(glyph));
@@ -145,7 +146,7 @@ namespace ms {
         }
 
         Glyph glyph;
-        glyph.text = make_label(direction);
+        glyph.text = make_label(blue);
         glyph.text.change_text(label);
         const int16_t height = glyph.text.inner.height();
         glyph.anchor = Point<int16_t>(
@@ -212,6 +213,8 @@ namespace ms {
                 return UIStrings::SystemButton::GUILD;
             case KeyAction::Id::QUEST_LOG:
                 return UIStrings::SystemButton::QUEST_LOG;
+            case KeyAction::Id::QUICK_SLOTS:
+                return UIStrings::SystemButton::QUICK_SLOTS;
             case KeyAction::Id::UP:
                 return UIStrings::Arrow::UP;
             case KeyAction::Id::DOWN:

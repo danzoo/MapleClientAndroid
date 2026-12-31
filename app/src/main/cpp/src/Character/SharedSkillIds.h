@@ -59,7 +59,7 @@ inline constexpr Entry kEntries[] = {
     { 10000, kJobs0, 2, 110, false },  // 精准剑
     { 10001, kJobs1, 2, 111, false },  // 魔力恢复
     { 10002, kJobs2, 2, 111, false },  // 盾防精通
-    { 10003, kJobs3, 2, 110, false },  // 终极剑
+    { 10003, kJobs3, 2, 110, false },  // 终极武装
     { 10004, kJobs4, 3, 112, true },  // 阿基里斯
     { 10005, kJobs5, 2, 112, true },  // 寒冰掌
     { 11001, kJobs6, 3, 112, true },  // 磁石

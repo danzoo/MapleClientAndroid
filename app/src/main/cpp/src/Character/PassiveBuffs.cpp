@@ -20,6 +20,7 @@
 #include "SkillId.h"
 #include "SkillLookup.h"
 #include "StringHandling.h"
+#include "../Data/SkillData.h"
 
 namespace ms {
 bool ConditionlessBuff::is_applicable(CharStats &, img::node) const {
@@ -71,6 +72,10 @@ void WeaponMasteryExpertBuff<W...>::apply_to(CharStats &stats,
     float mastery = (static_cast<float>(level["mastery"]) + 2.0f) * 0.05f;
     stats.add_mastery(mastery);
     stats.add_value(EquipStat::Id::WATK, level["x"]);
+}
+
+void WeaponFinalDamageBuff::apply_to(CharStats &stats, img::node level) const {
+    stats.add_damagepercent(static_cast<float>(level["damage"]) / 100.0f);
 }
 
 void WindWalkBuff::apply_to(CharStats &stats, img::node level) const {
@@ -142,6 +147,9 @@ PassiveBuffs::PassiveBuffs() {
         WeaponMasteryBuff<Weapon::Type::SWORD_1H, Weapon::Type::SWORD_2H>>();
     buffs_[SkillId::Id::AXE_MASTERY] = std::make_unique<
         WeaponMasteryBuff<Weapon::Type::AXE_1H, Weapon::Type::AXE_2H>>();
+    // 终极武装 (10003) is shared by Fighter and Page; its weapon list (sword/axe/mace) is in WZ.
+    buffs_[SkillId::Id::SWORD_FA_FIGHTER] =
+        std::make_unique<WeaponFinalDamageBuff>();
 
     // Crusader
     buffs_[SkillId::Id::SHIELD_MASTERY] = std::make_unique<ShieldMasteryBuff>();
@@ -165,6 +173,8 @@ PassiveBuffs::PassiveBuffs() {
         std::make_unique<WeaponMasteryBuff<Weapon::Type::SPEAR>>();
     buffs_[SkillId::Id::PA_MASTERY] =
         std::make_unique<WeaponMasteryBuff<Weapon::Type::POLEARM>>();
+    // 终极长兵 (1300002) covers spear + polearm; weapon list is in WZ.
+    buffs_[SkillId::Id::SPEAR_FA] = std::make_unique<WeaponFinalDamageBuff>();
 
     // Dragon Knight
 
@@ -182,12 +192,15 @@ PassiveBuffs::PassiveBuffs() {
     // Hunter
     buffs_[SkillId::Id::BOW_MASTERY] =
         std::make_unique<WeaponMasteryBuff<Weapon::Type::BOW>>();
+    buffs_[SkillId::Id::BOW_FA] = std::make_unique<WeaponFinalDamageBuff>();
     buffs_[SkillId::Id::BOW_EXPERT] =
         std::make_unique<WeaponMasteryExpertBuff<Weapon::Type::BOW>>();
 
     // Crossbowman
     buffs_[SkillId::Id::CROSSBOW_MASTERY] =
         std::make_unique<WeaponMasteryBuff<Weapon::Type::CROSSBOW>>();
+    buffs_[SkillId::Id::CROSSBOW_FA] =
+        std::make_unique<WeaponFinalDamageBuff>();
     buffs_[SkillId::Id::MARKSMAN_BOOST] =
         std::make_unique<WeaponMasteryExpertBuff<Weapon::Type::CROSSBOW>>();
 
@@ -220,6 +233,11 @@ void PassiveBuffs::apply_buff(CharStats &stats,
                               int32_t skill_id,
                               int32_t skill_level) const {
     if (!stats.get_job().can_use(skill_id)) {
+        return;
+    }
+
+    // A passive whose WZ declares `weapon`/`weapon2` only applies while that weapon is equipped.
+    if (!SkillData::get(skill_id).is_weapon_allowed(stats.get_weapontype())) {
         return;
     }
 

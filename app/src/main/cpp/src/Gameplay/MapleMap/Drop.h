@@ -59,6 +59,25 @@ public:
     // The item type this drop belongs to for the shared rejection cooldown; mesos are one type (0).
     virtual int32_t itemid() const;
 
+    // The meso amount carried by a meso drop; 0 for an item drop.
+    virtual int32_t meso_amount() const;
+
+    // World-space rectangle a 金钱炸弹 explosion covers when this drop is detonated: the drop's
+    // own icon texture expanded by 50 px on every side. Empty for non-meso drops.
+    virtual Rectangle<int16_t> explosion_bounds() const {
+        return {};
+    }
+
+    // Mark a meso as taken by 金钱炸弹 before the server's removal packet arrives, so it can no
+    // longer be picked up or selected by a second cast. It stays drawn until it is removed.
+    void mark_exploding() {
+        exploding_ = true;
+    }
+
+    bool exploding() const {
+        return exploding_;
+    }
+
     // The character or party id that owns this drop, or 0 when it has no owner.
     int32_t owner() const;
 
@@ -127,6 +146,7 @@ private:
     Point<int16_t> looter_point_{};
     bool has_looter_point_ = false;
     bool pet_ignored_ = false;
+    bool exploding_ = false;
     State state_;
 
     Point<int16_t> dest_;
