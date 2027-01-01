@@ -79,7 +79,27 @@ inline constexpr const char *ALLIANCE_CHAT = "对联盟";
 inline constexpr const char *WHISPER = "悄悄话";
 inline constexpr const char *TOGGLE_CHAT = "聊天框";
 inline constexpr const char *SUMMON_PET = "召唤宠物";
+inline constexpr const char *MONSTER_BOOK = "图鉴";
 }  // namespace SystemButton
+
+namespace MonsterBook {
+inline constexpr const char *SEARCH_HINT = "搜索怪物名称";
+inline constexpr const char *NO_RESULTS = "没有找到匹配的怪物";
+inline constexpr const char *NO_CARD_SELECTED = "点击左侧卡片查看怪物资料";
+inline constexpr const char *UNOWNED_HINT = "尚未收集到这张卡片";
+inline constexpr const char *LOCKED_EPISODE = "卡片达到 3 级后解锁怪物说明";
+inline constexpr const char *LOCKED_DROPPING = "卡片达到 4 级后解锁掉落物品";
+inline constexpr const char *LOCKED_FOUND_IN = "卡片达到 5 级后解锁出没地图";
+inline constexpr const char *LOCKED_BASIC = "卡片达到 2 级后解锁生命/魔力信息";
+inline constexpr const char *EMPTY_INFO = "暂无资料";
+inline constexpr const char *LABEL_LEVEL = "等级";
+inline constexpr const char *LABEL_CARD_LEVEL = "卡片";
+inline constexpr const char *LABEL_HP = "生命";
+inline constexpr const char *LABEL_MP = "魔力";
+inline constexpr const char *LABEL_EXP = "经验";
+inline constexpr const char *LABEL_KILLS = "击杀数";
+inline constexpr const char *CARD_FULL = "已集满";
+}  // namespace MonsterBook
 
 namespace Gamepad {
 inline constexpr const char *EDIT_HINT = "拖拽摆放位置，点按钮选项，点时钟退出";
@@ -159,6 +179,7 @@ namespace Tooltip {
 inline constexpr const char *TYPE_PREFIX = "类型：";
 inline constexpr const char *ATTACK_SPEED_PREFIX = "攻击速度：";
 inline constexpr const char *REMAINING_UPGRADES_PREFIX = "剩余强化次数：";
+inline constexpr const char *UPGRADEABLE_UPGRADES_PREFIX = "可以强化的次数：";
 inline constexpr const char *AFFIX_SEPARATOR = "--------------";
 inline constexpr const char *MALE_SUFFIX = "（男）";
 inline constexpr const char *FEMALE_SUFFIX = "（女）";

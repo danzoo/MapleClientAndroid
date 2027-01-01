@@ -69,6 +69,7 @@ public:
         PARTY_HP,
         SYSTEM_BUTTON,
         BOOK,
+        MONSTER_BOOK,
         NUM_TYPES
     };
 

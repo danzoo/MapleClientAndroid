@@ -113,6 +113,30 @@ class AutoHpPotHandler : public PacketHandler {
     void handle(InPacket &recv) const override;
 };
 
+// Adds a monster card to the character's monster book
+// Opcode: MONSTER_BOOK_SET_CARD(83)
+class MonsterBookSetCardHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+// Updates the character's monster book cover
+// Opcode: MONSTER_BOOK_SET_COVER(84)
+class MonsterBookSetCoverHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+// Opens a server-requested interface window
+// Opcode: OPEN_UI(220)
+class OpenUiHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+// Syncs monster book kill counts
+// Opcode: MONSTER_BOOK_KILLS(419)
+class MonsterBookKillsHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
 // Updates the auto MP potion item bound to key row 92
 // Opcode: AUTO_MP_POT(337)
 class AutoMpPotHandler : public PacketHandler {

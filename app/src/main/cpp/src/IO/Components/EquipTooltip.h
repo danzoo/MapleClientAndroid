@@ -48,6 +48,7 @@ private:
     // it was drawn first.
     void build_preview(NativeTooltip::List &list, Point<int16_t> position) const;
     int16_t inv_pos_;
+    Tooltip::Parent parent_ = Tooltip::Parent::NONE;
     InventoryType::Id inv_type_ = InventoryType::Id::EQUIP;
     int32_t goods_id_;
     std::optional<Equip> goods_;

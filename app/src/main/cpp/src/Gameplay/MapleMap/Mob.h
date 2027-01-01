@@ -194,6 +194,9 @@ public:
     // Check if this mob is still alive.
     bool is_alive() const;
 
+    // 治疗术 (2301002) damages only undead monsters (Mob.wz `undead`).
+    bool is_undead() const { return undead_; }
+
     // The HIT pose is the stagger window: a flinching mob deals no touch damage, which is
     // what lets 突进 push the mobs it struck without being knocked out of the dash.
     bool is_flinching() const { return stance_ == Stance::HIT; }

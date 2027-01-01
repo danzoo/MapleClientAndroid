@@ -391,6 +391,10 @@ private:
     // exploded meso ids so the server removes them.
     void apply_meso_explosion(const SpecialMove &move);
 
+    // 治疗术 (2301002): the cast heals through USE_SKILL; when undead monsters stand in the
+    // skill's lt/rb box, it also sends one magic attack so they take heal damage.
+    void apply_heal_attack(const SpecialMove &move, int32_t level);
+
     // Spawn the move's map-anchored cast effects (5111006 碎石乱击's shockwave trails) at
     // the caster's current position, so they stay put after the action releases him.
     void spawn_anchored_use_effects(const SpecialMove &move, const Char &user);

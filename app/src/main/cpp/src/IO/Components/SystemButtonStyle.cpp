@@ -239,6 +239,8 @@ namespace ms {
                 return UIStrings::SystemButton::TOGGLE_CHAT;
             case KeyAction::Id::SUMMON_PET:
                 return UIStrings::SystemButton::SUMMON_PET;
+            case KeyAction::Id::MONSTER_BOOK:
+                return UIStrings::SystemButton::MONSTER_BOOK;
             default:
                 return nullptr;
         }

@@ -271,6 +271,7 @@ public:
         DROP_MESOS = 94,
 
         /// Player
+        MONSTER_BOOK_COVER = 57,
         SPEND_AP = 87,
         SPEND_SP = 90,
         CHANGE_KEYMAP = 135,

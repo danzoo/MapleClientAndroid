@@ -139,6 +139,7 @@ namespace ms {
             {Kind::TEXT, Action::TOGGLE_CHAT, 6, 6},
 
             {Kind::TEXT, Action::SUMMON_PET, 7, 0},
+            {Kind::TEXT, Action::MONSTER_BOOK, 7, 1},
         };
 
         entries_.reserve(sizeof(specs) / sizeof(specs[0]));

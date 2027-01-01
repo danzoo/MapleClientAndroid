@@ -78,6 +78,7 @@ add_library(OpenMapleClient SHARED
         src/Data/JobData.cpp
         src/Data/SkillData.cpp
         src/Data/WeaponData.cpp
+        src/IO/Components/AffixBadge.cpp
         src/IO/Components/AreaButton.cpp
         src/IO/Components/BigButton.cpp
         src/IO/Components/Button.cpp
@@ -132,6 +133,7 @@ add_library(OpenMapleClient SHARED
         src/IO/UITypes/UIItemInventory.cpp
         src/IO/UITypes/UIJoypad.cpp
         src/IO/UITypes/UIMiniMap.cpp
+        src/IO/UITypes/UIMonsterBook.cpp
         src/IO/UITypes/UINotice.cpp
         src/IO/UITypes/UINotification.cpp
         src/IO/UITypes/UINpcTalk.cpp

@@ -32,6 +32,7 @@
 #include "UITypes/UIEvent.h"
 #include "UITypes/UIItemInventory.h"
 #include "UITypes/UIMiniMap.h"
+#include "UITypes/UIMonsterBook.h"
 #include "UITypes/UIPartyHP.h"
 #include "UITypes/UIQuestLog.h"
 #include "UITypes/UIQuit.h"
@@ -93,6 +94,8 @@ namespace ms {
                     return UIElement::Type::BUFF_LIST;
                 case Tooltip::Parent::CHAR_INFO:
                     return UIElement::Type::CHAR_INFO;
+                case Tooltip::Parent::MONSTER_BOOK:
+                    return UIElement::Type::MONSTER_BOOK;
                 case Tooltip::Parent::VIRTUAL_GAMEPAD:
                 case Tooltip::Parent::NONE:
                 default:
@@ -489,6 +492,9 @@ namespace ms {
                             break;
                         case KeyAction::Id::EVENT:
                             emplace<UIEvent>();
+                            break;
+                        case KeyAction::Id::MONSTER_BOOK:
+                            emplace<UIMonsterBook>();
                             break;
                         case KeyAction::Id::CHANGE_CHANNEL:
                             emplace<UIChannel>(

@@ -322,7 +322,11 @@ namespace ms {
             const int32_t weapon_id = equips_.get_weapon();
             // 飞叶镖 (1332025) tags its held art weaponOverGlove but is meant to sit
             // under the hand; other weaponOverGlove weapons (e.g. 1332014) stay above it.
-            const bool weapon_over_glove_below_hand = weapon_id == 1332025;
+            // Its prone art leaves the hand for the navel, where drawing it below the hand
+            // lands under the head/arm; keep the normal front layer while lying down.
+            const bool weapon_over_glove_below_hand = weapon_id == 1332025
+                && interstance != Stance::Id::PRONE
+                && interstance != Stance::Id::PRONESTAB;
             auto draw_weapon = [&](Clothing::Layer layer) {
                 if (!alert_shield && !weapon_hidden_
                     && !(weapon_over_glove_below_hand

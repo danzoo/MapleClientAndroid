@@ -67,6 +67,7 @@ public:
         MINI_MAP,
         BUFF_LIST,
         CHAR_INFO,
+        MONSTER_BOOK,
         VIRTUAL_GAMEPAD
     };
 

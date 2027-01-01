@@ -455,6 +455,7 @@ namespace ms {
                     types.emplace_back(UIElement::Type::CHAT);
                     types.emplace_back(UIElement::Type::EVENT);
                     types.emplace_back(UIElement::Type::BOOK);
+                    types.emplace_back(UIElement::Type::MONSTER_BOOK);
                     types.emplace_back(UIElement::Type::STATS_INFO);
                     types.emplace_back(UIElement::Type::ITEM_INVENTORY);
                     types.emplace_back(UIElement::Type::EQUIP_INVENTORY);

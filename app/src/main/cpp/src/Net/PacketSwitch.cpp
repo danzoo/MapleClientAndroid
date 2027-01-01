@@ -338,7 +338,8 @@ static const std::unordered_map<uint16_t, std::string_view> op_name_map {
     { 358, "VEGA_SCROLL" },
     { 416, "WILD_PET" },
     { 417, "NOTICE_BALLOON" },
-    { 418, "CHAR_INFO_PART" }
+    { 418, "CHAR_INFO_PART" },
+    { 419, "MONSTER_BOOK_KILLS" }
 };
 
 // Opcodes for InPackets
@@ -439,6 +440,9 @@ enum Opcode : uint16_t {
 
     /// Player
     ADD_COOLDOWN = 234,
+    MONSTER_BOOK_SET_CARD = 83,
+    MONSTER_BOOK_SET_COVER = 84,
+    OPEN_UI = 220,
 
     /// MapObject
     SPAWN_MOB = 236,
@@ -483,7 +487,10 @@ enum Opcode : uint16_t {
     NOTICE_BALLOON = 417,
 
     /// One chunk of the character inventory deferred out of SET_FIELD
-    CHAR_INFO_PART = 418
+    CHAR_INFO_PART = 418,
+
+    /// Monster book per-monster kill counts (replace or increment)
+    MONSTER_BOOK_KILLS = 419
 };
 
 uint16_t packet_opcode(const int8_t *bytes, size_t length) {
@@ -531,6 +538,7 @@ PacketSwitch::PacketSwitch() {
     // SetField handlers
     emplace<SET_FIELD, SetFieldHandler>();
     emplace<CHAR_INFO_PART, CharInfoPartHandler>();
+    emplace<MONSTER_BOOK_KILLS, MonsterBookKillsHandler>();
 
     // // MapObject handlers
     emplace<SPAWN_CHAR, SpawnCharHandler>();
@@ -595,6 +603,9 @@ PacketSwitch::PacketSwitch() {
     emplace<UPDATE_SKILL, UpdateSkillHandler>();
     emplace<FAME_RESPONSE, FameResponseHandler>();
     emplace<ADD_COOLDOWN, AddCooldownHandler>();
+    emplace<MONSTER_BOOK_SET_CARD, MonsterBookSetCardHandler>();
+    emplace<MONSTER_BOOK_SET_COVER, MonsterBookSetCoverHandler>();
+    emplace<OPEN_UI, OpenUiHandler>();
 
     // Messaging handlers
     emplace<SHOW_STATUS_INFO, ShowStatusInfoHandler>();

@@ -182,6 +182,7 @@ void CharacterParser::parse_minigame(InPacket &recv) {
 
 void CharacterParser::parse_monsterbook(InPacket &recv,
                                         MonsterBook &monsterbook) {
+    monsterbook.clear();
     monsterbook.set_cover(recv.read_int());
 
     recv.skip(1);

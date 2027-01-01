@@ -1864,7 +1864,95 @@ void Combat::apply_move(const SpecialMove &move,
         } else {
             fn_use_skill(moveid, level);
         }
+
+        if (moveid == SkillId::CLERIC_HEAL) {
+            apply_heal_attack(move, level);
+        }
     }
+}
+
+void Combat::apply_heal_attack(const SpecialMove &move, int32_t level) {
+    const SkillData::Stats stats = SkillData::get(SkillId::CLERIC_HEAL).get_stats(level);
+    if (stats.range.empty() || stats.mobcount == 0 || stats.hp <= 0) {
+        return;
+    }
+
+    const Point<int16_t> origin = player_.get_attack_origin();
+    const bool toleft = !player_.getflip();
+    Rectangle<int16_t> box = stats.range;
+    if (!toleft) {
+        box = Rectangle<int16_t>(static_cast<int16_t>(-box.right()),
+                                 static_cast<int16_t>(-box.left()),
+                                 box.top(), box.bottom());
+    }
+    box.shift(origin);
+
+    std::vector<std::pair<uint16_t, int32_t>> candidates;
+    for (const auto &entry : *mobs_.get_mobs()) {
+        const auto *mob = static_cast<const Mob *>(entry.second.get());
+        if (mob && mob->is_alive() && mob->is_undead() && mob->is_in_range(box)) {
+            candidates.emplace_back(mob->get_position().distance(origin), mob->get_oid());
+        }
+    }
+    if (candidates.empty()) {
+        return;
+    }
+    std::sort(candidates.begin(), candidates.end());
+
+    const size_t cap = static_cast<size_t>(
+        std::max<int32_t>(1, std::min<int32_t>(15, stats.mobcount)));
+    std::vector<int32_t> mob_targets;
+    mob_targets.reserve(std::min(cap, candidates.size()));
+    for (const auto &[distance, oid] : candidates) {
+        if (mob_targets.size() >= cap) {
+            break;
+        }
+        mob_targets.push_back(oid);
+    }
+
+    // Same upper bound the server computes for a reported heal hit: the skill's heal
+    // percentage applied to the INT/LUK/magic base.
+    const int32_t total_int = player_.get_stats().get_total(EquipStat::Id::INT);
+    const int32_t total_luk = player_.get_stats().get_total(EquipStat::Id::LUK);
+    const int32_t total_magic = player_.get_stats().get_total(EquipStat::Id::MAGIC);
+    const int64_t base = std::llround(
+        (static_cast<double>(total_int) * 4.8 + static_cast<double>(total_luk) * 4.0)
+        * static_cast<double>(total_magic) / 1000.0);
+    const int64_t bound = std::max<int64_t>(1, base * stats.hp / 100);
+
+    Attack attack;
+    attack.type = Attack::Type::MAGIC;
+    attack.damagetype = Attack::DamageType::DMG_MAGIC;
+    attack.mindamage = static_cast<double>(bound);
+    attack.maxdamage = static_cast<double>(bound);
+    attack.critical = 0.0f;
+    attack.critdamage = 1.0f;
+    // Heal damage never misses; a high accuracy keeps Mob::calculate_damage from rolling one.
+    attack.accuracy = 1000000;
+    attack.hitcount = 1;
+    attack.mobcount = stats.mobcount;
+    attack.skill = SkillId::CLERIC_HEAL;
+    attack.skilllevel = level;
+    attack.playerlevel = player_.get_level();
+    attack.speed = static_cast<uint8_t>(player_.get_integer_attackspeed());
+    attack.origin = origin;
+    attack.toleft = toleft;
+    attack.range = stats.range;
+    attack.hrange = 1.0f;
+    attack.preserve_rectangular_range = true;
+
+    AttackResult result(attack);
+    result.attacker = player_.get_oid();
+    result.toleft = toleft;
+
+    mobs_.send_attack(result, attack, mob_targets, 0);
+    if (result.damage_lines.empty()) {
+        return;
+    }
+
+    extract_effects(player_, move, result);
+    result.hitdelay = player_.get_attackdelay(0);
+    fn_attack(result);
 }
 
 void Combat::apply_meso_explosion(const SpecialMove &move) {

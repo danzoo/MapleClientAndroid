@@ -75,6 +75,7 @@ SkillData::SkillData(int32_t id) {
             (int16_t)sub["bulletConsume"].get_integer(is_attack() ? bulletcount : 0);
         int32_t hpcost = sub["hpCon"];
         int32_t mpcost = sub["mpCon"];
+        int32_t hp = sub["hp"].get_integer(0);
         float chance = (float)sub["prop"].get_real(100.0) / 100;
         float critical = 0.0f;
         float ignoredef = 0.0f;
@@ -113,6 +114,7 @@ SkillData::SkillData(int32_t id) {
                                              bulletcost,
                                              hpcost,
                                              mpcost,
+                                             hp,
                                              chance,
                                              critical,
                                              ignoredef,
@@ -612,6 +614,7 @@ const SkillData::Stats &SkillData::get_stats(int32_t level) const {
 
     if (iter == stats_.end()) {
         static constexpr Stats null_stats = Stats(0.0f,
+                                                  0,
                                                   0,
                                                   0,
                                                   0,

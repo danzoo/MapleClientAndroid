@@ -425,6 +425,11 @@ struct PosBOOK : public Configuration::PointEntry {
     PosBOOK() : PointEntry("PosBOOK", "(120, 120)") {}
 };
 
+// The default position of UIMonsterBook
+struct PosMONSTERBOOK : public Configuration::PointEntry {
+    PosMONSTERBOOK() : PointEntry("PosMONSTERBOOK", "(150, 115)") {}
+};
+
 // The default position of UISystemButton
 struct PosSYSTEMBUTTON : public Configuration::PointEntry {
     PosSYSTEMBUTTON() : PointEntry("PosSYSTEMBUTTON", "(65, 50)") {}

@@ -23,6 +23,7 @@
 #include "../../IO/UI.h"
 #include "../../IO/VirtualGamepad.h"
 #include "../../IO/UITypes/UIBuffList.h"
+#include "../../IO/UITypes/UIMonsterBook.h"
 #include "../../IO/UITypes/UINpcTalk.h"
 #include "../../IO/UITypes/UISkillBook.h"
 #include "../../IO/UITypes/UIStatsInfo.h"
@@ -413,5 +414,48 @@ void AutoHpPotHandler::handle(InPacket &recv) const {
 
 void AutoMpPotHandler::handle(InPacket &recv) const {
     UI::get().get_keyboard().set_autopot(92, recv.read_int());
+}
+
+void MonsterBookSetCardHandler::handle(InPacket &recv) const {
+    recv.read_byte();  // 0 = already full, 1 = level gained
+    const int32_t card_id = recv.read_int();
+    const int32_t level = recv.read_int();
+
+    Stage::get().get_player().get_monsterbook().set_card(
+        card_id,
+        static_cast<int8_t>(level));
+}
+
+void MonsterBookSetCoverHandler::handle(InPacket &recv) const {
+    const int32_t card_id = recv.read_int();
+
+    Stage::get().get_player().get_monsterbook().set_cover(card_id);
+}
+
+void OpenUiHandler::handle(InPacket &recv) const {
+    const uint8_t ui = recv.read_ubyte();
+
+    switch (ui) {
+        case 0x09:
+            UI::get().emplace<UIMonsterBook>();
+            break;
+        default: break;
+    }
+}
+
+void MonsterBookKillsHandler::handle(InPacket &recv) const {
+    const uint8_t mode = recv.read_ubyte();
+    const int16_t count = recv.read_short();
+    MonsterBook &book = Stage::get().get_player().get_monsterbook();
+
+    if (mode == 1) {
+        book.clear_kills();
+    }
+
+    for (int16_t i = 0; i < count; i++) {
+        const int32_t mob_id = recv.read_int();
+        const int32_t kills = recv.read_int();
+        book.set_kill(mob_id, kills);
+    }
 }
 }  // namespace ms

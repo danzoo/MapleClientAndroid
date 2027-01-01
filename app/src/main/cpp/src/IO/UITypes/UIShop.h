@@ -18,6 +18,7 @@
 #include <set>
 
 #include "../Character/Look/CharLook.h"
+#include "../Components/AffixBadge.h"
 #include "../Components/Slider.h"
 #include "../Graphics/Animation.h"
 #include "../Graphics/Text.h"
@@ -174,6 +175,7 @@ private:
     Texture check_on_;
     Texture check_off_;
     Texture meso_;
+    AffixBadge affix_badge_;
     Text meso_label_;
 
     Slider buy_slider_;
@@ -221,9 +223,10 @@ private:
                  int16_t count,
                  int16_t slot,
                  bool showcount,
-                 Texture cur);
+                 Texture cur,
+                 size_t affixes);
 
-        void draw(Point<int16_t> position) const;
+        void draw(Point<int16_t> position, const AffixBadge &badges) const;
 
         int32_t get_id() const;
 
@@ -240,6 +243,7 @@ private:
         int16_t slot_;
         int16_t sellable_;
         bool show_count_;
+        size_t affix_count_;
         int32_t recharge_price_;
         Text name_label_;
         Text price_label_;
@@ -288,7 +292,8 @@ private:
         void draw(Point<int16_t> position,
                   const Texture &selected,
                   const Texture &check_on,
-                  const Texture &check_off) const;
+                  const Texture &check_off,
+                  const AffixBadge &badges) const;
 
         void show_item(int16_t slot, Point<int16_t> anchor);
 

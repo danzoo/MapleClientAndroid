@@ -37,6 +37,9 @@ public:
         int16_t bulletcost;
         int32_t hpcost;
         int32_t mpcost;
+        // WZ `hp`: the recovery percentage of skills such as 治疗术 (2301002); distinct from
+        // the HP cost `hpCon`.
+        int32_t hp;
         float chance;
         float critical;
         float ignoredef;
@@ -67,6 +70,7 @@ public:
                         int16_t bulletcost,
                         int32_t hpcost,
                         int32_t mpcost,
+                        int32_t hp,
                         float chance,
                         float critical,
                         float ignoredef,
@@ -88,6 +92,7 @@ public:
             bulletcost(bulletcost),
             hpcost(hpcost),
             mpcost(mpcost),
+            hp(hp),
             chance(chance),
             critical(critical),
             ignoredef(ignoredef),

@@ -30,6 +30,7 @@
 #include "../../Gameplay/Stage.h"
 #include "../../Net/Packets/GameplayPackets.h"
 #include "../../Net/Packets/InventoryPackets.h"
+#include "../Components/AffixBadge.h"
 #include "../Components/BigButton.h"
 #include "../Components/MapleButton.h"
 #include "../UI.h"
@@ -157,95 +158,6 @@ void request_drop(InventoryType::Id tab,
 }
 }  // namespace
 
-namespace {
-constexpr int16_t AFFIX_GLOW_PAD = 3;
-constexpr float AFFIX_GLOW_RADIUS = 3.0f;
-
-Color affix_glow_color(size_t affixes) {
-    if (affixes == 1) {
-        return Color(0.35f, 0.57f, 1.00f, 1.0f);
-    }
-    if (affixes == 2) {
-        return Color(1.00f, 0.78f, 0.24f, 1.0f);
-    }
-    return Color(0.78f, 0.45f, 1.00f, 1.0f);
-}
-
-// Same silhouette as the icon, feathered outwards, so the tinted draw reads as a soft halo.
-// The halo is clipped to the slot's 32x32 icon box, the way the inventory UI frames an icon.
-Texture build_affix_glow(const Texture &icon, Point<int16_t> origin) {
-    const img::bitmap &bmp = icon.bitmap();
-    const int16_t w = icon.width();
-    const int16_t h = icon.height();
-    if (!bmp || w <= 0 || h <= 0) {
-        return {};
-    }
-
-    std::vector<uint8_t> pixels(bmp.length());
-    if (bmp.decode_into(pixels.data(), pixels.size()) != pixels.size()) {
-        return {};
-    }
-
-    std::vector<std::pair<int16_t, int16_t>> solid;
-    solid.reserve(static_cast<size_t>(w) * h);
-    for (int16_t y = 0; y < h; ++y) {
-        for (int16_t x = 0; x < w; ++x) {
-            if (pixels[(static_cast<size_t>(y) * w + x) * 4 + 3] > 32) {
-                solid.emplace_back(x, y);
-            }
-        }
-    }
-    if (solid.empty()) {
-        return {};
-    }
-
-    // Icon::draw shifts the texture (0,32) in Y, so the icon's top-left lands here in the slot.
-    const int16_t tx = -origin.x();
-    const int16_t ty = 32 - origin.y();
-
-    const int16_t gw = w + AFFIX_GLOW_PAD * 2;
-    const int16_t gh = h + AFFIX_GLOW_PAD * 2;
-    std::vector<uint8_t> out(static_cast<size_t>(gw) * gh * 4, 0);
-    for (int16_t gy = 0; gy < gh; ++gy) {
-        for (int16_t gx = 0; gx < gw; ++gx) {
-            const int16_t x = gx - AFFIX_GLOW_PAD;
-            const int16_t y = gy - AFFIX_GLOW_PAD;
-            const int16_t sx_pos = tx + x;
-            const int16_t sy_pos = ty + y;
-            if (sx_pos < 0 || sx_pos >= 32 || sy_pos < 0 || sy_pos >= 32) {
-                continue;
-            }
-            float best = AFFIX_GLOW_RADIUS;
-            for (const auto &[sx, sy] : solid) {
-                const float dx = static_cast<float>(sx - x);
-                const float dy = static_cast<float>(sy - y);
-                const float d = std::sqrt(dx * dx + dy * dy);
-                if (d < best) {
-                    best = d;
-                    if (best == 0.0f) {
-                        break;
-                    }
-                }
-            }
-            if (best >= AFFIX_GLOW_RADIUS) {
-                continue;
-            }
-            const float t = 1.0f - best / AFFIX_GLOW_RADIUS;
-            uint8_t *p = &out[(static_cast<size_t>(gy) * gw + gx) * 4];
-            p[0] = 255;
-            p[1] = 255;
-            p[2] = 255;
-            p[3] = static_cast<uint8_t>(
-                std::min(255.0f, std::pow(t, 0.9f) * 255.0f));
-        }
-    }
-
-    return Texture(img::bitmap(std::make_shared<std::vector<uint8_t>>(std::move(out)),
-                               gw,
-                               gh));
-}
-}  // namespace
-
 UIItemInventory::UIItemInventory(const Inventory &invent) :
     UIDragElement<PosINV>(),
     inventory_(invent),
@@ -268,12 +180,6 @@ UIItemInventory::UIItemInventory(const Inventory &invent) :
     active_icon2_ = Item["activeIcon2"];
     disabled_ = Item["disabled"];
     cash_coin_ = img::wz::ui["CashShop.img"]["CashItem"]["0"];
-
-    // The Item/Quality triangles: 1 blue, 2 violet, 3 gold. Affixes map 1/2/3 to blue/gold/violet.
-    img::node quality = Item["Quality"];
-    affix_badge_1_ = quality["1"]["0"];
-    affix_badge_2_ = quality["3"]["0"];
-    affix_badge_3_ = quality["2"]["0"];
 
     img::node Tab = Item["Tab"];
     img::node taben = Tab["enabled"];
@@ -401,18 +307,11 @@ void UIItemInventory::draw(float alpha) const {
                 const size_t affix_count =
                     equip ? equip->get().get_affixes().size() : 0;
 
-                const auto glow = affix_glows_.find(slot);
-                if (glow != affix_glows_.end() && affix_count > 0) {
-                    // The icon texture is shifted (0,32) by Icon, so its top-left sits at
-                    // slotpos + (-origin.x, 32 - origin.y); the halo carries AFFIX_GLOW_PAD
-                    // pixels of feather on each side.
-                    const Point<int16_t> origin =
-                        ItemData::get(item_id).get_icon(false).get_origin();
-                    glow->second.draw(DrawArgument(
-                        position_ + slotpos
-                            + Point<int16_t>(-origin.x() - AFFIX_GLOW_PAD,
-                                             32 - origin.y() - AFFIX_GLOW_PAD),
-                        affix_glow_color(affix_count)));
+                if (affix_count > 0) {
+                    affix_badge_.draw_glow(position_ + slotpos,
+                                           item_id,
+                                           ItemData::get(item_id).get_icon(false),
+                                           affix_count);
                 }
 
                 icon->second->draw(position_ + slotpos);
@@ -433,17 +332,7 @@ void UIItemInventory::draw(float alpha) const {
                 }
 
                 if (affix_count > 0) {
-                    const Texture *badge = nullptr;
-                    if (affix_count == 1) {
-                        badge = &affix_badge_1_;
-                    } else if (affix_count == 2) {
-                        badge = &affix_badge_2_;
-                    } else if (affix_count >= 3) {
-                        badge = &affix_badge_3_;
-                    }
-                    if (badge) {
-                        badge->draw(position_ + slotpos + Point<int16_t>(1, 1));
-                    }
+                    affix_badge_.draw_badge(position_ + slotpos, affix_count);
                 }
             }
         } else if (static_cast<uint64_t>(slot) > numslots) {
@@ -536,26 +425,10 @@ void UIItemInventory::update_slot(int16_t slot) {
             || InventoryType::is_equip_item(item_id)) {
             icons_[slot]->set_show_count(false);
         }
-
-        const auto equip = inventory_.get_equip(tab_, slot);
-        if (equip && !equip->get().get_affixes().empty()) {
-            auto cached = affix_glow_cache_.find(item_id);
-            if (cached == affix_glow_cache_.end()) {
-                cached = affix_glow_cache_
-                             .emplace(item_id,
-                                      build_affix_glow(texture,
-                                                       texture.get_origin()))
-                             .first;
-            }
-            affix_glows_[slot] = cached->second;
-        } else {
-            affix_glows_.erase(slot);
-        }
     } else {
         if (icons_.count(slot)) {
             icons_.erase(slot);
         }
-        affix_glows_.erase(slot);
     }
 }
 
@@ -564,7 +437,6 @@ void UIItemInventory::load_icons() {
         clear_tooltip();
     }
     icons_.clear();
-    affix_glows_.clear();
 
     const auto range = slot_range_.at(tab_);
     uint64_t numslots = inventory_.get_slotmax(tab_);

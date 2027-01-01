@@ -50,6 +50,13 @@ constexpr int16_t RECHARGE_ZONE = 40;
 constexpr int16_t RECHARGE_HEIGHT = 16;
 constexpr int16_t RECHARGE_SLACK = (RECHARGE_ZONE - RECHARGE_WIDTH) / 2;
 
+// One list shows nine rows at a 42 pixel pitch, 36 of them the row button. The 6 pixel bands
+// between rows belong to the list; a press there must not pick the window up.
+constexpr int16_t LIST_ROWS = 9;
+constexpr int16_t LIST_PITCH = 42;
+constexpr int16_t LIST_TOP = 123;
+constexpr int16_t LIST_BOTTOM = LIST_TOP + LIST_PITCH * LIST_ROWS - 1;
+
 bool is_rechargeable_item(int32_t itemid) {
     // The same split the server uses to decide what it will refill: every star is 207xxxx, every
     // bullet 233xxxx.
@@ -260,7 +267,7 @@ void UIShop::draw(float alpha) const {
     meso_label_.draw(position_ + Point<int16_t>(493, 51));
 
     buy_state_.draw(position_, buy_selection_);
-    sell_state_.draw(position_, sell_selection_, check_on_, check_off_);
+    sell_state_.draw(position_, sell_selection_, check_on_, check_off_, affix_badge_);
 
     buy_slider_.draw(position_);
     sell_slider_.draw(position_);
@@ -597,6 +604,17 @@ bool UIShop::is_in_drag_range(Point<int16_t> cursorpos) const {
         return false;
     }
 
+    // The lists own their whole columns, the bands between rows included: a finger browsing the
+    // goods that lands in a gap between two rows must not start carrying the window. What remains
+    // to carry it is the header, the seam between the columns and the foot.
+    if (relative.y() >= LIST_TOP && relative.y() <= LIST_BOTTOM) {
+        const int16_t x = relative.x();
+        if ((x >= buy_x_ && x <= buy_x_ + buy_width_)
+            || (x >= sell_x_ && x <= sell_x_ + sell_width_)) {
+            return false;
+        }
+    }
+
     return Rectangle<int16_t>(position_, position_ + drag_area_).contains(
         cursorpos);
 }
@@ -851,7 +869,8 @@ UIShop::SellItem::SellItem(int32_t item_id,
                            int16_t count,
                            int16_t s,
                            bool sc,
-                           Texture cur) {
+                           Texture cur,
+                           size_t affixes) {
     const ItemData &idata = ItemData::get(item_id);
 
     icon_ = idata.get_icon(false);
@@ -859,6 +878,7 @@ UIShop::SellItem::SellItem(int32_t item_id,
     sellable_ = count;
     slot_ = s;
     show_count_ = sc;
+    affix_count_ = affixes;
     recharge_price_ = -1;
 
     name_label_ =
@@ -882,7 +902,15 @@ UIShop::SellItem::SellItem(int32_t item_id,
     price_label_.change_text(mesostr + UIStrings::Shop::MESO_SUFFIX);
 }
 
-void UIShop::SellItem::draw(Point<int16_t> pos) const {
+void UIShop::SellItem::draw(Point<int16_t> pos, const AffixBadge &badges) const {
+    // The single icon is drawn at pos + (43,42); Icon shifts its texture (0,32) in Y, so the
+    // 32x32 box the affix halo and badge align to is that top-left pulled 32 pixels back up.
+    const Point<int16_t> cell = pos + Point<int16_t>(43, 10);
+
+    if (affix_count_ > 0) {
+        badges.draw_glow(cell, id_, icon_, affix_count_);
+    }
+
     icon_.draw(pos + Point<int16_t>(43, 42));
 
     if (show_count_) {
@@ -898,6 +926,10 @@ void UIShop::SellItem::draw(Point<int16_t> pos) const {
     if (recharge_price_ >= 0) {
         recharge_label_.draw(pos
                              + Point<int16_t>(84 + price_label_.width() + 6, 24));
+    }
+
+    if (affix_count_ > 0) {
+        badges.draw_badge(cell, affix_count_);
     }
 }
 
@@ -1059,11 +1091,14 @@ void UIShop::SellState::change_tab(const Inventory &inventory,
     for (int i = 1; i <= slots; i++) {
         if (int32_t item_id = inventory.get_item_id(tab, i)) {
             int16_t count = inventory.get_item_count(tab, i);
+            auto equip = inventory.get_equip(tab, i);
+            size_t affixes = equip ? equip->get().get_affixes().size() : 0;
             items.emplace_back(item_id,
                                count,
                                i,
                                tab != InventoryType::Id::EQUIP,
-                               meso);
+                               meso,
+                               affixes);
         }
     }
 
@@ -1090,7 +1125,8 @@ void UIShop::SellState::change_tab(const Inventory &inventory,
 void UIShop::SellState::draw(Point<int16_t> parentpos,
                              const Texture &selected,
                              const Texture &check_on,
-                             const Texture &check_off) const {
+                             const Texture &check_off,
+                             const AffixBadge &badges) const {
     for (int i = 0; i <= 8; i++) {
         auto slot = i + offset;
 
@@ -1104,7 +1140,7 @@ void UIShop::SellState::draw(Point<int16_t> parentpos,
             selected.draw(parentpos + itempos + Point<int16_t>(78, 8));
         }
 
-        items[slot].draw(parentpos + itempos);
+        items[slot].draw(parentpos + itempos, badges);
 
         // The tick box sits at the right end of the row band, in the strip the row button gave up.
         // The sprite's own origin is the old control's anchor, so it is added back to place the box.

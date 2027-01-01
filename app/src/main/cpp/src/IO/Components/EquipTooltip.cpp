@@ -433,6 +433,8 @@ void EquipTooltip::set_goods(Tooltip::Parent parent, int32_t item_id) {
 }
 
 void EquipTooltip::set_panel(Tooltip::Parent parent) {
+    parent_ = parent;
+
     // The panel is as wide as the art that caps it, and every wrap is taken from that, held back
     // from its right edge by the same margin the text is placed off its left. A wrap that runs to
     // the edge itself lays the last line of a long name over the frame.
@@ -479,8 +481,10 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
 
     // The row shows the value the piece actually carries after the drop roll, scrolls and affixes,
     // followed by the additions in the order scroll, affix, roll range.
+    const bool range_only = parent_ == Tooltip::Parent::MONSTER_BOOK;
+
     auto make_stat_label =
-        [](const EquipData &equipdata,
+        [range_only](const EquipData &equipdata,
            const Equip &equip,
            const EnumMap<EquipStat::Id, int16_t> &affix_sums,
            EquipStat::Id es) -> StatLabel {
@@ -489,6 +493,27 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
         const int16_t actual = static_cast<int16_t>(equip.get_stat(es));
         const std::string prefix = EquipStat::names[es] + std::string("：");
         const bool percent = is_percent_stat(es);
+
+        if (range_only) {
+            const int16_t defstat = equipdata.get_defstat(es);
+            const std::string range = range_text(es, defstat);
+
+            if (!range.empty()) {
+                label.main = Text(Text::Font::A11M,
+                                  Text::Alignment::LEFT,
+                                  Color::Name::WHITE,
+                                  prefix + range.substr(3, range.size() - 6)
+                                      + (percent ? "%" : ""));
+                return label;
+            }
+
+            label.main = Text(Text::Font::A11M,
+                              Text::Alignment::LEFT,
+                              Color::Name::WHITE,
+                              prefix + std::to_string(actual)
+                                  + (percent ? "%" : ""));
+            return label;
+        }
 
         label.main = Text(Text::Font::A11M,
                           Text::Alignment::LEFT,
@@ -933,11 +958,14 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
     has_slots_ = (equip.get_slots() > 0) || (equip.get_level() > 0);
 
     if (has_slots_) {
+        const char *slots_prefix = parent_ == Tooltip::Parent::MONSTER_BOOK
+                                       ? UIStrings::Tooltip::UPGRADEABLE_UPGRADES_PREFIX
+                                       : UIStrings::Tooltip::REMAINING_UPGRADES_PREFIX;
         slots_ = Text(
             Text::Font::A11M,
             Text::Alignment::LEFT,
             Color::Name::WHITE,
-            UIStrings::Tooltip::REMAINING_UPGRADES_PREFIX + std::to_string(equip.get_slots()));
+            slots_prefix + std::to_string(equip.get_slots()));
     }
 
     stat_labels_.clear();
@@ -1063,7 +1091,9 @@ bool EquipTooltip::build(NativeTooltip::List &list, Point<int16_t> pos) const {
 
     list.picture(line_, DrawArgument(pos), "Frame/dotline");
 
-    if (!cash_item_) {
+    const bool hide_compare = parent_ == Tooltip::Parent::MONSTER_BOOK;
+
+    if (!cash_item_ && !hide_compare) {
         list.text(atkinc_, pos + Point<int16_t>(ATKINC_X, 4));
     }
     list.picture(base_, DrawArgument(pos + Point<int16_t>(12, 10)), "ItemIcon/base");
@@ -1074,7 +1104,7 @@ bool EquipTooltip::build(NativeTooltip::List &list, Point<int16_t> pos) const {
                  potential_names_[prank_]);
     list.picture(item_cover_, DrawArgument(pos + Point<int16_t>(12, 10)), "ItemIcon/cover");
 
-    if (!cash_item_) {
+    if (!cash_item_ && !hide_compare) {
         int16_t atkincnum = atk_delta_;
         std::string atkincstr = std::to_string(atkincnum);
         bool atkinc_pos = true;
