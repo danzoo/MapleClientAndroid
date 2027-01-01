@@ -795,6 +795,7 @@ void EquipTooltip::set_panel(Tooltip::Parent parent) {
     const EquipData &equipdata = EquipData::get(item_id);
     const ItemData &itemdata = equipdata.get_itemdata();
 
+    cash_item_ = itemdata.is_cashitem();
     item_icon_ = itemdata.get_icon(false);
 
     for (auto &ms : requirements_) {
@@ -1062,7 +1063,9 @@ bool EquipTooltip::build(NativeTooltip::List &list, Point<int16_t> pos) const {
 
     list.picture(line_, DrawArgument(pos), "Frame/dotline");
 
-    list.text(atkinc_, pos + Point<int16_t>(ATKINC_X, 4));
+    if (!cash_item_) {
+        list.text(atkinc_, pos + Point<int16_t>(ATKINC_X, 4));
+    }
     list.picture(base_, DrawArgument(pos + Point<int16_t>(12, 10)), "ItemIcon/base");
     list.picture(type_[false], DrawArgument(pos + Point<int16_t>(12, 10)), "ItemIcon/old");
     list.icon(item_icon_, DrawArgument(pos + Point<int16_t>(18, 82), 2.0f, 2.0f));
@@ -1071,31 +1074,33 @@ bool EquipTooltip::build(NativeTooltip::List &list, Point<int16_t> pos) const {
                  potential_names_[prank_]);
     list.picture(item_cover_, DrawArgument(pos + Point<int16_t>(12, 10)), "ItemIcon/cover");
 
-    int16_t atkincnum = atk_delta_;
-    std::string atkincstr = std::to_string(atkincnum);
-    bool atkinc_pos = true;
+    if (!cash_item_) {
+        int16_t atkincnum = atk_delta_;
+        std::string atkincstr = std::to_string(atkincnum);
+        bool atkinc_pos = true;
 
-    // A piece the job gate refuses shows a bare red minus instead of a reading: the comparison is
-    // meaningless for a piece that cannot be worn. Whether the gate passes is decided with the same
-    // GM bypass the wear path uses, so a GM reads real numbers on anything he can actually equip.
-    if (can_equip_[MapleStat::Id::JOB]) {
-        if (atkincnum < 0) {
-            atkincstr = "m" + std::to_string(-atkincnum);
-            atkinc_pos = false;
-        } else if (atkincnum > 0) {
-            atkincstr = "p" + atkincstr;
-            atkinc_pos = true;
+        // A piece the job gate refuses shows a bare red minus instead of a reading: the comparison is
+        // meaningless for a piece that cannot be worn. Whether the gate passes is decided with the same
+        // GM bypass the wear path uses, so a GM reads real numbers on anything he can actually equip.
+        if (can_equip_[MapleStat::Id::JOB]) {
+            if (atkincnum < 0) {
+                atkincstr = "m" + std::to_string(-atkincnum);
+                atkinc_pos = false;
+            } else if (atkincnum > 0) {
+                atkincstr = "p" + atkincstr;
+                atkinc_pos = true;
+            } else {
+                atkinc_pos = true;
+            }
         } else {
-            atkinc_pos = true;
+            atkincstr = "m";
+            atkinc_pos = false;
         }
-    } else {
-        atkincstr = "m";
-        atkinc_pos = false;
-    }
 
-    atkincset_[atkinc_pos].build(list,
-                             atkincstr,
-                             pos + Point<int16_t>(ATKINC_X, 26));
+        atkincset_[atkinc_pos].build(list,
+                                 atkincstr,
+                                 pos + Point<int16_t>(ATKINC_X, 26));
+    }
 
     pos.shift_y(12);
 

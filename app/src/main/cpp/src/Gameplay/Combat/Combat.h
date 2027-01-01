@@ -23,6 +23,7 @@
 #include "../../Character/Player.h"
 #include "../../Graphics/Animation.h"
 #include "../../Template/TimedQueue.h"
+#include "../MapleMap/Layer.h"
 #include "../MapleMap/MapChars.h"
 #include "../MapleMap/MapMobs.h"
 #include "../MapleMap/MapReactors.h"
@@ -49,6 +50,13 @@ public:
 
     // Draw bullets, damage numbers etc.
     void draw(double viewx, double viewy, float alpha) const;
+
+    // Draw the projectiles belonging to one map layer, alongside the shooter's sprite, so
+    // map elements on higher layers can occlude them.
+    void draw_projectiles(Layer::Id layer,
+                          double viewx,
+                          double viewy,
+                          float alpha) const;
 
 #ifdef MS_DEBUG_HITBOXES
     // Draw the local attack while attacking and current mob collision bounds every frame.

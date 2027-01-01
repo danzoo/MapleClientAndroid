@@ -24,7 +24,7 @@ UIPartyHP::UIPartyHP() : UIDragElement<PosPARTYHP>() {
         star = StrokeOutlinedText(Text::Font::A12M,
                                   Text::Font::A12M_OUTLINE,
                                   Text::Alignment::LEFT,
-                                  Color::Name::YELLOW,
+                                  Color::Name::ORANGE,
                                   Color::Name::WHITE);
         star.change_text("★");
     }

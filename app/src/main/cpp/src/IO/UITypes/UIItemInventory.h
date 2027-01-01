@@ -188,6 +188,7 @@ private:
     InventoryType::Id new_tab_;
     int16_t new_slot_;
     int16_t selected_slot_ = 0;
+    int32_t selected_item_id_ = 0;
 
     bool sort_enabled_;
     Texture backgrnd_;

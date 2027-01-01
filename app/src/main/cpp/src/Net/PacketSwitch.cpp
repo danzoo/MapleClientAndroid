@@ -395,6 +395,10 @@ enum Opcode : uint16_t {
     WHISPER = 135,
     SPOUSE_CHAT = 136,
     FIELD_EFFECT = 138,
+    CLOCK = 147,
+    CONTI_MOVE = 148,
+    CONTI_STATE = 149,
+    STOP_CLOCK = 154,
 
     /// MapObject
     SPAWN_CHAR = 160,
@@ -568,6 +572,10 @@ PacketSwitch::PacketSwitch() {
     emplace<MOVE_SUMMON, MoveSummonHandler>();
     emplace<SUMMON_ATTACK, SummonAttackHandler>();
     emplace<THROW_GRENADE, ThrowGrenadeHandler>();
+    emplace<CONTI_MOVE, ContiMoveHandler>();
+    emplace<CONTI_STATE, ContiStateHandler>();
+    emplace<CLOCK, ClockHandler>();
+    emplace<STOP_CLOCK, StopClockHandler>();
 
     // Attack handlers
     emplace<ATTACKED_CLOSE, CloseAttackHandler>();

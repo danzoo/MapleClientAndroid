@@ -130,6 +130,10 @@ FootholdTree::FootholdTree(const img::node &src) {
 
 FootholdTree::FootholdTree() = default;
 
+void FootholdTree::set_cannot_jump_down(bool forbidden) {
+    cannot_jump_down_ = forbidden;
+}
+
 void FootholdTree::limit_movement(PhysicsObject &phobj) const {
     limit_movement(phobj, phobj.hstep(), phobj.vstep());
 }
@@ -493,6 +497,69 @@ bool FootholdTree::swept_ground(double fromx, double fromy, double tox, double t
     return false;
 }
 
+bool FootholdTree::swept_landing(double fromx, double fromy, double tox, double toy,
+                                 const PhysicsObject &object, double &crossx,
+                                 double &crossy, uint16_t &fhid) const {
+    if (fromx == tox) {
+        if (toy <= fromy) {
+            return false;
+        }
+
+        uint16_t best_id = 0;
+        double best_y = std::numeric_limits<double>::infinity();
+        for (uint16_t id : get_footholds_at(static_cast<int16_t>(fromx))) {
+            const Foothold &fh = get_fh(id);
+            if (!fh.id() || fh.is_wall() || fromx < fh.l() || fromx > fh.r()
+                || object.ignores_drop_floor(fh.id())) {
+                continue;
+            }
+
+            const double ground = fh.ground_below(fromx);
+            if (ground < fromy || ground > toy || ground >= best_y) {
+                continue;
+            }
+
+            best_id = id;
+            best_y = ground;
+        }
+
+        if (!best_id) {
+            return false;
+        }
+
+        crossx = fromx;
+        crossy = best_y;
+        fhid = best_id;
+        return true;
+    }
+
+    double hitx = 0.0;
+    double hity = 0.0;
+    if (!swept_ground(fromx, fromy, tox, toy, hitx, hity, object)) {
+        return false;
+    }
+
+    const uint16_t id = get_fhid_below(hitx, hity - 0.5, &object);
+    if (!id) {
+        return false;
+    }
+
+    const Foothold &fh = get_fh(id);
+    if (!fh.id() || fh.is_wall()) {
+        return false;
+    }
+
+    const double ground = fh.ground_below(hitx);
+    if (std::fabs(ground - hity) > 0.5) {
+        return false;
+    }
+
+    crossx = hitx;
+    crossy = ground;
+    fhid = id;
+    return true;
+}
+
 void FootholdTree::prepare_drop(PhysicsObject &object) const {
     if (!object.drop_from_fhid || !object.drop_footholds.empty()) {
         return;
@@ -699,12 +766,15 @@ void FootholdTree::update_fh(PhysicsObject &phobj, bool follow_ground) const {
     // Refresh eligibility with the actual contact, not a false cache that waits
     // for the following STAND/WALK/PRONE tick to set CHECK_BELOW.
     if (phobj.onground || phobj.enablejd || phobj.is_flag_set(PhysicsObject::Flag::CHECK_BELOW)) {
-        uint16_t belowid = get_fhid_below(x, ground + 1.0, &phobj);
+        uint16_t belowid = cannot_jump_down_
+                               ? 0
+                               : get_fhid_below(x, ground + 1.0, &phobj);
 
         if (belowid > 0) {
             // How far the next platform down lies says nothing about whether the drop is allowed:
             // a leap off a high ledge is still a leap, and the fall itself lands or re-enters the
-            // map. Only a column with nothing below it - the map's own floor - refuses the drop.
+            // map. Only a column with nothing below it - the map's own floor - refuses the drop,
+            // and a field whose info/fieldLimit carries CANNOTJUMPDOWN refuses it everywhere.
             phobj.enablejd = true;
             phobj.groundbelow = ground + 1.0;
         } else {

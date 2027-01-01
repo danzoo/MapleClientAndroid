@@ -96,7 +96,8 @@ public:
 
     // Applies only the mob's damage reaction (flinch, knockback, hit voice) without the
     // skill's hit sprite or impact sample, for hits whose reaction waits for the hit
-    // animation's `hitAfter` frame.
+    // animation's `hitAfter` frame. sound_volume scales (or mutes at 0) the mob's hurt/death
+    // voices for a blow struck at a distance.
     void apply_damage_only(int32_t oid,
                            int32_t damage,
                            bool toleft,
@@ -105,7 +106,8 @@ public:
                            uint64_t attack_id = 0,
                            uint8_t knockback_chance = 0,
                            double push_speed = 0.0,
-                           bool knockback_requires_chance = false);
+                           bool knockback_requires_chance = false,
+                           float sound_volume = 1.0f);
 
     // Shows the skill's hit sprite alone on a mob (no sound, no damage), starting the
     // animation whose `hitAfter` frame will bring the reaction and numbers later.

@@ -26,11 +26,9 @@
 
 #include <android/log.h>
 
-#include "../Configuration.h"
 #include "AndroidText.h"
 #include "PanelRenderer.h"
 #include "OverlayRenderer.h"
-#include "SceneFilter.h"
 #include "UIRenderer.h"
 #include "Window.h"
 
@@ -44,6 +42,8 @@ namespace ms {
         scene_tex_ = 0;
         scene_width_ = 0;
         scene_height_ = 0;
+        target_width_ = 0;
+        target_height_ = 0;
 
         filter_target_fbo_ = 0;
         filter_target_tex_ = 0;
@@ -251,7 +251,7 @@ namespace ms {
             return Error::Code::SHADER_VARS;
         }
 
-        // DLS sharpening ([Settings] SceneFilter DLS), ported from gu-native's shaders.c dls.frag
+        // DLS sharpening, always on, ported from gu-native's shaders.c dls.frag
         // (Winlator-Ludashi's applyDLS at full strength): stronger contrast and colour around the
         // Rec. 601 luma, then an unsharp mask against the mean of the four nearest texels. The
         // picture is read as the display's bytes (no sRGB decode) and its alpha kept.
@@ -336,11 +336,10 @@ namespace ms {
         // Vertex Buffer Object
         glGenBuffers(1, &VBO_);
 
-        // One atlas per pass. The scene keeps nearest sampling because its art is pixel work that
-        // must not blur; the interface is laid out on a smaller screen and magnified, so it
-        // interpolates instead of showing stair-steps. The panel pass magnifies further still and is
-        // cut to the size of the handful of windows it holds rather than a whole screen's art.
-        init_atlas(scene_atlas_, ATLASW, ATLASH, false);
+        // With the scene rasterised at the view box's native resolution, the scene atlas is
+        // magnified inside the scene pass instead of afterwards, so it interpolates for the same
+        // smooth upscale the old blit provided while remaining one texel per pixel at 1x.
+        init_atlas(scene_atlas_, ATLASW, ATLASH, true);
         init_atlas(ui_atlas_, ATLASW, ATLASH, true);
         init_atlas(panel_atlas_, PANEL_ATLASW, PANEL_ATLASH, true);
         init_atlas(overlay_atlas_, OVERLAY_ATLASW, OVERLAY_ATLASH, true);
@@ -479,6 +478,9 @@ namespace ms {
                              static_cast<float>(box_width) / static_cast<float>(panel_layout_width));
         set_atlas_text_scale(overlay_atlas_,
                              static_cast<float>(box_width) / static_cast<float>(layout_width));
+
+        target_width_ = static_cast<int16_t>(box_width);
+        target_height_ = static_cast<int16_t>(box_height);
     }
 
     int16_t GraphicsGL::font_linespace(Text::Font id) const {
@@ -1197,8 +1199,20 @@ namespace ms {
             return index < fonts.size() ? fonts[index] : id;
         };
 
+        // `#e` swaps every glyph after it to the bold cut of the same size and `#n` swaps it back.
+        auto emphatic_font = [](Text::Font f) {
+            switch (f) {
+                case Text::Font::A11M: return Text::Font::A11B;
+                case Text::Font::A12M: return Text::Font::A12B;
+                case Text::Font::A13M: return Text::Font::A13B;
+                case Text::Font::A15M: return Text::Font::A15B;
+                default: return f;
+            }
+        };
+
         std::vector<Tok> tokens;
         Color::Name color = Color::Name::NUM_COLORS;
+        bool emphasis = false;
         size_t i = 0;
 
         while (i < length) {
@@ -1206,7 +1220,7 @@ namespace ms {
 
             Tok tok;
             tok.idx = i;
-            tok.font = font_at(i);
+            tok.font = emphasis ? emphatic_font(font_at(i)) : font_at(i);
             tok.color = color;
 
             if (formatted && c == '#') {
@@ -1221,6 +1235,8 @@ namespace ms {
                         case 'r': color = Color::Name::RED; len = 2; break;
                         case 'c': color = Color::Name::ORANGE; len = 2; break;
                         case 'g': color = Color::Name::GREEN; len = 2; break;
+                        case 'e': emphasis = true; len = 2; break;
+                        case 'n': emphasis = false; len = 2; break;
                         case 'l': len = 2; break;
                         case 'L': {
                             size_t j = i + 2;
@@ -2231,6 +2247,27 @@ namespace ms {
                                Text::Font id,
                                Color::Name colorid,
                                Text::Background background) {
+        draw_text_impl(args, vertical, text, layout, id, colorid, background, false);
+    }
+
+    void GraphicsGL::draw_scene_text(const DrawArgument &args,
+                                     const Range<int16_t> &vertical,
+                                     const std::vector<uint32_t> &text,
+                                     const Text::Layout &layout,
+                                     Text::Font id,
+                                     Color::Name colorid,
+                                     Text::Background background) {
+        draw_text_impl(args, vertical, text, layout, id, colorid, background, true);
+    }
+
+    void GraphicsGL::draw_text_impl(const DrawArgument &args,
+                                    const Range<int16_t> &vertical,
+                                    const std::vector<uint32_t> &text,
+                                    const Text::Layout &layout,
+                                    Text::Font id,
+                                    Color::Name colorid,
+                                    Text::Background background,
+                                    bool in_scene) {
         if (locked_) {
             return;
         }
@@ -2265,9 +2302,12 @@ namespace ms {
 
         // Interface lettering is queued with the rest of the interface, in the order the windows drew
         // it, and only flagged, so that a window opened later still covers an earlier one's text.
-        auto emit_text = [this](GLshort left, GLshort right, GLshort top, GLshort bottom,
-                                const Offset &offset, const Color &color) {
-            std::vector<Quad> &batch = batch_text_quads();
+        // Scene lettering that asked to be layered sits in the scene's own quad list at its draw
+        // position in device pixels; flush() splits that list by the flag and switches the screen
+        // size between the sprites' logical space and the lettering's native pixels.
+        auto emit_text = [this, in_scene](GLshort left, GLshort right, GLshort top, GLshort bottom,
+                                          const Offset &offset, const Color &color) {
+            std::vector<Quad> &batch = in_scene ? batch_quads() : batch_text_quads();
 
             batch.emplace_back(left, right, top, bottom, offset, color, 0.0f);
             batch.back().text = true;
@@ -2636,7 +2676,15 @@ namespace ms {
     }
 
     void GraphicsGL::begin_scene() {
-        if (scene_width_ != VWIDTH || scene_height_ != VHEIGHT) {
+        // Rasterise the scene at the real size it fills on screen rather than at the logical view
+        // size. Sprites map from logical coordinates through the screen-size uniform, while
+        // lettering queued in the scene batch is already in these device pixels; rendering at the
+        // target size lets both share one buffer at native density, and the downstream filter
+        // then reads it one texel per pixel.
+        const int16_t target_width = target_width_ > 0 ? target_width_ : VWIDTH;
+        const int16_t target_height = target_height_ > 0 ? target_height_ : VHEIGHT;
+
+        if (scene_width_ != target_width || scene_height_ != target_height) {
             if (scene_fbo_) {
                 glDeleteFramebuffers(1, &scene_fbo_);
                 glDeleteTextures(1, &scene_tex_);
@@ -2644,13 +2692,11 @@ namespace ms {
 
             glGenTextures(1, &scene_tex_);
             glBindTexture(GL_TEXTURE_2D, scene_tex_);
-            // The scene is magnified by a non-integer factor, so the blit interpolates between
-            // source texels instead of duplicating them.
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, VWIDTH, VHEIGHT, 0, GL_RGBA,
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, target_width, target_height, 0, GL_RGBA,
                          GL_UNSIGNED_BYTE, nullptr);
 
             glGenFramebuffers(1, &scene_fbo_);
@@ -2659,8 +2705,8 @@ namespace ms {
                                    scene_tex_, 0);
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-            scene_width_ = VWIDTH;
-            scene_height_ = VHEIGHT;
+            scene_width_ = target_width;
+            scene_height_ = target_height;
         }
 
         glBindFramebuffer(GL_FRAMEBUFFER, scene_fbo_);
@@ -2710,11 +2756,8 @@ namespace ms {
         // DLS sharpens the whole game picture - the scene, its world lettering and the interface,
         // panels included - at the resolution it is shown at. The picture is composited into the
         // filter target first and sharpened onto the surface; the on-screen controls are the one
-        // pass left out, composited over the sharpened picture afterwards. Without DLS everything
-        // goes straight onto the surface in the same order.
-        const bool dls =
-            box_width > 0 && box_height > 0
-            && Setting<SceneFilter>::get().load() == static_cast<uint8_t>(SceneFilterId::DLS);
+        // pass left out, composited over the sharpened picture afterwards. The filter is always on.
+        const bool dls = box_width > 0 && box_height > 0;
         if (dls) {
             ensure_filter_target(static_cast<int16_t>(box_width),
                                  static_cast<int16_t>(box_height));
@@ -3122,7 +3165,29 @@ namespace ms {
         glClear(GL_COLOR_BUFFER_BIT);
 
         bind_atlas(scene_atlas_);
-        flush_batch(quads_, circles_, VWIDTH, VHEIGHT);
+
+        // The scene batch mixes logical-coordinate sprites with device-coordinate lettering in
+        // draw order, so each run is submitted against its own screen-size uniform. Keeping the
+        // runs in order is what lets a later sprite cover an earlier label.
+        static const std::vector<Circle> no_circles;
+        size_t first = 0;
+        while (first < quads_.size()) {
+            const bool text = quads_[first].text;
+            size_t last = first + 1;
+            while (last < quads_.size() && quads_[last].text == text) {
+                ++last;
+            }
+            submit(quads_.data() + first,
+                   last - first,
+                   no_circles,
+                   text ? scene_width_ : VWIDTH,
+                   text ? scene_height_ : VHEIGHT);
+            first = last;
+        }
+        if (!circles_.empty()) {
+            submit(nullptr, 0, circles_, VWIDTH, VHEIGHT);
+        }
+
         submit_mesh(mesh_.data(), mesh_.size(), VWIDTH, VHEIGHT);
         PanelRenderer::get().flush();
         UIRenderer::get().flush();

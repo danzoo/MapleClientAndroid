@@ -463,6 +463,14 @@ namespace ms {
                         case KeyAction::Id::TOGGLE_CHAT:
                             NativeChat::toggle_minimized();
                             break;
+                        case KeyAction::Id::SUMMON_PET:
+                            for (auto &pet : Stage::get().get_player().get_pets()) {
+                                if (pet.get_itemid()) {
+                                    pet.request_teleport();
+                                }
+                            }
+
+                            break;
                         case KeyAction::Id::KEY_BINDINGS:
                             break;
                         case KeyAction::Id::MAIN_MENU:
@@ -761,8 +769,9 @@ namespace ms {
 
     void UIStateGame::show_item(Tooltip::Parent parent,
                                 int32_t itemid,
-                                Point<int16_t> anchor) {
-        it_tooltip_.set_item(itemid);
+                                Point<int16_t> anchor,
+                                int16_t pet_slot) {
+        it_tooltip_.set_item(itemid, pet_slot);
 
         if (itemid) {
             tooltip_ = it_tooltip_;

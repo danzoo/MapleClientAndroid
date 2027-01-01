@@ -25,10 +25,10 @@ SingleSkillSound::SingleSkillSound(const std::string &strid) {
     hit_sound_ = soundsrc["Hit"];
 }
 
-void SingleSkillSound::play_use() {
+void SingleSkillSound::play_use(float volume) {
     // Every cast starts a fresh hit budget.
     hit_plays_ = 0;
-    use_sound_.play();
+    use_sound_.play(volume);
 }
 
 namespace {
@@ -101,13 +101,13 @@ void SingleSkillSound::stop_use_loop() {
     use_loop_target_count_ = 1;
 }
 
-void SingleSkillSound::play_hit() {
+void SingleSkillSound::play_hit(float volume) {
     if (hit_plays_ >= MAX_HIT_PLAYS) {
         return;
     }
 
     ++hit_plays_;
-    hit_sound_.play();
+    hit_sound_.play(volume);
 }
 
 void SingleSkillSound::reset_hit_budget() {

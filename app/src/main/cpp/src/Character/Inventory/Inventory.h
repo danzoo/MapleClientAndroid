@@ -107,7 +107,9 @@ public:
                  int8_t level,
                  int16_t closeness,
                  int8_t fullness,
-                 int64_t unique_id);
+                 int64_t unique_id,
+                 int64_t acquired_at,
+                 int8_t acquire_source);
 
     // Add an equip item.
     void add_equip(InventoryType::Id type,

@@ -165,6 +165,7 @@ enum Id : uint32_t {
 
     // Priest
     PRIEST_TELEPORT = 21003,
+    CLERIC_HEAL = 2301002,
     INVINCIBLE = 2301003,
     BLESS = 2301004,
     HOLY_ARROW = 2301005,
@@ -341,6 +342,12 @@ enum Id : uint32_t {
     HIDE_SUPERGM = 9101004,         // 隐身
     HYPER_BODY_SUPERGM = 9101008    // 神圣之火
 };
+
+// 治疗术 (2301002) is a recovery skill rather than a player buff, so it carries no
+// BUFF flag, but it still has to be castable while hanging on a rope or ladder.
+constexpr bool casts_while_climbing(int32_t id) {
+    return id == CLERIC_HEAL;
+}
 
 // Teleport skills: the mage Teleport line moves the player a WZ `range` distance
 // along the facing direction. Flash Jump is a projectile-style leap, not an

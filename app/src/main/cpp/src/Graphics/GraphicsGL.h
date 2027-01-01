@@ -117,6 +117,16 @@ namespace ms {
                        Color::Name colorid,
                        Text::Background background);
 
+        // Queue lettering among the scene's own sprites at its draw position, so later map
+        // layers and sprites can paint over it. Rasterised at the view box's native density.
+        void draw_scene_text(const DrawArgument &args,
+                             const Range<int16_t> &vertical,
+                             const std::vector<uint32_t> &text,
+                             const Text::Layout &layout,
+                             Text::Font id,
+                             Color::Name colorid,
+                             Text::Background background);
+
         // Vertical extent of the real glyph ink in a laid-out string, relative to the y that would
         // be handed to draw_text. {0, 0} means the run carries no ink at all.
         Text::VerticalInk measure_ink_vertical(const std::vector<uint32_t> &text,
@@ -554,6 +564,15 @@ namespace ms {
 
         std::vector<Quad>& batch_text_quads();
 
+        void draw_text_impl(const DrawArgument &args,
+                            const Range<int16_t> &vertical,
+                            const std::vector<uint32_t> &text,
+                            const Text::Layout &layout,
+                            Text::Font id,
+                            Color::Name colorid,
+                            Text::Background background,
+                            bool in_scene);
+
         std::vector<MeshVertex>& batch_mesh();
 
         // One run of vector-shape vertices and the place in the pass's quad stream it was queued
@@ -647,13 +666,18 @@ namespace ms {
         GLuint scene_tex_;
         int16_t scene_width_;
         int16_t scene_height_;
+        // Size of the letterboxed view box in surface pixels, from set_output_size(). The scene
+        // is rasterised straight into a target of this size so world sprites and lettering hit
+        // one screen pixel per texel and the downstream filter is a 1:1 copy.
+        int16_t target_width_ = 0;
+        int16_t target_height_ = 0;
 
         GLuint filter_vbo_;
         GLint filter_program_;
         GLint filter_attribute_coord_;
         GLint filter_uniform_scene_;
 
-        // DLS sharpening ([Settings] SceneFilter): the scene is upscaled into this target first so
+        // DLS sharpening (always on): the scene is upscaled into this target first so
         // the filter sees one texel per displayed pixel, then drawn over the surface from it.
         GLuint filter_target_fbo_;
         GLuint filter_target_tex_;

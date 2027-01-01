@@ -68,6 +68,7 @@ public:
         TRADE,
         PARTY_HP,
         SYSTEM_BUTTON,
+        BOOK,
         NUM_TYPES
     };
 

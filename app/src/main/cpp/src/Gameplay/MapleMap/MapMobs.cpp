@@ -20,6 +20,8 @@
 #include <map>
 
 #include "../../Character/SkillId.h"
+#include "../../Constants.h"
+#include "../Stage.h"
 #include "Mob.h"
 #include "OptionalCreator.h"
 
@@ -264,9 +266,11 @@ void MapMobs::apply_damage(int32_t oid,
                            bool knockback_requires_chance) {
     flush_spawn_events();
     if (auto mob = mobs_.get<Mob>(oid); mob && mob->get().can_receive_hit()) {
+        const float sound_volume = Constants::remote_attack_sound_volume(
+            user.origin, Stage::get().get_player().get_position());
         mob->get().apply_damage(damage, toleft, knockback, push_target_x,
                                 attack_id, knockback_chance, push_speed,
-                                knockback_requires_chance);
+                                knockback_requires_chance, sound_volume);
         move.apply_hiteffects(user, *mob, flash);
     }
 }
@@ -289,12 +293,13 @@ void MapMobs::apply_damage_only(int32_t oid,
                                 uint64_t attack_id,
                                 uint8_t knockback_chance,
                                 double push_speed,
-                                bool knockback_requires_chance) {
+                                bool knockback_requires_chance,
+                                float sound_volume) {
     flush_spawn_events();
     if (auto mob = mobs_.get<Mob>(oid); mob && mob->get().can_receive_hit()) {
         mob->get().apply_damage(damage, toleft, knockback, push_target_x,
                                 attack_id, knockback_chance, push_speed,
-                                knockback_requires_chance);
+                                knockback_requires_chance, sound_volume);
     }
 }
 

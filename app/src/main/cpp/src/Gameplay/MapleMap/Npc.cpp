@@ -95,8 +95,8 @@ void Npc::draw(double viewx, double viewy, float alpha) const {
 
     if (!hide_name_) {
         // If ever changing code for namelabel confirm placements with map 10000
-        name_label_.draw(absp + Point<int16_t>(0, -4));
-        func_label_.draw(absp + Point<int16_t>(0, 18));
+        name_label_.draw_layered(absp + Point<int16_t>(0, -4));
+        func_label_.draw_layered(absp + Point<int16_t>(0, 18));
     }
 
     if (quest_state_ != QuestMarkers::State::NONE) {

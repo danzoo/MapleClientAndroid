@@ -44,6 +44,7 @@ inline constexpr const char *GATHER = "集合";
 inline constexpr const char *ACTION_EQUIP = "装备";
 inline constexpr const char *ACTION_UNEQUIP = "卸下";
 inline constexpr const char *ACTION_USE = "使用";
+inline constexpr const char *ACTION_OPEN = "打开";
 inline constexpr const char *ACTION_RENAME = "改名";
 inline constexpr const char *ACTION_DROP = "丢掉";
 }  // namespace Inventory
@@ -51,6 +52,7 @@ inline constexpr const char *ACTION_DROP = "丢掉";
 namespace Pet {
 inline constexpr const char *SUMMON = "召唤";
 inline constexpr const char *RECALL = "召回";
+inline constexpr const char *FEED = "喂食";
 }  // namespace Pet
 
 namespace SystemButton {
@@ -76,6 +78,7 @@ inline constexpr const char *GUILD_CHAT = "对公会";
 inline constexpr const char *ALLIANCE_CHAT = "对联盟";
 inline constexpr const char *WHISPER = "悄悄话";
 inline constexpr const char *TOGGLE_CHAT = "聊天框";
+inline constexpr const char *SUMMON_PET = "召唤宠物";
 }  // namespace SystemButton
 
 namespace Gamepad {
@@ -94,10 +97,6 @@ inline constexpr const char *BGM_VOLUME_PREFIX = "BGM 音量 ";
 inline constexpr const char *SFX_VOLUME_PREFIX = "效果音量 ";
 inline constexpr const char *STICK_LEFT_PREFIX = "左摇杆 ";
 inline constexpr const char *STICK_RIGHT_PREFIX = "右摇杆 ";
-inline constexpr const char *FILTER_TITLE = "滤镜";
-inline constexpr const char *FILTER_LABELS[] = {
-    "关闭", "DLS",
-};
 
 inline constexpr const char *BUTTON_LABELS[] = {
     "^", ">", "v", "<", "L1", "L2", "R1", "R2", "X", "Y", "A", "B",
@@ -177,9 +176,13 @@ inline constexpr const char *QUALITY_UNTRADABLE = "不可交易";
 
 inline constexpr const char *REQUIRED_LEVEL_PREFIX = "需要等级：";
 inline constexpr const char *PET_LEVEL_PREFIX = "等级：Lv. ";
-inline constexpr const char *PET_CLOSENESS_PREFIX = "  亲密度：";
-inline constexpr const char *PET_FULLNESS_PREFIX = "  饱食度：";
+inline constexpr const char *PET_CLOSENESS_PREFIX = "亲密度：";
+inline constexpr const char *PET_FULLNESS_PREFIX = "饱食度：";
 inline constexpr const char *PET_NAME_PREFIX = "名字：";
+inline constexpr const char *PET_ACQUIRE_OPEN = "【";
+inline constexpr const char *PET_ACQUIRE_CLOSE = "】";
+inline constexpr const char *PET_ACQUIRED_LABEL = "获得";
+inline constexpr const char *PET_RYAN_GIFT_LABEL = "瑞恩赠送";
 
 inline constexpr const char *CURRENT_LEVEL_PREFIX = "[当前等级 : ";
 inline constexpr const char *NEXT_LEVEL_PREFIX = "[下一等级 : ";

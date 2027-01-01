@@ -189,7 +189,9 @@ void Inventory::add_pet(InventoryType::Id invtype,
                         int8_t level,
                         int16_t closeness,
                         int8_t fullness,
-                        int64_t unique_id) {
+                        int64_t unique_id,
+                        int64_t acquired_at,
+                        int8_t acquire_source) {
     pets_.emplace(
         std::piecewise_construct,
         std::forward_as_tuple(add_slot(invtype, slot, item_id, 1, cash)),
@@ -199,7 +201,9 @@ void Inventory::add_pet(InventoryType::Id invtype,
                               level,
                               closeness,
                               fullness,
-                              unique_id));
+                              unique_id,
+                              acquired_at,
+                              acquire_source));
 }
 
 void Inventory::add_equip(InventoryType::Id invtype,

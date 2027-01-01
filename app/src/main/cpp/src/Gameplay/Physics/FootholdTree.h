@@ -40,6 +40,10 @@ public:
     // whole tick's speed whether it fits would test the end of the tick from the middle of it.
     void limit_movement(PhysicsObject &touse, double hmove, double vmove) const;
 
+    // The field's info/fieldLimit bit 0x20000 (CANNOTJUMPDOWN): even when a platform lies
+    // below, Down+Jump is refused for every object on the map.
+    void set_cannot_jump_down(bool forbidden);
+
     // Updates a PhysicsObject's fhid based on its position. Only a completed collision
     // substep may carry its verified support to the new x; external placements must requery.
     void update_fh(PhysicsObject &touse, bool follow_ground = false) const;
@@ -51,6 +55,13 @@ public:
     // within the borders of the map. Object queries exclude only its released drop floors.
     uint16_t get_fhid_below(double fx, double fy,
                            const PhysicsObject *object = nullptr) const;
+
+    // Sweep a straight displacement for the first platform surface met from above and report
+    // the contact point and foothold. Walls and edges are ignored; used to keep a relayed body
+    // on the terrain under its path instead of letting it cut through a platform.
+    bool swept_landing(double fromx, double fromy, double tox, double toy,
+                       const PhysicsObject &object, double &crossx, double &crossy,
+                       uint16_t &fhid) const;
 
     // Ids of every floor (walls are already absent from the index) whose span
     // covers this x column. Callers decide which of those stacked surfaces they
@@ -155,5 +166,6 @@ private:
                           std::numeric_limits<int16_t>::max()};
     Range<int16_t> borders_{std::numeric_limits<int16_t>::min(),
                             std::numeric_limits<int16_t>::max()};
+    bool cannot_jump_down_ = false;
 };
 }  // namespace ms

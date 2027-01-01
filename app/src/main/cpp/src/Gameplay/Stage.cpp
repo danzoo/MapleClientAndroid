@@ -157,6 +157,8 @@ bool Stage::preload() {
         portals_.collect_textures(preload_textures_);
         backgrounds_.collect_textures(preload_textures_);
         tiles_objs_.collect_textures(preload_textures_);
+        ship_.collect_textures(preload_textures_);
+        clock_.collect_textures(preload_textures_);
         append(preload_textures_);
 
         preload_textures_.clear();
@@ -300,6 +302,11 @@ void Stage::clear() {
 
     combat_.clear();
     mob_combat_.clear();
+    ship_ = MapShip();
+    pending_ship_state_ = false;
+    pending_crog_state_ = false;
+    clock_ = MapClock();
+    pending_clock_state_ = false;
     chars_.clear();
     npcs_.clear();
     mobs_.clear();
@@ -322,11 +329,32 @@ void Stage::load_map(int32_t mapid) {
     img::node src = img::wz::map["Map"]["Map" + prefix][strid + ".img"];
 
     tiles_objs_ = MapTilesObjs(src);
+    ship_ = MapShip(src["shipObj"]);
+    if (pending_ship_state_) {
+        ship_.set_docked(pending_ship_docked_);
+        pending_ship_state_ = false;
+    }
+    if (pending_crog_state_) {
+        ship_.set_enemy_visible(pending_crog_visible_);
+        pending_crog_state_ = false;
+    }
+    clock_ = MapClock(src["clock"]);
+    if (pending_clock_state_) {
+        if (pending_clock_countdown_) {
+            clock_.set_countdown(pending_clock_seconds_);
+        } else {
+            clock_.set_time(static_cast<uint8_t>(pending_clock_seconds_ / 3600),
+                            static_cast<uint8_t>(pending_clock_seconds_ / 60 % 60),
+                            static_cast<uint8_t>(pending_clock_seconds_ % 60));
+        }
+        pending_clock_state_ = false;
+    }
     backgrounds_ = MapBackgrounds(src["back"]);
     physics_ = Physics(src["foothold"]);
     map_info_ = MapInfo(src,
                         physics_.get_fht().get_walls(),
                         physics_.get_fht().get_borders());
+    physics_.set_cannot_jump_down(map_info_.cannot_jump_down());
     portals_ = MapPortals(src["portal"], mapid);
 }
 
@@ -356,12 +384,14 @@ void Stage::draw(float alpha) const {
     backgrounds_.drawbackgrounds(viewx, viewy, alpha);
 
     for (auto id : Layer::IDs) {
+        ship_.draw(id, viewpos, alpha);
         tiles_objs_.draw(id, viewpos, alpha);
         reactors_.draw(id, viewx, viewy, alpha);
         npcs_.draw(id, viewx, viewy, alpha);
         mobs_.draw(id, viewx, viewy, alpha);
         chars_.draw(id, viewx, viewy, alpha);
         player_.draw(id, viewx, viewy, alpha);
+        combat_.draw_projectiles(id, viewx, viewy, alpha);
         summons_.draw(id, viewx, viewy, alpha);
         wild_pets_.draw(id, viewx, viewy, alpha);
 
@@ -371,6 +401,8 @@ void Stage::draw(float alpha) const {
         // A drop is layered with the platform it ended up on, not the one it was thrown from.
         drops_.draw(id, viewx, viewy, alpha);
     }
+
+    clock_.draw(viewpos, alpha);
 
     // Ground mists paint over every map tile/object layer - a fog cloud lying on the
     // terrain must not be cut apart by the scenery layers above the gear layer.
@@ -415,6 +447,7 @@ void Stage::update() {
     mob_combat_.update();
     backgrounds_.update();
     effect_.update();
+    ship_.update();
     tiles_objs_.update();
 
     reactors_.update(physics_);
@@ -492,6 +525,60 @@ void Stage::show_character_effect(int32_t cid, CharEffect::Id effect) {
     if (auto character = get_character(cid)) {
         character->get().show_effect_id(effect);
     }
+}
+
+void Stage::set_ship_docked(bool docked) {
+    if (state_ == State::INACTIVE) {
+        pending_ship_docked_ = docked;
+        pending_ship_state_ = true;
+        return;
+    }
+
+    ship_.set_docked(docked);
+}
+
+void Stage::set_crog_ship_visible(bool visible) {
+    if (state_ == State::INACTIVE) {
+        pending_crog_visible_ = visible;
+        pending_crog_state_ = true;
+        return;
+    }
+
+    ship_.set_enemy_visible(visible);
+}
+
+void Stage::set_map_clock(uint8_t hour, uint8_t minute, uint8_t second) {
+    const int32_t seconds =
+        (hour % 24) * 3600 + (minute % 60) * 60 + (second % 60);
+
+    if (state_ == State::INACTIVE) {
+        pending_clock_seconds_ = seconds;
+        pending_clock_countdown_ = false;
+        pending_clock_state_ = true;
+        return;
+    }
+
+    clock_.set_time(hour, minute, second);
+}
+
+void Stage::set_map_clock_countdown(int32_t seconds) {
+    if (state_ == State::INACTIVE) {
+        pending_clock_seconds_ = seconds;
+        pending_clock_countdown_ = true;
+        pending_clock_state_ = true;
+        return;
+    }
+
+    clock_.set_countdown(seconds);
+}
+
+void Stage::clear_map_clock() {
+    if (state_ == State::INACTIVE) {
+        pending_clock_state_ = false;
+        return;
+    }
+
+    clock_.clear();
 }
 
 void Stage::check_portals() {
@@ -591,6 +678,8 @@ void Stage::update_pet_pickup() {
     }
 
     const bool alive = player_.get_stats().get_stat(MapleStat::Id::HP) > 0;
+    // A pet hanging on the climber's back rides at the rope/ladder position and must not loot there.
+    const bool climbing = player_.is_climbing();
 
     for (auto &pet : player_.get_pets()) {
         if (!pet.get_itemid() || !pet.get_uniqueid()) {
@@ -600,11 +689,11 @@ void Stage::update_pet_pickup() {
             pet.set_fullness(data->get().get_fullness());
         }
         int32_t oid = 0;
-        if (alive && (can_meso || can_item)) {
+        if (alive && !climbing && (can_meso || can_item)) {
             oid = drops_.find_pet_loot(pet.get_position(), pet.get_sprite_height(),
                                        can_meso, can_item, excluded, owner).first;
         }
-        if (oid || !alive || sweep_range <= 0) {
+        if (oid || !alive || climbing || sweep_range <= 0) {
             pet.set_pickup_target(std::nullopt);
         } else {
             auto target = drops_.find_pet_target(pet.get_position(), sweep_range,

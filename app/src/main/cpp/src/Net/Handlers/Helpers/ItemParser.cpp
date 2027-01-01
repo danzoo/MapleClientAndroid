@@ -65,6 +65,9 @@ void add_pet(InPacket &recv,
     // Some unused bytes
     recv.skip(18);
 
+    const int64_t acquired_at = recv.read_long();
+    const int8_t acquire_source = recv.read_byte();
+
     inventory.add_pet(invtype,
                       slot,
                       id,
@@ -74,7 +77,9 @@ void add_pet(InPacket &recv,
                       petlevel,
                       closeness,
                       fullness,
-                      uniqueid);
+                      uniqueid,
+                      acquired_at,
+                      acquire_source);
 }
 
 // Parse an equip from a packet
@@ -188,7 +193,7 @@ void parse_item(InPacket &recv,
         || invtype == InventoryType::Id::EQUIPPED) {
         // Parse an equip
         add_equip(recv, invtype, slot, iid, inventory);
-    } else if (iid >= 5000000 && iid <= 5000102) {
+    } else if (iid / 10000 == 500) {
         // Parse a pet
         add_pet(recv, invtype, slot, iid, inventory);
     } else {

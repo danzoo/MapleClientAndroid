@@ -457,4 +457,8 @@ Physics::Platform Physics::get_platform(uint16_t fhid) const {
 const FootholdTree &Physics::get_fht() const {
     return fh_tree_;
 }
+
+void Physics::set_cannot_jump_down(bool forbidden) {
+    fh_tree_.set_cannot_jump_down(forbidden);
+}
 }  // namespace ms

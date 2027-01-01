@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include <vector>
+
 #include "../Graphics/Texture.h"
 #include "../Template/BoolPair.h"
 #include "../Template/Cache.h"
@@ -24,6 +26,14 @@ namespace ms {
 // Contains all shared data between concrete items
 class ItemData : public Cache<ItemData> {
 public:
+    // One entry of a book page: the marked-up text and its alignment (0 left, 1 centre, 2 right).
+    struct BookLine {
+        std::string text;
+        int8_t align = 0;
+    };
+
+    using BookPage = std::vector<BookLine>;
+
     // Returns whether the item was loaded correctly
     bool is_valid() const;
 
@@ -69,6 +79,12 @@ public:
     // Return the item category (also the node name).
     const std::string &get_category() const;
 
+    // Returns whether the item is a book whose pages open on a double-click.
+    bool is_book() const;
+
+    // Returns the pages of a book item, indexed by page number. Empty for any other item.
+    const std::vector<BookPage> &get_book() const;
+
     // Returns one of the item's icons. For each item there is a 'raw' icon and
     // an icon with a drop shadow.
     const Texture &get_icon(bool raw) const;
@@ -98,6 +114,7 @@ private:
     std::string name_;
     std::string desc_;
     std::string category_;
+    std::vector<BookPage> book_;
 
     bool valid_;
     bool untradable;

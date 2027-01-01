@@ -112,11 +112,12 @@ public:
 // Opcode: PET_FOOD(76)
 class PetFoodPacket : public OutPacket {
 public:
-    PetFoodPacket(int16_t position, int32_t itemid) :
+    PetFoodPacket(int16_t position, int32_t itemid, int32_t petid = 0) :
         OutPacket(OutPacket::Opcode::PET_FOOD) {
         write_time();
         write_short(position);
         write_int(itemid);
+        write_int(petid);
     }
 };
 

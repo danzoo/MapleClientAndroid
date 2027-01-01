@@ -454,6 +454,7 @@ namespace ms {
                     types.emplace_back(UIElement::Type::NOTICE);
                     types.emplace_back(UIElement::Type::CHAT);
                     types.emplace_back(UIElement::Type::EVENT);
+                    types.emplace_back(UIElement::Type::BOOK);
                     types.emplace_back(UIElement::Type::STATS_INFO);
                     types.emplace_back(UIElement::Type::ITEM_INVENTORY);
                     types.emplace_back(UIElement::Type::EQUIP_INVENTORY);
@@ -651,9 +652,10 @@ namespace ms {
 
     void UI::show_item(Tooltip::Parent parent,
                        int32_t item_id,
-                       Point<int16_t> anchor) {
+                       Point<int16_t> anchor,
+                       int16_t pet_slot) {
         Sound(Sound::Name::TOOLTIP).play();
-        state_->show_item(parent, item_id, anchor);
+        state_->show_item(parent, item_id, anchor, pet_slot);
     }
 
     void UI::show_goods(Tooltip::Parent parent,

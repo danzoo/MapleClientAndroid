@@ -35,6 +35,10 @@ public:
 
     MapleFrame(const img::node &src);
 
+    // With stretch_vertical the side pieces are stretched to an exact interior height instead of
+    // being stacked in whole vertical tiles, for frames whose edge art is uniform along y.
+    MapleFrame(const img::node &src, bool stretch_vertical);
+
     MapleFrame();
 
     void draw(Point<int16_t> position,
@@ -67,5 +71,6 @@ private:
     Texture south_east_;
     int16_t xtile_;
     int16_t ytile_;
+    bool stretch_vertical_ = false;
 };
 }  // namespace ms

@@ -28,7 +28,7 @@ ChatBalloon::ChatBalloon(int8_t type) {
 
     apply_style();
 
-    text_label_ = Text(Text::Font::A11_PUHUI,
+    text_label_ = Text(Text::Font::A13_PUHUI,
                        Text::Alignment::CENTER,
                        Color::Name::BLACK,
                        "",
@@ -51,7 +51,7 @@ void ChatBalloon::apply_style() {
         img::node src = img::wz::ui["ChatBalloon.img"]["party"]["0"];
 
         arrow_ = src["arrow"];
-        frame_ = src;
+        frame_ = MapleFrame(src, true);
         return;
     }
 
@@ -68,19 +68,19 @@ void ChatBalloon::apply_style() {
     img::node src = img::wz::ui["ChatBalloon.img"][typestr];
 
     arrow_ = src["arrow"];
-    frame_ = src;
+    frame_ = MapleFrame(src, true);
 }
 
 void ChatBalloon::change_text(const std::string &text) {
     const size_t separator = text.find(": ");
     std::vector<Text::Font> fonts(
             string_conversion::to_utf8_vector(text).size(),
-            Text::Font::A11_PUHUI);
+            Text::Font::A13_PUHUI);
 
     if (separator != std::string::npos) {
         const size_t prefix_length = string_conversion::to_utf8_vector(
                 text.substr(0, separator + 1)).size();
-        std::fill(fonts.begin(), fonts.begin() + prefix_length, Text::Font::A11M);
+        std::fill(fonts.begin(), fonts.begin() + prefix_length, Text::Font::A13M);
     }
 
     text_label_.change_text(text, fonts);
@@ -93,12 +93,17 @@ void ChatBalloon::draw(Point<int16_t> position) const {
         return;
     }
 
-    int16_t width = text_label_.width();
-    int16_t height = text_label_.height();
+    const Text::VerticalInk ink = text_label_.ink_vertical();
+    const int16_t ink_height = static_cast<int16_t>(ink.bottom - ink.top);
+    const int16_t frame_width = text_label_.width();
+    const int16_t frame_height = static_cast<int16_t>(ink_height + 2 * PADDING);
 
-    frame_.draw(position, width, height);
+    frame_.draw(position, frame_width, frame_height);
     arrow_.draw(position);
-    text_label_.draw(position - Point<int16_t>(0, height + 4));
+
+    const int16_t draw_y = static_cast<int16_t>(
+            position.y() - frame_height / 2 - (ink.top + ink.bottom) / 2);
+    text_label_.draw_layered(Point<int16_t>(position.x(), draw_y));
 }
 
 void ChatBalloon::update() {

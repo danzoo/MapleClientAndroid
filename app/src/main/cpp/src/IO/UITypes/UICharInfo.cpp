@@ -1136,38 +1136,29 @@ void UICharInfo::refresh_pets() {
     if (is_self() && target_character_) {
         const Inventory &inventory =
             Stage::get().get_player().get_inventory();
-        int16_t slotmax =
-            static_cast<int16_t>(inventory.get_slotmax(InventoryType::Id::CASH));
 
-        for (int16_t slot = 1; slot <= slotmax && count < 3; ++slot) {
-            auto pet = inventory.get_pet(InventoryType::Id::CASH, slot);
-            if (!pet) {
+        for (const PetLook &look : Stage::get().get_player().get_pets()) {
+            if (count >= 3) {
+                break;
+            }
+            if (look.get_itemid() == 0) {
                 continue;
             }
 
-            const Pet &data = pet->get();
             PetView &view = views[count];
-            view.cash_slot = slot;
-            view.item_id = data.get_item_id();
-            view.unique_id = data.get_unique_id();
-            view.name = data.get_name();
-            view.level = data.get_level();
-            view.closeness = data.get_closeness();
-            view.fullness = data.get_fullness();
-
-            for (const PetLook &look :
-                 Stage::get().get_player().get_pets()) {
-                if (look.get_itemid() == view.item_id
-                    && static_cast<int64_t>(look.get_uniqueid())
-                           == view.unique_id) {
-                    view.summoned = true;
-                    if (!look.get_name().empty()) {
-                        view.name = look.get_name();
-                    }
-                    break;
+            view.item_id = look.get_itemid();
+            view.unique_id = static_cast<int64_t>(look.get_uniqueid());
+            view.name = look.get_name();
+            if (auto pet = inventory.get_pet_by_uniqueid(view.unique_id)) {
+                const Pet &data = pet->get();
+                view.level = data.get_level();
+                view.closeness = data.get_closeness();
+                view.fullness = data.get_fullness();
+                if (view.name.empty()) {
+                    view.name = data.get_name();
                 }
             }
-
+            view.summoned = true;
             ++count;
         }
     }

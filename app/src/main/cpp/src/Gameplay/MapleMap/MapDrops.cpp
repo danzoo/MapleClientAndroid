@@ -146,8 +146,14 @@ void MapDrops::update(const Physics &physics) {
         }
 
         if (spawn.plays_sound() && drop_sound_cooldown_ <= 0) {
-            Sound(Sound::Name::DROP).play();
-            drop_sound_cooldown_ = Constants::DROP_SOUND_COOLDOWN_MS;
+            const float sound_volume = Constants::sound_volume_at(
+                spawn.get_position(),
+                Stage::get().get_player().get_position(),
+                Constants::DROP_SOUND_RANGE);
+            if (sound_volume > 0.0f) {
+                Sound(Sound::Name::DROP).play(sound_volume);
+                drop_sound_cooldown_ = Constants::DROP_SOUND_COOLDOWN_MS;
+            }
         }
 
         int32_t oid = spawn.get_oid();

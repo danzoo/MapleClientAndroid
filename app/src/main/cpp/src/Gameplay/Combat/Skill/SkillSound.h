@@ -22,7 +22,7 @@ class SkillSound {
 public:
     virtual ~SkillSound() = default;
 
-    virtual void play_use() = 0;
+    virtual void play_use(float volume = 1.0f) = 0;
 
     // Hold-to-repeat channel: loop the whole Use sample for the whole hold and stop it
     // on release, instead of playing it once per cast.
@@ -34,7 +34,7 @@ public:
 
     virtual void stop_use_loop() {}
 
-    virtual void play_hit() = 0;
+    virtual void play_hit(float volume = 1.0f) = 0;
 
     // Start a fresh hit-sample budget. A normal cast starts one on play_use; a planted
     // bomb settles seconds later, so its blast restarts the budget at that moment.
@@ -44,9 +44,9 @@ public:
 // No sound.
 class NoSkillSound : public SkillSound {
 public:
-    void play_use() override {}
+    void play_use(float) override {}
 
-    void play_hit() override {}
+    void play_hit(float) override {}
 };
 
 // Plays one use and one hit sound. The hit sample is retriggered at most four times per
@@ -56,7 +56,7 @@ class SingleSkillSound : public SkillSound {
 public:
     SingleSkillSound(const std::string &strid);
 
-    void play_use() override;
+    void play_use(float volume = 1.0f) override;
 
     void play_use_loop() override;
 
@@ -64,7 +64,7 @@ public:
 
     void stop_use_loop() override;
 
-    void play_hit() override;
+    void play_hit(float volume = 1.0f) override;
 
     void reset_hit_budget() override;
 

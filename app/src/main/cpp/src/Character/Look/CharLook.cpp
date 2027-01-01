@@ -63,6 +63,7 @@ namespace ms {
         attack_sound_ = Sound();
         attack_sound_frame_ = 0;
         attack_sound_pending_ = false;
+        attack_sound_volume_ = 1.0f;
 
         set_stance(Stance::Id::STAND1);
         st_frame_.set(0);
@@ -730,7 +731,7 @@ namespace ms {
                 if (attack_sound_pending_
                     && st_frame_.get() >= attack_sound_frame_) {
                     attack_sound_pending_ = false;
-                    attack_sound_.play();
+                    attack_sound_.play(attack_sound_volume_);
                 }
 
                 if (st_frame_ == 0) {
@@ -951,30 +952,34 @@ namespace ms {
         // Char::get_attackdelay times the damage to.
         attack_sound_ = weapon.get_usesound(degenerate);
         attack_sound_pending_ = false;
+        attack_sound_volume_ = 1.0f;
     }
 
-    void CharLook::set_attack_sound_frame(uint8_t frame, bool play_sound) {
-        if (!play_sound) {
+    void CharLook::set_attack_sound_frame(uint8_t frame, float sound_volume) {
+        if (sound_volume <= 0.0f) {
             // The skill is audible through its own sample, so this swing has no weapon sound
             // at all. Dropping the sample too keeps replay_attack_sound() silent for a later
             // projectile of the same swing instead of letting only that one whoosh through.
             attack_sound_ = Sound();
             attack_sound_pending_ = false;
+            attack_sound_volume_ = 1.0f;
             return;
         }
 
         // No afterimage means no windup to wait for: get_attackdelay reports 0 for these too.
         if (frame == 0) {
-            attack_sound_.play();
+            attack_sound_volume_ = sound_volume;
+            attack_sound_.play(sound_volume);
             return;
         }
 
         attack_sound_frame_ = frame;
+        attack_sound_volume_ = sound_volume;
         attack_sound_pending_ = true;
     }
 
     void CharLook::replay_attack_sound() const {
-        attack_sound_.play();
+        attack_sound_.play(attack_sound_volume_);
     }
 
     void CharLook::attack(Stance::Id newstance) {
@@ -1005,6 +1010,7 @@ namespace ms {
             st_elapsed_ = 0;
             stand_step_ = 1;
             attack_sound_pending_ = false;
+            attack_sound_volume_ = 1.0f;
         }
     }
 

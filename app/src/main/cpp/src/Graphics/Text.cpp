@@ -64,6 +64,10 @@ void Text::metrics(Font id, float &px, bool &bold) {
             px = 12.0f;
             bold = false;
             break;
+        case Text::Font::A13_PUHUI:
+            px = 13.0f;
+            bold = false;
+            break;
         case Text::Font::A22B:
             px = 22.0f;
             bold = true;
@@ -116,6 +120,7 @@ bool Text::is_outline(Font id) {
 
 Text::FontFamily Text::font_family(Font id) {
     return id == Font::A11_PUHUI || id == Font::A12_PUHUI
+           || id == Font::A13_PUHUI
                ? FONT_CHAT_BALLOON
                : FONT_DEFAULT;
 }
@@ -220,6 +225,16 @@ void Text::draw(const DrawArgument &args,
                                 font_,
                                 color_,
                                 background_);
+}
+
+void Text::draw_layered(const DrawArgument &args) const {
+    GraphicsGL::get().draw_scene_text(args,
+                                      Range<int16_t>(0, 0),
+                                      text_as_values_,
+                                      layout_,
+                                      font_,
+                                      color_,
+                                      background_);
 }
 
 uint16_t Text::advance(size_t pos) const {

@@ -204,6 +204,10 @@ bool DropSpawn::plays_sound() const {
     return play_sound_;
 }
 
+Point<int16_t> DropSpawn::get_position() const {
+    return start_;
+}
+
 std::unique_ptr<MapObject> DropSpawn::instantiate(const Animation &icon) const {
     return std::make_unique<MesoDrop>(oid_,
                                       owner_,

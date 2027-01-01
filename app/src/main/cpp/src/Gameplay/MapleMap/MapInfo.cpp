@@ -21,6 +21,11 @@
 #include "../Physics/Foothold.h"
 
 namespace ms {
+namespace {
+// info/fieldLimit bit the server's FieldLimit enum names CANNOTJUMPDOWN.
+constexpr int32_t FIELD_LIMIT_CANNOT_JUMP_DOWN = 0x20000;
+}  // namespace
+
 MapInfo::MapInfo(const img::node &src,
                  Range<int16_t> walls,
                  Range<int16_t> borders) {
@@ -75,6 +80,10 @@ MapInfo::MapInfo() = default;
 
 bool MapInfo::is_underwater() const {
     return swim_;
+}
+
+bool MapInfo::cannot_jump_down() const {
+    return (field_limit_ & FIELD_LIMIT_CANNOT_JUMP_DOWN) != 0;
 }
 
 std::optional<int16_t> MapInfo::get_water_surface_y() const {

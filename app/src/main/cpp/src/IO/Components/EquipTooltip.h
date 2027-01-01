@@ -60,6 +60,7 @@ private:
     bool has_slots_preview_;
     bool is_weapon_;
     bool is_weapon_preview_;
+    bool cash_item_ = false;
     EnumMap<MapleStat::Id, std::string> req_stat_strings_;
     EnumMap<MapleStat::Id, std::string> req_stat_strings_preview_;
     Texture item_icon_;

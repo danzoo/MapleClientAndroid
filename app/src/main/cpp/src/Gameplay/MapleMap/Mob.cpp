@@ -78,34 +78,72 @@ constexpr double GROUND_SEAT_TOLERANCE = 4.0;
 // just triggered the handoff does not snap the sprite to a stale pose and hop on a slope.
 constexpr double ADOPT_KEEP_POSITION_RANGE = 40.0;
 
-// Snap a just-placed body onto the foothold around its feet instead of letting a rounding-sized
-// mismatch drop it through the surface. A body further than the tolerance from any ground stays
-// where it is and falls normally. Returns true when it seated.
-bool seat_on_foothold(PhysicsObject &phobj) {
-    const FootholdTree &fht = Stage::get().get_physics().get_fht();
-    const double x = phobj.crnt_x();
-    const double y = phobj.crnt_y();
-    const uint16_t fhid = fht.get_fhid_below(x, y - GROUND_SEAT_TOLERANCE);
+// A ground surface found within tolerance of the given point: which foothold it is and where
+// that foothold's surface sits at the point's x.
+struct GroundSeat {
+    uint16_t fhid = 0;
+    double ground = 0.0;
+
+    bool valid() const { return fhid != 0; }
+};
+
+GroundSeat find_ground_seat(const FootholdTree &fht, double x, double y, double tolerance) {
+    GroundSeat seat;
+    const uint16_t fhid = fht.get_fhid_below(x, y - tolerance);
 
     if (!fhid) {
-        return false;
+        return seat;
     }
 
     const Foothold &fh = fht.get_foothold(fhid);
 
     if (!fh.id() || fh.is_wall()) {
-        return false;
+        return seat;
     }
 
     const double ground = fh.ground_below(x);
 
-    if (ground < y - GROUND_SEAT_TOLERANCE || ground > y + GROUND_SEAT_TOLERANCE) {
+    if (ground < y - tolerance || ground > y + tolerance) {
+        return seat;
+    }
+
+    seat.fhid = fhid;
+    seat.ground = ground;
+    return seat;
+}
+
+// Whether both footholds belong to the same continuous walkable floor stretch (linked across
+// slopes and flats, but not across a step, ledge or separate platform).
+bool same_floor_stretch(const FootholdTree &fht, uint16_t left, uint16_t right) {
+    if (!left || !right) {
         return false;
     }
 
-    phobj.y.shift_to(ground);
+    if (left == right) {
+        return true;
+    }
+
+    const FootholdTree::FloorShelf a = fht.get_floor_shelf(left);
+    const FootholdTree::FloorShelf b = fht.get_floor_shelf(right);
+
+    return a.valid && b.valid && a.left == b.left && a.right == b.right;
+}
+
+// Snap a just-placed body onto the foothold around its feet instead of letting a rounding-sized
+// mismatch drop it through the surface. A body further than the tolerance from any ground stays
+// where it is and falls normally. Returns true when it seated.
+bool seat_on_foothold(PhysicsObject &phobj) {
+    const FootholdTree &fht = Stage::get().get_physics().get_fht();
+    const GroundSeat seat = find_ground_seat(fht, phobj.crnt_x(), phobj.crnt_y(),
+                                             GROUND_SEAT_TOLERANCE);
+
+    if (!seat.valid()) {
+        return false;
+    }
+
+    phobj.y.shift_to(seat.ground);
     phobj.normalize();
-    phobj.fhid = fhid;
+    phobj.fhid = seat.fhid;
     phobj.onground = true;
 
     return true;
@@ -384,7 +422,11 @@ int8_t Mob::update(const Physics &physics) {
     dot_numbers_.remove_if(
         [](DamageNumber &number) { return number.update(); });
 
-    bool aniend = animations_.at(stance_).update();
+    // A DIE pose with a single frame (for example 9300158's die1, which is a copy of hit1) is
+    // static and never reports ended on its own, so the mob would sit in its death pose forever
+    // with its buff icon still drawn above it. Let the death pose finish on its frame delay.
+    bool aniend =
+        animations_.at(stance_).update(Constants::TIMESTEP, stance_ == Stance::DIE);
 
     if (active_action_ != ActiveAction::NONE) {
         update_active_action(aniend);
@@ -487,7 +529,9 @@ int8_t Mob::update(const Physics &physics) {
             } else {
                 // No local attack is available to supply the final flinch.
                 set_stance(Stance::HIT);
-                hit_sound_.play();
+                if (sound_volume_ > 0.0f) {
+                    hit_sound_.play(sound_volume_);
+                }
                 hit_played_ = true;
                 play_die_sound();
             }
@@ -795,6 +839,45 @@ int8_t Mob::update(const Physics &physics) {
                 y = remote_y_;
             }
 
+            const double fromx = phobj_.crnt_x();
+            const double fromy = phobj_.crnt_y();
+            bool grounded = false;
+            uint16_t landed_fhid = 0;
+
+            if (!can_fly_ && phobj_.is_ground_type() && (x != fromx || y != fromy)) {
+                const FootholdTree &fht = physics.get_fht();
+                double crossx = 0.0;
+                double crossy = 0.0;
+                uint16_t crossfhid = 0;
+
+                // Never ease straight through a platform: a smoothed step across a ramp corner
+                // or off a ledge that dips under the surface is stopped on that surface, and a
+                // fall lands on the first platform it reaches from above like the controller's
+                // own physics does.
+                if (fht.swept_landing(fromx, fromy, x, y, phobj_, crossx, crossy,
+                                      crossfhid)) {
+                    x = crossx;
+                    y = crossy;
+                    grounded = true;
+                    landed_fhid = crossfhid;
+                }
+
+                // While the target is standing on the same floor stretch, follow that surface
+                // exactly instead of trusting the per-axis lerp, which drifts off ramps and
+                // cuts corners whenever the target changes slope.
+                const GroundSeat target = find_ground_seat(fht, remote_x_, remote_y_,
+                                                          GROUND_SEAT_TOLERANCE);
+                const GroundSeat here = find_ground_seat(fht, x, y,
+                                                         GROUND_SEAT_TOLERANCE);
+
+                if (target.valid() && here.valid()
+                    && same_floor_stretch(fht, target.fhid, here.fhid)) {
+                    y = here.ground;
+                    grounded = true;
+                    landed_fhid = here.fhid;
+                }
+            }
+
             phobj_.x = x;
             phobj_.y = y;
             phobj_.hspeed = 0.0;
@@ -802,7 +885,13 @@ int8_t Mob::update(const Physics &physics) {
             phobj_.hforce = 0.0;
             phobj_.vforce = 0.0;
             phobj_.normalize();
-            physics.get_fht().update_fh(phobj_);
+
+            if (grounded) {
+                phobj_.fhid = landed_fhid;
+                phobj_.onground = true;
+            } else {
+                physics.get_fht().update_fh(phobj_);
+            }
         } else {
         if (edge_side_ != 0) {
             // Held at an edge. Keep the wall check armed without turning a second time; the hold
@@ -1066,9 +1155,18 @@ int8_t Mob::update(const Physics &physics) {
         // to decide on at all: the hop is delivered again the moment it touches down, which is what
         // holds it in the air, and a mob that has hopped once then hops for the rest of its life.
         const bool leftground = phobj_.onground;
+        const uint16_t fhid_before_terrain = phobj_.fhid;
         const double push_before_x = pushing_ ? phobj_.crnt_x() : 0.0;
 
         physics.move_object(phobj_);
+
+        // Leaving or reaching a platform, or crossing onto a different floor stretch, is where a
+        // stale server position would put a handoff controller on the wrong platform. Report the
+        // new authoritative spot right away instead of waiting out the sync interval.
+        const bool terrain_changed =
+            leftground != phobj_.onground
+            || (leftground && phobj_.onground && phobj_.fhid
+                && !same_floor_stretch(physics.get_fht(), fhid_before_terrain, phobj_.fhid));
 
         if (pushing_) {
             // Arrived at the far end, or the step was walled off (foothold edge, terrain).
@@ -1125,7 +1223,7 @@ int8_t Mob::update(const Physics &physics) {
                 counter_ = 0;
                 sync_counter_ = 0;
             } else if (!started_active && active_action_ == ActiveAction::NONE
-                       && sync_counter_ >= Constants::MOB_SYNC_MS) {
+                       && (sync_counter_ >= Constants::MOB_SYNC_MS || terrain_changed)) {
                 sync_counter_ = 0;
                 // One snapshot per wander makes remote mobs slide between points. Stream the
                 // walk; nibbles=1 marks these intermediate packets as non-skill-roll points.
@@ -1920,7 +2018,7 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
             alpha);
 
         if (show_hp_) {
-            name_label_.draw(absp);
+            name_label_.draw_layered(absp);
 
             // The level badge keeps a fixed two pixel gap from the name tag's plate. The plates wrap
             // each text's ink plus two pixels of padding and a one pixel ear per side, and the ink
@@ -1933,7 +2031,7 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
             const int16_t shift =
                 PLATE_EDGE + GAP + PLATE_EDGE + level_ink.second() - name_ink.first();
 
-            level_label_.draw(absp - Point<int16_t>(shift, 0));
+            level_label_.draw_layered(absp - Point<int16_t>(shift, 0));
 
             // The bar stays up while the death is still waiting for the blow that caused it.
             if ((!dying_ || death_pending_) && hp_percent_ > 0) {
@@ -2045,28 +2143,28 @@ void Mob::adopt_spawn_state(Point<int16_t> position,
             // position on screen. Only lift the body when the local spot sits fractionally under
             // the slope surface (which would drop it through the platform); a spot a fraction
             // above the surface is left to settle by gravity instead of being snapped onto it.
+            // This is only safe while both points sit on the same walkable floor stretch: when
+            // the local eased position still lags on the ledge the mob just dropped from, or is
+            // in the air, keeping it would make this client control a mob on a platform the
+            // server and the old controller no longer have it on, and the mob would slide back
+            // through the platform on their screens.
             const FootholdTree &fht = Stage::get().get_physics().get_fht();
             const double x = phobj_.crnt_x();
             const double y = phobj_.crnt_y();
-            const uint16_t below = fht.get_fhid_below(x, y - GROUND_SEAT_TOLERANCE);
+            const GroundSeat local = find_ground_seat(fht, x, y, GROUND_SEAT_TOLERANCE);
+            const GroundSeat target = find_ground_seat(fht, position.x(), position.y(),
+                                                       GROUND_SEAT_TOLERANCE);
 
-            if (below) {
-                const Foothold &fh = fht.get_foothold(below);
-
-                if (fh.id() && !fh.is_wall()) {
-                    const double ground = fh.ground_below(x);
-
-                    if (ground >= y - GROUND_SEAT_TOLERANCE
-                        && ground <= y + GROUND_SEAT_TOLERANCE) {
-                        if (y > ground) {
-                            phobj_.y.shift_to(ground);
-                            phobj_.normalize();
-                        }
-                        phobj_.fhid = below;
-                        phobj_.onground = phobj_.y == ground;
-                        kept = true;
-                    }
+            if (local.valid() && target.valid()
+                && same_floor_stretch(fht, local.fhid, target.fhid)) {
+                if (y > local.ground) {
+                    phobj_.y.shift_to(local.ground);
+                    phobj_.normalize();
                 }
+
+                phobj_.fhid = local.fhid;
+                phobj_.onground = phobj_.y == local.ground;
+                kept = true;
             }
         }
     }
@@ -2078,6 +2176,9 @@ void Mob::adopt_spawn_state(Point<int16_t> position,
         if (can_fly_) {
             phobj_.onground = false;
         } else {
+            // A failed seat (mid-air handoff) must not inherit the old grounded flag; the next
+            // tick resolves the support from the actual position.
+            phobj_.onground = false;
             seat_on_foothold(phobj_);
         }
 
@@ -2549,7 +2650,8 @@ void Mob::apply_damage(int32_t damage,
                        uint64_t attack_id,
                        uint8_t knockback_chance,
                        double push_speed,
-                       bool knockback_requires_chance) {
+                       bool knockback_requires_chance,
+                       float sound_volume) {
     if (!can_receive_hit()) {
         return;
     }
@@ -2558,9 +2660,10 @@ void Mob::apply_damage(int32_t damage,
         hp_ = std::max<int32_t>(1, hp_ - damage);
     }
 
-    cancel_active_action();
+    sound_volume_ = sound_volume;
 
     if (death_pending_) {
+        cancel_active_action();
         // Each arriving damage line gets its sound. Do not clear another arrow's wait;
         // Combat retires only this line's token. Restart an old HIT for the final blow.
         if (can_hit_) {
@@ -2572,7 +2675,9 @@ void Mob::apply_damage(int32_t damage,
             animations_.at(Stance::HIT).reset();
         }
         death_wait_ = 0;
-        hit_sound_.play();
+        if (sound_volume > 0.0f) {
+            hit_sound_.play(sound_volume);
+        }
         hit_played_ = true;
 
         // The fatal blow lands here and the flinch it starts is the first frame of the death
@@ -2583,7 +2688,9 @@ void Mob::apply_damage(int32_t damage,
         return;
     }
 
-    hit_sound_.play();
+    if (sound_volume > 0.0f) {
+        hit_sound_.play(sound_volume);
+    }
     hit_played_ = true;
 
     if (dying_ && stance_ != Stance::DIE) {
@@ -2597,26 +2704,38 @@ void Mob::apply_damage(int32_t damage,
 
     const bool same_attack = attack_id != 0
                              && attack_id == last_knockback_attack_;
-    bool knockback_hit = false;
-    if (control_ && is_alive() && !is_boss_ && !is_webbed()) {
+    bool threshold_hit = false;
+    if (is_alive() && !is_webbed()) {
         if (knockback_requires_chance) {
             // 忍者冲击: `prop` is the only path to the push, regardless of the victim's
             // `pushed` threshold. Roll once per cast: the first line decides for the whole
             // attack, so 影分身's extra line does not roll a second time.
-            if (!same_attack) {
+            if (control_ && !same_attack) {
                 last_knockback_attack_ = attack_id;
-                knockback_hit = knockback_chance > 0
+                threshold_hit = knockback_chance > 0
                                 && randomizer_.below(
                                     static_cast<float>(knockback_chance) / 100.0f);
             }
         } else {
-            knockback_hit = damage >= knockback_
+            threshold_hit = damage >= knockback_
                             || (knockback_chance > 0
                                 && randomizer_.below(
                                     static_cast<float>(knockback_chance) / 100.0f))
                             || same_attack;
         }
     }
+
+    // A blow under the mob's `pushed` threshold only draws the damage number and hit sound:
+    // it does not flinch, interrupt the mob's current action or hold up its stride.
+    if (!threshold_hit) {
+        return;
+    }
+
+    cancel_active_action();
+
+    // Bosses take the flinch above the threshold but never slide; only the client that
+    // controls the mob moves it.
+    const bool knockback_hit = control_ && !is_boss_;
 
     // A multi-hit skill delivers its lines as separate blows in quick succession. Every
     // line keeps the flinch up so the mob only starts recovering after the whole attack
@@ -2658,9 +2777,9 @@ void Mob::apply_damage(int32_t damage,
         }
     }
 
-    // Every landed blow flinches the mob, whether or not it qualifies for knockback. An attack
-    // cast in progress (this client's active attack or a replayed one) must be replaced by the
-    // hit pose or the mob keeps showing the cast sprite through the hit.
+    // The qualifying blow flinches the mob. An attack cast in progress (this client's active
+    // attack or a replayed one) must be replaced by the hit pose or the mob keeps showing the
+    // cast sprite through the hit.
     set_stance(Stance::HIT);
 
     if (!is_frozen()) {
@@ -2760,8 +2879,10 @@ void Mob::apply_death() {
 
 void Mob::play_die_sound() {
     if (!die_sound_played_) {
-        die_sound_.play();
         die_sound_played_ = true;
+        if (sound_volume_ > 0.0f) {
+            die_sound_.play(sound_volume_);
+        }
     }
 }
 

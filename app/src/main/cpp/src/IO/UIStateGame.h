@@ -79,7 +79,8 @@ public:
 
     void show_item(Tooltip::Parent parent,
                    int32_t itemid,
-                   Point<int16_t> anchor) override;
+                   Point<int16_t> anchor,
+                   int16_t pet_slot = 0) override;
 
     void show_goods(Tooltip::Parent parent,
                     int32_t item_id,

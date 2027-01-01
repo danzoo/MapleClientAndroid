@@ -24,12 +24,16 @@ Pet::Pet(int32_t item_id,
          uint8_t level,
          uint16_t closeness,
          uint8_t fullness,
-         int64_t unique_id) :
+         int64_t unique_id,
+         int64_t acquired_at,
+         int8_t acquire_source) :
     item_id_(item_id),
     expiration_(expiration),
     pet_name_(std::move(petname)),
     pet_level_(level),
     closeness_(closeness),
     fullness_(fullness),
-    unique_id_(unique_id) {}
+    unique_id_(unique_id),
+    acquired_at_(acquired_at),
+    acquire_source_(acquire_source) {}
 }  // namespace ms

@@ -94,7 +94,8 @@ public:
 
     virtual void show_item(Tooltip::Parent parent,
                            int32_t itemid,
-                           Point<int16_t> anchor) = 0;
+                           Point<int16_t> anchor,
+                           int16_t pet_slot = 0) = 0;
 
     // A preview of something for sale rather than something owned: there is no slot of the
     // character's to read it from, only its id. Only the game state has previews that can hold one.
@@ -154,7 +155,7 @@ class UIStateNull : public UIState {
     void drag_icon(Icon *) override {}
     void clear_tooltip(Tooltip::Parent) override {}
     void show_equip(Tooltip::Parent, int16_t, Point<int16_t>, InventoryType::Id) override {}
-    void show_item(Tooltip::Parent, int32_t, Point<int16_t>) override {}
+    void show_item(Tooltip::Parent, int32_t, Point<int16_t>, int16_t) override {}
     void show_skill(Tooltip::Parent,
                     int32_t,
                     int32_t,

@@ -15,6 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "PetLook.h"
 
+#include <algorithm>
+#include <cmath>
 #include <imgwz/wz.hpp>
 #include <utility>
 
@@ -23,6 +25,24 @@
 #include "../../Gameplay/Physics/PhysicsParams.h"
 
 namespace ms {
+namespace {
+// Cubic Hermite ease between two samples given their positions and end speeds (px/s).
+double hermite(double from,
+               double from_v,
+               double to,
+               double to_v,
+               double u,
+               double dt_seconds) {
+    const double u2 = u * u;
+    const double u3 = u2 * u;
+    const double h00 = 2.0 * u3 - 3.0 * u2 + 1.0;
+    const double h10 = u3 - 2.0 * u2 + u;
+    const double h01 = -2.0 * u3 + 3.0 * u2;
+    const double h11 = u3 - u2;
+    return h00 * from + h10 * from_v * dt_seconds + h01 * to + h11 * to_v * dt_seconds;
+}
+}  // namespace
+
 PetLook::PetLook(int32_t iid,
                  std::string nm,
                  int32_t uqid,
@@ -120,25 +140,40 @@ void PetLook::draw(double viewx, double viewy, float alpha, float opacity) const
     }
 
     if (stance_ != Stance::HANG) {
-        name_label_.draw(DrawArgument(absp - Point<int16_t>(0, 4), fade));
-    }
-
-    if (chat_balloon_ && fade_opacity() >= 1.0f) {
-        chat_balloon_->draw(absp
-                            - Point<int16_t>(0, get_sprite_height() + 6));
+        name_label_.draw_layered(DrawArgument(absp - Point<int16_t>(0, 4), fade));
     }
 
     if (warp_effect_active_) {
-        const Point<int16_t> warppos(
-            static_cast<int16_t>(std::round(warp_pos_.x() + viewx)),
-            static_cast<int16_t>(std::round(warp_pos_.y() + viewy)));
-        warp_effect_.draw(DrawArgument(warppos), alpha);
+        draw_warp_overlay(viewx, viewy, alpha);
     }
+}
+
+void PetLook::draw_chat_balloon(double viewx, double viewy, float alpha) const {
+    if (!chat_balloon_ || fade_opacity() < 1.0f) {
+        return;
+    }
+
+    Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
+    chat_balloon_->draw(absp - Point<int16_t>(0, get_sprite_height() + 6));
+}
+
+void PetLook::draw_warp_overlay(double viewx,
+                                double viewy,
+                                float alpha) const {
+    if (!warp_effect_active_) {
+        return;
+    }
+    const Point<int16_t> warppos(
+        static_cast<int16_t>(std::round(warp_pos_.x() + viewx)),
+        static_cast<int16_t>(std::round(warp_pos_.y() + viewy)));
+    warp_effect_.draw(DrawArgument(warppos), alpha);
 }
 
 void PetLook::update(const Physics &physics,
                      Point<int16_t> charpos,
-                     const PhysicsObject &owner) {
+                     const PhysicsObject &owner,
+                     Point<int16_t> follow_offset,
+                     int16_t formation_stop) {
     advance_fade();
 
     if (chat_balloon_) {
@@ -168,6 +203,71 @@ void PetLook::update(const Physics &physics,
     }
 
     if (remote_) {
+        if (remote_segment_count_ == 0) {
+            remote_idle_ms_ = static_cast<uint16_t>(
+                std::min<int32_t>(remote_idle_ms_ + Constants::TIMESTEP, 0x7FFF));
+            phobj_.normalize();
+            animations_[stance_].update();
+            return;
+        }
+
+        uint16_t remaining = Constants::TIMESTEP;
+        double pos_x = phobj_.x.get();
+        double pos_y = phobj_.y.get();
+
+        if (remote_start_delay_ms_ > 0) {
+            const uint16_t wait = std::min(remaining, remote_start_delay_ms_);
+            remote_start_delay_ms_ = static_cast<uint16_t>(remote_start_delay_ms_ - wait);
+            remaining = static_cast<uint16_t>(remaining - wait);
+            if (remote_start_delay_ms_ == 0) {
+                set_stance(remote_segments_[0].stancebyte);
+            }
+        }
+
+        while (remaining > 0 && remote_segment_count_ > 0) {
+            const RemoteSegment &seg = remote_segments_[0];
+            const uint16_t left = seg.duration_ms > remote_elapsed_ms_
+                                      ? static_cast<uint16_t>(seg.duration_ms
+                                                              - remote_elapsed_ms_)
+                                      : 0;
+            if (left == 0) {
+                pos_x = seg.to_x;
+                pos_y = seg.to_y;
+                pop_remote_segment();
+                if (remote_segment_count_ > 0) {
+                    set_stance(remote_segments_[0].stancebyte);
+                }
+                continue;
+            }
+
+            const uint16_t step = std::min(remaining, left);
+            remote_elapsed_ms_ = static_cast<uint16_t>(remote_elapsed_ms_ + step);
+            remaining = static_cast<uint16_t>(remaining - step);
+
+            const double dt = seg.duration_ms / 1000.0;
+            const double u = seg.duration_ms > 0
+                                 ? static_cast<double>(remote_elapsed_ms_)
+                                       / static_cast<double>(seg.duration_ms)
+                                 : 1.0;
+            pos_x = hermite(seg.from_x, seg.from_vx, seg.to_x, seg.to_vx, u, dt);
+            pos_y = hermite(seg.from_y, seg.from_vy, seg.to_y, seg.to_vy, u, dt);
+
+            if (remote_elapsed_ms_ >= seg.duration_ms) {
+                pos_x = seg.to_x;
+                pos_y = seg.to_y;
+                pop_remote_segment();
+                if (remote_segment_count_ > 0) {
+                    set_stance(remote_segments_[0].stancebyte);
+                }
+            }
+        }
+
+        phobj_.x = pos_x;
+        phobj_.y = pos_y;
+        phobj_.hspeed = 0.0;
+        phobj_.vspeed = 0.0;
+        phobj_.hforce = 0.0;
+        phobj_.vforce = 0.0;
         animations_[stance_].update();
         return;
     }
@@ -178,12 +278,18 @@ void PetLook::update(const Physics &physics,
             : 0;
     }
 
+    const bool forced_teleport = teleport_requested_;
+    teleport_requested_ = false;
+
     // Ground motion uses the archive's constant acceleration scaled to the owner's base walkSpeed
     // (before SPEED bonuses), so the pet no longer outruns the character it follows.
     const double base_speed = PhysicsParams::walk_speed();
     const double walkdrive = PhysicsParams::ground_drive(base_speed);
     const double flydrive = Constants::PET_FLY_ACCEL;
 
+    const Point<int16_t> follow_pos(
+        static_cast<int16_t>(charpos.x() + follow_offset.x()),
+        static_cast<int16_t>(charpos.y() + follow_offset.y()));
     Point<int16_t> curpos = phobj_.get_position();
     const bool chase_target = pickup_target_
         && std::abs(static_cast<int32_t>(pickup_target_->x()) - charpos.x())
@@ -193,7 +299,7 @@ void PetLook::update(const Physics &physics,
     const Point<int16_t> target =
         (hold_position_ && action_active_)
             ? curpos
-            : (chase_target ? *pickup_target_ : charpos);
+            : (chase_target ? *pickup_target_ : follow_pos);
     const bool holding = hold_position_ && action_active_;
 
     bool drove_horizontally = false;
@@ -208,8 +314,9 @@ void PetLook::update(const Physics &physics,
             if (was_hanging_) {
                 was_hanging_ = false;
                 if (!owner.onground) {
-                    // The owner jumped off the rope/ladder: hold the rope spot for a beat, then
-                    // launch on the same arc so the pet's leap trails the owner's.
+                    // The owner jumped off the rope/ladder: every pet leaves from the owner's
+                    // spot, holds for a beat, then launches on the same arc.
+                    set_position(charpos.x(), charpos.y());
                     rope_jump_delay_ms_ = Constants::PET_ROPE_JUMP_DELAY_MS;
                     rope_jump_hspeed_ = owner.hspeed;
                     rope_jump_vspeed_ = owner.vspeed;
@@ -225,12 +332,28 @@ void PetLook::update(const Physics &physics,
                     break;
                 }
 
+                // Climbed off onto solid ground: appear at the owner first, then walk out
+                // to the formation slot on the following frames.
                 set_position(charpos.x(), charpos.y());
                 phobj_.hspeed = 0.0;
                 phobj_.vspeed = 0.0;
                 phobj_.hforce = 0.0;
                 phobj_.vforce = 0.0;
                 blocked_ = false;
+                set_stance(Stance::STAND);
+                break;
+            }
+
+            if (forced_teleport) {
+                cancel_action();
+                set_position(charpos.x(), charpos.y());
+                phobj_.hspeed = 0.0;
+                phobj_.vspeed = 0.0;
+                phobj_.hforce = 0.0;
+                phobj_.vforce = 0.0;
+                play_teleport_effect(charpos);
+                blocked_ = false;
+                rope_jump_delay_ms_ = 0;
                 set_stance(Stance::STAND);
                 break;
             }
@@ -264,6 +387,25 @@ void PetLook::update(const Physics &physics,
                 break;
             }
 
+            if (!holding && !chase_target
+                && (phobj_.onground || phobj_.fhid == 0)
+                && curpos.distance(follow_pos) > Constants::PET_FOLLOW_TELEPORT) {
+                // Teleport to the owner first; formation slots are walked out on later frames.
+                // The airborne branch is allowed only when no foothold lies below (fhid 0): a
+                // pet that fell out of the terrain rests on the map bottom border without ever
+                // becoming onground, so the grounded check alone would strand it there until
+                // the summon button is pressed.
+                set_position(charpos.x(), charpos.y());
+                phobj_.hspeed = 0.0;
+                phobj_.vspeed = 0.0;
+                phobj_.hforce = 0.0;
+                phobj_.vforce = 0.0;
+                play_teleport_effect(charpos);
+                blocked_ = false;
+                set_stance(Stance::STAND);
+                break;
+            }
+
             if (!phobj_.onground) {
                 // Keep the jump arc: the horizontal speed carries, and the held direction only
                 // tells the landing rule a steer is active so it does not halve that momentum.
@@ -278,35 +420,33 @@ void PetLook::update(const Physics &physics,
                 break;
             }
 
-            if (!holding && !chase_target
-                && curpos.distance(charpos) > Constants::PET_FOLLOW_TELEPORT) {
-                set_position(charpos.x(), charpos.y());
-                phobj_.hspeed = 0.0;
-                phobj_.vspeed = 0.0;
-                phobj_.hforce = 0.0;
-                phobj_.vforce = 0.0;
-                play_teleport_effect(charpos);
-                blocked_ = false;
-                set_stance(Stance::STAND);
-                break;
-            }
-
             const int32_t dx = static_cast<int32_t>(target.x()) - curpos.x();
             const int32_t rise = static_cast<int32_t>(curpos.y()) - target.y();
+            const Physics::Platform platform = physics.get_platform(phobj_.fhid);
+            const Physics::Platform owner_platform =
+                physics.get_platform(owner.fhid);
+            const bool owner_same_platform = !chase_target && owner.onground
+                && platform.right > platform.left
+                && owner_platform.right > owner_platform.left
+                && owner_platform.left == platform.left
+                && owner_platform.right == platform.right;
+            // A sloped platform changes height along x; that is not another level.
             const bool other_level = !chase_target && owner.onground
+                && !owner_same_platform
                 && std::abs(rise) > Constants::PET_FOLLOW_LEVEL_Y;
             const bool target_below = !chase_target && owner.onground
+                && !owner_same_platform
                 && rise < -Constants::PET_FOLLOW_LEVEL_Y;
             const int16_t stop = chase_target ? Constants::PET_SWEEP_STOP_X
                 : (other_level ? Constants::PET_FOLLOW_LEVEL_STOP_X
-                               : Constants::PET_FOLLOW_STOP_X);
+                               : (formation_stop > 0 ? formation_stop
+                                                     : Constants::PET_FOLLOW_STOP_X));
             const int dir = dx > stop ? 1 : (dx < -stop ? -1 : 0);
 
             // An owner who dropped straight down leaves the pet directly above them; walk to the
             // nearest platform end so the ledge jump can take the pet down after them.
             int move_dir = dir;
             if (target_below && move_dir == 0) {
-                const Physics::Platform platform = physics.get_platform(phobj_.fhid);
                 if (platform.right > platform.left) {
                     const int32_t left_dist = curpos.x() - platform.left;
                     const int32_t right_dist = platform.right - curpos.x();
@@ -338,7 +478,8 @@ void PetLook::update(const Physics &physics,
                 // Do not mirror an owner who is mid-jump; only a grounded owner (or a drop) on a
                 // higher platform/step within reach asks for a jump up.
                 const bool stable_target = chase_target || owner.onground;
-                if (stable_target && rise > Constants::PET_JUMP_MIN_RISE
+                if (!owner_same_platform && stable_target
+                    && rise > Constants::PET_JUMP_MIN_RISE
                     && rise <= max_rise && std::abs(dx) <= Constants::PET_JUMP_REACH_X) {
                     want_jump = true;
                 } else if (blocked_ && move_dir != 0 && rise <= max_rise) {
@@ -384,7 +525,7 @@ void PetLook::update(const Physics &physics,
             cancel_action();
             // The pet rides on the climber's back. The first snap from the ground leaves the
             // pet's disappearance spot to play that pet's own warp animation.
-            if (curpos.distance(charpos) > 16) {
+            if (!was_hanging_ && curpos.distance(charpos) > 16) {
                 play_warp_effect(curpos);
             }
             // The pet is pinned to the climber, not driven by physics: any speed left from the
@@ -396,8 +537,8 @@ void PetLook::update(const Physics &physics,
             phobj_.clear_drop();
             // Mirror the climber's interpolated position so the pet moves between ticks exactly
             // like the character instead of stepping on its rounded coordinates.
-            phobj_.x = owner.x;
-            phobj_.y = owner.y;
+            phobj_.x = owner.x + follow_offset.x();
+            phobj_.y = owner.y + follow_offset.y();
             phobj_.set_flag(PhysicsObject::Flag::NO_GRAVITY);
             was_hanging_ = true;
             rope_jump_delay_ms_ = 0;
@@ -412,13 +553,16 @@ void PetLook::update(const Physics &physics,
                 phobj_.hspeed = 0.0;
                 phobj_.vspeed = 0.0;
             }
-            if (!holding && !chase_target && (charpos - curpos).length() > 250) {
+            if (forced_teleport || (!holding && !chase_target
+                                    && (follow_pos - curpos).length() > 250)) {
                 set_position(charpos.x(), charpos.y());
                 phobj_.hspeed = 0.0;
                 phobj_.vspeed = 0.0;
                 play_teleport_effect(charpos);
             } else {
-                const int16_t stop = chase_target ? Constants::PET_SWEEP_STOP_X : 50;
+                const int16_t stop = chase_target
+                    ? Constants::PET_SWEEP_STOP_X
+                    : (formation_stop > 0 ? formation_stop : 50);
 
                 if (target.x() - curpos.x() > stop) {
                     phobj_.hforce = flydrive;
@@ -488,21 +632,192 @@ void PetLook::receive_movement(const std::vector<Movement> &movements) {
         switch (movement.type) {
             case Movement::ABSOLUTE:
             case Movement::JUMPDOWN:
-                set_position(movement.xpos, movement.ypos);
                 phobj_.fhid = movement.fh;
+                enqueue_remote_sample(movement.xpos,
+                                      movement.ypos,
+                                      movement.lastx,
+                                      movement.lasty,
+                                      movement.duration > 0
+                                          ? static_cast<uint16_t>(movement.duration)
+                                          : Constants::PET_SYNC_INTERVAL_MS,
+                                      movement.newstate);
                 break;
+            case Movement::RELATIVE: {
+                // Relative fragments carry a delta from the previous sample instead of a map
+                // position; fold it onto the chain anchor and derive the speed from it.
+                const uint16_t duration = movement.duration > 0
+                                              ? static_cast<uint16_t>(movement.duration)
+                                              : Constants::PET_SYNC_INTERVAL_MS;
+                const double anchor_x =
+                    remote_has_sample_ ? remote_sample_x_ : phobj_.x.get();
+                const double anchor_y =
+                    remote_has_sample_ ? remote_sample_y_ : phobj_.y.get();
+                const double dt = duration / 1000.0;
+                const int16_t tx = static_cast<int16_t>(
+                    std::clamp(std::round(anchor_x + movement.xpos), -32768.0, 32767.0));
+                const int16_t ty = static_cast<int16_t>(
+                    std::clamp(std::round(anchor_y + movement.ypos), -32768.0, 32767.0));
+                const int16_t vx = static_cast<int16_t>(
+                    std::clamp(std::round(movement.xpos / dt), -32768.0, 32767.0));
+                const int16_t vy = static_cast<int16_t>(
+                    std::clamp(std::round(movement.ypos / dt), -32768.0, 32767.0));
+                enqueue_remote_sample(tx, ty, vx, vy, duration, movement.newstate);
+                break;
+            }
             case Movement::CHAIR:
                 // Teleport/chair fragments carry a position, but no foothold.
-                set_position(movement.xpos, movement.ypos);
-                break;
-            case Movement::RELATIVE:
-                // Relative x/y are velocities, not a new map position.
+                snap_remote(Point<int16_t>(movement.xpos, movement.ypos), 0.0, 0.0,
+                            movement.newstate);
                 break;
             default:
                 continue;
         }
-        set_stance(movement.newstate);
     }
+}
+
+void PetLook::enqueue_remote_sample(int16_t x_i,
+                                    int16_t y_i,
+                                    int16_t vx_i,
+                                    int16_t vy_i,
+                                    uint16_t duration_ms,
+                                    uint8_t stancebyte) {
+    const double x = x_i;
+    const double y = y_i;
+    const double vx = std::clamp(static_cast<double>(vx_i),
+                                 -Constants::PET_REMOTE_MAX_SPEED,
+                                 Constants::PET_REMOTE_MAX_SPEED);
+    const double vy = std::clamp(static_cast<double>(vy_i),
+                                 -Constants::PET_REMOTE_MAX_SPEED,
+                                 Constants::PET_REMOTE_MAX_SPEED);
+
+    const bool had_sample = remote_has_sample_;
+    double from_x = had_sample ? remote_sample_x_ : phobj_.x.get();
+    double from_y = had_sample ? remote_sample_y_ : phobj_.y.get();
+    double from_vx = had_sample ? remote_sample_vx_ : 0.0;
+    double from_vy = had_sample ? remote_sample_vy_ : 0.0;
+
+    const double dx = x - from_x;
+    const double dy = y - from_y;
+    if (std::abs(dx) > Constants::PET_FOLLOW_TELEPORT
+        || std::abs(dy) > Constants::PET_FOLLOW_TELEPORT) {
+        // Teleport / far warp: land at once instead of gliding across the map.
+        snap_remote(Point<int16_t>(x_i, y_i), vx, vy, stancebyte);
+        return;
+    }
+
+    const uint16_t duration = std::clamp<uint16_t>(
+        duration_ms > 0 ? duration_ms : Constants::PET_SYNC_INTERVAL_MS,
+        Constants::TIMESTEP,
+        Constants::PET_REMOTE_MAX_SEGMENT_MS);
+
+    // A carrier-pinned sample (rope/ride) reports zero speed while its position still moves
+    // with the owner; derive the real speed so the segment is a steady glide, not an ease.
+    double to_vx = vx;
+    double to_vy = vy;
+    if (to_vx == 0.0 && to_vy == 0.0 && (dx != 0.0 || dy != 0.0)) {
+        const double dt = duration / 1000.0;
+        to_vx = dx / dt;
+        to_vy = dy / dt;
+    }
+
+    remote_has_sample_ = true;
+    remote_sample_x_ = x;
+    remote_sample_y_ = y;
+    remote_sample_vx_ = to_vx;
+    remote_sample_vy_ = to_vy;
+
+    // A repeated sample (same position and speed) carries only a pose change at most.
+    if (dx == 0.0 && dy == 0.0 && to_vx == from_vx && to_vy == from_vy) {
+        if (remote_segment_count_ == 0) {
+            set_stance(stancebyte);
+        }
+        return;
+    }
+
+    RemoteSegment seg;
+    seg.from_x = from_x;
+    seg.from_y = from_y;
+    seg.to_x = x;
+    seg.to_y = y;
+    seg.from_vx = from_vx;
+    seg.from_vy = from_vy;
+    seg.to_vx = to_vx;
+    seg.to_vy = to_vy;
+    seg.duration_ms = duration;
+    seg.stancebyte = stancebyte;
+
+    if (remote_segment_count_ == 0) {
+        const bool from_rest = !had_sample
+                               || remote_idle_ms_ >= Constants::PET_REMOTE_REST_MS;
+        remote_segments_[0] = seg;
+        remote_segment_count_ = 1;
+        remote_elapsed_ms_ = 0;
+        remote_idle_ms_ = 0;
+        if (from_rest) {
+            remote_start_delay_ms_ = Constants::PET_REMOTE_BUFFER_MS;
+        } else {
+            remote_start_delay_ms_ = 0;
+            set_stance(stancebyte);
+        }
+        return;
+    }
+
+    if (remote_segment_count_ == REMOTE_MAX_SEGMENTS) {
+        merge_oldest_remote_pending();
+    }
+
+    remote_segments_[remote_segment_count_++] = seg;
+}
+
+void PetLook::merge_oldest_remote_pending() {
+    if (remote_segment_count_ < 3) {
+        return;
+    }
+
+    // Drop the first pending segment's intermediate sample, keeping its time in the chain so
+    // the playback clock stays aligned with the sender.
+    RemoteSegment &first = remote_segments_[1];
+    const RemoteSegment &second = remote_segments_[2];
+    first.to_x = second.to_x;
+    first.to_y = second.to_y;
+    first.to_vx = second.to_vx;
+    first.to_vy = second.to_vy;
+    first.duration_ms = static_cast<uint16_t>(
+        std::min<int32_t>(first.duration_ms + second.duration_ms,
+                          Constants::PET_REMOTE_MAX_SEGMENT_MS));
+    first.stancebyte = second.stancebyte;
+
+    for (uint8_t i = 3; i < remote_segment_count_; ++i) {
+        remote_segments_[i - 1] = remote_segments_[i];
+    }
+    --remote_segment_count_;
+}
+
+void PetLook::snap_remote(Point<int16_t> position,
+                          double vx,
+                          double vy,
+                          uint8_t stancebyte) {
+    set_position(position.x(), position.y());
+    remote_has_sample_ = true;
+    remote_sample_x_ = position.x();
+    remote_sample_y_ = position.y();
+    remote_sample_vx_ = vx;
+    remote_sample_vy_ = vy;
+    remote_segment_count_ = 0;
+    remote_elapsed_ms_ = 0;
+    remote_start_delay_ms_ = 0;
+    remote_idle_ms_ = Constants::PET_REMOTE_REST_MS;
+    set_stance(stancebyte);
+}
+
+void PetLook::pop_remote_segment() {
+    for (uint8_t i = 1; i < remote_segment_count_; ++i) {
+        remote_segments_[i - 1] = remote_segments_[i];
+    }
+    if (remote_segment_count_ > 0) {
+        --remote_segment_count_;
+    }
+    remote_elapsed_ms_ = 0;
 }
 
 void PetLook::set_position(int16_t x, int16_t y) {
@@ -558,8 +873,6 @@ void PetLook::start_fading_out(bool hunger) {
         return;
     }
 
-    play_warp_effect(phobj_.get_position());
-
     const float current = fade_opacity();
     fading_out_ = true;
     fade_ms_ = static_cast<uint16_t>(current * Constants::PET_FADE_MS);
@@ -612,11 +925,11 @@ void PetLook::play_effect(const Animation &effect, Point<int16_t> position) {
 }
 
 void PetLook::play_warp_effect(Point<int16_t> position) {
-    if (!has_warp_effect_) {
-        return;
+    if (has_warp_effect_) {
+        play_effect(animations_[Stance::WARP], position);
+    } else if (has_teleport_effect_) {
+        play_effect(teleport_effect_, position);
     }
-
-    play_effect(animations_[Stance::WARP], position);
 }
 
 void PetLook::play_teleport_effect(Point<int16_t> position) {
@@ -656,17 +969,23 @@ std::optional<Movement> PetLook::take_movement(bool force) {
     if (remote_ || !item_id_ || !unique_id_) {
         return std::nullopt;
     }
-    sync_elapsed_ = std::min(sync_elapsed_ + Constants::TIMESTEP, 1000);
     Movement movement(phobj_, static_cast<uint8_t>(stance_ * 2 + (flip_ ? 1 : 0)));
     // These two fields are speeds in the server's absolute movement format.
     movement.lastx = static_cast<int16_t>(std::clamp(std::round(phobj_.hspeed), -32768.0, 32767.0));
     movement.lasty = static_cast<int16_t>(std::clamp(std::round(phobj_.vspeed), -32768.0, 32767.0));
-    movement.duration = static_cast<int16_t>(sync_elapsed_);
     const bool changed = !last_sent_move_ || last_sent_move_->hasmoved(movement)
                          || last_sent_move_->fh != movement.fh;
-    if (!force && last_sent_move_ && (sync_elapsed_ < 100 || !changed)) {
+    if (!changed && !force) {
+        // Idle time must not stretch the next sample's duration: otherwise the first step
+        // after a pause is interpolated across the whole idle gap and the pet crawls.
+        sync_elapsed_ = 0;
         return std::nullopt;
     }
+    sync_elapsed_ = std::min(sync_elapsed_ + Constants::TIMESTEP, 1000);
+    if (!force && last_sent_move_ && sync_elapsed_ < Constants::PET_SYNC_INTERVAL_MS) {
+        return std::nullopt;
+    }
+    movement.duration = static_cast<int16_t>(sync_elapsed_);
     last_sent_move_ = movement;
     sync_elapsed_ = 0;
     return movement;
@@ -674,6 +993,13 @@ std::optional<Movement> PetLook::take_movement(bool force) {
 
 void PetLook::set_pickup_target(std::optional<Point<int16_t>> target) {
     pickup_target_ = target;
+}
+
+void PetLook::request_teleport() {
+    if (remote_ || !item_id_) {
+        return;
+    }
+    teleport_requested_ = true;
 }
 
 void PetLook::reset_movement() {
@@ -684,6 +1010,15 @@ void PetLook::reset_movement() {
     jump_cooldown_ms_ = 0;
     was_hanging_ = false;
     rope_jump_delay_ms_ = 0;
+    remote_segment_count_ = 0;
+    remote_elapsed_ms_ = 0;
+    remote_start_delay_ms_ = 0;
+    remote_idle_ms_ = 0;
+    remote_has_sample_ = false;
+    remote_sample_x_ = 0.0;
+    remote_sample_y_ = 0.0;
+    remote_sample_vx_ = 0.0;
+    remote_sample_vy_ = 0.0;
 }
 
 void PetLook::set_excluded_items(std::vector<int32_t> items) {

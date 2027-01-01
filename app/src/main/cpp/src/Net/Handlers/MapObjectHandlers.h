@@ -268,4 +268,16 @@ class SummonAttackHandler : public PacketHandler {
 class ThrowGrenadeHandler : public PacketHandler {
     void handle(InPacket &recv) const override;
 };
+
+// Dock or undock the station ferry
+// Opcode: CONTI_STATE(149)
+class ContiStateHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+// Show or hide the pirate ship on a ride map
+// Opcode: CONTI_MOVE(148)
+class ContiMoveHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
 }  // namespace ms

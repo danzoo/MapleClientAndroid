@@ -289,8 +289,8 @@ public:
     }
 
     // The impact sample on its own, for blows that resolve without a mob (a bomb blast
-    // that caught nothing still has to be heard).
-    virtual void play_impact_sound() const {}
+    // that caught nothing still has to be heard). volume scales it by distance.
+    virtual void play_impact_sound(float = 1.0f) const {}
 
     // Start a fresh hit-sample budget (the hit sample plays at most four times per
     // settlement). Casts reset it through play_use; a planted bomb settles long after

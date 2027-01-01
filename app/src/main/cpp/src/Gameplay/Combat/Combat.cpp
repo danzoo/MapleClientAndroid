@@ -150,8 +150,10 @@ uint16_t muzzle_shot_delay(const SpecialMove &move,
 // is a draw-time offset, so hit timing and impact points stay exactly where a flat shot would
 // have put them.
 // 挑衅 (41003) throws the skill's own show-card rather than a star, so it stays flat too.
+// 蜗牛投掷术 (1000) throws its shell straight regardless of the caster's weapon.
 bool tosses_arc(const Char &user, int32_t skill) {
-    return user.get_weapontype() == Weapon::CLAW && skill != SkillId::TAUNT;
+    return user.get_weapontype() == Weapon::CLAW && skill != SkillId::TAUNT
+           && skill != SkillId::THREE_SNAILS;
 }
 
 // One arc per star of a cast: the first goes over the top, the second under, and each further
@@ -301,11 +303,19 @@ void Combat::collect_preload_textures(std::vector<const Texture *> &textures) co
     }
 }
 
-void Combat::draw(double viewx, double viewy, float alpha) const {
+void Combat::draw_projectiles(Layer::Id layer,
+                              double viewx,
+                              double viewy,
+                              float alpha) const {
     for (const auto &bullet_eff : bullets_) {
-        bullet_eff.bullet->draw(viewx, viewy, alpha);
+        if (bullet_eff.bullet
+            && bullet_eff.bullet->get_layer() == static_cast<int8_t>(layer)) {
+            bullet_eff.bullet->draw(viewx, viewy, alpha);
+        }
     }
+}
 
+void Combat::draw(double viewx, double viewy, float alpha) const {
     for (const auto &dmg_eff : damage_numbers_) {
         dmg_eff.draw(viewx, viewy, alpha);
     }
@@ -900,12 +910,15 @@ void Combat::use_move(int32_t move_id) {
     }
 
     const auto ladder = player_.get_ladder();
-    const bool on_rope = ladder && !ladder->get().is_ladder() && player_.is_climbing();
-    if (!on_rope) {
+    const bool climbing = ladder && player_.is_climbing();
+    const bool on_rope = climbing && !ladder->get().is_ladder();
+    const bool climb_cast =
+        on_rope || (climbing && SkillId::casts_while_climbing(move_id));
+    if (!climb_cast) {
         // Leaving the rope must not carry its minimum repeat delay into ground combat.
         rope_skill_delay_ = false;
     }
-    if (rope_skill_delay_ || (!player_.can_attack() && !on_rope)) {
+    if (rope_skill_delay_ || (!player_.can_attack() && !climb_cast)) {
         return;
     }
 
@@ -1132,19 +1145,24 @@ void Combat::cast_move(int32_t move_id, int32_t charge_ms) {
     }
 
     const auto ladder = player_.get_ladder();
-    const bool on_rope = ladder && !ladder->get().is_ladder() && player_.is_climbing();
-    if (!on_rope) {
+    const bool climbing = ladder && player_.is_climbing();
+    const bool on_rope = climbing && !ladder->get().is_ladder();
+    const bool climb_cast =
+        on_rope || (climbing && SkillId::casts_while_climbing(move_id));
+    if (!climb_cast) {
         // Leaving the rope must not carry its minimum repeat delay into ground combat.
         rope_skill_delay_ = false;
     }
-    if (rope_skill_delay_ || (!player_.can_attack() && !on_rope)) {
+    if (rope_skill_delay_ || (!player_.can_attack() && !climb_cast)) {
         return;
     }
 
     const SpecialMove *move = &get_move(move_id);
-    if (on_rope && (move->is_attack() || !move->is_skill()
-                    || !SkillData::get(move_id).is_buff())) {
-        // Only explicitly classified player buffs can use the rope exception.
+    if (climb_cast && (move->is_attack() || !move->is_skill()
+                       || (!SkillData::get(move_id).is_buff()
+                           && !SkillId::casts_while_climbing(move_id)))) {
+        // Only explicitly classified player buffs (on a rope) and explicitly listed
+        // climb-castable skills (治疗术) can use the rope/ladder exception.
         // Reject debuffs/utility skills and attacks before resource/prone fallbacks.
         return;
     }
@@ -2583,6 +2601,8 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
             // The hit sprite and its buildup already started on the hit frame; this is the
             // `hitAfter` frame where the impact lands, so the mob reacts and the impact sample
             // plays now together with the damage number.
+            const float sound_volume = Constants::remote_attack_sound_volume(
+                effect.user.origin, player_.get_position());
             mobs_.apply_damage_only(effect.target_oid,
                                     effect.damage,
                                     effect.toleft,
@@ -2591,8 +2611,11 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
                                     effect.attack_id,
                                     knockback_chance,
                                     push_speed,
-                                    ninja_storm);
-            move.play_impact_sound();
+                                    ninja_storm,
+                                    sound_volume);
+            if (sound_volume > 0.0f) {
+                move.play_impact_sound(sound_volume);
+            }
         } else {
             mobs_.apply_damage(effect.target_oid,
                                effect.damage,
@@ -2842,6 +2865,11 @@ void Combat::apply_attack(const QueuedAttack &queued) {
         user.update_skill(attack.skill, attack.level);
         user.update_speed(attack.speed);
 
+        // Attack echoes are broadcast map-wide under USE_MAXRANGE; beyond earshot only the
+        // visuals play, and within range this player's attack samples fade with distance.
+        const float sound_volume = Constants::remote_attack_sound_volume(
+            user.get_position(), player_.get_position());
+
         const SpecialMove &move = get_move(attack.skill);
         move.apply_useeffects(user);
         spawn_anchored_use_effects(move, user);
@@ -2852,7 +2880,7 @@ void Combat::apply_attack(const QueuedAttack &queued) {
             move.apply_actions(user, attack.type);
         }
 
-        user.set_afterimage(attack.skill);
+        user.set_afterimage(attack.skill, sound_volume);
 
         if (SkillId::shakes_screen(attack.skill)) {
             // The server broadcasts attack echoes map-wide under USE_MAXRANGE; only players

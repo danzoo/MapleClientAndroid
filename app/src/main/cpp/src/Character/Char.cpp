@@ -169,7 +169,12 @@ Char::Char(int32_t o, const CharLook &lk, const std::string &name) :
                       Text::Alignment::CENTER,
                       Color::Name::WHITE,
                       Text::Background::NAMETAG,
-                      name)) {}
+                      name)) {
+    img::node hang = img::wz::effect["PetEff.img"]["Basic"]["hang"];
+    if (hang) {
+        pet_hang_effect_ = Animation(hang);
+    }
+}
 
 void Char::draw(double viewx, double viewy, float alpha) const {
     Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
@@ -350,9 +355,31 @@ void Char::draw(double viewx, double viewy, float alpha) const {
         combo_orbs_.draw(lookpos, leave_opacity_ * flash_opacity);
     }
 
+    int active_pets = 0;
+    bool pets_hanging = false;
     for (const auto &pet : pets_) {
         if (pet.get_itemid()) {
-            pet.draw(viewx, viewy, alpha, leave_opacity_);
+            ++active_pets;
+            if (active_pets == 1) {
+                pets_hanging = pet.get_stance() == PetLook::Stance::HANG;
+            }
+        }
+    }
+
+    const bool multi_pet_hang = active_pets > 1 && pets_hanging;
+    if (multi_pet_hang) {
+        pet_hang_effect_.draw(
+            DrawArgument(absp, facing_right_, leave_opacity_), alpha);
+        for (const auto &pet : pets_) {
+            if (pet.get_itemid()) {
+                pet.draw_warp_overlay(viewx, viewy, alpha);
+            }
+        }
+    } else {
+        for (const auto &pet : pets_) {
+            if (pet.get_itemid()) {
+                pet.draw(viewx, viewy, alpha, leave_opacity_);
+            }
         }
     }
 
@@ -361,7 +388,7 @@ void Char::draw(double viewx, double viewy, float alpha) const {
     }
 
     // If ever changing code for namelabel confirm placements with map 10000
-    name_label_.draw(
+    name_label_.draw_layered(
         DrawArgument(absp + Point<int16_t>(0, -4), leave_opacity_));
 
     effects_.drawabove(absp, alpha);
@@ -375,6 +402,12 @@ void Char::draw(double viewx, double viewy, float alpha) const {
 void Char::draw_chat_balloon(double viewx, double viewy, float alpha) const {
     Point<int16_t> absp = phobj_.get_absolute(viewx, viewy, alpha);
     chat_balloon_.draw(absp - Point<int16_t>(0, 85));
+
+    for (const auto &pet : pets_) {
+        if (pet.get_itemid()) {
+            pet.draw_chat_balloon(viewx, viewy, alpha);
+        }
+    }
 }
 
 void Char::draw_preview(Point<int16_t> position, float alpha) const {
@@ -524,6 +557,20 @@ bool Char::update(const Physics &physics, float speed) {
         look_.set_expression(Expression::Id::HIT);
     }
 
+    int active_pets = 0;
+    for (const auto &pet : pets_) {
+        if (pet.get_itemid()) {
+            ++active_pets;
+        }
+    }
+
+    if (active_pets > 1 && is_climbing()) {
+        pet_hang_effect_.update();
+    } else {
+        pet_hang_effect_.reset();
+    }
+
+    int pet_rank = 0;
     for (auto &pet : pets_) {
         if (pet.get_itemid()) {
             switch (state_) {
@@ -539,7 +586,18 @@ bool Char::update(const Physics &physics, float speed) {
                     break;
             }
 
-            pet.update(physics, get_position(), phobj_);
+            int16_t offset_x = 0;
+            int16_t formation_stop = 0;
+            if (active_pets > 1) {
+                const int dir = facing_right_ ? 1 : -1;
+                const int slot = pet_rank == 0 ? 1 : -pet_rank;
+                offset_x = static_cast<int16_t>(
+                    dir * slot * Constants::PET_FORMATION_SPACING);
+                formation_stop = Constants::PET_FORMATION_STOP_X;
+            }
+            pet.update(physics, get_position(), phobj_,
+                       Point<int16_t>(offset_x, 0), formation_stop);
+            ++pet_rank;
         }
     }
 
@@ -1047,7 +1105,7 @@ void Char::attack(bool degenerate) {
     }
 }
 
-void Char::set_afterimage(int32_t skill_id) {
+void Char::set_afterimage(int32_t skill_id, float sound_volume) {
     int32_t weapon_id = look_.get_equips().get_weapon();
 
     if (weapon_id <= 0) {
@@ -1084,7 +1142,8 @@ void Char::set_afterimage(int32_t skill_id) {
 
     after_image_ = Afterimage(skill_id, ai_name, stance_name, weapon_level);
 
-    look_.set_attack_sound_frame(after_image_.get_first_frame(), !mute_weapon_swing);
+    look_.set_attack_sound_frame(after_image_.get_first_frame(),
+                                 mute_weapon_swing ? 0.0f : sound_volume);
 }
 
 const Afterimage &Char::get_afterimage() const {
@@ -1374,6 +1433,7 @@ void Char::collect_textures(std::vector<const Texture *> &textures) const {
     for (const auto &pet : pet_ghosts_) {
         pet.collect_textures(textures);
     }
+    pet_hang_effect_.collect_textures(textures);
 }
 
 void Char::collect_char_effect_textures(std::vector<const Texture *> &textures) {

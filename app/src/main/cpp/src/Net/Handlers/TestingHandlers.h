@@ -27,4 +27,16 @@ class CheckSpwResultHandler : public PacketHandler {
 class FieldEffectHandler : public PacketHandler {
     void handle(InPacket &recv) const override;
 };
+
+// Show the map clock (server time) or a countdown timer
+// Opcode: CLOCK(147)
+class ClockHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
+// Hide the map clock
+// Opcode: STOP_CLOCK(154)
+class StopClockHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
 }  // namespace ms

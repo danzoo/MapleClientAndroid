@@ -35,6 +35,7 @@ public:
         A18M,
         A11_PUHUI,
         A12_PUHUI,
+        A13_PUHUI,
         A22B,
         A28B,
         A34B,
@@ -142,6 +143,10 @@ public:
     void draw(const DrawArgument &args) const;
 
     void draw(const DrawArgument &args, const Range<int16_t> &vertical) const;
+
+    // Draw inside the scene pass, interleaved with the sprites it belongs to, so map layers
+    // and other world sprites queued later cover it. Still rasterised at native pixel density.
+    void draw_layered(const DrawArgument &args) const;
 
     void change_text(const std::string &text,
                      const std::vector<Font> &fonts = {});

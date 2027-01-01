@@ -27,10 +27,12 @@ public:
 
     bool build(NativeTooltip::List &list, Point<int16_t> position) const override;
 
-    bool set_item(int32_t itemid);
+    bool set_item(int32_t itemid, int16_t pet_slot = 0);
 
 private:
     int32_t item_id_;
+    // Cash slot the pet preview belongs to, so its numbers come from this pet's record.
+    int16_t pet_slot_ = 0;
     int16_t fill_width_;
     int16_t fill_height_;
     int16_t desc_delta_;

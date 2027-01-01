@@ -26,6 +26,7 @@
 #include "../../../Character/SkillLookup.h"
 #include "../../../Constants.h"
 #include "../../../Data/SkillData.h"
+#include "../../Stage.h"
 #include "StringHandling.h"
 
 namespace ms {
@@ -518,13 +519,21 @@ void Skill::apply_useeffects(Char &user) const {
     // instead of speeding up with the caster's attack speed.
     use_effect_->apply(user, is_attack() ? 0.0f : 1.0f);
 
-    sound_->play_use();
+    // Another player's cast echoed beyond earshot keeps its visuals but drops its samples;
+    // within range the samples fade out with distance.
+    const float sound_volume = Constants::remote_attack_sound_volume(
+        user.get_position(), Stage::get().get_player().get_position());
+    if (sound_volume <= 0.0f) {
+        return;
+    }
+
+    sound_->play_use(sound_volume);
 
     if (skill_id_ == SkillId::BARRAGE) {
         // 5121007's Hit sample is the whole 2.9 s barrage track with a baked 1.16 s lead-in.
         // Triggered once with the cast its impact lines up with the late punches; triggering
         // it per punch made every blow play a second sound and overlap itself.
-        sound_->play_hit();
+        sound_->play_hit(sound_volume);
     }
 }
 
@@ -704,7 +713,11 @@ void Skill::apply_hiteffects(const AttackUser &user,
     hit_effect_->apply(user, target, flash);
 
     if (skill_id_ != SkillId::BARRAGE) {
-        sound_->play_hit();
+        const float sound_volume = Constants::remote_attack_sound_volume(
+            user.origin, Stage::get().get_player().get_position());
+        if (sound_volume > 0.0f) {
+            sound_->play_hit(sound_volume);
+        }
     }
 }
 
@@ -779,8 +792,10 @@ AssaulterEffectData Skill::get_assaulter_effect() const {
     return assaulter_effect_;
 }
 
-void Skill::play_impact_sound() const {
-    sound_->play_hit();
+void Skill::play_impact_sound(float volume) const {
+    if (volume > 0.0f) {
+        sound_->play_hit(volume);
+    }
 }
 
 void Skill::reset_hit_budget() const {

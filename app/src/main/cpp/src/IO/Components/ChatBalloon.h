@@ -41,6 +41,7 @@ private:
 
     // How long a line stays on screen
     static constexpr int16_t DURATION = 4000;  // 4 seconds
+    static constexpr int16_t PADDING = 3;
 
     MapleFrame frame_;
     Text text_label_;

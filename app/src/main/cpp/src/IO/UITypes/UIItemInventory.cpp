@@ -36,6 +36,7 @@
 #include "../UIStrings.h"
 #include "../VirtualGamepad.h"
 #include "../Window.h"
+#include "UIBook.h"
 #include "UINotice.h"
 
 namespace ms {
@@ -67,8 +68,8 @@ auto fn_drop_mesos = []<typename... T>(T && ...args) {
 auto fn_spawn_pet = [](uint8_t slot, bool lead) {
     SpawnPetPacket(slot, lead).dispatch();
 };
-auto fn_pet_food = [](int16_t slot, int32_t item_id) {
-    PetFoodPacket(slot, item_id).dispatch();
+auto fn_pet_food = [](int16_t slot, int32_t item_id, int32_t pet_id = 0) {
+    PetFoodPacket(slot, item_id, pet_id).dispatch();
 };
 auto fn_use_cash_item = [](int16_t slot, int32_t item_id) {
     UseCashItemPacket(slot, item_id).dispatch();
@@ -76,6 +77,29 @@ auto fn_use_cash_item = [](int16_t slot, int32_t item_id) {
 auto fn_pet_name_change = [](int16_t slot, int32_t item_id, std::string name) {
     PetNameChangePacket(slot, item_id, name).dispatch();
 };
+
+bool is_pet_summoned(const Inventory &inventory,
+                     InventoryType::Id tab,
+                     int16_t slot) {
+    if (tab != InventoryType::Id::CASH) {
+        return false;
+    }
+
+    const auto pet = inventory.get_pet(tab, slot);
+    if (!pet) {
+        return false;
+    }
+
+    const int64_t unique_id = pet->get().get_unique_id();
+    for (const auto &active : Stage::get().get_player().get_pets()) {
+        if (active.get_itemid()
+            && static_cast<int64_t>(active.get_uniqueid()) == unique_id) {
+            return true;
+        }
+    }
+
+    return false;
+}
 
 // Throwing a piece out is asked for in two places: an icon dragged onto the map, and the control on
 // the preview of a piece still in the bag. Only the first asks how many - a press on the preview
@@ -393,17 +417,19 @@ void UIItemInventory::draw(float alpha) const {
 
                 icon->second->draw(position_ + slotpos);
 
-                // Active pet functional items stay in the bag and wear the highlighted frame.
-                if (equip && Inventory::is_pet_functional_item(item_id)
-                    && (equip->get().get_flags() & Equip::FLAG_PET_ACTIVE)) {
-                    active_icon2_.draw(position_ + slotpos);
-                }
-
                 if (item_id != 0 && ItemData::get(item_id).is_cashitem()) {
                     // The coin's origin is its bottom-right corner, so anchoring it there keeps it
                     // on the slot corner at any icon size.
                     cash_coin_.draw(position_ + slotpos
                                     + Point<int16_t>(ICON_WIDTH_ - 3, ICON_HEIGHT_ - 3));
+                }
+
+                // Summoned pets and active pet functional items wear the orange frame, drawn on
+                // top of the icon and the cash coin badge.
+                if (is_pet_summoned(inventory_, tab_, slot)
+                    || (equip && Inventory::is_pet_functional_item(item_id)
+                        && (equip->get().get_flags() & Equip::FLAG_PET_ACTIVE))) {
+                    active_icon2_.draw(position_ + slotpos);
                 }
 
                 if (affix_count > 0) {
@@ -503,8 +529,11 @@ void UIItemInventory::update_slot(int16_t slot) {
                                    texture,
                                    count);
 
-        // Chairs never stack, so the quantity digits would only ever read "1".
-        if (item_id / 10000 == 301) {
+        // Chairs, pets and equipment (cash equipment included) never stack, so the quantity
+        // digits would only ever read "1".
+        const int32_t prefix = item_id / 10000;
+        if (prefix == 301 || prefix == 500
+            || InventoryType::is_equip_item(item_id)) {
             icons_[slot]->set_show_count(false);
         }
 
@@ -652,6 +681,14 @@ void UIItemInventory::doubleclick(Point<int16_t> cursorpos) {
                         fn_use_chair(item_id);
                         Stage::get().get_player().set_chair(item_id);
                         Stage::get().get_player().set_state(Char::State::SIT);
+                    }
+                    break;
+                case InventoryType::Id::ETC:
+                    // Books live on the etc tab and are read locally: the pages come out of
+                    // Item.wz/Etc/0416.img and the server is not asked to consume anything.
+                    if (ItemData::get(item_id).is_book()) {
+                        clear_tooltip();
+                        UI::get().emplace<UIBook>(item_id);
                     }
                     break;
             }
@@ -840,6 +877,10 @@ void UIItemInventory::modify(InventoryType::Id type,
     if (type == tab_) {
         // The preview describes a particular slot record, not whichever item later occupies it.
         // Positive stack-count updates keep that record; replacement/removal/movement do not.
+        // A pet slot is rewritten as remove + add whenever the pet's numbers change (feeding,
+        // commands), but the preview still describes the same pet, so it stays up and is rebuilt
+        // from the refreshed record instead of closing.
+        const bool pet_preview = selected_item_id_ / 10000 == 500;
         if (selected_slot_ != 0) {
             const bool source_changed = slot == selected_slot_
                 && (mode == Inventory::Modification::ADD
@@ -848,7 +889,7 @@ void UIItemInventory::modify(InventoryType::Id type,
                          || mode == Inventory::Modification::ADD_COUNT) && arg <= 0));
             const bool source_moved = mode == Inventory::Modification::SWAP && arg != slot
                 && (slot == selected_slot_ || arg == selected_slot_);
-            if (source_changed || source_moved) {
+            if ((source_changed && !pet_preview) || source_moved) {
                 clear_tooltip();
             }
         }
@@ -889,6 +930,13 @@ void UIItemInventory::modify(InventoryType::Id type,
 
                 update_slot(slot);
                 break;
+        }
+
+        // The refreshed pet record is already in the model when the add is handled, so the
+        // preview can be rewritten with the pet's new level/closeness/fullness.
+        if (mode == Inventory::Modification::ADD && selected_slot_ == slot
+            && selected_item_id_ / 10000 == 500) {
+            show_item(slot);
         }
     }
 
@@ -943,6 +991,7 @@ void UIItemInventory::show_item(int16_t slot) {
         return;
     }
     selected_slot_ = slot;
+    selected_item_id_ = item_id;
 
     // The preview stands in the middle of the slot that was touched rather than under the finger,
     // so that where inside the slot the finger happened to land says nothing about where the words
@@ -955,7 +1004,7 @@ void UIItemInventory::show_item(int16_t slot) {
         UI::get().show_equip(Tooltip::Parent::ITEM_INVENTORY, slot, centre,
                              tab_);
     } else {
-        UI::get().show_item(Tooltip::Parent::ITEM_INVENTORY, item_id, centre);
+        UI::get().show_item(Tooltip::Parent::ITEM_INVENTORY, item_id, centre, slot);
     }
 
     // Every preview of a piece in the bag carries the way to throw it out. The reading is taken from
@@ -1021,21 +1070,19 @@ void UIItemInventory::show_item(int16_t slot) {
                 }
             });
         }
+    } else if (tab == InventoryType::Id::ETC) {
+        // Book items are read locally, the same path a double-tap on the slot takes.
+        if (ItemData::get(item_id).is_book()) {
+            UI::get().add_tooltip_action(UIStrings::Inventory::ACTION_OPEN, [this, item_id] {
+                clear_tooltip();
+                UI::get().emplace<UIBook>(item_id);
+            });
+        }
     } else if (tab == InventoryType::Id::CASH
                && !InventoryType::is_equip_item(item_id)) {
         switch (item_id / 10000) {
             case 500: {
-                bool summoned = false;
-                if (const auto pet = inventory_.get_pet(tab, slot)) {
-                    const int64_t unique_id = pet->get().get_unique_id();
-                    for (const auto &active : Stage::get().get_player().get_pets()) {
-                        if (active.get_itemid()
-                            && static_cast<int64_t>(active.get_uniqueid()) == unique_id) {
-                            summoned = true;
-                            break;
-                        }
-                    }
-                }
+                const bool summoned = is_pet_summoned(inventory_, tab, slot);
 
                 UI::get().add_tooltip_action(
                     summoned ? UIStrings::Pet::RECALL : UIStrings::Pet::SUMMON,
@@ -1043,6 +1090,29 @@ void UIItemInventory::show_item(int16_t slot) {
                         clear_tooltip();
                         fn_spawn_pet(static_cast<uint8_t>(slot), false);
                     });
+
+                if (summoned) {
+                    const auto pet = inventory_.get_pet(tab, slot);
+                    const int32_t pet_id =
+                        pet ? static_cast<int32_t>(pet->get().get_unique_id()) : 0;
+
+                    UI::get().add_tooltip_action(UIStrings::Pet::FEED, [this, pet_id] {
+                        const uint64_t slotmax =
+                            inventory_.get_slotmax(InventoryType::Id::USE);
+
+                        for (int16_t food_slot = 1; food_slot <= slotmax; ++food_slot) {
+                            const int32_t food_id =
+                                inventory_.get_item_id(InventoryType::Id::USE, food_slot);
+
+                            if (food_id / 10000 == 212) {
+                                fn_pet_food(food_slot, food_id, pet_id);
+                                return;
+                            }
+                        }
+
+                        UI::get().emplace<UIOk>("没有可以喂食的宠物食品。", [](bool) {});
+                    });
+                }
                 break;
             }
             case 517:
@@ -1064,15 +1134,19 @@ void UIItemInventory::show_item(int16_t slot) {
         }
     }
 
-    // Resting the finger on 丢掉 keeps spending one piece of the stack until it is emptied or the
-    // finger lifts; a tap still spends a single piece.
-    UI::get().add_tooltip_action(UIStrings::Inventory::ACTION_DROP, [tab, slot, count, untradable, cashitem] {
-        request_drop(tab, slot, count, untradable, cashitem, false);
-    }, true);
+    // Cash items cannot be thrown out, so the control is left off their preview entirely.
+    if (!cashitem) {
+        // Resting the finger on 丢掉 keeps spending one piece of the stack until it is emptied or the
+        // finger lifts; a tap still spends a single piece.
+        UI::get().add_tooltip_action(UIStrings::Inventory::ACTION_DROP, [tab, slot, count, untradable] {
+            request_drop(tab, slot, count, untradable, false, false);
+        }, true);
+    }
 }
 
 void UIItemInventory::clear_tooltip() {
     selected_slot_ = 0;
+    selected_item_id_ = 0;
     UI::get().clear_tooltip(Tooltip::Parent::ITEM_INVENTORY);
 }
 

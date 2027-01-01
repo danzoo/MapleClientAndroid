@@ -420,6 +420,11 @@ struct PosEVENT : public Configuration::PointEntry {
     PosEVENT() : PointEntry("PosEVENT", "(99, 100)") {}
 };
 
+// The default position of UIBook
+struct PosBOOK : public Configuration::PointEntry {
+    PosBOOK() : PointEntry("PosBOOK", "(120, 120)") {}
+};
+
 // The default position of UISystemButton
 struct PosSYSTEMBUTTON : public Configuration::PointEntry {
     PosSYSTEMBUTTON() : PointEntry("PosSYSTEMBUTTON", "(65, 50)") {}
@@ -469,12 +474,6 @@ struct MiniMapSimpleMode : public Configuration::BoolEntry {
 // Whether to use default helpers for UIMiniMap
 struct MiniMapDefaultHelpers : public Configuration::BoolEntry {
     MiniMapDefaultHelpers() : BoolEntry("MiniMapDefaultHelpers", "false") {}
-};
-
-// Post-processing filter for the game picture: 0 = off, 1 = DLS. Applied before the interface and
-// the on-screen controls are composited over the scene.
-struct SceneFilter : public Configuration::ByteEntry {
-    SceneFilter() : ByteEntry("SceneFilter", "0") {}
 };
 
 template<typename T>

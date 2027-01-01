@@ -76,7 +76,7 @@ public:
 
     const std::vector<Animation> &get_anchored_use_effects() const override;
 
-    void play_impact_sound() const override;
+    void play_impact_sound(float volume = 1.0f) const override;
 
     void reset_hit_budget() const override;
 

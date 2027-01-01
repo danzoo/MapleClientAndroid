@@ -127,6 +127,9 @@ constexpr double PICKUP_LIFT_SPEED = 625.0;
 // before it can be taken again (forty-eight), and how long another character's buffered movement is
 // allowed to lag behind the packets (fifty updates).
 constexpr uint16_t DROP_SOUND_COOLDOWN_MS = 120;
+// A drop's clatter fades with the distance between the monster that dropped it and the local
+// player: full volume at the drop spot, silent from this range onwards.
+constexpr double DROP_SOUND_RANGE = 850.0;
 constexpr uint16_t PORTAL_COOLDOWN_MS = 384;
 // How long the hidden portal's ring takes to fade in when the player enters its bounds and to
 // fade out after walking away.
@@ -358,6 +361,37 @@ constexpr double CHAIN_LIGHTNING_MAX_CAST_DISTANCE = 600.0;
 // echoes to the whole map under USE_MAXRANGE, so the client has to apply that cutoff itself.
 constexpr double REMOTE_SHAKE_RANGE = 850.0;
 
+// Another player's attack sounds (weapon swing, the skill's Use/Hit samples, and the hurt/death
+// voices of the mobs their blows land on) are scaled by their distance from the local player:
+// full volume at the attacker's feet, fading linearly to silence at this range. Attack echoes
+// arrive map-wide under USE_MAXRANGE, so the client applies the cutoff itself; the figure matches
+// REMOTE_SHAKE_RANGE and the server's ranged broadcast distance.
+constexpr double REMOTE_ATTACK_SOUND_RANGE = 850.0;
+
+// Volume for a sound made at `origin` heard from `listener`, in [0, 1]: full volume at the source,
+// fading linearly to silence at `range`. Zero means out of range and the sound must not be started
+// at all. The local player's own origin sits on `listener`, so its own sounds always play at full
+// volume.
+inline float sound_volume_at(Point<int16_t> origin,
+                             Point<int16_t> listener,
+                             double range) {
+    if (range <= 0.0) {
+        return 0.0f;
+    }
+    const double dx = static_cast<double>(origin.x()) - listener.x();
+    const double dy = static_cast<double>(origin.y()) - listener.y();
+    const double distance = std::sqrt(dx * dx + dy * dy);
+    if (distance >= range) {
+        return 0.0f;
+    }
+    return static_cast<float>(1.0 - distance / range);
+}
+
+inline float remote_attack_sound_volume(Point<int16_t> origin,
+                                        Point<int16_t> listener) {
+    return sound_volume_at(origin, listener, REMOTE_ATTACK_SOUND_RANGE);
+}
+
 // How long the login wait holds before deciding the server is not going to answer.
 constexpr uint32_t LOGIN_WAIT_TIMEOUT_MS = 30000;
 
@@ -465,6 +499,11 @@ constexpr double PET_FLY_ACCEL = 3125.0;
 // the owner; 90 leaves it clearly beside the owner instead. When the target is on another level
 // (a platform or step) the pet closes in on the target's x instead so it can jump up or drop.
 constexpr int16_t PET_FOLLOW_STOP_X = 90;
+// With more than one pet summoned, pets fan out around the owner instead of sharing the
+// single-pet deadzone: the lead pet takes the front slot, the rest line up behind it, and each
+// closes in on its own slot so their sprites stay apart.
+constexpr int16_t PET_FORMATION_SPACING = 64;
+constexpr int16_t PET_FORMATION_STOP_X = 8;
 constexpr int16_t PET_FOLLOW_LEVEL_Y = 20;
 constexpr int16_t PET_FOLLOW_LEVEL_STOP_X = 16;
 // Distance at which the pet gives up and warps to the owner, matching the warp effect. Raised from
@@ -495,6 +534,22 @@ constexpr int32_t PET_SWEEP_VERTICAL_RANGE = 40;
 constexpr int16_t PET_SWEEP_STOP_X = 4;
 // Magic Scales only collects drops that have been unowned for over 30 seconds.
 constexpr int64_t PET_PICKUP_OTHERS_DELAY_MS = 30000;
+// The owner streams its pet's position to the server this often while the pet is moving; each
+// sample carries the position, the speed and the time since the previous sample, so an observer
+// can replay the path smoothly instead of stepping once per packet.
+constexpr uint16_t PET_SYNC_INTERVAL_MS = 100;
+// A remote client holds the first sample of a new movement burst this long before replaying it,
+// so the next sample is already queued when the first segment ends and network arrival jitter
+// cannot starve the playback. Shorter gaps between segments are packet jitter and start at once.
+constexpr uint16_t PET_REMOTE_BUFFER_MS = 112;
+// Samples claiming a longer span (a stalled sender or a sender without a duration) are played
+// over this cap so a remote pet never crawls across the map.
+constexpr uint16_t PET_REMOTE_MAX_SEGMENT_MS = 300;
+// Queue empty for this long means the pet came to rest; the next moving sample starts a new burst
+// and gets the playout buffer again.
+constexpr uint16_t PET_REMOTE_REST_MS = 150;
+// Sanity bound for a sample's reported speed, in pixels per second.
+constexpr double PET_REMOTE_MAX_SPEED = 2000.0;
 constexpr double DAMAGE_NUMBER_RISE = 31.25;
 constexpr double BACKGROUND_SCROLL_PER_POINT = 7.8125;
 

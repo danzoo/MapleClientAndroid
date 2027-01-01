@@ -39,10 +39,10 @@ Frame::Frame(const img::node &src) {
         opacities_ = { src["a0"], src["a1"] };
     } else if (hasa0) {
         uint8_t a0 = src["a0"];
-        opacities_ = { a0, 255 - a0 };
+        opacities_ = { a0, a0 };
     } else if (hasa1) {
         uint8_t a1 = src["a1"];
-        opacities_ = { 255 - a1, a1 };
+        opacities_ = { a1, a1 };
     } else {
         opacities_ = { 255, 255 };
     }

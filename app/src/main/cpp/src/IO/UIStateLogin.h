@@ -56,7 +56,7 @@ public:
 
     void show_equip(Tooltip::Parent, int16_t, Point<int16_t>, InventoryType::Id) override {}
 
-    void show_item(Tooltip::Parent, int32_t, Point<int16_t>) override {}
+    void show_item(Tooltip::Parent, int32_t, Point<int16_t>, int16_t) override {}
 
     void show_skill(Tooltip::Parent,
                     int32_t,

@@ -79,6 +79,10 @@ public:
 
     void draw(double viewx, double viewy, float alpha) const;
 
+    // Map layer the shooter occupied when the shot left; the projectile is drawn in that
+    // layer so map elements covering the shooter cover the shot too.
+    int8_t get_layer() const { return layer_; }
+
     // Point the flight at the target. Returns true when the target is already at the muzzle
     // and the shot should resolve on the spot instead of flying.
     virtual bool settarget(Point<int16_t> target) = 0;
@@ -123,6 +127,7 @@ protected:
     Animation animation_;
     MovingObject move_obj_;
     bool flip_;
+    int8_t layer_ = 0;
     float angle_ = 0.0f;
     // Set on the frame the shot lands on its target; that frame still draws there and the
     // following update reports ARRIVED.

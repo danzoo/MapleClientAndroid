@@ -103,7 +103,8 @@ Bullet::Bullet(const Sprite &sprite,
                Point<int16_t> origin,
                bool toleft) :
     animation_(sprite.animation(user, bulletid)),
-    flip_(toleft) {
+    flip_(toleft),
+    layer_(user.get_layer()) {
     // A spinning bullet's frames are one turn of its sprite, so the WZ rotatePeriod (ms) paces
     // the loop; bullets without one keep the per-frame delay from the archive.
     const int32_t rotate_period_ms = sprite.rotate_period(user, bulletid);

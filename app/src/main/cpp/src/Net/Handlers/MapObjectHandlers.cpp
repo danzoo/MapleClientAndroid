@@ -1638,7 +1638,9 @@ void RemoveLootHandler::handle(InPacket &recv) const {
             looter = character->get().get_phobj();
         }
 
-        Sound(Sound::Name::PICKUP).play();
+        if (Stage::get().is_player(cid)) {
+            Sound(Sound::Name::PICKUP).play();
+        }
     }
 
     Stage::get().get_drops().remove(oid, mode, looter ? &looter->get() : nullptr,
@@ -1788,5 +1790,20 @@ void ThrowGrenadeHandler::handle(InPacket &recv) const {
         skill,
         keyDown,
         level);
+}
+
+void ContiStateHandler::handle(InPacket &recv) const {
+    uint8_t state = recv.read_ubyte();
+    recv.skip(1);
+    Stage::get().set_ship_docked(state == 1);
+}
+
+void ContiMoveHandler::handle(InPacket &recv) const {
+    uint8_t type = recv.read_ubyte();
+
+    if (type == 10) {
+        uint8_t state = recv.read_ubyte();
+        Stage::get().set_crog_ship_visible(state == 4);
+    }
 }
 }  // namespace ms

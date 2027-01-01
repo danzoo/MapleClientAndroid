@@ -52,6 +52,9 @@ public:
     // Return a reference to the collection of platforms.
     const FootholdTree &get_fht() const;
 
+    // A field whose info/fieldLimit carries CANNOTJUMPDOWN refuses Down+Jump map-wide.
+    void set_cannot_jump_down(bool forbidden);
+
 private:
     // Walk an already integrated displacement through collision checks and actual support.
     // The caller normalizes once; neither ordinary substeps nor landing corrections add gravity.

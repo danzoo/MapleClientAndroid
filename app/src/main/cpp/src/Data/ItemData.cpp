@@ -15,9 +15,12 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "ItemData.h"
 
+#include <algorithm>
 #include <array>
+#include <map>
 #include <imgwz/wz.hpp>
 #include <string>
+#include <utility>
 
 namespace ms {
 ItemData::ItemData(int32_t id) : item_id_(id) {
@@ -33,6 +36,7 @@ ItemData::ItemData(int32_t id) : item_id_(id) {
 
     img::node src;
     img::node strsrc;
+    img::node booksrc;
 
     std::string strprefix = "0" + std::to_string(get_item_prefix(item_id_));
     std::string strid = "0" + std::to_string(item_id_);
@@ -64,11 +68,14 @@ ItemData::ItemData(int32_t id) : item_id_(id) {
             src = img::wz::item["Install"][strprefix + ".img"][strid]["info"];
             strsrc = img::wz::string["Ins.img"][std::to_string(item_id_)];
             break;
-        case 4:
+        case 4: {
             category_ = "Etc";
-            src = img::wz::item["Etc"][strprefix + ".img"][strid]["info"];
+            img::node entry = img::wz::item["Etc"][strprefix + ".img"][strid];
+            src = entry["info"];
+            booksrc = entry["book"];
             strsrc = img::wz::string["Etc.img"]["Etc"][std::to_string(item_id_)];
             break;
+        }
         case 5:
             if (get_item_prefix(item_id_) == 500) {
                 category_ = "Pet";
@@ -101,6 +108,56 @@ ItemData::ItemData(int32_t id) : item_id_(id) {
         valid_ = true;
     } else {
         valid_ = false;
+    }
+
+    if (booksrc) {
+        std::map<int32_t, BookPage> pages;
+        int32_t last_page = -1;
+
+        for (const img::node &pagenode : booksrc) {
+            const std::string pagename = pagenode.name();
+            int32_t page_number = pagename.empty() ? -1 : 0;
+
+            for (char digit : pagename) {
+                if (digit < '0' || digit > '9') {
+                    page_number = -1;
+                    break;
+                }
+
+                page_number = page_number * 10 + (digit - '0');
+            }
+
+            if (page_number < 0) {
+                continue;
+            }
+
+            BookPage page;
+
+            for (const img::node &linenode : pagenode) {
+                std::string text = linenode["text"].get_string();
+
+                if (text.empty()) {
+                    continue;
+                }
+
+                const int64_t align = linenode["align"].get_integer(0);
+                const int8_t clamped =
+                    align >= 1 && align <= 2 ? static_cast<int8_t>(align) : 0;
+
+                page.push_back({ std::move(text), clamped });
+            }
+
+            last_page = std::max(last_page, page_number);
+            pages[page_number] = std::move(page);
+        }
+
+        if (last_page >= 0) {
+            book_.assign(static_cast<size_t>(last_page) + 1, BookPage());
+
+            for (auto &entry : pages) {
+                book_[entry.first] = std::move(entry.second);
+            }
+        }
     }
 }
 
@@ -203,6 +260,14 @@ const std::string &ItemData::get_desc() const {
 
 const std::string &ItemData::get_category() const {
     return category_;
+}
+
+bool ItemData::is_book() const {
+    return !book_.empty();
+}
+
+const std::vector<ItemData::BookPage> &ItemData::get_book() const {
+    return book_;
 }
 
 const Texture &ItemData::get_icon(bool raw) const {

@@ -72,6 +72,10 @@ public:
     // Whether the map is entirely submerged (info/swim).
     bool is_underwater() const;
 
+    // info/fieldLimit bit 0x20000 (the server's FieldLimit.CANNOTJUMPDOWN): the original
+    // client refuses Down+Jump on every platform of this field, whatever lies beneath.
+    bool cannot_jump_down() const;
+
     // The top of the map's swimArea, or nothing when the map has no water surface. Those
     // rectangles are what the client's own `swimArea` lookup reads; the smallest y1 is the
     // waterline a FLOATING body is pulled back to.

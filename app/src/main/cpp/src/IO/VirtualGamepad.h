@@ -25,7 +25,6 @@
 
 #include "glfm.h"
 
-#include "../Graphics/SceneFilter.h"
 #include "../Graphics/SpecialText.h"
 #include "../Graphics/Text.h"
 #include "../Template/Point.h"
@@ -242,22 +241,10 @@ namespace ms {
             float track_bottom;
         };
 
-        struct SelectorLayout {
-            float left;
-            float top;
-            float width;
-            float height;
-            float chip_left[SCENE_FILTER_COUNT];
-            float chip_right[SCENE_FILTER_COUNT];
-            float chip_top;
-            float chip_bottom;
-        };
-
         struct EditSlidersLayout {
             SliderBar clock;
             SliderBar bgm;
             SliderBar sfx;
-            SelectorLayout filter;
             float hide_all_left;
             float hide_all_right;
             float hide_all_top;
@@ -320,13 +307,10 @@ namespace ms {
         void set_clock_opacity(const SliderBar &bar, float x);
         void set_bgm_volume(const SliderBar &bar, float x);
         void set_sfx_volume(const SliderBar &bar, float x);
-        void set_scene_filter(uint8_t filter);
         void update_popup_texts();
         void update_clock_alpha_text();
         void update_audio_texts();
-        void update_filter_texts();
         void apply_audio_settings();
-        void apply_scene_filter();
         void reset_settings();
         void save_audio_settings() const;
         void send_settings() const;
@@ -387,12 +371,8 @@ namespace ms {
         Text clock_alpha_label_;
         Text bgm_volume_label_;
         Text sfx_volume_label_;
-        Text filter_title_;
-        std::array<Text, SCENE_FILTER_COUNT> filter_labels_;
-        uint8_t scene_filter_ = 0;
         uint8_t bgm_volume_ = 50;
         uint8_t sfx_volume_ = 50;
-        uint8_t default_scene_filter_ = 0;
         uint8_t default_bgm_volume_ = 50;
         uint8_t default_sfx_volume_ = 50;
         StrokeOutlinedText clock_date_;
@@ -419,8 +399,6 @@ namespace ms {
         mutable int16_t clock_alpha_offset_ = 0;
         mutable int16_t bgm_volume_offset_ = 0;
         mutable int16_t sfx_volume_offset_ = 0;
-        mutable int16_t filter_title_offset_ = 0;
-        mutable std::array<int16_t, SCENE_FILTER_COUNT> filter_label_offsets_ = {};
         mutable bool label_offsets_ready_ = false;
         std::array<Keyboard::Mapping, BUTTON_COUNT> button_mapping_;
         std::array<std::unique_ptr<Icon>, BUTTON_COUNT> button_icons_;

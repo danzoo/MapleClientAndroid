@@ -153,6 +153,9 @@ public:
 
     bool plays_sound() const;
 
+    // Where the drop came out of (the dying monster's position); used to place its sound.
+    Point<int16_t> get_position() const;
+
     std::unique_ptr<MapObject> instantiate(const Animation &icon) const;
 
     std::unique_ptr<MapObject> instantiate(const Texture &icon) const;

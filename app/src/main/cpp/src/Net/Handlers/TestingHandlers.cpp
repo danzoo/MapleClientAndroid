@@ -79,4 +79,23 @@ void FieldEffectHandler::handle(InPacket &recv) const {
                   << std::endl;
     }
 }
+
+void ClockHandler::handle(InPacket &recv) const {
+    const uint8_t type = recv.read_ubyte();
+
+    if (type == 1) {
+        const uint8_t hour = recv.read_ubyte();
+        const uint8_t minute = recv.read_ubyte();
+        const uint8_t second = recv.read_ubyte();
+        Stage::get().set_map_clock(hour, minute, second);
+    } else if (type == 2) {
+        const int32_t seconds = recv.read_int();
+        Stage::get().set_map_clock_countdown(seconds);
+    }
+}
+
+void StopClockHandler::handle(InPacket &recv) const {
+    recv.skip(1);
+    Stage::get().clear_map_clock();
+}
 }  // namespace ms

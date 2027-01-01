@@ -646,7 +646,7 @@ void Player::set_state(State st) {
 
         Char::set_state(st);
 
-        if (st != State::ROPE) {
+        if (st != State::ROPE && st != State::LADDER) {
             clear_rope_cast();
         }
 
@@ -698,7 +698,7 @@ bool Player::is_channeling() const {
 }
 
 void Player::begin_rope_cast(const SpecialMove &move) {
-    if (!ladder_ || ladder_->get().is_ladder() || !is_climbing()
+    if (!ladder_ || !is_climbing()
         || attacking_ || is_rope_casting() || move.is_attack()) {
         return;
     }

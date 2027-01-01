@@ -17,6 +17,9 @@
 
 #include <imgwz/wz.hpp>
 
+#include <ctime>
+#include <optional>
+
 #include "../../Character/Inventory/Inventory.h"
 #include "../../Gameplay/Stage.h"
 #include "../Constants.h"
@@ -40,6 +43,55 @@ constexpr int16_t FRAME_CENTER_X = 150;
 
 // Vertical gap between the description block and the level-requirement line laid under it.
 constexpr int16_t REQLEVEL_GAP = 6;
+
+// Some pet descriptions carry leading/trailing line breaks of their own; left in place they render
+// as empty lines and push the pet's numbers further from the text than other pets' do.
+std::string trim_line_breaks(const std::string &text) {
+    size_t first = 0;
+    size_t last = text.size();
+
+    while (first < last) {
+        const unsigned char c = static_cast<unsigned char>(text[first]);
+
+        if (c == '\n' || c == '\r' || c == ' ' || c == '\t') {
+            ++first;
+        } else if (text[first] == '\\' && first + 1 < last
+                   && (text[first + 1] == 'n' || text[first + 1] == 'r')) {
+            first += 2;
+        } else {
+            break;
+        }
+    }
+
+    while (last > first) {
+        const unsigned char c = static_cast<unsigned char>(text[last - 1]);
+
+        if (c == '\n' || c == '\r' || c == ' ' || c == '\t') {
+            --last;
+        } else if (last - first >= 2 && text[last - 2] == '\\'
+                   && (text[last - 1] == 'n' || text[last - 1] == 'r')) {
+            last -= 2;
+        } else {
+            break;
+        }
+    }
+
+    return text.substr(first, last - first);
+}
+
+std::string format_local_time(int64_t millis) {
+    const std::time_t seconds = static_cast<std::time_t>(millis / 1000);
+    std::tm local_time {};
+    localtime_r(&seconds, &local_time);
+    char buffer[32] = {};
+
+    if (std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", &local_time)
+        == 0) {
+        return {};
+    }
+
+    return buffer;
+}
 }  // namespace
 
 // TODO: Add blue dot next to name
@@ -61,17 +113,20 @@ ItemTooltip::ItemTooltip() {
     has_petinfo_ = false;
 }
 
-bool ItemTooltip::set_item(int32_t iid) {
+bool ItemTooltip::set_item(int32_t iid, int16_t pet_slot) {
     // Whatever control came with the last piece shown belongs to the window that asked for it, not to
     // the piece being asked for now - even the same piece, seen from another window. So it is dropped
     // before anything else, and the window that wants a control hands it over after pointing here.
     clear_actions();
 
-    if (item_id_ == iid) {
+    // A pet's numbers change while its own preview stands (feeding rewrites the cash slot), so the
+    // same id is laid out again from the refreshed inventory record instead of reused.
+    if (item_id_ == iid && iid / 10000 != 500) {
         return false;
     }
 
     item_id_ = iid;
+    pet_slot_ = pet_slot;
 
     if (item_id_ == 0) {
         return false;
@@ -127,7 +182,8 @@ bool ItemTooltip::set_item(int32_t iid) {
     desc_ = Text(Text::Font::A12M,
                  Text::Alignment::LEFT,
                  Color::Name::WHITE,
-                 idata.get_desc(),
+                 item_id_ / 10000 == 500 ? trim_line_breaks(idata.get_desc())
+                                         : idata.get_desc(),
                  desc_w);
     qual_ = Text(Text::Font::A12M,
                  Text::Alignment::CENTER,
@@ -160,33 +216,61 @@ bool ItemTooltip::set_item(int32_t iid) {
 
     if (item_id_ / 10000 == 500) {
         const Inventory &inventory = Stage::get().get_player().get_inventory();
-        const uint64_t slotmax = inventory.get_slotmax(InventoryType::Id::CASH);
+        std::optional<std::reference_wrapper<const Pet>> pet;
 
-        for (int16_t slot = 1; slot <= slotmax; ++slot) {
-            if (inventory.get_item_id(InventoryType::Id::CASH, slot) != item_id_) {
-                continue;
+        if (pet_slot_ > 0) {
+            pet = inventory.get_pet(InventoryType::Id::CASH, pet_slot_);
+            if (pet && pet->get().get_item_id() != item_id_) {
+                pet.reset();
             }
+        } else {
+            const uint64_t slotmax =
+                inventory.get_slotmax(InventoryType::Id::CASH);
 
-            if (auto pet = inventory.get_pet(InventoryType::Id::CASH, slot)) {
-                const Pet &p = pet->get();
-                std::string pettext =
-                    UIStrings::Tooltip::PET_LEVEL_PREFIX + std::to_string(p.get_level())
-                    + UIStrings::Tooltip::PET_CLOSENESS_PREFIX + std::to_string(p.get_closeness())
-                    + UIStrings::Tooltip::PET_FULLNESS_PREFIX + std::to_string(p.get_fullness());
-
-                if (!p.get_name().empty()) {
-                    pettext = UIStrings::Tooltip::PET_NAME_PREFIX + p.get_name() + "\n" + pettext;
+            for (int16_t slot = 1; slot <= slotmax; ++slot) {
+                if (inventory.get_item_id(InventoryType::Id::CASH, slot)
+                    != item_id_) {
+                    continue;
                 }
 
-                petinfo_ = Text(Text::Font::A12M,
-                                Text::Alignment::LEFT,
-                                Color::Name::WHITE,
-                                pettext,
-                                desc_w);
-                has_petinfo_ = true;
+                pet = inventory.get_pet(InventoryType::Id::CASH, slot);
+                break;
+            }
+        }
+
+        if (pet) {
+            const Pet &p = pet->get();
+            std::string pettext;
+
+            if (p.get_acquired_at() > 0) {
+                const std::string when = format_local_time(p.get_acquired_at());
+
+                if (!when.empty()) {
+                    const char *label =
+                        p.get_acquire_source() == 1
+                            ? UIStrings::Tooltip::PET_RYAN_GIFT_LABEL
+                            : UIStrings::Tooltip::PET_ACQUIRED_LABEL;
+                    pettext = std::string(UIStrings::Tooltip::PET_ACQUIRE_OPEN)
+                        + when + " " + label
+                        + UIStrings::Tooltip::PET_ACQUIRE_CLOSE + "\n\n";
+                }
             }
 
-            break;
+            if (!p.get_name().empty()) {
+                pettext += UIStrings::Tooltip::PET_NAME_PREFIX + p.get_name() + "\n";
+            }
+
+            pettext +=
+                UIStrings::Tooltip::PET_LEVEL_PREFIX + std::to_string(p.get_level()) + "\n"
+                + UIStrings::Tooltip::PET_CLOSENESS_PREFIX + std::to_string(p.get_closeness()) + "\n"
+                + UIStrings::Tooltip::PET_FULLNESS_PREFIX + std::to_string(p.get_fullness());
+
+            petinfo_ = Text(Text::Font::A12M,
+                            Text::Alignment::LEFT,
+                            Color::Name::WHITE,
+                            pettext,
+                            desc_w);
+            has_petinfo_ = true;
         }
     }
 

@@ -19,7 +19,10 @@
 #include <imgwz/wz.hpp>
 
 namespace ms {
-MapleFrame::MapleFrame(const img::node &src) {
+MapleFrame::MapleFrame(const img::node &src) : MapleFrame(src, false) {}
+
+MapleFrame::MapleFrame(const img::node &src, bool stretch_vertical) :
+    stretch_vertical_(stretch_vertical) {
     center_ = src["c"];
     east_ = src["e"];
     north_east_ = src["ne"];
@@ -40,9 +43,9 @@ MapleFrame::Box MapleFrame::inner_box(Point<int16_t> position,
                                       int16_t rwidth,
                                       int16_t rheight) const {
     int16_t numhor = rwidth / xtile_ + 2;
-    int16_t numver = rheight / ytile_;
     int16_t width = numhor * xtile_;
-    int16_t height = numver * ytile_;
+    int16_t height = stretch_vertical_ ? rheight
+                                       : static_cast<int16_t>((rheight / ytile_) * ytile_);
     int16_t left = position.x() - width / 2;
     int16_t top = position.y() - height;
 
@@ -84,7 +87,7 @@ void MapleFrame::draw(Point<int16_t> position,
     // degenerate quad per pixel and, because the interface is magnified by a fractional UI_SCALE
     // on its way to the native-resolution target, those quads stop abutting and the border reads as
     // a comb. Wider tiles really are repeated, so they keep the loop.
-    if (ytile_ == 1) {
+    if (ytile_ == 1 || stretch_vertical_) {
         west_.draw(
             DrawArgument(Point<int16_t>(left, top),
                          Point<int16_t>(west_.width(), height))
@@ -185,7 +188,7 @@ void MapleFrame::build(NativeTooltip::List &list,
     list.picture(north_west_, DrawArgument(left, top), asset + "/nw");
     list.picture(south_west_, DrawArgument(left, bottom), asset + "/sw");
 
-    if (ytile_ == 1) {
+    if (ytile_ == 1 || stretch_vertical_) {
         list.picture(west_,
                      DrawArgument(Point<int16_t>(left, top),
                                   Point<int16_t>(west_.width(), height)),

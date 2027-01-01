@@ -150,6 +150,8 @@ public:
     // push_target_x is set by Dragon Pulse, 突进 and 忍者冲击: the victim slides to that world x
     // until it arrives or is blocked; push_speed overrides the default slide speed when non-zero.
     // attack_id is shared by all lines of one attack so only its first blow knocks back.
+    // sound_volume scales this blow's hurt/death voices (0 mutes them for another player's
+    // attack beyond earshot while the reaction still shows).
     void apply_damage(int32_t damage,
                       bool toleft,
                       uint8_t knockback = 0,
@@ -157,7 +159,8 @@ public:
                       uint64_t attack_id = 0,
                       uint8_t knockback_chance = 0,
                       double push_speed = 0.0,
-                      bool knockback_requires_chance = false);
+                      bool knockback_requires_chance = false,
+                      float sound_volume = 1.0f);
 
     // Register each queued damage line once, then retire it on arrival or obstruction.
     // Tokens belong to this mob instance, so old effects cannot hit a replacement with the same oid.
@@ -654,6 +657,9 @@ private:
     // first, so playing the copy again would show the same pose twice.
     bool die_starts_with_hit_ = false;
     bool die_sound_played_ = false;
+    // Volume for the latest blow's hurt/death voices; 0 for an attack echo from another player
+    // beyond REMOTE_ATTACK_SOUND_RANGE, fading with distance inside it.
+    float sound_volume_ = 1.0f;
 
     EffectLayer effects_;
     Text name_label_;

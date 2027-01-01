@@ -24,6 +24,7 @@
 #include "Combat/Mob/MobCombat.h"
 #include "MapleMap/MapBackgrounds.h"
 #include "MapleMap/MapChars.h"
+#include "MapleMap/MapClock.h"
 #include "MapleMap/MapDrops.h"
 #include "MapleMap/MapEffect.h"
 #include "MapleMap/MapInfo.h"
@@ -32,6 +33,7 @@
 #include "MapleMap/MapNpcs.h"
 #include "MapleMap/MapPortals.h"
 #include "MapleMap/MapReactors.h"
+#include "MapleMap/MapShip.h"
 #include "MapleMap/MapSummons.h"
 #include "MapleMap/MapWildPets.h"
 #include "MapleMap/MapTilesObjs.h"
@@ -133,6 +135,21 @@ public:
     // Set a map effect
     void add_effect(std::string path);
 
+    // CONTI_STATE: the docked ferry arrives (true) or sails away (false).
+    void set_ship_docked(bool docked);
+
+    // CONTI_MOVE type 10: show or hide the pirate ship on a ride map.
+    void set_crog_ship_visible(bool visible);
+
+    // CLOCK type 1: show the map clock at the given server time of day.
+    void set_map_clock(uint8_t hour, uint8_t minute, uint8_t second);
+
+    // CLOCK type 2: show a countdown timer in the map clock area.
+    void set_map_clock_countdown(int32_t seconds);
+
+    // STOP_CLOCK: hide the map clock.
+    void clear_map_clock();
+
     // Get the total up time of the client
     int64_t get_uptime();
     // Get the level at the start of the client
@@ -183,6 +200,15 @@ private:
 
     MapInfo map_info_;
     MapTilesObjs tiles_objs_;
+    MapShip ship_;
+    bool pending_ship_state_ = false;
+    bool pending_ship_docked_ = true;
+    bool pending_crog_state_ = false;
+    bool pending_crog_visible_ = false;
+    MapClock clock_;
+    bool pending_clock_state_ = false;
+    bool pending_clock_countdown_ = false;
+    int32_t pending_clock_seconds_ = 0;
     MapBackgrounds backgrounds_;
     MapPortals portals_;
     MapReactors reactors_;

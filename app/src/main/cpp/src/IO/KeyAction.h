@@ -75,6 +75,8 @@ enum Id : int32_t {
     MONSTER_BOOK,
     TO_SPOUSE,
     CHANGE_CHARACTER = 61,
+    // Client-side action: warps every summoned pet to the player.
+    SUMMON_PET = 300,
     FACE1 = 100,
     FACE2 = 101,
     FACE3 = 102,

@@ -122,6 +122,7 @@ add_library(OpenMapleClient SHARED
         src/IO/UIStateGame.cpp
         src/IO/UIStateLogin.cpp
         src/IO/UITypes/UIBuffList.cpp
+        src/IO/UITypes/UIBook.cpp
         src/IO/UITypes/UIChannel.cpp
         src/IO/UITypes/UICharInfo.cpp
         src/IO/UITypes/UIChat.cpp
@@ -165,6 +166,7 @@ add_library(OpenMapleClient SHARED
         src/Gameplay/MapleMap/ItemDrop.cpp
         src/Gameplay/MapleMap/MapBackgrounds.cpp
         src/Gameplay/MapleMap/MapChars.cpp
+        src/Gameplay/MapleMap/MapClock.cpp
         src/Gameplay/MapleMap/MapDrops.cpp
         src/Gameplay/MapleMap/MapEffect.cpp
         src/Gameplay/MapleMap/MapInfo.cpp
@@ -175,6 +177,7 @@ add_library(OpenMapleClient SHARED
         src/Gameplay/MapleMap/MapObjects.cpp
         src/Gameplay/MapleMap/MapPortals.cpp
         src/Gameplay/MapleMap/MapReactors.cpp
+        src/Gameplay/MapleMap/MapShip.cpp
         src/Gameplay/MapleMap/MapSummons.cpp
         src/Gameplay/MapleMap/MapTilesObjs.cpp
         src/Gameplay/MapleMap/MapWildPets.cpp

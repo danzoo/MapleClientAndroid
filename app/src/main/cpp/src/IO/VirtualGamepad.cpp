@@ -158,7 +158,6 @@ namespace ms {
         constexpr float kSliderBarWidth = 120.0f;
         constexpr float kSliderBarHeight = 38.0f;
         constexpr float kSliderBarGap = 6.0f;
-        constexpr float kFilterMenuHeight = 44.0f;
         constexpr float kEditHideToggleHeight = 32.0f;
 
         struct ButtonLayout {
@@ -560,23 +559,10 @@ namespace ms {
                                  Text::Alignment::CENTER,
                                  Color::Name::ENDEAVOUR,
                                  std::string(UIStrings::Gamepad::SFX_VOLUME_PREFIX) + "50%");
-        filter_title_ = Text(Text::Font::A11B,
-                             Text::Alignment::CENTER,
-                             Color::Name::ENDEAVOUR,
-                             UIStrings::Gamepad::FILTER_TITLE);
-        for (size_t i = 0; i < SCENE_FILTER_COUNT; ++i) {
-            filter_labels_[i] = Text(Text::Font::A11B,
-                                     Text::Alignment::CENTER,
-                                     Color::Name::ENDEAVOUR,
-                                     UIStrings::Gamepad::FILTER_LABELS[i]);
-        }
         default_bgm_volume_ = std::min<uint8_t>(Setting<BGMVolume>::get().load(), 100);
         default_sfx_volume_ = std::min<uint8_t>(Setting<SFXVolume>::get().load(), 100);
-        default_scene_filter_ = std::min<uint8_t>(Setting<SceneFilter>::get().load(),
-                                                  SCENE_FILTER_COUNT - 1);
         bgm_volume_ = default_bgm_volume_;
         sfx_volume_ = default_sfx_volume_;
-        scene_filter_ = default_scene_filter_;
         reset_style();
         refresh_clock();
         clock_time_slot_width_ = clock_time_.width();
@@ -585,7 +571,6 @@ namespace ms {
         load_style(Setting<VirtualGamepadStyle>::get().load());
         update_clock_alpha_text();
         update_audio_texts();
-        update_filter_texts();
         update_edit_hide_text();
     }
 
@@ -1033,29 +1018,9 @@ namespace ms {
         layout.bgm = make_bar(volume_left, bgm_top);
         layout.sfx = make_bar(volume_left, sfx_top);
 
-        const float filter_top = sfx_top + kSliderBarHeight + kSliderBarGap;
-        SelectorLayout filter{};
-        filter.left = volume_left;
-        filter.top = filter_top;
-        filter.width = kSliderBarWidth;
-        filter.height = kFilterMenuHeight;
-        filter.chip_top = filter_top + 20.0f;
-        filter.chip_bottom = filter_top + kFilterMenuHeight - 6.0f;
-        const float chip_left_edge = filter.left + 8.0f;
-        const float chip_right_edge = filter.left + filter.width - 8.0f;
-        const float chip_gap = 4.0f;
-        const float chip_width =
-            (chip_right_edge - chip_left_edge - chip_gap * (SCENE_FILTER_COUNT - 1))
-            / static_cast<float>(SCENE_FILTER_COUNT);
-        for (size_t i = 0; i < SCENE_FILTER_COUNT; ++i) {
-            filter.chip_left[i] =
-                chip_left_edge + static_cast<float>(i) * (chip_width + chip_gap);
-            filter.chip_right[i] = filter.chip_left[i] + chip_width;
-        }
-        layout.filter = filter;
         layout.hide_all_left = volume_left;
         layout.hide_all_right = volume_left + kSliderBarWidth;
-        layout.hide_all_top = filter_top + kFilterMenuHeight + kSliderBarGap;
+        layout.hide_all_top = sfx_top + kSliderBarHeight + kSliderBarGap;
         layout.hide_all_bottom = layout.hide_all_top + kEditHideToggleHeight;
 
         return layout;
@@ -1242,17 +1207,6 @@ namespace ms {
         update_audio_texts();
     }
 
-    void VirtualGamepad::set_scene_filter(uint8_t filter) {
-        if (filter >= SCENE_FILTER_COUNT || filter == scene_filter_) {
-            return;
-        }
-
-        scene_filter_ = filter;
-        apply_scene_filter();
-        Configuration::get().save();
-        send_settings();
-    }
-
     void VirtualGamepad::apply_audio_settings() {
         Setting<BGMVolume>::get().save(bgm_volume_);
         Setting<SFXVolume>::get().save(sfx_volume_);
@@ -1261,25 +1215,11 @@ namespace ms {
         update_audio_texts();
     }
 
-    void VirtualGamepad::apply_scene_filter() {
-        Setting<SceneFilter>::get().save(scene_filter_);
-        update_filter_texts();
-    }
-
     void VirtualGamepad::reset_settings() {
         bgm_volume_ = default_bgm_volume_;
         sfx_volume_ = default_sfx_volume_;
-        scene_filter_ = default_scene_filter_;
         settings_loaded_ = false;
         apply_audio_settings();
-        apply_scene_filter();
-    }
-
-    void VirtualGamepad::update_filter_texts() {
-        for (size_t i = 0; i < SCENE_FILTER_COUNT; ++i) {
-            filter_labels_[i].change_color(
-                i == scene_filter_ ? Color::Name::WHITE : Color::Name::ENDEAVOUR);
-        }
     }
 
     void VirtualGamepad::update_audio_texts() {
@@ -1304,8 +1244,7 @@ namespace ms {
         }
 
         const uint32_t bits = static_cast<uint32_t>(bgm_volume_)
-                              | (static_cast<uint32_t>(sfx_volume_) << 8)
-                              | (static_cast<uint32_t>(scene_filter_) << 16);
+                              | (static_cast<uint32_t>(sfx_volume_) << 8);
         std::vector<std::tuple<KeyConfig::Key, KeyType::Id, int32_t>> rows;
         rows.emplace_back(KeyConfig::actionbyid(SETTINGS_KEY),
                           static_cast<KeyType::Id>(kSettingsRowType),
@@ -1426,11 +1365,7 @@ namespace ms {
                 std::min<uint32_t>(bits & 0xFFu, 100u));
             sfx_volume_ = static_cast<uint8_t>(
                 std::min<uint32_t>((bits >> 8) & 0xFFu, 100u));
-            scene_filter_ = static_cast<uint8_t>(
-                std::min<uint32_t>((bits >> 16) & 0xFFu,
-                                   SCENE_FILTER_COUNT - 1));
             apply_audio_settings();
-            apply_scene_filter();
             return;
         }
 
@@ -1582,8 +1517,8 @@ namespace ms {
         }
 
         if (!settings_loaded_) {
-            // No row for this character yet: the sound and filter fields are already back on the
-            // device default from reset_settings, so upload them once to seed its own rows.
+            // No row for this character yet: the sound fields are already back on the device
+            // default from reset_settings, so upload them once to seed its own rows.
             send_settings();
         }
     }
@@ -1884,15 +1819,6 @@ namespace ms {
             const Text::VerticalInk sfx_volume_ink = sfx_volume_label_.ink_vertical();
             sfx_volume_offset_ =
                 static_cast<int16_t>(-(sfx_volume_ink.top + sfx_volume_ink.bottom) / 2);
-            const Text::VerticalInk filter_title_ink = filter_title_.ink_vertical();
-            filter_title_offset_ =
-                static_cast<int16_t>(-(filter_title_ink.top + filter_title_ink.bottom) / 2);
-            for (size_t i = 0; i < SCENE_FILTER_COUNT; ++i) {
-                const Text::VerticalInk filter_label_ink =
-                    filter_labels_[i].ink_vertical();
-                filter_label_offsets_[i] =
-                    static_cast<int16_t>(-(filter_label_ink.top + filter_label_ink.bottom) / 2);
-            }
             label_offsets_ready_ = true;
         }
 
@@ -2041,38 +1967,6 @@ namespace ms {
 
             draw_bar(s.sfx, static_cast<float>(sfx_volume_) / 100.0f);
             draw_label(sfx_volume_label_, s.sfx, sfx_volume_offset_);
-
-            const SelectorLayout &fm = s.filter;
-            fill_rect(fm.left - 1.2f,
-                      fm.top - 1.2f,
-                      fm.left + fm.width + 1.2f,
-                      fm.top + fm.height + 1.2f,
-                      kRim);
-            fill_rect(fm.left,
-                      fm.top,
-                      fm.left + fm.width,
-                      fm.top + fm.height,
-                      kFace);
-            filter_title_.draw(Point<int16_t>(
-                static_cast<int16_t>(fm.left + fm.width * 0.5f),
-                static_cast<int16_t>(fm.top + 11.0f + filter_title_offset_)));
-            for (size_t i = 0; i < SCENE_FILTER_COUNT; ++i) {
-                const bool selected = i == scene_filter_;
-                fill_rect(fm.chip_left[i] - 1.0f,
-                          fm.chip_top - 1.0f,
-                          fm.chip_right[i] + 1.0f,
-                          fm.chip_bottom + 1.0f,
-                          kRim);
-                fill_rect(fm.chip_left[i],
-                          fm.chip_top,
-                          fm.chip_right[i],
-                          fm.chip_bottom,
-                          selected ? kPressedFace : kRule);
-                filter_labels_[i].draw(Point<int16_t>(
-                    static_cast<int16_t>((fm.chip_left[i] + fm.chip_right[i]) * 0.5f),
-                    static_cast<int16_t>((fm.chip_top + fm.chip_bottom) * 0.5f
-                                         + filter_label_offsets_[i])));
-            }
 
             bool all_hidden = true;
             for (int control = 0; control < CONTROL_COUNT; ++control) {
@@ -2565,20 +2459,6 @@ namespace ms {
             if (!on_control && hit_bar(s.sfx)) {
                 touches_[touch_id] = {TouchKind::SFX_SLIDER, 0};
                 set_sfx_volume(s.sfx, px);
-                return true;
-            }
-
-            const SelectorLayout &fm = s.filter;
-            if (!on_control && px >= fm.left && px <= fm.left + fm.width
-                && py >= fm.chip_top - 4.0f && py <= fm.chip_bottom + 4.0f) {
-                for (uint8_t i = 0; i < SCENE_FILTER_COUNT; ++i) {
-                    if (px >= fm.chip_left[i] - 2.0f && px <= fm.chip_right[i] + 2.0f) {
-                        set_scene_filter(i);
-                        break;
-                    }
-                }
-
-                touches_[touch_id] = {TouchKind::IGNORE, 0};
                 return true;
             }
 

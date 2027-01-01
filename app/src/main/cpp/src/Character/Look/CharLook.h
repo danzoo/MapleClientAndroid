@@ -78,8 +78,9 @@ public:
     void attack(Stance::Id stance);
 
     // Arms the weapon sound queued by attack() to fire once the stance reaches this frame.
-    // play_sound = false silently drops it, e.g. for spells that only use their own skill sound.
-    void set_attack_sound_frame(uint8_t frame, bool play_sound = true);
+    // sound_volume scales the sample; 0 silently drops it (spells with their own skill sound,
+    // or another player's swing beyond earshot).
+    void set_attack_sound_frame(uint8_t frame, float sound_volume = 1.0f);
 
     // Play the weapon sound armed by the current attack again, for a later projectile of the
     // same swing (e.g. Double Throw's second star).
@@ -206,6 +207,7 @@ private:
     Sound attack_sound_;
     uint8_t attack_sound_frame_;
     bool attack_sound_pending_;
+    float attack_sound_volume_;
 
     const Body *body_;
     const Hair *hair_;

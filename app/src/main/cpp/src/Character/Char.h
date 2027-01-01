@@ -115,8 +115,9 @@ public:
     // Change the character's stance to it's regular attack.
     void attack(bool degenerate);
 
-    // Set the afterimage for an attack.
-    void set_afterimage(int32_t skill_id);
+    // Set the afterimage for an attack. sound_volume scales this attack's weapon sample; 0 keeps
+    // the afterimage while silencing the swing (another player's echo beyond earshot).
+    void set_afterimage(int32_t skill_id, float sound_volume = 1.0f);
 
     // Play this attack's weapon sound again, for a later projectile of the same swing.
     void replay_attack_sound() const;
@@ -352,6 +353,9 @@ protected:
     std::array<PetLook, 3> pets_;
     // Recalled pets kept on screen only while their fade-out runs to zero.
     std::vector<PetLook> pet_ghosts_;
+    // PetEff.img/Basic/hang: shown beside the owner instead of individual pets when more than
+    // one pet rides along on a rope or ladder.
+    Animation pet_hang_effect_;
 
     // Seeded as standing: a spawn attaches the mount before the first update reports a state,
     // and the mounted pose is read from it.

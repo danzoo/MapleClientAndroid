@@ -127,7 +127,8 @@ namespace ms {
 
         void show_item(Tooltip::Parent parent,
                        int32_t item_id,
-                       Point<int16_t> anchor);
+                       Point<int16_t> anchor,
+                       int16_t pet_slot = 0);
 
         void show_goods(Tooltip::Parent parent,
                         int32_t item_id,
