@@ -34,6 +34,8 @@ public:
         BELOW_CAP,
         BACK_OVER_CAPE,
         BACK_BELOW_HEAD,
+        HAIR_BELOW_HEAD,
+        BACK_OVER_HEAD,
         NUM_LAYERS
     };
 

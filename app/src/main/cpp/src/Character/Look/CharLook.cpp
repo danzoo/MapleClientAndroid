@@ -351,6 +351,14 @@ namespace ms {
             draw_equips(Clothing::Layer::CAP_BACK_HAIR_OVER_CAPE);
             draw_equips(Clothing::Layer::WEAPON_BELOW_BODY);
             hair_->draw(interstance, Hair::Layer::BELOW_BODY, interframe, args);
+            hair_->draw(interstance,
+                        Hair::Layer::HAIR_BELOW_HEAD,
+                        interframe,
+                        args);
+            hair_->draw(interstance,
+                        Hair::Layer::BACK_OVER_HEAD,
+                        interframe,
+                        args);
             draw_equips(Clothing::Layer::CAPE_BELOW_BODY);
             draw_equips(Clothing::Layer::MAIL_CHEST_BELOW_BODY);
             draw_equips(Clothing::Layer::SHIELD_BELOW_BODY);
@@ -655,6 +663,8 @@ namespace ms {
         hair_->draw(stance, Hair::Layer::BACK_OVER_CAPE, frame, args);
         draw_head_equips(Clothing::Layer::CAP_BACK_HAIR_OVER_CAPE);
         hair_->draw(stance, Hair::Layer::BELOW_BODY, frame, args);
+        hair_->draw(stance, Hair::Layer::HAIR_BELOW_HEAD, frame, args);
+        hair_->draw(stance, Hair::Layer::BACK_OVER_HEAD, frame, args);
         draw_head_equips(Clothing::Layer::CAP_BELOW_BODY);
 
         body_->draw(stance, Body::Layer::HEAD, frame, args);
