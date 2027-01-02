@@ -127,9 +127,6 @@ constexpr double PICKUP_LIFT_SPEED = 625.0;
 // before it can be taken again (forty-eight), and how long another character's buffered movement is
 // allowed to lag behind the packets (fifty updates).
 constexpr uint16_t DROP_SOUND_COOLDOWN_MS = 120;
-// A drop's clatter fades with the distance between the monster that dropped it and the local
-// player: full volume at the drop spot, silent from this range onwards.
-constexpr double DROP_SOUND_RANGE = 850.0;
 constexpr uint16_t PORTAL_COOLDOWN_MS = 384;
 // How long the hidden portal's ring takes to fade in when the player enters its bounds and to
 // fade out after walking away.
@@ -360,37 +357,6 @@ constexpr double CHAIN_LIGHTNING_MAX_CAST_DISTANCE = 600.0;
 // server's ranged broadcast distance (850 px: 722500 squared) of us. The server sends attack
 // echoes to the whole map under USE_MAXRANGE, so the client has to apply that cutoff itself.
 constexpr double REMOTE_SHAKE_RANGE = 850.0;
-
-// Another player's attack sounds (weapon swing, the skill's Use/Hit samples, and the hurt/death
-// voices of the mobs their blows land on) are scaled by their distance from the local player:
-// full volume at the attacker's feet, fading linearly to silence at this range. Attack echoes
-// arrive map-wide under USE_MAXRANGE, so the client applies the cutoff itself; the figure matches
-// REMOTE_SHAKE_RANGE and the server's ranged broadcast distance.
-constexpr double REMOTE_ATTACK_SOUND_RANGE = 850.0;
-
-// Volume for a sound made at `origin` heard from `listener`, in [0, 1]: full volume at the source,
-// fading linearly to silence at `range`. Zero means out of range and the sound must not be started
-// at all. The local player's own origin sits on `listener`, so its own sounds always play at full
-// volume.
-inline float sound_volume_at(Point<int16_t> origin,
-                             Point<int16_t> listener,
-                             double range) {
-    if (range <= 0.0) {
-        return 0.0f;
-    }
-    const double dx = static_cast<double>(origin.x()) - listener.x();
-    const double dy = static_cast<double>(origin.y()) - listener.y();
-    const double distance = std::sqrt(dx * dx + dy * dy);
-    if (distance >= range) {
-        return 0.0f;
-    }
-    return static_cast<float>(1.0 - distance / range);
-}
-
-inline float remote_attack_sound_volume(Point<int16_t> origin,
-                                        Point<int16_t> listener) {
-    return sound_volume_at(origin, listener, REMOTE_ATTACK_SOUND_RANGE);
-}
 
 // How long the login wait holds before deciding the server is not going to answer.
 constexpr uint32_t LOGIN_WAIT_TIMEOUT_MS = 30000;
@@ -798,9 +764,11 @@ constexpr int16_t NATIVE_CHAT_ROWS = 8;
 // window, so that a window placed by it lands flush with the bottom of the frame rather than hanging
 // past it.
 constexpr int16_t NATIVE_CHAT_CHROME = 24 + 18 + 28;
-constexpr int16_t NATIVE_CHAT_MARGIN_X = 6;
-// Nothing of the game's own is left under the window, so it is put against the bottom edge.
-constexpr int16_t NATIVE_CHAT_MARGIN_Y = 0;
+// The frame reaches two units past its contents on both sides, so the margin is measured to that
+// outer edge to leave the tabs and list where they used to sit.
+constexpr int16_t NATIVE_CHAT_MARGIN_X = 4;
+// Lifted off the bottom edge so the newest line has room beneath it.
+constexpr int16_t NATIVE_CHAT_MARGIN_Y = 20;
 // Lines kept for the tab that is not open, so switching tabs shows what was missed. The list is
 // rebuilt from these when a tab is picked, which is why the number costs little and bounds what a
 // long session can hold.

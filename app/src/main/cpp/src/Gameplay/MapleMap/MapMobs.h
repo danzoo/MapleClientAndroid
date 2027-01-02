@@ -209,8 +209,30 @@ private:
         int32_t oid;
     };
 
+    // A revived mob whose spawn arrived on its own clock. It waits until the dying parent's
+    // death pose has played out, then replaces the corpse at the same spot and facing.
+    struct PendingRevive {
+        MobSpawn spawn;
+        int32_t parent_oid;
+        Point<int16_t> position;
+        bool flip;
+    };
+
+    // Return the oid of the nearest dying mob whose revive list contains this spawn's id.
+    int32_t find_revive_parent(const MobSpawn &spawn) const;
+    bool has_pending_revive(int32_t oid) const;
+    void queue_pending_revive(const MobSpawn &spawn,
+                              int32_t parent_oid,
+                              Point<int16_t> position,
+                              bool flip);
+    // Swap a finished death pose for its revived mob, or apply a queued follow-up control grant.
+    void flush_pending_revives();
+    // Keep each queued revive anchored to its parent's latest position and facing.
+    void refresh_pending_revives();
+
     MapObjects mobs_;
     std::queue<std::variant<MobSpawn, ControlRevocation>> spawn_events_;
+    std::vector<PendingRevive> pending_revives_;
 
     std::unordered_map<int32_t, std::unordered_map<int32_t, int64_t>> damage_by_mob_;
 

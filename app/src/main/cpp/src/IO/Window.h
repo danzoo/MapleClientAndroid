@@ -90,6 +90,10 @@ namespace ms {
         // held needs to know whether the finger is still down.
         bool is_touch_down() const;
 
+        // Whether the touch that last ended was taken away by the system (a screen-edge gesture)
+        // instead of being lifted by the player. A gesture ended that way is not a tap.
+        bool is_touch_cancelled() const;
+
         // Translate a touch position in surface pixels from the top left into the space the
         // interface is laid out in, undoing the letterbox offset and the interface's own scale.
         Point<double_t> to_ui(double x, double y) const;

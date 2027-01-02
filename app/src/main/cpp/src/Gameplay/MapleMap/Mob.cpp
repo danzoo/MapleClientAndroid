@@ -63,6 +63,11 @@ constexpr int32_t AGGRO_PENDING_WAIT_MS = 3000;
 // timer only exists so a mob knocked off the bottom of the map still finishes its death animation.
 constexpr int16_t DEATH_FALL_TIMEOUT_MS = 3000;
 
+// How long a finished death pose waits for its revive spawn. The server schedules that spawn on
+// its own clock, so the packet can trail the local death animation by a few hundred milliseconds;
+// holding the last frame bridges that gap instead of dropping the corpse and fading a new mob in.
+constexpr int16_t DEATH_REVIVE_HOLD_MS = 2000;
+
 // Control grants and spawn packets carry whole-pixel coordinates while a slope's surface is
 // fractional, so the reported feet y can land up to a pixel below the surface under them (and
 // the server stores a position 2 px above the feet, adding more). The foothold lookup only
@@ -235,6 +240,15 @@ Mob::Mob(int32_t oi,
     no_flip_ = info["noFlip"].get_bool();
     not_attack_ = info["notAttack"].get_bool();
     first_attack_ = info["firstAttack"].get_integer(0) != 0;
+
+    const img::node revive_node = info["revive"];
+    for (size_t i = 0; i < revive_node.size(); i++) {
+        const int32_t revive_id =
+            static_cast<int32_t>(revive_node[i].get_integer(0));
+        if (revive_id > 0) {
+            revives_.push_back(revive_id);
+        }
+    }
     max_mp_ = static_cast<int32_t>(info["maxMP"].get_integer(0));
     mp_ = max_mp_;
     max_hp_ = static_cast<int32_t>(info["maxHP"].get_integer(0));
@@ -358,6 +372,8 @@ Mob::Mob(int32_t oi,
     death_pending_ = false;
     death_falling_ = false;
     death_fall_time_ = 0;
+    death_hold_ = false;
+    death_hold_time_ = 0;
     hit_played_ = false;
     death_wait_ = 0;
     pending_hit_ = 0;
@@ -479,8 +495,24 @@ int8_t Mob::update(const Physics &physics) {
 
     // The DIE animation plays during the fall too. Its end does not remove the sprite until the
     // mob has actually landed, otherwise a long knockback arc would erase it in mid-air.
-    if (aniend && stance_ == Stance::DIE && !death_falling_) {
-        dead_ = true;
+    if (aniend && stance_ == Stance::DIE && !death_falling_ && !death_hold_) {
+        if (revives_.empty()) {
+            dead_ = true;
+        } else {
+            // The last death frame is the revived mob's standing pose. Hold it until the revive
+            // spawn replaces this mob, so the hand-off happens without a gap, overlap or fade.
+            death_hold_ = true;
+            death_hold_time_ = 0;
+            animations_.at(Stance::DIE).hold_last_frame();
+        }
+    }
+
+    if (death_hold_) {
+        death_hold_time_ += Constants::TIMESTEP;
+
+        if (death_hold_time_ >= DEATH_REVIVE_HOLD_MS) {
+            dead_ = true;
+        }
     }
 
     if (pending_hit_ > 0) {
@@ -2889,6 +2921,8 @@ void Mob::play_die_sound() {
 void Mob::start_death_pose() {
     death_falling_ = false;
     death_fall_time_ = 0;
+    death_hold_ = false;
+    death_hold_time_ = 0;
 
     // The flinch pose is the frame on screen when the death starts after the wait, and for these
     // mobs it is also the first death frame. Playing that frame again reads as one extra frame
@@ -2908,6 +2942,10 @@ void Mob::start_death_pose() {
 
 bool Mob::is_alive() const {
     return active_ && !dying_;
+}
+
+bool Mob::revives_into(int32_t mobid) const {
+    return std::find(revives_.begin(), revives_.end(), mobid) != revives_.end();
 }
 
 bool Mob::can_receive_hit() const {

@@ -28,7 +28,7 @@ ChatBalloon::ChatBalloon(int8_t type) {
 
     apply_style();
 
-    text_label_ = Text(Text::Font::A13_PUHUI,
+    text_label_ = Text(Text::Font::A13M,
                        Text::Alignment::CENTER,
                        Color::Name::BLACK,
                        "",
@@ -75,7 +75,7 @@ void ChatBalloon::change_text(const std::string &text) {
     const size_t separator = text.find(": ");
     std::vector<Text::Font> fonts(
             string_conversion::to_utf8_vector(text).size(),
-            Text::Font::A13_PUHUI);
+            Text::Font::A13M);
 
     if (separator != std::string::npos) {
         const size_t prefix_length = string_conversion::to_utf8_vector(

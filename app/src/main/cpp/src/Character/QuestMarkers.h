@@ -17,12 +17,18 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace ms {
 // Evaluates quest availability for the player and caches the result per NPC until invalidated.
 class QuestMarkers {
 public:
+    struct ProgressLine {
+        std::string text;
+        bool done = false;
+    };
+
     enum class State : int8_t {
         NONE,
         AVAILABLE,    // bulb over the NPC head, '!' on the minimap
@@ -38,6 +44,16 @@ public:
 
     // Whether the player already satisfies the turn-in conditions of a started quest.
     static bool is_completable(int16_t qid);
+
+    // Whether the id names a real quest (QuestInfo.img carries a name) instead of one of the
+    // helper entries the server sends alongside a started quest.
+    static bool has_quest_info(int16_t qid);
+
+    static std::string quest_name(int16_t qid);
+
+    // Human-readable completion objectives of a started quest with the player's current
+    // counters already filled in. Falls back to the quest summary when nothing can be counted.
+    static std::vector<ProgressLine> progress_lines(int16_t qid);
 
     // Called whenever quest status, inventory, level or job changes.
     static void invalidate();

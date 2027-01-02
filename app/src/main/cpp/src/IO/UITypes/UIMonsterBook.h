@@ -16,6 +16,7 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -55,6 +56,9 @@ public:
     bool is_in_range(Point<int16_t> cursorpos) const override;
 
     UIElement::Type get_type() const override;
+
+    // Applies a drop list answered by the server. Ignored unless it answers the request in flight.
+    void receive_drops(int32_t mob_id, std::vector<int32_t> item_ids);
 
 protected:
     Button::State button_pressed(uint16_t buttonid) override;
@@ -110,7 +114,8 @@ private:
     void refresh_detail();
     void refresh_info_page();
     void update_buttons();
-
+    void request_drops(int32_t mob_id);
+    void reset_drops_state();
 
     void change_detail_row(int16_t new_row);
     void load_mob_detail(int32_t mob_id, int8_t level);
@@ -207,5 +212,14 @@ private:
     std::vector<Point<int16_t>> basic_positions_;
     std::vector<DropCell> drop_cells_;
     std::vector<Text> map_rows_;
+
+    // Drop list state: the Dropping page asks the server for the selected mob's live drop table.
+    // -1 means none: loaded holds the mob whose ids sit in drop_ids_, loading/failed record the
+    // request state so a late answer can be matched to the card on screen.
+    std::vector<int32_t> drop_ids_;
+    int32_t drops_loaded_mob_ = -1;
+    int32_t drops_loading_mob_ = -1;
+    int32_t drops_failed_mob_ = -1;
+    std::chrono::steady_clock::time_point drops_request_time_;
 };
 }  // namespace ms

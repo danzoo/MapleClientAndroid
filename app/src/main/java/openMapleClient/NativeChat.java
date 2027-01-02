@@ -125,6 +125,9 @@ public final class NativeChat {
     // when the window is wider or narrower than the art - which it always is, since the bar's own
     // frame was 574 units and this window is as wide as its tabs.
     private static final int PANEL_CAP_UNITS = 8;
+    // How far the frame reaches past the outer tabs on either side. The frame used to stand flush
+    // with them; this gives its border its own room while the content underneath keeps its place.
+    private static final int PANEL_SIDE_UNITS = 2;
     private static final int TAB_CAP_UNITS = 4;
     // The tab's art is its height: a tab drawn taller than this has its gradient pulled with it.
     private static final int TAB_HEIGHT_UNITS = 18;
@@ -771,6 +774,8 @@ public final class NativeChat {
 
         LinearLayout tabStrip = new LinearLayout(target);
         tabStrip.setOrientation(LinearLayout.HORIZONTAL);
+        // The strip's own padding is what widens the frame past the outer tabs on both sides.
+        tabStrip.setPadding(px(PANEL_SIDE_UNITS), 0, px(PANEL_SIDE_UNITS), 0);
         tabViews = new TextView[TABS.length];
 
         for (int i = 0; i < TABS.length; ++i) {
@@ -811,6 +816,8 @@ public final class NativeChat {
 
         LinearLayout.LayoutParams scrollParams = rowParams(ViewGroup.LayoutParams.MATCH_PARENT);
         scrollParams.height = height;
+        scrollParams.setMarginStart(px(PANEL_SIDE_UNITS));
+        scrollParams.setMarginEnd(px(PANEL_SIDE_UNITS));
         plate.addView(scroller, scrollParams);
 
         // The keyboard put away by hand says nothing to this window: neither the IME's own hide arrow
@@ -827,10 +834,10 @@ public final class NativeChat {
         // wide as the list itself, with the same two handles on its right.
         bar = buildBar(target);
 
-        // The strip decides where the window ends: the plate is as wide as the tabs, so the frame
-        // stands flush with the outer edge of the last tab exactly as it stands flush with the first
-        // one on the left. A CJK glyph is as wide as the system font says it is, so the strip is
-        // measured rather than worked out from the number of tabs or the size of the lettering.
+        // The strip decides where the window ends: the plate is as wide as the tabs plus the two side
+        // margins the strip carries, so the frame reaches equally far past the outer tab on either
+        // side. A CJK glyph is as wide as the system font says it is, so the strip is measured rather
+        // than worked out from the number of tabs or the size of the lettering.
         tabStrip.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         int formWidth = Math.min(width, tabStrip.getMeasuredWidth());
@@ -990,8 +997,8 @@ public final class NativeChat {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         // Nothing on the right: that edge is the handle's to place itself against, at the inset the
-        // top edge uses too.
-        row.setPadding(px(4), 0, 0, 0);
+        // top edge uses too. The side margin keeps the content where it was while the frame grew out.
+        row.setPadding(px(4) + px(PANEL_SIDE_UNITS), 0, px(PANEL_SIDE_UNITS), 0);
 
         ImageView handle = grip(target, null);
         LinearLayout.LayoutParams gripParams = rowParams(ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1021,7 +1028,7 @@ public final class NativeChat {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setBackground(barFace());
-        row.setPadding(px(4), 0, 0, 0);
+        row.setPadding(px(4) + px(PANEL_SIDE_UNITS), 0, px(PANEL_SIDE_UNITS), 0);
 
         ImageView handle = grip(target, () -> setMinimized(false));
         LinearLayout.LayoutParams gripParams = rowParams(ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1069,7 +1076,9 @@ public final class NativeChat {
         // The band the bar typed into, which is also the bottom edge of the plate: the frame above it
         // runs down to it and stops, because this art carries its own border and its own corners.
         row.setBackground(new Frame(art("input_layer_backgrnd"), null, null, PANEL_CAP_UNITS));
-        row.setPadding(px(3), 0, px(3), 0);
+        // The band still spans the whole frame; the side margin only holds the field and its button
+        // where they were before the frame stepped out.
+        row.setPadding(px(3) + px(PANEL_SIDE_UNITS), 0, px(3) + px(PANEL_SIDE_UNITS), 0);
 
         chatInput = new EditText(target);
         chatInput.setTypeface(NativeText.getTypeface());

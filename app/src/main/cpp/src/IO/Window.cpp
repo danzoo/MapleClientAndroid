@@ -107,12 +107,112 @@ namespace ms {
     // controller binding window does: it reports CAN_DRAG under its icons, and a finger that
     // started on one and then moved picks that icon up instead of scrolling.
     int active_touches = 0;
-    int touch_mode = 0;  // 0 undecided, 1 hold-grab/click, 2 scroll, 3 window drag, 4 icon already grabbed
+    int touch_mode = 0;  // 0 undecided, 1 hold-grab/click, 2 scroll, 3 window drag, 4 icon already grabbed, 5 pinch
     double touch_start_x = 0.0;
     double touch_start_y = 0.0;
     double scroll_last_y = 0.0;
     double scroll_acc = 0.0;
     bool touch_draggable = false;
+    bool touch_cancelled = false;
+
+    struct TrackedTouch {
+        int id = -1;
+        double x = 0.0;
+        double y = 0.0;
+    };
+
+    // The two fingers a pinch is measured from, in surface pixels.
+    TrackedTouch tracked_touches[2];
+    double pinch_last_mid_x = 0.0;
+    double pinch_last_mid_y = 0.0;
+    double pinch_last_dist = 0.0;
+    double pinch_pan_acc_x = 0.0;
+    double pinch_pan_acc_y = 0.0;
+
+    void track_touch_begin(int id, double x, double y) {
+        for (auto &t : tracked_touches) {
+            if (t.id == id) {
+                t.x = x;
+                t.y = y;
+                return;
+            }
+        }
+        for (auto &t : tracked_touches) {
+            if (t.id < 0) {
+                t.id = id;
+                t.x = x;
+                t.y = y;
+                return;
+            }
+        }
+    }
+
+    void track_touch_move(int id, double x, double y) {
+        for (auto &t : tracked_touches) {
+            if (t.id == id) {
+                t.x = x;
+                t.y = y;
+                return;
+            }
+        }
+    }
+
+    void track_touch_end(int id) {
+        for (auto &t : tracked_touches) {
+            if (t.id == id) {
+                t.id = -1;
+                return;
+            }
+        }
+    }
+
+    void clear_tracked_touches() {
+        for (auto &t : tracked_touches) {
+            t.id = -1;
+        }
+    }
+
+    int tracked_touch_count() {
+        int count = 0;
+        for (auto &t : tracked_touches) {
+            if (t.id >= 0) {
+                ++count;
+            }
+        }
+        return count;
+    }
+
+    bool tracked_pair(Point<double_t> &first, Point<double_t> &second) {
+        int found = 0;
+        for (auto &t : tracked_touches) {
+            if (t.id < 0) {
+                continue;
+            }
+            Point<double_t> p = Window::get().to_ui(t.x, t.y);
+            if (found == 0) {
+                first = p;
+            } else {
+                second = p;
+            }
+            ++found;
+        }
+        return found >= 2;
+    }
+
+    void begin_pinch_baseline() {
+        Point<double_t> a, b;
+        if (!tracked_pair(a, b)) {
+            pinch_last_dist = 0.0;
+            return;
+        }
+        pinch_last_mid_x = (a.x() + b.x()) * 0.5;
+        pinch_last_mid_y = (a.y() + b.y()) * 0.5;
+        const double dx = a.x() - b.x();
+        const double dy = a.y() - b.y();
+        pinch_last_dist = std::sqrt(dx * dx + dy * dy);
+        pinch_pan_acc_x = 0.0;
+        pinch_pan_acc_y = 0.0;
+    }
 
     // Set while the press being sent is the one a hold or a drag commits to, and clear for the press
     // a tap synthesises on the way up. See Window::is_hold_press().
@@ -172,9 +272,23 @@ namespace ms {
         // send_scroll routes to the window under the cursor, so freezing it keeps that same window
         // scrolling no matter where the finger drifts; the frozen position is also what the release
         // reads, so the gesture cannot end as a tap somewhere else on the page.
-        if (touch_mode != 2) {
+        // A finger landing while another already rests on the screen starts a two-finger gesture:
+        // it must not move the cursor to itself first, or the press it replays would drag the
+        // window or the map to the second finger before the pinch is even measured.
+        const bool extra_finger = phase == GLFMTouchPhaseBegan && active_touches > 0;
+
+        if (touch_mode != 2 && touch_mode != 5 && !extra_finger) {
             Window::get().move_cursor(x, y);
         }
+
+        if (phase == GLFMTouchPhaseBegan) {
+            track_touch_begin(touch, x, y);
+        } else if (phase == GLFMTouchPhaseMoved) {
+            track_touch_move(touch, x, y);
+        } else if (phase == GLFMTouchPhaseEnded || phase == GLFMTouchPhaseCancelled) {
+            track_touch_end(touch);
+        }
+
         switch (phase) {
             case GLFMTouchPhaseHover:
                 break;
@@ -189,6 +303,7 @@ namespace ms {
                     scroll_acc = 0.0;
                     touch_draggable = false;
                     hold_press = false;
+                    touch_cancelled = false;
 
                     if (UI::get().get_cursor_state() == Cursor::State::GRABBING) {
                         // An icon is already picked up from a previous gesture. This finger
@@ -206,14 +321,59 @@ namespace ms {
                                           == Cursor::State::CAN_DRAG;
                     }
                 } else {
-                    // Scrolling is single-finger only; a second finger cancels the gesture.
-                    touch_mode = 0;
                     touch_draggable = false;
-                    UI::get().send_cursor(false);
+
+                    // Finish whatever the first finger had started so both fingers belong to the
+                    // pinch, and only pinch when that gesture was a plain drag or still undecided.
+                    if (touch_mode == 3) {
+                        UI::get().send_cursor(false);
+                    }
+
+                    if (tracked_touch_count() >= 2
+                        && (touch_mode == 0 || touch_mode == 3)) {
+                        touch_mode = 5;
+                        begin_pinch_baseline();
+                    } else {
+                        // Scrolling is single-finger only; a second finger cancels the gesture.
+                        touch_mode = 0;
+                        UI::get().send_cursor(false);
+                    }
                 }
                 break;
             }
             case GLFMTouchPhaseMoved: {
+                if (touch_mode == 5) {
+                    Point<double_t> a, b;
+                    if (tracked_pair(a, b)) {
+                        const double mid_x = (a.x() + b.x()) * 0.5;
+                        const double mid_y = (a.y() + b.y()) * 0.5;
+                        const double dx = a.x() - b.x();
+                        const double dy = a.y() - b.y();
+                        const double dist = std::sqrt(dx * dx + dy * dy);
+                        const float scale = (pinch_last_dist > 1.0 && dist > 1.0)
+                                ? static_cast<float>(dist / pinch_last_dist)
+                                : 1.0f;
+                        pinch_pan_acc_x += mid_x - pinch_last_mid_x;
+                        pinch_pan_acc_y += mid_y - pinch_last_mid_y;
+                        const int16_t delta_x = static_cast<int16_t>(std::lround(pinch_pan_acc_x));
+                        const int16_t delta_y = static_cast<int16_t>(std::lround(pinch_pan_acc_y));
+                        pinch_pan_acc_x -= delta_x;
+                        pinch_pan_acc_y -= delta_y;
+                        pinch_last_mid_x = mid_x;
+                        pinch_last_mid_y = mid_y;
+                        pinch_last_dist = dist;
+
+                        if (scale != 1.0f || delta_x != 0 || delta_y != 0) {
+                            UI::get().send_pinch(
+                                    Point<int16_t>(static_cast<int16_t>(std::lround(mid_x)),
+                                                   static_cast<int16_t>(std::lround(mid_y))),
+                                    scale,
+                                    Point<int16_t>(delta_x, delta_y));
+                        }
+                    }
+                    break;
+                }
+
                 if (active_touches != 1) {
                     break;
                 }
@@ -299,8 +459,23 @@ namespace ms {
             }
             case GLFMTouchPhaseEnded:
             case GLFMTouchPhaseCancelled: {
+                touch_cancelled = phase == GLFMTouchPhaseCancelled;
+
                 if (active_touches > 0) {
                     active_touches--;
+                }
+
+                if (active_touches == 0) {
+                    clear_tracked_touches();
+                }
+
+                if (touch_mode == 5) {
+                    // The pinch ends with the first finger that lifts; the one left behind is
+                    // ignored until it lifts too so it cannot read as a tap.
+                    if (active_touches == 0) {
+                        touch_mode = 0;
+                    }
+                    break;
                 }
 
                 if (touch_mode == 2) {
@@ -409,6 +584,10 @@ namespace ms {
 
     bool Window::is_touch_down() const {
         return active_touches > 0;
+    }
+
+    bool Window::is_touch_cancelled() const {
+        return touch_cancelled;
     }
 
     void Window::move_cursor(double x, double y) {

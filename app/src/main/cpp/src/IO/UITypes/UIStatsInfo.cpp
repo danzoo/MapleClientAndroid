@@ -335,12 +335,8 @@ Button::State UIStatsInfo::button_pressed(uint16_t id) {
                 case EquipStat::Id::LUK: autoluk = nowap; break;
             }
 
-            std::string message = "AP 将按如下分配：\\r"
-                                  "\\n力量 : +"
-                                  + std::to_string(autostr) + "\\n敏捷 : +"
-                                  + std::to_string(autodex) + "\\n智力 : +"
-                                  + std::to_string(autoint) + "\\n运气 : +"
-                                  + std::to_string(autoluk) + "\\r\\n";
+            std::string message =
+                UIStrings::Stats::ap_distribution(autostr, autodex, autoint, autoluk);
 
             std::function<void(bool)> yesnohandler =
                 [&, autostr, autodex, autoint, autoluk](bool yes) {

@@ -18,6 +18,7 @@
 #include "SharedSkillIds.h"
 
 #include "../Data/JobData.h"
+#include "../IO/UIStrings.h"
 
 namespace ms {
 Job::Job(uint16_t i) {
@@ -107,7 +108,7 @@ Job::Level Job::get_level() const {
 
 std::string Job::get_name(uint16_t jid) const {
     if (jid == TEST_JOB) {
-        return u8"神";
+        return UIStrings::Job::TEST_NAME;
     }
 
     return JobData::get(jid).get_job_name();

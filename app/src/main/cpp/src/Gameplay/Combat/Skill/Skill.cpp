@@ -22,6 +22,7 @@
 
 #include <imgwz/wz.hpp>
 
+#include "../../../Audio/RemoteSound.h"
 #include "../../../Character/SkillId.h"
 #include "../../../Character/SkillLookup.h"
 #include "../../../Constants.h"
@@ -521,8 +522,7 @@ void Skill::apply_useeffects(Char &user) const {
 
     // Another player's cast echoed beyond earshot keeps its visuals but drops its samples;
     // within range the samples fade out with distance.
-    const float sound_volume = Constants::remote_attack_sound_volume(
-        user.get_position(), Stage::get().get_player().get_position());
+    const float sound_volume = RemoteSound::volume_at(user.get_position());
     if (sound_volume <= 0.0f) {
         return;
     }
@@ -713,8 +713,7 @@ void Skill::apply_hiteffects(const AttackUser &user,
     hit_effect_->apply(user, target, flash);
 
     if (skill_id_ != SkillId::BARRAGE) {
-        const float sound_volume = Constants::remote_attack_sound_volume(
-            user.origin, Stage::get().get_player().get_position());
+        const float sound_volume = RemoteSound::volume_at(user.origin);
         if (sound_volume > 0.0f) {
             sound_->play_hit(sound_volume);
         }

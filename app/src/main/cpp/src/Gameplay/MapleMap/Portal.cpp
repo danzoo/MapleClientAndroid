@@ -28,14 +28,18 @@ Portal::Portal(const Animation *a,
                Point<int16_t> p,
                int32_t tid,
                std::string tnm,
-               bool scripted) :
+               bool scripted,
+               bool underlay,
+               int8_t underlay_layer) :
     animation_(a),
     type_(t),
     name_(nm),
     position_(p),
     warp_info_(tid, intramap, std::move(tnm), nm, scripted),
     touched_(false),
-    fade_(0.0f) {}
+    fade_(0.0f),
+    underlay_(underlay),
+    underlay_layer_(underlay_layer) {}
 
 Portal::Portal() : Portal(nullptr, SPAWN, "", false, Point<int16_t>(), 0, "") {}
 
@@ -72,6 +76,14 @@ std::string Portal::get_name() const {
 
 Portal::Type Portal::get_type() const {
     return type_;
+}
+
+bool Portal::is_underlay() const {
+    return underlay_;
+}
+
+int8_t Portal::get_underlay_layer() const {
+    return underlay_layer_;
 }
 
 Point<int16_t> Portal::get_position() const {

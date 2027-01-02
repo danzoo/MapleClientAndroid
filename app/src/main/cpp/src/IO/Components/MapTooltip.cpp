@@ -22,6 +22,7 @@
 
 namespace ms {
 MapTooltip::MapTooltip() :
+    parent_(Tooltip::Parent::NONE),
     name_(""),
     description_(""),
     fill_width_(MIN_WIDTH),
@@ -188,7 +189,7 @@ void MapTooltip::draw(Point<int16_t> pos) const {
 void MapTooltip::set_name(Tooltip::Parent p,
                           const std::string &n,
                           bool bolded) {
-    if (name_ == n || parent_ == p) {
+    if (name_ == n && parent_ == p) {
         return;
     }
 
@@ -294,11 +295,14 @@ void MapTooltip::set_mapid(int32_t mapid) {
 }
 
 void MapTooltip::reset() {
-    set_name(Tooltip::Parent::NONE, "", false);
-    set_desc("");
+    parent_ = Tooltip::Parent::NONE;
+    name_.clear();
+    description_.clear();
 
-    desc_label_.change_text("");
     name_label_.change_text("");
+    name_simple_.change_text("");
+    desc_label_.change_text("");
+    desc_simple_.change_text("");
 
     for (size_t i = 0; i < MAX_LIFE; i++) {
         mob_labels_[i].change_text("");

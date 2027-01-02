@@ -26,6 +26,7 @@
 #include "../Components/MapleButton.h"
 #include "../Components/TwoSpriteButton.h"
 #include "../UI.h"
+#include "../UIStrings.h"
 #include "UINotice.h"
 
 namespace ms {
@@ -240,7 +241,7 @@ UICharInfo::UICharInfo(int32_t cid) :
     medal_text_ = Text(Text::Font::A11M,
                        Text::Alignment::LEFT,
                        Color::Name::EMPEROR,
-                       "Junior Adventurer");
+                       UIStrings::CharInfo::DEFAULT_MEDAL);
     medal_total_ = Text(Text::Font::A11M,
                         Text::Alignment::LEFT,
                         Color::Name::EMPEROR,
@@ -1485,7 +1486,7 @@ void UICharInfo::prompt_add_excluded() {
         }
     };
 
-    UI::get().emplace<UIEnterNumber>("请输入要忽略的道具ID",
+    UI::get().emplace<UIEnterNumber>(UIStrings::CharInfo::IGNORE_ITEM_ID_PROMPT,
                                      callback,
                                      99999999,
                                      0);

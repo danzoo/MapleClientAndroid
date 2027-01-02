@@ -23,6 +23,7 @@
 
 #include <imgwz/wz.hpp>
 
+#include "../../Audio/RemoteSound.h"
 #include "../../Character/SkillId.h"
 #include "../../Character/SkillLookup.h"
 #include "../../Constants.h"
@@ -572,6 +573,11 @@ void ShowForeignEffectHandler::handle(InPacket &recv) const {
     if (effect == 0)  // level up
     {
         Stage::get().show_character_effect(cid, CharEffect::LEVEL_UP);
+
+        if (auto character = Stage::get().get_character(cid)) {
+            RemoteSound::play(Sound::Name::LEVEL_UP,
+                              character->get().get_position());
+        }
     } else if (effect == 10 || effect == 11)  // HP / MP recovery
     {
         int8_t amount = recv.read_byte();

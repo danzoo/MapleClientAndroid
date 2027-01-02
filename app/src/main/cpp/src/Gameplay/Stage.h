@@ -47,7 +47,7 @@ public:
     void init();
 
     // Loads the map to display
-    void load(int32_t mapid, int8_t portalid);
+    void load(int32_t mapid, int8_t portalid, std::optional<Point<int16_t>> spawnpos = std::nullopt);
 
     // Prepare this player's appearance and learned skills while the screen is black.
     void start_preload();
@@ -172,7 +172,7 @@ public:
 private:
     void load_map(int32_t mapid);
 
-    void respawn(int8_t portalid);
+    void respawn(int8_t portalid, std::optional<Point<int16_t>> spawnpos = std::nullopt);
 
     void check_portals();
 

@@ -19,6 +19,7 @@
 
 #include "../../Audio/Audio.h"
 #include "../../Constants.h"
+#include "../../UIStrings.h"
 #include "../../Net/Packets/LoginPackets.h"
 #include "../../Util/Randomizer.h"
 #include "../Components/MapleButton.h"
@@ -51,13 +52,12 @@ UIWorldSelect::UIWorldSelect() :
     world_selected_ = false;
     use_recommended_ = false;
     show_recommended_ = false;
-    draw_chatballoon_ = true;
 
     std::string version_text = Configuration::get().get_version();
     version_ = Text(Text::Font::A11M,
                     Text::Alignment::LEFT,
                     Color::Name::LEMONGRASS,
-                    "Ver. " + version_text);
+                    UIStrings::Version::PREFIX + version_text);
 
     recommended_message_ = Text(Text::Font::A11M,
                                 Text::Alignment::CENTER,
@@ -154,9 +154,6 @@ UIWorldSelect::UIWorldSelect() :
                                       channel_src_pos_);
     buttons_[Buttons::BT_ENTER_WORLD]->set_active(false);
 
-    chatballoon_.change_text(
-        "Please select the World you would like to play in.");
-
     if (Configuration::get().get_auto_login()) {
         auto world = Configuration::get().get_auto_world();
         auto channel = Configuration::get().get_auto_channel();
@@ -193,10 +190,6 @@ void UIWorldSelect::draw(float alpha) const {
     UIElement::draw_buttons(alpha);
 
     version_.draw(position_ + Point<int16_t>(707, 1));
-
-    if (draw_chatballoon_) {
-        chatballoon_.draw(position_ + Point<int16_t>(500, 80));
-    }
 }
 
 void UIWorldSelect::update() {
@@ -469,8 +462,6 @@ void UIWorldSelect::remove_selected() {
     world_selected_ = false;
 
     clear_selected_world();
-
-    draw_chatballoon_ = false;
 }
 
 void UIWorldSelect::set_region(uint8_t regionid) {

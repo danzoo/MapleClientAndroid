@@ -57,6 +57,8 @@ public:
 
     virtual void send_scroll(double yoffset) = 0;
 
+    virtual void send_pinch(Point<int16_t> focus, float scale, Point<int16_t> delta) {}
+
     virtual void send_close() = 0;
 
     virtual void drag_icon(Icon *icon) = 0;

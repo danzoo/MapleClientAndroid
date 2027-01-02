@@ -81,6 +81,8 @@ namespace ms {
 
         void send_scroll(double yoffset);
 
+        void send_pinch(Point<int16_t> focus, float scale, Point<int16_t> delta);
+
         void send_close();
 
         void rightclick();

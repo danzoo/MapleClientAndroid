@@ -17,6 +17,7 @@
 
 #include <imgwz/wz.hpp>
 
+#include <algorithm>
 #include <cstdlib>
 #include <set>
 #include <string>
@@ -24,9 +25,13 @@
 #include <utility>
 #include <vector>
 
+#include "../Data/ItemData.h"
 #include "../Gameplay/Stage.h"
 #include "../IO/UI.h"
+#include "../IO/UIStrings.h"
 #include "../IO/UITypes/UIStatusBar.h"
+#include "../Util/GameInfo.h"
+#include "QuestAlarm.h"
 
 namespace ms {
 namespace {
@@ -328,15 +333,168 @@ bool has_completion_conditions(int16_t qid) {
     return false;
 }
 
-std::string quest_name(int16_t qid) {
+std::string quest_title(int16_t qid) {
     img::node info = img::wz::quest["QuestInfo.img"][std::to_string(qid)];
     std::string name = info["name"];
 
     if (name.empty()) {
-        name = "Quest " + std::to_string(qid);
+        name = UIStrings::Quest::ENTRY_FALLBACK_PREFIX + std::to_string(qid);
     }
 
     return name;
+}
+
+std::string mob_name(int32_t mob_id) {
+    std::string name = img::wz::string["Mob.img"][std::to_string(mob_id)]["name"];
+
+    if (name.empty()) {
+        name = UIStrings::Quest::HELPER_MOB_FALLBACK_PREFIX
+               + std::to_string(mob_id);
+    }
+
+    return name;
+}
+
+std::string item_name(int32_t item_id) {
+    std::string name = ItemData::get(item_id).get_name();
+
+    if (name.empty()) {
+        name = UIStrings::Quest::HELPER_ITEM_FALLBACK_PREFIX
+               + std::to_string(item_id);
+    }
+
+    return name;
+}
+
+bool all_digits(const std::string &text) {
+    return !text.empty()
+           && text.find_first_not_of("0123456789") == std::string::npos;
+}
+
+int32_t mob_progress(const std::string &data, size_t index) {
+    const size_t offset = index * 3;
+
+    if (data.size() < offset + 3) {
+        return 0;
+    }
+
+    int32_t progress = 0;
+
+    for (size_t i = 0; i < 3; i++) {
+        const char digit = data[offset + i];
+
+        if (digit < '0' || digit > '9') {
+            return 0;
+        }
+
+        progress = progress * 10 + (digit - '0');
+    }
+
+    return progress;
+}
+
+std::string named_text(char kind, const std::string &id) {
+    switch (kind) {
+        case 'p': return std::string(img::wz::string["Npc.img"][id]["name"]);
+        case 'o': return mob_name(std::stoi(id));
+        case 'm': return NxHelper::Map::get_map_info_by_id(std::stoi(id)).name;
+        case 't':
+        case 'i':
+        case 'v': return item_name(std::stoi(id));
+        case 'q':
+        case 's': return std::string(img::wz::string["Skill.img"][id]["name"]);
+        case 'h': return Stage::get().get_player().get_name();
+        default: return std::string();
+    }
+}
+
+// Turns QuestInfo markup into a single plain line for the tracker's description fallback.
+std::string plain_quest_text(const std::string &raw) {
+    std::string out;
+
+    for (size_t pos = 0; pos < raw.size();) {
+        const char c = raw[pos];
+
+        if (c == '\r' || c == '\n') {
+            if (!out.empty() && out.back() != ' ') {
+                out += ' ';
+            }
+
+            ++pos;
+            continue;
+        }
+
+        if (c != '#') {
+            out += c;
+            ++pos;
+            continue;
+        }
+
+        if (pos + 1 >= raw.size()) {
+            break;
+        }
+
+        const char kind = raw[pos + 1];
+
+        if (kind == 'b' || kind == 'k' || kind == 'r' || kind == 'n'
+            || kind == 'B' || kind == 'K') {
+            pos += 2;
+            continue;
+        }
+
+        const size_t end = raw.find('#', pos + 2);
+
+        if (end == std::string::npos || end - pos > 24) {
+            out += c;
+            ++pos;
+            continue;
+        }
+
+        std::string payload = raw.substr(pos + 2, end - pos - 2);
+
+        if (!payload.empty() && payload.back() == ':') {
+            payload.pop_back();
+        }
+
+        const bool digits = all_digits(payload);
+        const bool named = kind == 'p' || kind == 'o' || kind == 'm'
+                           || kind == 't' || kind == 'i' || kind == 'v'
+                           || kind == 'q' || kind == 's';
+
+        if ((named && digits) || kind == 'c' || kind == 'W'
+            || kind == 'h') {
+            if (named && digits) {
+                out += named_text(kind, payload);
+            } else if (kind == 'h') {
+                out += named_text('h', "");
+            } else if (kind == 'c' && digits) {
+                const int32_t count = Stage::get()
+                                          .get_player()
+                                          .get_inventory()
+                                          .get_total_item_count(std::stoi(payload));
+                out += std::to_string(count);
+            }
+
+            pos = end + 1;
+            continue;
+        }
+
+        out += c;
+        ++pos;
+    }
+
+    size_t begin = 0;
+    size_t finish = out.size();
+
+    while (begin < finish && out[begin] == ' ') {
+        ++begin;
+    }
+
+    while (finish > begin && out[finish - 1] == ' ') {
+        --finish;
+    }
+
+    return out.substr(begin, finish - begin);
 }
 
 // Quests the player already had in progress at the previous evaluation, and which of those
@@ -383,8 +541,8 @@ void evaluate_completions(Player &player) {
 
     if (!newly_completable.empty()) {
         if (auto statusbar = UI::get().get_element<UIStatusBar>()) {
-            statusbar->get().show_notice(quest_name(newly_completable.front())
-                                         + " 完成了");
+            statusbar->get().show_notice(quest_title(newly_completable.front())
+                                         + UIStrings::Quest::COMPLETED_SUFFIX);
         }
     }
 }
@@ -411,17 +569,158 @@ uint32_t QuestMarkers::revision_ = 0;
 void QuestMarkers::invalidate() {
     revision_++;
 
-    evaluate_completions(Stage::get().get_player());
+    Player &player = Stage::get().get_player();
+    evaluate_completions(player);
+    QuestAlarm::sync(player);
 }
 
 void QuestMarkers::reload() {
     revision_++;
 
-    baseline_completions(Stage::get().get_player());
+    Player &player = Stage::get().get_player();
+    baseline_completions(player);
+    QuestAlarm::sync(player);
 }
 
 bool QuestMarkers::is_completable(int16_t qid) {
     return quest_completable(qid, Stage::get().get_player());
+}
+
+bool QuestMarkers::has_quest_info(int16_t qid) {
+    img::node info = img::wz::quest["QuestInfo.img"][std::to_string(qid)];
+    return !std::string(info["name"]).empty();
+}
+
+std::string QuestMarkers::quest_name(int16_t qid) {
+    return quest_title(qid);
+}
+
+std::vector<QuestMarkers::ProgressLine> QuestMarkers::progress_lines(int16_t qid) {
+    std::vector<ProgressLine> lines;
+
+    Player &player = Stage::get().get_player();
+    img::node check = img::wz::quest["Check.img"][std::to_string(qid)];
+    img::node complete = check["1"];
+    const std::string &data = player.get_quests().get_data(qid);
+
+    if (complete) {
+        for (auto req : complete) {
+            const std::string name = req.name();
+
+            if (name == "npc" || name == "endscript" || name == "infoNumber"
+                || name == "start" || name == "end" || name == "info") {
+                continue;
+            }
+
+            if (name == "mob") {
+                size_t index = 0;
+
+                for (auto entry : req) {
+                    const int32_t mob_id =
+                        static_cast<int32_t>(entry["id"].get_integer(-1));
+                    const int32_t count =
+                        static_cast<int32_t>(entry["count"].get_integer(0));
+
+                    if (mob_id > 0 && count > 0) {
+                        const int32_t current =
+                            std::min(mob_progress(data, index), count);
+                        lines.push_back(
+                            { UIStrings::Quest::helper_mob_objective(
+                                  mob_name(mob_id),
+                                  current,
+                                  count),
+                              current >= count });
+                    }
+
+                    index++;
+                }
+            } else if (name == "item") {
+                for (auto entry : req) {
+                    const int32_t item_id =
+                        static_cast<int32_t>(entry["id"].get_integer(-1));
+                    const int32_t count =
+                        static_cast<int32_t>(entry["count"].get_integer(0));
+
+                    if (item_id <= 0 || count <= 0) {
+                        continue;
+                    }
+
+                    const int32_t have =
+                        player.get_inventory().get_total_item_count(item_id);
+                    const int32_t current = std::min(have, count);
+                    lines.push_back(
+                        { UIStrings::Quest::helper_item_objective(
+                              item_name(item_id),
+                              current,
+                              count),
+                          have >= count });
+                }
+            } else if (name == "quest") {
+                for (auto entry : req) {
+                    const int32_t other =
+                        static_cast<int32_t>(entry["id"].get_integer(-1));
+                    const int32_t state =
+                        static_cast<int32_t>(entry["state"].get_integer(0));
+
+                    if (other <= 0) {
+                        continue;
+                    }
+
+                    const bool done =
+                        player.get_quests().get_status(
+                            static_cast<int16_t>(other))
+                        == state;
+                    lines.push_back(
+                        { UIStrings::Quest::helper_quest_objective(
+                              quest_title(static_cast<int16_t>(other))),
+                          done });
+                }
+            } else if (name == "level") {
+                const int32_t needed =
+                    static_cast<int32_t>(req.get_integer(0));
+                lines.push_back(
+                    { UIStrings::Quest::helper_level_objective(needed),
+                      player.get_level() >= needed });
+            } else if (name == "meso" || name == "endmeso") {
+                const int64_t needed = req.get_integer(0);
+                const int64_t have = player.get_inventory().get_meso();
+                lines.push_back(
+                    { UIStrings::Quest::helper_meso_objective(
+                          std::min(have, needed),
+                          needed),
+                      have >= needed });
+            } else if (name == "progress") {
+                const std::string expected = req.get_string();
+                const bool done = !expected.empty() && !data.empty()
+                                  && data[0] == expected[0];
+                lines.push_back(
+                    { UIStrings::Quest::helper_special_objective(done), done });
+            }
+        }
+    }
+
+    if (!lines.empty()) {
+        return lines;
+    }
+
+    img::node info = img::wz::quest["QuestInfo.img"][std::to_string(qid)];
+    const char *keys[] = { "summary", "demandSummary", "1", "0" };
+    std::string fallback;
+
+    for (const char *key : keys) {
+        fallback = plain_quest_text(info[key]);
+
+        if (!fallback.empty()) {
+            break;
+        }
+    }
+
+    if (fallback.empty()) {
+        fallback = UIStrings::Quest::HELPER_IN_PROGRESS;
+    }
+
+    lines.push_back({ std::move(fallback), false });
+    return lines;
 }
 
 QuestMarkers::State QuestMarkers::state_for_npc(int32_t npc_id) {

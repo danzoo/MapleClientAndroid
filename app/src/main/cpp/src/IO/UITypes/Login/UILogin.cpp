@@ -25,6 +25,7 @@
 #include "../../Net/Packets/LoginPackets.h"
 #include "../NativeLogin.h"
 #include "../UI.h"
+#include "../UIStrings.h"
 #include "UILoginNotice.h"
 #include "UILoginWait.h"
 
@@ -46,7 +47,7 @@ UILogin::UILogin() {
     version_ = Text(Text::Font::A11M,
                     Text::Alignment::LEFT,
                     Color::Name::LEMONGRASS,
-                    "Ver. " + version_text);
+                    UIStrings::Version::PREFIX + version_text);
 
     img::node map = img::wz::map001["Back"]["login.img"];
     img::node back = map["back"];

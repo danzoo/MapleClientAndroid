@@ -71,6 +71,10 @@ int32_t MobSpawn::get_oid() const {
     return oid_;
 }
 
+int32_t MobSpawn::get_id() const {
+    return id_;
+}
+
 Point<int16_t> MobSpawn::get_position() const {
     return position_;
 }
@@ -92,6 +96,22 @@ std::unique_ptr<MapObject> MobSpawn::instantiate() const {
                                  new_spawn_,
                                  team_,
                                  position_);
+}
+
+std::unique_ptr<MapObject> MobSpawn::instantiate_revived(Point<int16_t> position,
+                                                         bool flip) const {
+    // The low bit of a stance byte is which side the sprite faces, so mirror the spawn stance to
+    // the corpse's facing instead of letting the revived mob flip as the hand-off happens.
+    const int8_t stance = static_cast<int8_t>((stance_ & ~1) | (flip ? 0 : 1));
+
+    return std::make_unique<Mob>(oid_,
+                                 id_,
+                                 mode_,
+                                 stance,
+                                 fh_,
+                                 false,
+                                 team_,
+                                 position);
 }
 
 ReactorSpawn::ReactorSpawn(int32_t o, int32_t r, int8_t s, Point<int16_t> p) :

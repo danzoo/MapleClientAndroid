@@ -71,6 +71,16 @@ public:
     }
 };
 
+// Requests a mob's drop list for the monster book Dropping page.
+// Opcode: MONSTER_BOOK_DROPS_REQUEST(498)
+class MonsterBookDropsRequestPacket : public OutPacket {
+public:
+    explicit MonsterBookDropsRequestPacket(int32_t mob_id) :
+        OutPacket(Opcode::MONSTER_BOOK_DROPS_REQUEST) {
+        write_int(mob_id);
+    }
+};
+
 // Sets or clears the pet auto-potion binding for key 91 (HP) or 92 (MP).
 // Opcode: CHANGE_KEYMAP(135)
 class AutoPotKeyMapPacket : public OutPacket {

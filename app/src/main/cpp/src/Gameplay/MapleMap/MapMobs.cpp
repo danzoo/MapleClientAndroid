@@ -16,9 +16,11 @@
 #include "MapMobs.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <map>
 
+#include "../../Audio/RemoteSound.h"
 #include "../../Character/SkillId.h"
 #include "../../Constants.h"
 #include "../Stage.h"
@@ -26,6 +28,12 @@
 #include "OptionalCreator.h"
 
 namespace ms {
+namespace {
+// The revive spawn carries the dead mob's server position; the client's corpse is that same
+// body, allowing for a little movement drift during the kill sync.
+constexpr double REVIVE_PARENT_RANGE = 100.0;
+}
+
 void MapMobs::draw(Layer::Id layer,
                    double viewx,
                    double viewy,
@@ -35,7 +43,11 @@ void MapMobs::draw(Layer::Id layer,
 
 void MapMobs::update(const Physics &physics) {
     flush_spawn_events();
+    refresh_pending_revives();
+    flush_pending_revives();
     mobs_.update(physics);
+    // A parent whose DIE pose ended on this tick can be replaced before the frame is drawn.
+    flush_pending_revives();
 }
 
 void MapMobs::flush_spawns() {
@@ -44,6 +56,103 @@ void MapMobs::flush_spawns() {
 
 void MapMobs::collect_textures(std::vector<const Texture *> &textures) const {
     mobs_.collect_textures(textures);
+}
+
+int32_t MapMobs::find_revive_parent(const MobSpawn &spawn) const {
+    const Point<int16_t> target = spawn.get_position();
+    int32_t best_oid = 0;
+    double best_dist = REVIVE_PARENT_RANGE;
+
+    for (auto it = mobs_.begin(); it != mobs_.end(); ++it) {
+        auto ref = mobs_.get<Mob>(it->first);
+        if (!ref) {
+            continue;
+        }
+
+        const Mob &mob = ref->get();
+        if (!mob.is_dying() || !mob.revives_into(spawn.get_id())) {
+            continue;
+        }
+
+        const Point<int16_t> pos = mob.get_position();
+        const double dx = static_cast<double>(pos.x()) - target.x();
+        const double dy = static_cast<double>(pos.y()) - target.y();
+        const double dist = std::hypot(dx, dy);
+
+        if (dist <= best_dist) {
+            best_dist = dist;
+            best_oid = it->first;
+        }
+    }
+
+    return best_oid;
+}
+
+bool MapMobs::has_pending_revive(int32_t oid) const {
+    return std::any_of(pending_revives_.begin(), pending_revives_.end(),
+                       [oid](const PendingRevive &pending) {
+                           return pending.spawn.get_oid() == oid;
+                       });
+}
+
+void MapMobs::queue_pending_revive(const MobSpawn &spawn,
+                                   int32_t parent_oid,
+                                   Point<int16_t> position,
+                                   bool flip) {
+    pending_revives_.push_back(PendingRevive{ spawn, parent_oid, position, flip });
+}
+
+void MapMobs::refresh_pending_revives() {
+    for (auto &pending : pending_revives_) {
+        if (pending.parent_oid == 0) {
+            continue;
+        }
+
+        if (auto parent = mobs_.get<Mob>(pending.parent_oid)) {
+            pending.position = parent->get().get_position();
+            pending.flip = parent->get().is_flipped();
+        }
+    }
+}
+
+void MapMobs::flush_pending_revives() {
+    for (auto it = pending_revives_.begin(); it != pending_revives_.end();) {
+        Mob *parent = nullptr;
+
+        if (it->parent_oid != 0) {
+            if (auto ref = mobs_.get<Mob>(it->parent_oid)) {
+                parent = &ref->get();
+            }
+        }
+
+        // Wait only while the parent is still playing out its death; a missing parent means its
+        // hold timed out or the mob was removed, and the revive must not be lost with it.
+        if (parent && parent->is_dying() && !parent->is_death_hold()
+            && !parent->is_death_finished()) {
+            ++it;
+            continue;
+        }
+
+        if (auto existing = mobs_.get<Mob>(it->spawn.get_oid())) {
+            const int8_t mode = it->spawn.get_mode();
+            if (mode > 0) {
+                existing->get().set_control(mode);
+                existing->get().adopt_spawn_state(it->spawn.get_position(),
+                                                  it->spawn.get_stance(),
+                                                  it->spawn.get_fh());
+            }
+            existing->get().makeactive();
+        } else {
+            const bool replace_parent = parent && parent->is_death_hold();
+            mobs_.add(it->spawn.instantiate_revived(it->position, it->flip));
+
+            if (replace_parent) {
+                mobs_.remove(it->parent_oid);
+            }
+        }
+
+        it = pending_revives_.erase(it);
+    }
 }
 
 void MapMobs::flush_spawn_events() {
@@ -67,8 +176,36 @@ void MapMobs::flush_spawn_events() {
                                              spawn.get_fh());
             }
             mob->get().makeactive();
+        } else if (has_pending_revive(spawn.get_oid())) {
+            int32_t parent_oid = 0;
+            for (const auto &pending : pending_revives_) {
+                if (pending.spawn.get_oid() == spawn.get_oid()) {
+                    parent_oid = pending.parent_oid;
+                    break;
+                }
+            }
+            queue_pending_revive(spawn, parent_oid, spawn.get_position(), false);
         } else {
-            mobs_.add(spawn.instantiate());
+            const int32_t parent_oid = find_revive_parent(spawn);
+            if (parent_oid == 0) {
+                mobs_.add(spawn.instantiate());
+                continue;
+            }
+
+            Mob &parent = mobs_.get<Mob>(parent_oid)->get();
+            if (parent.is_death_hold() || parent.is_death_finished()) {
+                const Point<int16_t> position = parent.get_position();
+                const bool flip = parent.is_flipped();
+                const bool replace_parent = parent.is_death_hold();
+                mobs_.add(spawn.instantiate_revived(position, flip));
+
+                if (replace_parent) {
+                    mobs_.remove(parent_oid);
+                }
+            } else {
+                queue_pending_revive(spawn, parent_oid, parent.get_position(),
+                                     parent.is_flipped());
+            }
         }
     }
 }
@@ -79,6 +216,12 @@ void MapMobs::spawn(MobSpawn &&spawn) {
 
 void MapMobs::remove(int32_t oid, int8_t animation) {
     flush_spawn_events();
+    pending_revives_.erase(
+        std::remove_if(pending_revives_.begin(), pending_revives_.end(),
+                       [oid](const PendingRevive &pending) {
+                           return pending.spawn.get_oid() == oid;
+                       }),
+        pending_revives_.end());
     if (auto mob = mobs_.get<Mob>(oid)) {
         mob->get().kill(animation);
     }
@@ -98,6 +241,7 @@ void MapMobs::remove(int32_t oid, int8_t animation) {
 void MapMobs::clear() {
     mobs_.clear();
     spawn_events_ = {};
+    pending_revives_.clear();
     damage_by_mob_.clear();
     dead_top_damager_.clear();
 }
@@ -266,8 +410,7 @@ void MapMobs::apply_damage(int32_t oid,
                            bool knockback_requires_chance) {
     flush_spawn_events();
     if (auto mob = mobs_.get<Mob>(oid); mob && mob->get().can_receive_hit()) {
-        const float sound_volume = Constants::remote_attack_sound_volume(
-            user.origin, Stage::get().get_player().get_position());
+        const float sound_volume = RemoteSound::volume_at(user.origin);
         mob->get().apply_damage(damage, toleft, knockback, push_target_x,
                                 attack_id, knockback_chance, push_speed,
                                 knockback_requires_chance, sound_volume);

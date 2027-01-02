@@ -59,6 +59,8 @@ public:
 
     int32_t get_oid() const;
 
+    int32_t get_id() const;
+
     Point<int16_t> get_position() const;
 
     int8_t get_stance() const;
@@ -66,6 +68,10 @@ public:
     uint16_t get_fh() const;
 
     std::unique_ptr<MapObject> instantiate() const;
+
+    // Create the mob that rises from a corpse: full opacity, and facing the way the corpse did.
+    std::unique_ptr<MapObject> instantiate_revived(Point<int16_t> position,
+                                                   bool flip) const;
 
 private:
     int32_t oid_;

@@ -25,6 +25,7 @@
 #include "../../Character/Inventory/InventoryType.h"
 #include "../../Data/ItemData.h"
 #include "../../Gameplay/Stage.h"
+#include "../../Net/Packets/PlayerPackets.h"
 #include "../../Util/GameInfo.h"
 #include "../../Util/StringHandling.h"
 #include "../Components/MapleButton.h"
@@ -61,7 +62,7 @@ namespace {
     constexpr Point<int16_t> INFO_TAB_SELECTED_POS(-7, 23);
     constexpr int16_t LEFT_TAB_X = 1;
     constexpr int16_t LEFT_TAB_SELECTED_X = 6;
-    constexpr int16_t LEFT_TAB_Y0 = 98;
+    constexpr int16_t LEFT_TAB_Y0 = 78;
     constexpr int16_t LEFT_TAB_PITCH = 27;
 
     constexpr int16_t INFO_PAGE_X = 42;
@@ -89,6 +90,8 @@ namespace {
     constexpr Point<int16_t> CLOSE_BUTTON_POS(428, 10);
 
     constexpr int16_t DROP_ROW_H = 34;
+    constexpr int16_t DROP_ICON_CELL = 32;
+    constexpr int64_t DROPS_TIMEOUT_MS = 5000;
     constexpr int16_t MAP_ROW_H = 22;
     constexpr int16_t EPISODE_ROW_H = 16;
 
@@ -214,7 +217,7 @@ UIMonsterBook::UIMonsterBook() : UIDragElement<PosMONSTERBOOK>() {
     mob_missing_ = Text(Text::Font::A12M,
                         Text::Alignment::CENTER,
                         Color::Name::BOULDER,
-                        "暂无怪物图像");
+                        UIStrings::MonsterBook::NO_IMAGE);
 
     info_lvl_ = Text(Text::Font::A11M,
                      Text::Alignment::LEFT,
@@ -335,7 +338,7 @@ std::string UIMonsterBook::lookup_mob_name(int32_t mob_id) {
         img::wz::string["Mob.img"][std::to_string(mob_id)]["name"];
 
     if (name.empty()) {
-        name = "怪物 " + std::to_string(mob_id);
+        name = UIStrings::MonsterBook::MONSTER_PREFIX + std::to_string(mob_id);
     }
 
     return name;
@@ -345,7 +348,7 @@ std::string UIMonsterBook::map_name(int32_t map_id) {
     std::string name = NxHelper::Map::get_map_info_by_id(map_id).name;
 
     if (name.empty()) {
-        name = "地图 " + std::to_string(map_id);
+        name = UIStrings::MonsterBook::MAP_PREFIX + std::to_string(map_id);
     }
 
     return name;
@@ -535,6 +538,7 @@ void UIMonsterBook::select_card(int catalog_index) {
     }
 
     selected_ = catalog_index;
+    reset_drops_state();
     reload_selection();
 }
 
@@ -718,36 +722,49 @@ void UIMonsterBook::refresh_detail() {
         case 2: {
             if (level < 4) {
                 detail_locked_ = true;
-                detail_hint_.change_text(
-                    UIStrings::MonsterBook::LOCKED_DROPPING);
+                detail_hint_.change_text(UIStrings::MonsterBook::LOCKED_DROPPING);
                 break;
             }
 
-            if (mb) {
-                int count = 0;
+            const int32_t mob_id = card.mob_id;
 
-                for (const img::node &reward : mb["reward"]) {
-                    const int32_t item_id = static_cast<int32_t>(
-                        reward.get_integer(0));
-
-                    if (item_id <= 0 || item_id / 10000 == 238) {
-                        continue;
-                    }
-
-                    DropCell cell;
-                    cell.item_id = item_id;
-                    cell.col = 0;
-                    cell.row = static_cast<int16_t>(count);
-                    const std::string &item_name = ItemData::get(item_id).get_name();
-                    cell.name = Text(Text::Font::A11M,
-                                     Text::Alignment::LEFT,
-                                     Color::Name::MINESHAFT,
-                                     trim_text(item_name,
-                                               RIGHT_W - 42,
-                                               Text::Font::A11M));
-                    drop_cells_.push_back(std::move(cell));
-                    count++;
+            if (drops_loaded_mob_ != mob_id) {
+                if (drops_failed_mob_ == mob_id) {
+                    detail_locked_ = true;
+                    detail_hint_.change_text(
+                        UIStrings::MonsterBook::DROPS_LOAD_FAILED);
+                    break;
                 }
+
+                if (drops_loading_mob_ != mob_id) {
+                    request_drops(mob_id);
+                }
+
+                detail_locked_ = true;
+                detail_hint_.change_text(UIStrings::MonsterBook::LOADING_DROPS);
+                break;
+            }
+
+            int count = 0;
+
+            for (int32_t item_id : drop_ids_) {
+                if (item_id <= 0 || item_id / 10000 == 238) {
+                    continue;
+                }
+
+                DropCell cell;
+                cell.item_id = item_id;
+                cell.col = 0;
+                cell.row = static_cast<int16_t>(count);
+                const std::string &item_name = ItemData::get(item_id).get_name();
+                cell.name = Text(Text::Font::A11M,
+                                 Text::Alignment::LEFT,
+                                 Color::Name::MINESHAFT,
+                                 trim_text(item_name,
+                                           RIGHT_W - 42,
+                                           Text::Font::A11M));
+                drop_cells_.push_back(std::move(cell));
+                count++;
             }
 
             if (drop_cells_.empty()) {
@@ -818,7 +835,38 @@ void UIMonsterBook::refresh_info_page() {
 
     const int16_t cover_card = MonsterBook::card_index(book().get_cover());
     const int cover_catalog = catalog_for_card_index(cover_card);
-    info_cover_.change_text(cover_catalog >= 0 ? "" : "无");
+    info_cover_.change_text(cover_catalog >= 0 ? "" : UIStrings::MonsterBook::NONE);
+}
+
+void UIMonsterBook::reset_drops_state() {
+    drop_ids_.clear();
+    drops_loaded_mob_ = -1;
+    drops_loading_mob_ = -1;
+    drops_failed_mob_ = -1;
+}
+
+void UIMonsterBook::request_drops(int32_t mob_id) {
+    drop_ids_.clear();
+    drops_loaded_mob_ = -1;
+    drops_failed_mob_ = -1;
+    drops_loading_mob_ = mob_id;
+    drops_request_time_ = std::chrono::steady_clock::now();
+    MonsterBookDropsRequestPacket(mob_id).dispatch();
+}
+
+void UIMonsterBook::receive_drops(int32_t mob_id, std::vector<int32_t> item_ids) {
+    if (drops_loading_mob_ != mob_id) {
+        return;
+    }
+
+    drops_loading_mob_ = -1;
+    drops_loaded_mob_ = mob_id;
+    drop_ids_ = std::move(item_ids);
+
+    if (is_active() && right_tab_ == 2 && selected_ >= 0
+        && card_owned(selected_) && catalog_[selected_].mob_id == mob_id) {
+        refresh_detail();
+    }
 }
 
 void UIMonsterBook::update_buttons() {
@@ -880,6 +928,22 @@ void UIMonsterBook::update() {
         mob_anim_.update();
     }
 
+    if (drops_loading_mob_ != -1
+        && std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now() - drops_request_time_)
+                   .count()
+               > DROPS_TIMEOUT_MS) {
+        drops_failed_mob_ = drops_loading_mob_;
+        drops_loading_mob_ = -1;
+
+        if (right_tab_ == 2 && detail_locked_ && selected_ >= 0
+            && card_owned(selected_)
+            && catalog_[selected_].mob_id == drops_failed_mob_) {
+            detail_hint_.change_text(
+                UIStrings::MonsterBook::DROPS_LOAD_FAILED);
+        }
+    }
+
     const uint32_t revision = book().get_revision();
 
     if (revision != last_revision_) {
@@ -910,6 +974,11 @@ void UIMonsterBook::toggle_active() {
         close();
     } else {
         UIElement::toggle_active();
+
+        if (right_tab_ == 2) {
+            reset_drops_state();
+            refresh_detail();
+        }
     }
 }
 
@@ -1206,10 +1275,25 @@ void UIMonsterBook::draw_dropping(float) const {
         const Texture &icon = data.get_icon(false);
 
         if (icon.is_valid()) {
-            draw_at(icon, Point<int16_t>(x, y + 1));
+            // Icons come in assorted sizes (22..35 px) with origins meant for a 32 px cell; centre
+            // each one in the row's cell instead of pinning its top-left, which left the right
+            // edges and the gaps between rows ragged.
+            const Point<int16_t> dim = icon.get_dimensions();
+            draw_at(icon,
+                    Point<int16_t>(
+                        static_cast<int16_t>(x + (DROP_ICON_CELL - dim.x()) / 2),
+                        static_cast<int16_t>(y + (detail_step_px_ - DROP_ICON_CELL) / 2
+                                             + (DROP_ICON_CELL - dim.y()) / 2)));
         }
 
-        cell.name.draw(position_ + Point<int16_t>(x + 34, y + 10), clip);
+        const Text::VerticalInk ink = cell.name.ink_vertical();
+        cell.name.draw(
+            position_
+                + Point<int16_t>(x + 34,
+                                 static_cast<int16_t>(
+                                     y + detail_step_px_ / 2
+                                     - (ink.top + ink.bottom) / 2)),
+            clip);
     }
 }
 
@@ -1485,6 +1569,11 @@ Cursor::State UIMonsterBook::send_cursor(bool clicked,
             if (right_tab_ != right_tab) {
                 Sound(Sound::Name::BUTTON_CLICK).play();
                 right_tab_ = right_tab;
+
+                if (right_tab_ == 2) {
+                    reset_drops_state();
+                }
+
                 refresh_detail();
             }
 

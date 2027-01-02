@@ -43,12 +43,6 @@ Npc::Npc(int32_t id,
 
     hide_name_ = info["hideName"].get_bool();
     mouse_only_ = info["talkMouseOnly"].get_bool();
-    scripted_ = info["script"].size() > 0 || info["shop"].get_bool();
-
-    for (int i = 0; strsrc['d' + std::to_string(i)]; ++i) {
-        std::string key = 'd' + std::to_string(i);
-        dialogue_[key].push_back(strsrc[key].get_string());
-    }
 
     for (const auto &npcnode : src) {
         std::string state = npcnode.name();
@@ -174,10 +168,6 @@ void Npc::set_stance(const std::string &st) {
 
         iter->second.reset();
     }
-}
-
-bool Npc::isscripted() const {
-    return scripted_;
 }
 
 bool Npc::inrange(Point<int16_t> cursorpos, Point<int16_t> viewpos) const {

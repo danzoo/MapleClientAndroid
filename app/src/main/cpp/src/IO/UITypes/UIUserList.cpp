@@ -25,6 +25,7 @@
 #include "../IO/Components/MapleButton.h"
 #include "../IO/Components/TwoSpriteButton.h"
 #include "../UI.h"
+#include "../UIStrings.h"
 #include "UINotice.h"
 
 namespace ms {
@@ -66,7 +67,7 @@ UIUserList::UIUserList(uint16_t t) :
     party_mine_name_ = Text(Text::Font::A12M,
                             Text::Alignment::LEFT,
                             Color::Name::DARKGREY,
-                            "当前没有组队。",
+                            UIStrings::UserList::NO_PARTY,
                             0);
 
     party_leader_icon_ = Party["icon0"]["0"];
@@ -162,17 +163,18 @@ UIUserList::UIUserList(uint16_t t) :
     friends_cur_location_ = Text(Text::Font::A11M,
                                  Text::Alignment::LEFT,
                                  Color::Name::LIGHTGREY,
-                                 "My Location - " + get_cur_location(),
+                                 UIStrings::UserList::LOCATION_PREFIX
+                                     + get_cur_location(),
                                  0);
     friends_name_ = Text(Text::Font::A11M,
                          Text::Alignment::LEFT,
                          Color::Name::BLACK,
-                         "none",
+                         UIStrings::UserList::NONE,
                          0);
     friends_group_name_ = Text(Text::Font::A11M,
                                Text::Alignment::LEFT,
                                Color::Name::WHITE,
-                               "Default Group (0/0)",
+                               UIStrings::UserList::DEFAULT_GROUP,
                                0);
 
     buttons_[Buttons::BT_FRIEND_ADD] =
@@ -259,7 +261,7 @@ UIUserList::UIUserList(uint16_t t) :
     blacklist_name_ = Text(Text::Font::A12M,
                            Text::Alignment::LEFT,
                            Color::Name::BLACK,
-                           "none",
+                           UIStrings::UserList::NONE,
                            0);
 
     img::node blacklist_taben = Blacklist["Tab"]["enabled"];
@@ -417,7 +419,7 @@ Button::State UIUserList::button_pressed(uint16_t buttonid) {
 
             if (!party.in_party() || party.members().size() < 6) {
                 UI::get().emplace<UIEnterString>(
-                    "请输入要邀请的角色名：",
+                    UIStrings::UserList::INVITE_PROMPT,
                     [](std::string name) {
                         if (!name.empty()) {
                             InviteToPartyPacket(name).dispatch();
@@ -434,8 +436,8 @@ Button::State UIUserList::button_pressed(uint16_t buttonid) {
                     party.is_leader(Stage::get().get_player().get_cid());
                 const std::string question =
                     leader
-                        ? "你是队长，退出队伍将解散整个队伍。\\n确定要退出吗？"
-                        : "确定要退出当前队伍吗？";
+                        ? UIStrings::UserList::LEAVE_AS_LEADER_CONFIRM
+                        : UIStrings::UserList::LEAVE_CONFIRM;
 
                 UI::get().emplace<UIYesNo>(question, [](bool yes) {
                     if (yes) {
@@ -600,7 +602,7 @@ void UIUserList::change_blacklist_tab(uint8_t tabid) {
 }
 
 std::string UIUserList::get_cur_location() {
-    return "Henesys Market";
+    return UIStrings::UserList::LOCATION_DEFAULT;
 }
 
 void UIUserList::refresh_party() {

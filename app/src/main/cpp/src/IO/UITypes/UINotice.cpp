@@ -21,6 +21,7 @@
 #include "../Audio/Audio.h"
 #include "../Components/MapleButton.h"
 #include "../UI.h"
+#include "../UIStrings.h"
 #include "../Window.h"
 
 namespace ms {
@@ -324,7 +325,7 @@ void UIEnterNumber::handlestring(const std::string &numstr) {
 
     if (!has_only_digits) {
         numfield.set_state(Textfield::State::DISABLED);
-        UI::get().emplace<UIOk>("只能输入数字。", okhandler);
+        UI::get().emplace<UIOk>(UIStrings::Dialog::DIGITS_ONLY, okhandler);
         return;
     }
     num = std::stoi(numstr);
@@ -332,15 +333,14 @@ void UIEnterNumber::handlestring(const std::string &numstr) {
     if (num < 1) {
         numfield.set_state(Textfield::State::DISABLED);
         UI::get().emplace<UIOk>(
-            "只能输入大于或等于 1 的数字。",
+            UIStrings::Dialog::MIN_ONE,
             okhandler);
         return;
     }
     if (num > max) {
         numfield.set_state(Textfield::State::DISABLED);
         UI::get().emplace<UIOk>(
-            "只能输入小于或等于 "
-                + std::to_string(max) + " 的数字。",
+            UIStrings::Dialog::max_value(max),
             okhandler);
         return;
     }

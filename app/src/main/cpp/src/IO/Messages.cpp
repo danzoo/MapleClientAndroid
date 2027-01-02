@@ -16,21 +16,22 @@
 #include "Messages.h"
 
 #include "NativeChat.h"
+#include "UIStrings.h"
 
 namespace ms {
 const EnumMap<Messages::Type, const char *> Messages::messages = {
     "",
-    "当前武器无法使用该技能。",
-    "HP 不足，无法使用该技能。",
-    "MP 不足，无法使用该技能。",
-    "箭矢不足，无法使用该攻击。",
-    "子弹不足，无法使用该攻击。",
-    "飞镖不足，无法使用该攻击。",
-    "技能冷却中，暂时无法使用。",
-    "所需道具不足，无法使用该技能。",
-    "卷轴亮起，神秘力量已注入装备。",
-    "卷轴亮起，但装备毫无变化。",
-    "卷轴力量过强，装备被摧毁了。"
+    UIStrings::SkillMessage::WEAPONTYPE,
+    UIStrings::SkillMessage::HP_COST,
+    UIStrings::SkillMessage::MP_COST,
+    UIStrings::SkillMessage::NO_ARROWS,
+    UIStrings::SkillMessage::NO_BULLETS,
+    UIStrings::SkillMessage::NO_STARS,
+    UIStrings::SkillMessage::COOLDOWN,
+    UIStrings::SkillMessage::NO_ITEM,
+    UIStrings::SkillMessage::SCROLL_SUCCESS,
+    UIStrings::SkillMessage::SCROLL_NO_CHANGE,
+    UIStrings::SkillMessage::SCROLL_DESTROYED
 };
 
 InChatMessage::InChatMessage(Messages::Type t) {

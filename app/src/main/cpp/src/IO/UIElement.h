@@ -52,6 +52,7 @@ public:
         EQUIP_INVENTORY,
         SKILL_BOOK,
         QUEST_LOG,
+        QUEST_ALARM,
         WORLD_MAP,
         USER_LIST,
         MINI_MAP,
@@ -115,6 +116,10 @@ public:
     }
 
     virtual Cursor::State send_cursor(bool clicked, Point<int16_t> cursorpos);
+
+    // Two-finger gesture: `focus` is the midpoint, `scale` the distance ratio since the last
+    // update and `delta` how far the midpoint moved.
+    virtual void send_pinch(Point<int16_t> focus, float scale, Point<int16_t> delta) {}
 
     virtual void send_scroll(double yoffset) {}
 

@@ -19,6 +19,7 @@
 #include <utility>
 
 #include "../Constants.h"
+#include "../Character/QuestAlarm.h"
 #include "../Gameplay/Party.h"
 #include "../Gameplay/Stage.h"
 #include "../Graphics/GraphicsGL.h"
@@ -245,6 +246,12 @@ namespace ms {
     void UI::send_scroll(double yoffset) {
         if (!Window::get().is_loading()) {
             state_->send_scroll(yoffset);
+        }
+    }
+
+    void UI::send_pinch(Point<int16_t> focus, float scale, Point<int16_t> delta) {
+        if (!Window::get().is_loading()) {
+            state_->send_pinch(focus, scale, delta);
         }
     }
 
@@ -581,7 +588,12 @@ namespace ms {
         // the same positional packet, above every key Keytable knows about, and each lives in its
         // own live table rather than in the keyboard. Their action words are packed fields, not
         // KeyActions, so they must be routed before the cash-shop filter below reads an action as
-        // one.
+        // one. The quest alarm's rows sit right after the pad's block.
+        if (QuestAlarm::owns_keymap_row(no)) {
+            QuestAlarm::assign_key(no, type, action);
+            return;
+        }
+
         if (VirtualGamepad::owns_keymap_row(no)) {
             VirtualGamepad::get().assign_key(no, type, action);
             return;

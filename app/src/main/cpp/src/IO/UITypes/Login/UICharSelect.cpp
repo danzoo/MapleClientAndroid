@@ -22,6 +22,7 @@
 #include "../Components/AreaButton.h"
 #include "../Components/MapleButton.h"
 #include "../UI.h"
+#include "../../UIStrings.h"
 #include "UILoginNotice.h"
 #include "UIExplorerCreation.h"
 #include "UISoftKey.h"
@@ -167,7 +168,7 @@ UICharSelect::UICharSelect(std::vector<CharEntry> c,
     version_ = Text(Text::Font::A11M,
                     Text::Alignment::LEFT,
                     Color::Name::LEMONGRASS,
-                    "Ver. " + version_text);
+                    UIStrings::Version::PREFIX + version_text);
 
     page_pos_ = Point<int16_t>(247, 462);
     world_pos_ = Point<int16_t>(586, 46);
@@ -1202,14 +1203,14 @@ void UICharSelect::request_pic(int32_t id) {
             UI::get().emplace<UISoftKey>(
                 verifypic,
                 []() {},
-                "Please re-enter your new PIC.",
+                UIStrings::Login::PIC_REENTER,
                 Point<int16_t>(24, 0));
         };
 
     UI::get().emplace<UISoftKey>(
         enterpic,
         []() {},
-        "Your new PIC must at least be 6 characters long.",
+        UIStrings::Login::PIC_NEW_MIN_LENGTH,
         Point<int16_t>(24, 0));
 }
 

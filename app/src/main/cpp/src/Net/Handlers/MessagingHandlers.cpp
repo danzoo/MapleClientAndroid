@@ -27,6 +27,7 @@
 #include "../../Gameplay/Stage.h"
 #include "../../IO/UI.h"
 #include "../../IO/NativeChat.h"
+#include "../../IO/UIStrings.h"
 #include "../../IO/UITypes/UINotice.h"
 #include "../../IO/UITypes/UIStatusBar.h"
 #include "../../IO/UITypes/UIStatusMessenger.h"
@@ -147,20 +148,20 @@ bool is_party_status_message(uint8_t mode) {
 
 std::string party_status_text(uint8_t code, const std::string &name) {
     switch (code) {
-        case 10: return "等级不足10级，无法创建队伍。";
-        case 12: return "队长已离开队伍。";
-        case 13: return "你还没有加入队伍。";
-        case 16: return "你已经加入了其他队伍。";
-        case 17: return "队伍人数已满（最多6人）。";
-        case 19: return "在当前频道找不到该角色。";
-        case 21: return "对方拒绝所有组队邀请。";
-        case 22: return name + " 正在处理其他邀请。";
-        case 23: return name + " 拒绝了你的组队邀请。";
-        case 25: return "无法请出不在同一地图的队员。";
-        case 28: return "只能将队长转给身边的队员。";
-        case 29: return "只能将队长转给附近的队员。";
-        case 30: return "只能向同一频道的队员转移队长。";
-        default: return "队伍操作未能完成，请稍后再试。";
+        case 10: return UIStrings::Party::CREATE_LOW_LEVEL;
+        case 12: return UIStrings::Party::LEADER_LEFT;
+        case 13: return UIStrings::Party::NOT_IN_PARTY;
+        case 16: return UIStrings::Party::ALREADY_IN_PARTY;
+        case 17: return UIStrings::Party::FULL;
+        case 19: return UIStrings::Party::TARGET_NOT_FOUND;
+        case 21: return UIStrings::Party::INVITE_REJECTED;
+        case 22: return name + UIStrings::Party::TARGET_BUSY_SUFFIX;
+        case 23: return name + UIStrings::Party::INVITE_DENIED_SUFFIX;
+        case 25: return UIStrings::Party::EXPELLED_IN_OTHER_MAP;
+        case 28: return UIStrings::Party::LEADER_TRANSFER_NEARBY_SELF;
+        case 29: return UIStrings::Party::LEADER_TRANSFER_NEARBY_TARGET;
+        case 30: return UIStrings::Party::LEADER_TRANSFER_SAME_CHANNEL;
+        default: return UIStrings::Party::OPERATION_FAILED;
     }
 }
 
@@ -215,9 +216,10 @@ void ShowStatusInfoHandler::handle(InPacket &recv) const {
 
         if (mode2 == -1) {
             // These generic notices also come from non-pickup inventory operations and carry no OID.
-            show_status(Color::Name::WHITE, "背包已满，无法再拾取物品。");
+            show_status(Color::Name::WHITE, UIStrings::Status::PICKUP_BAG_FULL);
         } else if (mode2 == -2) {
-            show_status(Color::Name::WHITE, "该物品当前无法拾取。");
+            show_status(Color::Name::WHITE,
+                        UIStrings::Status::PICKUP_UNAVAILABLE);
         } else if (mode2 == -3 || mode2 == -4) {
             if (recv.length() < 3 * sizeof(int32_t)) {
                 return;
@@ -248,43 +250,31 @@ void ShowStatusInfoHandler::handle(InPacket &recv) const {
             std::string tab = "";
 
             switch (type) {
-                case InventoryType::Id::EQUIP: tab = "Eqp"; break;
-                case InventoryType::Id::USE: tab = "Use"; break;
-                case InventoryType::Id::SETUP: tab = "Setup"; break;
-                case InventoryType::Id::ETC: tab = "Etc"; break;
-                case InventoryType::Id::CASH: tab = "Cash"; break;
-                default: tab = "UNKNOWN"; break;
+                case InventoryType::Id::EQUIP: tab = UIStrings::Status::TAB_EQUIP; break;
+                case InventoryType::Id::USE: tab = UIStrings::Status::TAB_USE; break;
+                case InventoryType::Id::SETUP: tab = UIStrings::Status::TAB_SETUP; break;
+                case InventoryType::Id::ETC: tab = UIStrings::Status::TAB_ETC; break;
+                case InventoryType::Id::CASH: tab = UIStrings::Status::TAB_CASH; break;
+                default: tab = UIStrings::Status::TAB_UNKNOWN; break;
             }
-
-            // TODO: show_status(Color::Name::WHITE, "You have lost items in the
-            // " + tab + " tab (" + name + " " + std::to_string(qty) + ")");
 
             if (qty < 0) {
                 show_status(Color::Name::WHITE,
-                            "You have lost an item in the " + tab + " tab ("
-                                + name + ")");
-            } else if (qty == 1) {
-                show_status(Color::Name::WHITE,
-                            "You have gained an item in the " + tab + " tab ("
-                                + name + ")");
+                            UIStrings::Status::item_lost(tab.c_str(), name));
             } else {
                 show_status(Color::Name::WHITE,
-                            "You have gained items in the " + tab + " tab ("
-                                + name + " " + std::to_string(qty) + ")");
+                            UIStrings::Status::item_gained(tab.c_str(), name, qty));
             }
         } else if (mode2 == 1) {
             recv.skip(1);
 
-            int32_t gain = recv.read_int();
-            std::string sign = (gain < 0) ? "-" : "+";
+            const int32_t gain = recv.read_int();
 
-            show_status(
-                Color::Name::WHITE,
-                "You have gained mesos (" + sign + std::to_string(gain) + ")");
+            show_status(Color::Name::WHITE,
+                        UIStrings::Status::meso_change(gain));
         } else {
             show_status(Color::Name::RED,
-                        "Mode: 0, Mode 2: " + std::to_string(mode2)
-                            + " is not handled.");
+                        UIStrings::Status::unhandled_submode(0, mode2));
         }
     } else if (mode == 1) {
         const int16_t quest_id = recv.read_short();
@@ -305,40 +295,50 @@ void ShowStatusInfoHandler::handle(InPacket &recv) const {
         bool white = recv.read_bool();
         int32_t gain = recv.read_int();
         bool inchat = recv.read_bool();
-        int32_t bonus1 = recv.read_int();
+        int32_t bonus_event_exp = recv.read_int();
 
-        recv.read_short();
-        recv.read_int();   // bonus 2
-        recv.read_bool();  // 'event or party'
-        recv.read_int();   // bonus 3
-        recv.read_int();   // bonus 4
-        recv.read_int();   // bonus 5
-
-        std::string message =
-            "You have gained experience (+" + std::to_string(gain) + ")";
+        recv.read_short();  // third monster kill event + unused byte
+        recv.read_int();    // wedding bonus
 
         if (inchat) {
-            show_status(Color::Name::RED, "Mode: 3, inchat is not handled.");
+            // Only the chat form carries the quest bonus rate byte.
+            recv.read_byte();
+        }
+
+        recv.read_bool();  // 'event or party'
+        recv.read_int();   // party bonus
+        recv.read_int();   // equip bonus
+        recv.read_int();   // internet cafe bonus
+        recv.read_int();   // rainbow week bonus
+
+        if (inchat) {
+            NativeChat::send_line(UIStrings::Status::exp_gain(gain),
+                                  white ? NativeChat::LineType::WHITE
+                                        : NativeChat::LineType::YELLOW,
+                                  NativeChat::BATTLE);
         } else {
             show_status(white ? Color::Name::WHITE : Color::Name::YELLOW,
-                        message);
+                        UIStrings::Status::exp_gain(gain));
 
-            if (bonus1 > 0) {
+            if (bonus_event_exp > 0) {
                 show_status(Color::Name::YELLOW,
-                            "+ Bonus EXP (+" + std::to_string(bonus1) + ")");
+                            UIStrings::Status::exp_bonus(bonus_event_exp));
             }
         }
     } else if (mode == 4) {
-        int32_t gain = recv.read_int();
-        std::string sign = (gain < 0) ? "-" : "+";
+        const int32_t gain = recv.read_int();
 
-        // TODO: Lose fame?
-        show_status(
-            Color::Name::WHITE,
-            "You have gained fame. (" + sign + std::to_string(gain) + ")");
+        show_status(Color::Name::WHITE,
+                    UIStrings::Status::fame_change(gain));
+    } else if (mode == 5) {
+        const int32_t gain = recv.read_int();
+
+        NativeChat::send_line(UIStrings::Status::meso_change(gain),
+                              NativeChat::LineType::WHITE,
+                              NativeChat::BATTLE);
     } else {
         show_status(Color::Name::RED,
-                    "Mode: " + std::to_string(mode) + " is not handled.");
+                    UIStrings::Status::unhandled_mode(mode));
     }
 }
 
@@ -378,11 +378,11 @@ void ServerMessageHandler::handle(InPacket &recv) const {
     } else if (type == 6) {
         recv.read_int();  // server appends an unused int(0) after lightblue notices
 
-        NativeChat::send_line("[Notice] " + message,
+        NativeChat::send_line(UIStrings::Status::NOTICE_PREFIX + message,
                               NativeChat::LineType::BLUE,
                               NativeChat::NOTICE);
     } else if (type == 9) {
-        // Lightblue hint without the [Notice] prefix, for short in-world prompts.
+        // Lightblue hint without the [公告] prefix, for short in-world prompts.
         NativeChat::send_line(message, NativeChat::LineType::BLUE,
                               NativeChat::NOTICE);
     } else if (type == 5) {
@@ -405,7 +405,7 @@ void NoticeBalloonHandler::handle(InPacket &recv) const {
         statusbar->get().show_notice(text);
     }
 
-    NativeChat::send_line("[Notice] " + text,
+    NativeChat::send_line(UIStrings::Status::NOTICE_PREFIX + text,
                           NativeChat::LineType::YELLOW,
                           NativeChat::NOTICE);
 }
@@ -418,7 +418,7 @@ void WeekEventMessageHandler::handle(InPacket &recv) const {
     static const std::string MAPLETIP = "[MapleTip]";
 
     if (message.substr(0, MAPLETIP.length()).compare("[MapleTip]")) {
-        message = "[Notice] " + message;
+        message = UIStrings::Status::NOTICE_PREFIX + message;
     }
 
     NativeChat::send_line(message, NativeChat::LineType::YELLOW, NativeChat::NOTICE);
@@ -476,15 +476,15 @@ void PartyOperationHandler::handle(InPacket &recv) const {
             recv.read_ubyte();
 
             std::string sender = from;
-            std::string verb = " 邀请你加入队伍。";
+            std::string verb = UIStrings::Party::INVITE_SUFFIX;
 
             if (sender.rfind("PS: ", 0) == 0) {
                 sender = sender.substr(4);
-                verb = " 通过组队搜索邀请你加入队伍。";
+                verb = UIStrings::Party::INVITE_SEARCH_SUFFIX;
             }
 
             const std::string question =
-                sender + verb + "\\n是否接受？";
+                sender + verb + UIStrings::Party::INVITE_ACCEPT_SUFFIX;
 
             UI::get().emplace<UIYesNo>(
                 question,
@@ -519,7 +519,7 @@ void PartyOperationHandler::handle(InPacket &recv) const {
 
             Party::get().set_status({ self }, self.id);
             NativeChat::set_online_members(NativeChat::PARTY, { self.id });
-            show_party_status("队伍已创建。");
+            show_party_status(UIStrings::Party::CREATED);
             return;
         }
         case 0x07: {  // silent update / log on-off
@@ -533,9 +533,9 @@ void PartyOperationHandler::handle(InPacket &recv) const {
             parse_party_status(recv);
 
             if (joined_name == Stage::get().get_player().get_name()) {
-                show_party_status("你加入了队伍。");
+                show_party_status(UIStrings::Party::JOINED_SELF);
             } else {
-                show_party_status(joined_name + " 加入了队伍。");
+                show_party_status(joined_name + UIStrings::Party::JOINED_SUFFIX);
             }
             return;
         }
@@ -549,7 +549,7 @@ void PartyOperationHandler::handle(InPacket &recv) const {
                 recv.read_int();  // party id
                 Party::get().reset();
                 NativeChat::set_online_members(NativeChat::PARTY, {});
-                show_party_status("队伍已解散。");
+                show_party_status(UIStrings::Party::DISBANDED);
                 return;
             }
 
@@ -560,12 +560,13 @@ void PartyOperationHandler::handle(InPacket &recv) const {
             if (target_id == self_cid) {
                 Party::get().reset();
                 NativeChat::set_online_members(NativeChat::PARTY, {});
-                show_party_status(expelled ? "你被请出了队伍。"
-                                           : "你退出了队伍。");
+                show_party_status(expelled ? UIStrings::Party::EXPELLED_SELF
+                                           : UIStrings::Party::LEFT_SELF);
             } else {
                 show_party_status(
                     target_name
-                    + (expelled ? " 被请出了队伍。" : " 退出了队伍。"));
+                    + (expelled ? UIStrings::Party::EXPELLED_SUFFIX
+                                : UIStrings::Party::LEFT_SUFFIX));
             }
             return;
         }
@@ -581,10 +582,10 @@ void PartyOperationHandler::handle(InPacket &recv) const {
             const int32_t self_cid = Stage::get().get_player().get_cid();
 
             if (new_leader == self_cid) {
-                show_party_status("你成为了新队长。");
+                show_party_status(UIStrings::Party::NEW_LEADER_SELF);
             } else if (const PartyMember *member =
                            Party::get().find_member(new_leader)) {
-                show_party_status(member->name + " 成为了新队长。");
+                show_party_status(member->name + UIStrings::Party::NEW_LEADER_SUFFIX);
             }
             return;
         }
@@ -821,11 +822,7 @@ void ShowItemGainInChatHandler::handle(InPacket &recv) const {
             }
 
             std::string name = idata.get_name();
-            std::string message = qty < 0
-                                      ? "丢弃物品：" + name + "（"
-                                            + std::to_string(-qty) + "）"
-                                      : "获得物品：" + name + "（"
-                                            + std::to_string(qty) + "）";
+            std::string message = UIStrings::Status::chat_item_change(name, qty);
 
             NativeChat::send_line(message,
                                          NativeChat::LineType::BLUE,

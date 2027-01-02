@@ -19,6 +19,7 @@
 
 #include "../Components/MapleButton.h"
 #include "../Constants.h"
+#include "../UIStrings.h"
 #include "../Net/Packets/PlayerInteractionPackets.h"
 
 namespace ms {
@@ -49,7 +50,7 @@ UINotification::UINotification(std::string message) :
     message_ = Text(Text::Font::A11M,
                     Text::Alignment::CENTER,
                     Color::Name::WHITE,
-                    "Trade request from '" + message + '\'',
+                    UIStrings::Dialog::trade_request(message),
                     200);
 }
 

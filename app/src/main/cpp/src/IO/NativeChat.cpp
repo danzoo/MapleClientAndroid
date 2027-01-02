@@ -35,6 +35,7 @@
 #include "../Net/Packets/MessagingPackets.h"
 #include "Gamepad.h"
 #include "KeyAction.h"
+#include "UIStrings.h"
 #include "Window.h"
 #include "glfm.h"
 
@@ -287,24 +288,24 @@ namespace ms {
                 case NativeChat::PARTY:
                     return has_online_peer(category)
                             ? nullptr
-                            : "没有组队或队友都不在线，无法发送组队聊天。";
+                            : UIStrings::Chat::NO_PARTY_MEMBERS;
                 case NativeChat::FRIEND:
                     return has_online_peer(category)
                             ? nullptr
-                            : "没有在线好友，无法发送好友聊天。";
+                            : UIStrings::Chat::NO_ONLINE_FRIENDS;
                 case NativeChat::GUILD:
                     return has_online_peer(category)
                             ? nullptr
-                            : "没有加入家族或家族成员都不在线，无法发送家族聊天。";
+                            : UIStrings::Chat::NO_GUILD_MEMBERS;
                 case NativeChat::ALLIANCE:
                     return has_online_peer(category)
                             ? nullptr
-                            : "没有加入联盟或联盟成员都不在线，无法发送联盟聊天。";
+                            : UIStrings::Chat::NO_ALLIANCE_MEMBERS;
                 case NativeChat::SPOUSE:
                     if (g_spouse_id <= 0) {
-                        return "没有夫妻，无法发送夫妻聊天。";
+                        return UIStrings::Chat::NO_SPOUSE;
                     }
-                    return g_spouse_online ? nullptr : "夫妻不在线，无法发送夫妻聊天。";
+                    return g_spouse_online ? nullptr : UIStrings::Chat::SPOUSE_OFFLINE;
                 default:
                     return nullptr;
             }
@@ -456,7 +457,7 @@ namespace ms {
                 const std::string message = trim_space(line.substr(len));
 
                 if (message.empty()) {
-                    NativeChat::send_line("用法：/pet 内容",
+                    NativeChat::send_line(UIStrings::Chat::PET_USAGE,
                                           NativeChat::LineType::RED,
                                           NativeChat::GENERAL);
                     return true;
@@ -476,7 +477,7 @@ namespace ms {
                 }
 
                 if (message.size() > 127) {
-                    NativeChat::send_line("宠物聊天内容过长。",
+                    NativeChat::send_line(UIStrings::Chat::PET_MESSAGE_TOO_LONG,
                                           NativeChat::LineType::RED,
                                           NativeChat::GENERAL);
                     return true;
@@ -788,7 +789,7 @@ namespace ms {
             // Bound before the welcome line is posted: both reach the window in order, so the
             // character's saved lines are restored first and the welcome lands at their end.
             select_character(g_character_id);
-            send_line("[Welcome] Welcome to MapleStory!!", YELLOW, NOTICE);
+            send_line(UIStrings::Chat::WELCOME, YELLOW, NOTICE);
         }
     }
 

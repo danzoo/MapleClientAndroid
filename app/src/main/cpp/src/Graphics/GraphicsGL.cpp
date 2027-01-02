@@ -1027,11 +1027,54 @@ namespace ms {
             return;
         }
 
+        const Offset offset = get_offset(active_atlas(), bmp);
+
+        if (clip_enabled_ && angle == 0.0f) {
+            const int16_t left = std::max(rect.left(), clip_rect_.left());
+            const int16_t right = std::min(rect.right(), clip_rect_.right());
+            const int16_t top = std::max(rect.top(), clip_rect_.top());
+            const int16_t bottom = std::min(rect.bottom(), clip_rect_.bottom());
+
+            if (left >= right || top >= bottom) {
+                return;
+            }
+
+            if (left != rect.left() || right != rect.right()
+                || top != rect.top() || bottom != rect.bottom()) {
+                const float rw = static_cast<float>(rect.right() - rect.left());
+                const float rh = static_cast<float>(rect.bottom() - rect.top());
+                const float u0 = static_cast<float>(left - rect.left()) / rw;
+                const float u1 = static_cast<float>(right - rect.left()) / rw;
+                const float v0 = static_cast<float>(top - rect.top()) / rh;
+                const float v1 = static_cast<float>(bottom - rect.top()) / rh;
+                const GLshort tex_left = static_cast<GLshort>(std::lround(
+                        offset.left + (offset.right - offset.left) * u0));
+                const GLshort tex_right = static_cast<GLshort>(std::lround(
+                        offset.left + (offset.right - offset.left) * u1));
+                const GLshort tex_top = static_cast<GLshort>(std::lround(
+                        offset.top + (offset.bottom - offset.top) * v0));
+                const GLshort tex_bottom = static_cast<GLshort>(std::lround(
+                        offset.top + (offset.bottom - offset.top) * v1));
+
+                Quad quad(left, right, top, bottom, offset, color, 0.0f);
+                quad.vertices[0].texcoord_x = tex_left;
+                quad.vertices[0].texcoord_y = tex_top;
+                quad.vertices[1].texcoord_x = tex_left;
+                quad.vertices[1].texcoord_y = tex_bottom;
+                quad.vertices[2].texcoord_x = tex_right;
+                quad.vertices[2].texcoord_y = tex_bottom;
+                quad.vertices[3].texcoord_x = tex_right;
+                quad.vertices[3].texcoord_y = tex_top;
+                batch_quads().push_back(quad);
+                return;
+            }
+        }
+
         batch_quads().emplace_back(rect.left(),
                                    rect.right(),
                                    rect.top(),
                                    rect.bottom(),
-                                   get_offset(active_atlas(), bmp),
+                                   offset,
                                    color,
                                    angle);
     }
@@ -2294,11 +2337,19 @@ namespace ms {
         const float density = active_atlas().text_scale;
 
         auto to_device = [density](int32_t logical) {
-            return static_cast<GLshort>(std::lround(logical * density));
+            return static_cast<int32_t>(std::lround(logical * density));
         };
 
-        const GLshort dev_min = to_device(minheight);
-        const GLshort dev_max = to_device(maxheight);
+        const GLshort dev_min = static_cast<GLshort>(to_device(minheight));
+        const GLshort dev_max = static_cast<GLshort>(to_device(maxheight));
+
+        // The draw origin is snapped once and every glyph keeps a fixed device offset from it.
+        // Rounding each glyph's absolute position instead sends two glyphs of one word opposite
+        // ways on a fractional density (1.5x is what a 1080p panel gives the 1280-wide view), so
+        // the spacing inside the word changes by a pixel every frame the camera moves and the
+        // lettering reads as torn apart while it travels.
+        const int32_t dev_x = to_device(x);
+        const int32_t dev_y = to_device(y);
 
         // Interface lettering is queued with the rest of the interface, in the order the windows drew
         // it, and only flagged, so that a window opened later still covers an earlier one's text.
@@ -2313,6 +2364,13 @@ namespace ms {
             batch.back().text = true;
         };
 
+        struct LineInk {
+            int32_t left = 0;
+            int32_t right = 0;
+            bool found = false;
+        };
+        std::vector<LineInk> line_inks;
+
         switch (background) {
             case Text::Background::NAMETAG: {
                 // If ever changing code in here confirm placements with map 10000
@@ -2323,46 +2381,96 @@ namespace ms {
                 // Horizontally the advance box has the same problem: alignment centres it around the
                 // draw position, but a glyph's left side bearing is not its right one, so the ink
                 // sits off-centre inside it and the plate drifts away from the text.
-                const Text::VerticalInk ink = measure_ink_vertical(text, layout, id);
-                int16_t ink_top = y + ink.top;
-                int16_t ink_bottom = y + ink.bottom;
-
                 static constexpr int16_t NAMETAG_PAD = 2;
+                const int32_t pad = to_device(NAMETAG_PAD);
+                const int32_t ear = std::max<int32_t>(1, to_device(1));
 
-                if (ink.top == ink.bottom) {
-                    // Nothing to measure - a run of blanks still gets the old band.
-                    ink_top = y + 6;
-                    ink_bottom = ink_top + h - 2;
-                } else {
-                    ink_top -= NAMETAG_PAD;
-                    ink_bottom += NAMETAG_PAD;
-                }
+                int32_t ink_top = 0;
+                int32_t ink_bottom = 0;
+                bool ink_found = false;
 
                 for (const Text::Layout::Line &line: layout) {
-                    const Range<int16_t> ink = ink_horizontal(text, layout, line, id, x);
+                    LineInk li;
+                    const int32_t baseline = dev_y + to_device(line.position.y());
 
-                    GLshort left = ink.first() - NAMETAG_PAD;
-                    GLshort right = ink.second() + NAMETAG_PAD;
-                    Color ntcolor = Color(0.0f, 0.0f, 0.0f, 0.6f * color.a());
+                    for (const Text::Layout::Word &word: line.words) {
+                        const Text::Font word_font =
+                                word.font < Text::Font::NUM_FONTS ? word.font : id;
+                        int32_t pen = line.position.x() + layout.advance(word.first);
 
-                    // The plate rides with the ink it is behind, so it is submitted in the same
-                    // device-pixel batch instead of being squeezed into the stretched picture.
-                    emit_text(to_device(left),
-                              to_device(right),
-                              to_device(ink_top),
-                              to_device(ink_bottom),
+                        for (size_t pos = word.first; pos < word.last; ++pos) {
+                            const Glyph &ch = get_glyph(text[pos], word_font);
+                            const int32_t glyph_left = dev_x + to_device(pen) + ch.dx;
+                            pen += ch.ax;
+
+                            if (ch.nw <= 0 || ch.nh <= 0) {
+                                continue;
+                            }
+
+                            const int32_t glyph_top = baseline - ch.dy;
+                            const int32_t glyph_right = glyph_left + ch.nw;
+                            const int32_t glyph_bottom = glyph_top + ch.nh;
+
+                            if (!li.found) {
+                                li.left = glyph_left;
+                                li.right = glyph_right;
+                                li.found = true;
+                            } else {
+                                li.left = std::min(li.left, glyph_left);
+                                li.right = std::max(li.right, glyph_right);
+                            }
+
+                            if (!ink_found) {
+                                ink_top = glyph_top;
+                                ink_bottom = glyph_bottom;
+                                ink_found = true;
+                            } else {
+                                ink_top = std::min(ink_top, glyph_top);
+                                ink_bottom = std::max(ink_bottom, glyph_bottom);
+                            }
+                        }
+                    }
+
+                    if (!li.found) {
+                        // A line of blanks has no ink to wrap: the plate falls back to the advance
+                        // box of the line.
+                        li.left = dev_x + to_device(line.position.x());
+                        li.right = li.left + to_device(layout.width());
+                    }
+
+                    line_inks.push_back(li);
+                }
+
+                if (!ink_found) {
+                    // Nothing to measure at all - a run of blanks still gets the old band.
+                    ink_top = dev_y + to_device(6);
+                    ink_bottom = dev_y + to_device(6 + h - 2);
+                } else {
+                    ink_top -= pad;
+                    ink_bottom += pad;
+                }
+
+                Color ntcolor = Color(0.0f, 0.0f, 0.0f, 0.6f * color.a());
+
+                // The plate rides with the ink it is behind, so it is measured from the same
+                // device-pixel glyph boxes the draw loop uses and submitted in the same batch.
+                for (const LineInk &li: line_inks) {
+                    const GLshort left = static_cast<GLshort>(li.left - pad);
+                    const GLshort right = static_cast<GLshort>(li.right + pad);
+                    const GLshort top = static_cast<GLshort>(ink_top);
+                    const GLshort bottom = static_cast<GLshort>(ink_bottom);
+
+                    emit_text(left, right, top, bottom, null_offset_, ntcolor);
+                    emit_text(static_cast<GLshort>(left - ear),
+                              left,
+                              static_cast<GLshort>(top + ear),
+                              static_cast<GLshort>(bottom - ear),
                               null_offset_,
                               ntcolor);
-                    emit_text(to_device(left - 1),
-                              to_device(left),
-                              to_device(ink_top + 1),
-                              to_device(ink_bottom - 1),
-                              null_offset_,
-                              ntcolor);
-                    emit_text(to_device(right),
-                              to_device(right + 1),
-                              to_device(ink_top + 1),
-                              to_device(ink_bottom - 1),
+                    emit_text(right,
+                              static_cast<GLshort>(right + ear),
+                              static_cast<GLshort>(top + ear),
+                              static_cast<GLshort>(bottom - ear),
                               null_offset_,
                               ntcolor);
                 }
@@ -2373,10 +2481,10 @@ namespace ms {
 
         for (const Text::Layout::Line &line: layout) {
             Point<int16_t> position = line.position;
+            const int32_t baseline = dev_y + to_device(position.y());
 
             for (const Text::Layout::Word &word: line.words) {
-                GLshort ax = position.x() + layout.advance(word.first);
-                GLshort ay = position.y();
+                int32_t ax = position.x() + layout.advance(word.first);
 
                 const GLfloat *wordcolor = nullptr;
 
@@ -2399,18 +2507,20 @@ namespace ms {
                         continue;
                     }
 
+                    // The pen advances in logical pixels, because that is what the layout counts
+                    // in, and only the origin is snapped to a device pixel; each glyph then sits at
+                    // its pen's fixed offset from that origin. Where the ink starts inside the pen
+                    // and how far it reaches are taken from the bitmap's own device box, so the
+                    // glyph is painted with the exact pixels the platform renderer produced and
+                    // never drifts against its neighbours.
+                    const GLshort char_x = static_cast<GLshort>(dev_x + to_device(ax) + ch.dx);
                     ax += ch.ax;
 
                     if (ch.nw <= 0 || ch.nh <= 0) {
                         continue;
                     }
 
-                    // The pen is advanced in logical pixels, because that is what the layout counts
-                    // in, and only the pen itself is snapped. Where the ink starts inside it and how
-                    // far it reaches are taken from the bitmap's own device box, so the glyph is
-                    // painted with the exact pixels the platform renderer produced.
-                    const GLshort char_x = to_device(static_cast<int32_t>(x) + ax - ch.ax) + ch.dx;
-                    GLshort char_y = to_device(static_cast<int32_t>(y) + ay) - ch.dy;
+                    GLshort char_y = static_cast<GLshort>(baseline - ch.dy);
                     GLshort char_right = static_cast<GLshort>(char_x + ch.nw);
                     GLshort char_bottom = static_cast<GLshort>(char_y + ch.nh);
 

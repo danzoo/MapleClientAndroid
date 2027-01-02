@@ -16,6 +16,8 @@
 #include "PlayerHandlers.h"
 
 #include "../../Constants.h"
+#include "../../Character/Player.h"
+#include "../../Character/QuestAlarm.h"
 #include "../../Character/QuestMarkers.h"
 #include "../../Data/SkillData.h"
 #include "../../Character/SkillId.h"
@@ -30,6 +32,7 @@
 #include "../../IO/Window.h"
 #include "Helpers/LoginParser.h"
 #include "../../IO/NativeChat.h"
+#include "../../IO/UIStrings.h"
 #include "../../Net/Packets/LoginPackets.h"
 #include "../../Net/PacketProcessor.h"
 #include "../Packets/GameplayPackets.h"
@@ -327,31 +330,28 @@ void FameResponseHandler::handle(InPacket &recv) const {
             auto char_name = recv.read_string();
             int8_t mode = recv.read_byte();
             auto new_fame = recv.read_ushort();
-            std::string mode_str = mode == 1 ? "famed " : "defamed ";
             recv.skip_byte();
-            message = "You " + mode_str + char_name + '.';
+            message = UIStrings::Fame::gave(char_name, mode == 1);
         } break;
         case FameResponseHandler::Result::SUCCESS_RECV: {
             auto from_char_name = recv.read_string();
             int8_t mode = recv.read_byte();
-            std::string mode_str = mode == 1 ? "fame " : "defame ";
-            message =
-                "You received " + mode_str + "from " + from_char_name + '.';
+            message = UIStrings::Fame::received(from_char_name, mode == 1);
         } break;
         case FameResponseHandler::Result::ALREADY_FAMED_TODAY:
-            message = "You can't raise or drop fame anymore today.";
+            message = UIStrings::Fame::ALREADY_TODAY;
             break;
         case FameResponseHandler::Result::FAMED_CHAR_TOO_RECENTLY:
-            message = "You have famed this character too recently.";
+            message = UIStrings::Fame::TOO_RECENTLY;
             break;
         case FameResponseHandler::Result::TOO_LOW_LEVEL:
-            message = "You must be at least level 15 to fame someone.";
+            message = UIStrings::Fame::TOO_LOW_LEVEL;
             break;
         case FameResponseHandler::Result::INCORRECT_USERNAME:
-            message = "Incorrect user.";
+            message = UIStrings::Fame::INCORRECT_USERNAME;
             break;
         case FameResponseHandler::Result::UNEXPECTED_ERROR:
-            message = "An unexpected error occurred.";
+            message = UIStrings::Fame::UNEXPECTED_ERROR;
             break;
         default: break;
     }
@@ -388,24 +388,30 @@ void KeymapHandler::handle(InPacket &recv) const {
     // logged in before leaves his skills in this character's quick slots.
     UI::get().get_keyboard().reset();
 
-    // 210, not the original 90: ids 100-131 are the quick-slot bar's 32 virtual cells, ids 132-155
-    // are the controller's original 24 slots, ids 160-197 the on-screen pad's original 19 layout
-    // and 19 style rows, ids 198-201 the four screen-only buttons' controller slots and ids
-    // 202-209 those buttons' own layout and style rows; all of them are stored per character. The
-    // packet is positional, so this has to reach as far as the server's getKeymap loop. Reading
-    // by remaining length keeps an older server's shorter packet working too.
+    // 210 virtual gamepad rows plus the quest alarm's 5 rows (210-214): ids 100-131 are the
+    // quick-slot bar's 32 virtual cells, ids 132-155 the controller's original 24 slots, ids
+    // 160-197 the on-screen pad's original 19 layout and 19 style rows, ids 198-201 the four
+    // screen-only buttons' controller slots, ids 202-209 those buttons' own layout and style
+    // rows and ids 210-214 the quest progress window's position/state/tracked rows; all of them
+    // are stored per character. The packet is positional, so this has to reach as far as the
+    // server's getKeymap loop. Reading by remaining length keeps an older server's shorter
+    // packet working too.
+    QuestAlarm::begin_keymap();
+
     int rows = 0;
 
-    for (; rows < VirtualGamepad::KEYMAP_END && recv.length() >= 5; rows++) {
+    for (; rows < QuestAlarm::KEYMAP_END && recv.length() >= 5; rows++) {
         uint8_t type = recv.read_ubyte();
         int32_t action = recv.read_int();
 
         UI::get().add_keymapping(static_cast<uint8_t>(rows), type, action);
     }
 
-    if (rows == VirtualGamepad::KEYMAP_END) {
+    if (rows >= VirtualGamepad::KEYMAP_END) {
         VirtualGamepad::get().finish_keymap();
     }
+
+    QuestAlarm::finish_keymap();
 }
 
 void AutoHpPotHandler::handle(InPacket &recv) const {
@@ -456,6 +462,22 @@ void MonsterBookKillsHandler::handle(InPacket &recv) const {
         const int32_t mob_id = recv.read_int();
         const int32_t kills = recv.read_int();
         book.set_kill(mob_id, kills);
+    }
+}
+
+void MonsterBookDropsHandler::handle(InPacket &recv) const {
+    const int32_t mob_id = recv.read_int();
+    const int16_t count = recv.read_short();
+    std::vector<int32_t> item_ids;
+    if (count > 0) {
+        item_ids.reserve(static_cast<size_t>(count));
+    }
+    for (int16_t i = 0; i < count; i++) {
+        item_ids.push_back(recv.read_int());
+    }
+
+    if (auto book = UI::get().get_element<UIMonsterBook>()) {
+        book->get().receive_drops(mob_id, std::move(item_ids));
     }
 }
 }  // namespace ms

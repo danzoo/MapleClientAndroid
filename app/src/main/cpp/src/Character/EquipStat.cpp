@@ -14,6 +14,7 @@
 //	You should have received a copy of the GNU Affero General Public License
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "EquipStat.h"
+#include "../IO/UIStrings.h"
 
 namespace ms::EquipStat {
 Id by_id(size_t id) {
@@ -24,31 +25,5 @@ int32_t value_of(Id value) {
     return value;
 }
 
-std::array<const char *, Id::LENGTH> names = {
-    "力量",
-    "敏捷",
-    "智力",
-    "幸运",
-    "最大HP",
-    "最大MP",
-    "物理攻击力",
-    "魔法攻击力",
-    "物理防御力",
-    "魔法防御力",
-    "命中率",
-    "闪避率",
-    "攻击速度",
-    "移动速度",
-    "跳跃力",
-    "暴击率",
-    "暴击伤害",
-    "最终伤害",
-    "首领伤害",
-    "无视防御力",
-    "伤害抗性",
-    "击退抗性",
-    "状态抗性",
-    "武器熟练度",
-    "庇护"
-};
+std::array<const char *, Id::LENGTH> names = UIStrings::EquipStat::NAMES;
 }  // namespace ms::EquipStat

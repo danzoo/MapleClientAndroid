@@ -368,6 +368,11 @@ struct PosQUEST : public Configuration::PointEntry {
     PosQUEST() : PointEntry("PosQUEST", "(300,160)") {}
 };
 
+// The default position of UIQuestAlarm; (0,0) means the screen-anchored default
+struct PosQUESTALARM : public Configuration::PointEntry {
+    PosQUESTALARM() : PointEntry("PosQUESTALARM", "(0,0)") {}
+};
+
 // The default position of UIWorldMap
 struct PosMAP : public Configuration::PointEntry {
     PosMAP() : PointEntry("PosMAP", "(100,35)") {}

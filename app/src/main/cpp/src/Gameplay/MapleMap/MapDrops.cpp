@@ -22,7 +22,7 @@
 #include <imgwz/node.hpp>
 #include <imgwz/wz.hpp>
 
-#include "../Audio/Audio.h"
+#include "../Audio/RemoteSound.h"
 #include "../Constants.h"
 #include "../Data/ItemData.h"
 #include "../Stage.h"
@@ -145,15 +145,9 @@ void MapDrops::update(const Physics &physics) {
             continue;
         }
 
-        if (spawn.plays_sound() && drop_sound_cooldown_ <= 0) {
-            const float sound_volume = Constants::sound_volume_at(
-                spawn.get_position(),
-                Stage::get().get_player().get_position(),
-                Constants::DROP_SOUND_RANGE);
-            if (sound_volume > 0.0f) {
-                Sound(Sound::Name::DROP).play(sound_volume);
-                drop_sound_cooldown_ = Constants::DROP_SOUND_COOLDOWN_MS;
-            }
+        if (spawn.plays_sound() && drop_sound_cooldown_ <= 0
+            && RemoteSound::play(Sound::Name::DROP, spawn.get_position())) {
+            drop_sound_cooldown_ = Constants::DROP_SOUND_COOLDOWN_MS;
         }
 
         int32_t oid = spawn.get_oid();

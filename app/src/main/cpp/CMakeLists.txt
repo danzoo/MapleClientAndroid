@@ -32,6 +32,7 @@ add_library(OpenMapleClient SHARED
         src/Game.cpp
         src/Configuration.cpp
         src/Audio/Audio.cpp
+        src/Audio/RemoteSound.cpp
         src/Character/ActiveBuffs.cpp
         src/Character/Buff.cpp
         src/Character/Char.cpp
@@ -48,6 +49,7 @@ add_library(OpenMapleClient SHARED
         src/Character/PassiveBuffs.cpp
         src/Character/Player.cpp
         src/Character/PlayerStates.cpp
+        src/Character/QuestAlarm.cpp
         src/Character/QuestLog.cpp
         src/Character/QuestMarkers.cpp
         src/Character/SkillBook.cpp
@@ -139,6 +141,7 @@ add_library(OpenMapleClient SHARED
         src/IO/UITypes/UINpcTalk.cpp
         src/IO/UITypes/UIOptionMenu.cpp
         src/IO/UITypes/UIPartyHP.cpp
+        src/IO/UITypes/UIQuestAlarm.cpp
         src/IO/UITypes/UIQuestLog.cpp
         src/IO/UITypes/UIQuit.cpp
         src/IO/UITypes/UIShop.cpp

@@ -89,7 +89,7 @@ public:
 // piece was read off.
 void sell_goods(int32_t itemid, int16_t slot, int16_t sellable) {
     if (sellable > 1) {
-        const std::string question = "How many are you willing to sell?";
+        const std::string question = UIStrings::Shop::SELL_QUESTION;
 
         auto onenter = [itemid, slot](int32_t qty) {
             auto shortqty = static_cast<int16_t>(qty);
@@ -1027,7 +1027,7 @@ void UIShop::BuyState::buy() const {
     int32_t itemid = item.get_id();
 
     if (buyable > 1) {
-        const std::string question = "要购买多少个？";
+        const std::string question = UIStrings::Shop::BUY_QUESTION;
 
         auto onenter = [slot, itemid](int32_t qty) {
             auto shortqty = static_cast<int16_t>(qty);
@@ -1037,7 +1037,7 @@ void UIShop::BuyState::buy() const {
 
         UI::get().emplace<UIEnterNumber>(question, onenter, buyable, 1);
     } else if (buyable > 0) {
-        const std::string question = "确定要购买吗？";
+        const std::string question = UIStrings::Shop::BUY_CONFIRM;
 
         auto ondecide = [slot, itemid](bool yes) {
             if (yes) {
@@ -1194,7 +1194,7 @@ void UIShop::SellState::sell(bool skip_confirmation) const {
     }
 
     if (sellable > 0) {
-        const std::string question = "确定要出售吗？";
+        const std::string question = UIStrings::Shop::SELL_CONFIRM;
 
         auto ondecide = [itemid, slot](bool yes) {
             if (yes) {
@@ -1265,7 +1265,7 @@ void UIShop::SellState::sell_checked() const {
     }
 
     const std::string question =
-        "确定要出售勾选的 " + std::to_string(pieces.size()) + " 件物品吗？";
+        UIStrings::Shop::sell_checked_confirm(static_cast<int>(pieces.size()));
 
     auto ondecide = [pieces](bool yes) {
         if (yes) {

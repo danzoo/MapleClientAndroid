@@ -112,7 +112,7 @@ void request_drop(InventoryType::Id tab,
                   bool cashitem,
                   bool ask_count) {
     if (cashitem) {
-        UI::get().emplace<UIOk>("该物品无法丢弃。", [](bool) {});
+        UI::get().emplace<UIOk>(UIStrings::Inventory::DROP_UNTRADABLE, [](bool) {});
 
         return;
     }
@@ -125,7 +125,7 @@ void request_drop(InventoryType::Id tab,
                 fn_move_item(tab, slot, 0, qty);
             };
 
-            UI::get().emplace<UIEnterNumber>("要丢弃多少个？",
+            UI::get().emplace<UIEnterNumber>(UIStrings::Inventory::DROP_COUNT_QUESTION,
                                              onenter,
                                              count,
                                              count);
@@ -150,7 +150,7 @@ void request_drop(InventoryType::Id tab,
         };
 
         UI::get().emplace<UIYesNo>(
-            "该物品丢弃后无法找回。\\n仍要丢弃吗？",
+            UIStrings::Inventory::DROP_CONFIRM,
             onok);
     } else {
         throw_out();
@@ -210,7 +210,7 @@ UIItemInventory::UIItemInventory(const Inventory &invent) :
     img::node big_orange =
         img::wz::ui["UIWindow2.img"]["BtBigOrange_68_35"];
     buttons_[Buttons::BT_GATHER] = std::make_unique<BigButton>(
-        big_orange, 191, 268, "GATHER", Text::Font::A15B, Text::Font::A15B_OUTLINE,
+        big_orange, 191, 268, UIStrings::Inventory::GATHER, Text::Font::A15B, Text::Font::A15B_OUTLINE,
         Color::Name::WHITE, Color::Name::BLACK);
     buttons_[button_by_tab(tab_)]->set_state(Button::State::PRESSED);
 
@@ -469,7 +469,7 @@ Button::State UIItemInventory::button_pressed(uint16_t buttonid) {
             }
             return Button::State::PRESSED;
         case Buttons::BT_COIN: {
-            const std::string question = "How many do you want to drop?";
+            const std::string question = UIStrings::Inventory::DROP_MESO_QUESTION;
             auto onenter = [](auto amount) { fn_drop_mesos(amount); };
 
             UI::get().emplace<UIEnterNumber>(question, onenter, 50000, 10);
@@ -534,7 +534,7 @@ void UIItemInventory::doubleclick(Point<int16_t> cursorpos) {
                     } else if (item_id / 10000 == 517) {
                         clear_tooltip();
                         UI::get().emplace<UIEnterString>(
-                            "请输入宠物名字。",
+                            UIStrings::Inventory::ENTER_PET_NAME,
                             [slot, item_id](std::string name) {
                                 if (!name.empty()) {
                                     fn_pet_name_change(slot, item_id, name);
@@ -982,7 +982,7 @@ void UIItemInventory::show_item(int16_t slot) {
                             }
                         }
 
-                        UI::get().emplace<UIOk>("没有可以喂食的宠物食品。", [](bool) {});
+                        UI::get().emplace<UIOk>(UIStrings::Inventory::NO_PET_FOOD, [](bool) {});
                     });
                 }
                 break;
@@ -990,7 +990,7 @@ void UIItemInventory::show_item(int16_t slot) {
             case 517:
                 UI::get().add_tooltip_action(UIStrings::Inventory::ACTION_RENAME, [slot, item_id] {
                     UI::get().emplace<UIEnterString>(
-                        "请输入宠物名字。",
+                        UIStrings::Inventory::ENTER_PET_NAME,
                         [slot, item_id](std::string name) {
                             if (!name.empty()) {
                                 fn_pet_name_change(slot, item_id, name);
@@ -1039,7 +1039,7 @@ bool UIItemInventory::can_wear_equip(int16_t slot) const {
     const bool alerted = look.get_alerted();
 
     if (alerted) {
-        UI::get().emplace<UIOk>("当前无法完成该操作。\\n请先躲避攻击后再试。",
+        UI::get().emplace<UIOk>(UIStrings::Inventory::BUSY_CANNOT_ACT,
                                 [](bool) {});
         return false;
     }
@@ -1094,7 +1094,7 @@ bool UIItemInventory::can_wear_equip(int16_t slot) const {
 
         if ((reqJOB & bit) == 0) {
             UI::get().emplace<UIOk>(
-                "当前职业\\n无法装备该物品。",
+                UIStrings::Inventory::JOB_CANNOT_EQUIP,
                 [](bool) {});
             return false;
         }
@@ -1125,7 +1125,7 @@ bool UIItemInventory::can_wear_equip(int16_t slot) const {
 
     if (i > 0) {
         UI::get().emplace<UIOk>(
-            "能力值不足，或不符合\\n职业要求，无法装备。",
+            UIStrings::Inventory::STATS_CANNOT_EQUIP,
             [](bool) {});
         return false;
     }

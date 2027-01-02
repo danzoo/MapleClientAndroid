@@ -32,17 +32,26 @@ Frame::Frame(const img::node &src) {
         delay_ = 100;
     }
 
-    bool hasa0 = src["a0"].data_type() == img::node::type::integer;
-    bool hasa1 = src["a1"].data_type() == img::node::type::integer;
+    // A few archive entries store the fade endpoints as numeric strings; the node conversion
+    // parses either type, so only non-numeric nodes count as missing.
+    auto readopacity = [](const img::node &node, bool &present) {
+        const auto type = node.data_type();
+        present = type == img::node::type::integer || type == img::node::type::string;
+        return present ? static_cast<uint8_t>(node.get_integer()) : uint8_t { 0 };
+    };
+    bool hasa0 = false;
+    bool hasa1 = false;
+    const uint8_t a0 = readopacity(src["a0"], hasa0);
+    const uint8_t a1 = readopacity(src["a1"], hasa1);
 
     if (hasa0 && hasa1) {
-        opacities_ = { src["a0"], src["a1"] };
+        opacities_ = { a0, a1 };
     } else if (hasa0) {
-        uint8_t a0 = src["a0"];
         opacities_ = { a0, a0 };
     } else if (hasa1) {
-        uint8_t a1 = src["a1"];
-        opacities_ = { a1, a1 };
+        // WZ canvases that fade out only carry a1 (e.g. afterimages with a1=0); they start
+        // fully opaque and interpolate to a1 over the frame's delay.
+        opacities_ = { 255, a1 };
     } else {
         opacities_ = { 255, 255 };
     }

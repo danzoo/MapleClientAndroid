@@ -15,8 +15,6 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-#include <functional>
-
 #include "../../Character/QuestMarkers.h"
 #include "../../Graphics/Animation.h"
 #include "../../Graphics/Text.h"
@@ -48,9 +46,6 @@ public:
     // Changes stance and resets animation.
     void set_stance(const std::string &stance);
 
-    // Check whether this is a server-sided NPC
-    bool isscripted() const;
-
     // Check if the NPC is in range of the cursor.
     bool inrange(Point<int16_t> cursorpos, Point<int16_t> viewpos) const;
 
@@ -64,27 +59,13 @@ public:
 
     QuestMarkers::State get_quest_state() const { return quest_state_; }
 
-    void talk(
-        std::function<void(int, int, int, int, int, std::string)> talk_func) {
-        if (scripted_) {
-            return;
-        }
-
-        if (!dialogue_["d0"].empty()) {
-            talk_func(npc_id_, 0, 0, 1, 0, dialogue_["d0"].at(0));
-        }
-    }
-
 private:
     std::map<std::string, Animation> animations_;
     std::map<std::string, std::vector<std::string>> lines_;
-    std::map<std::string, std::vector<std::string>> dialogue_;
-    std::string talk_state = "d0";
     std::vector<std::string> states_;
     std::string name_;
     std::string func_;
     bool hide_name_;
-    bool scripted_;
     bool mouse_only_;
 
     int32_t npc_id_;

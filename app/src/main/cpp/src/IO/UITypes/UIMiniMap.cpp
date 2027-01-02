@@ -742,12 +742,6 @@ void UIMiniMap::draw_movable_markers(Point<int16_t> init_pos,
 
     Animation quest_start_marker(npc_quest_start_);
     Animation quest_end_marker(npc_quest_end_);
-    const Point<int16_t> npc_marker_dims = marker_sprite.get_dimensions();
-    const int16_t quest_marker_shift_y =
-        has_npc_quest_start_
-            ? -static_cast<int16_t>(
-                  quest_start_marker.get_dimensions().y() - npc_marker_dims.y())
-            : 0;
 
     for (auto npc = npcs->begin(); npc != npcs->end(); ++npc) {
         Point<int16_t> npc_pos = npc->second->get_position();
@@ -757,16 +751,16 @@ void UIMiniMap::draw_movable_markers(Point<int16_t> init_pos,
             (npc_pos + center_offset_) / scale_ + Point<int16_t>(map_draw_origin_x_, map_draw_origin_y_)
             + init_pos;
 
+        // startnpc/endnpc already include the green NPC dot in their bottom rows, so they
+        // use the same bottom-centre anchor as the plain marker without any extra lift.
         if (state == QuestMarkers::State::COMPLETABLE && has_npc_quest_end_) {
             const Point<int16_t> offset =
                 quest_end_marker.get_dimensions() / Point<int16_t>(2, 0);
-            quest_end_marker.draw(
-                base - offset + Point<int16_t>(0, quest_marker_shift_y), alpha);
+            quest_end_marker.draw(base - offset, alpha);
         } else if (state == QuestMarkers::State::AVAILABLE && has_npc_quest_start_) {
             const Point<int16_t> offset =
                 quest_start_marker.get_dimensions() / Point<int16_t>(2, 0);
-            quest_start_marker.draw(
-                base - offset + Point<int16_t>(0, quest_marker_shift_y), alpha);
+            quest_start_marker.draw(base - offset, alpha);
         } else {
             marker_sprite.draw(base - sprite_offset, alpha);
         }

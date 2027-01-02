@@ -21,6 +21,7 @@
 #include <cmath>
 #include <memory>
 
+#include "../../Audio/RemoteSound.h"
 #include "../../Character/SkillId.h"
 #include "../../Data/SkillData.h"
 #include "../../IO/Messages.h"
@@ -2689,8 +2690,8 @@ void Combat::apply_damage_effect(const DamageEffect &effect) {
             // The hit sprite and its buildup already started on the hit frame; this is the
             // `hitAfter` frame where the impact lands, so the mob reacts and the impact sample
             // plays now together with the damage number.
-            const float sound_volume = Constants::remote_attack_sound_volume(
-                effect.user.origin, player_.get_position());
+            const float sound_volume =
+                RemoteSound::volume_at(effect.user.origin);
             mobs_.apply_damage_only(effect.target_oid,
                                     effect.damage,
                                     effect.toleft,
@@ -2955,8 +2956,7 @@ void Combat::apply_attack(const QueuedAttack &queued) {
 
         // Attack echoes are broadcast map-wide under USE_MAXRANGE; beyond earshot only the
         // visuals play, and within range this player's attack samples fade with distance.
-        const float sound_volume = Constants::remote_attack_sound_volume(
-            user.get_position(), player_.get_position());
+        const float sound_volume = RemoteSound::volume_at(user.get_position());
 
         const SpecialMove &move = get_move(attack.skill);
         move.apply_useeffects(user);

@@ -84,6 +84,15 @@ namespace ms {
                   const Color &color,
                   float angle);
 
+        // Restrict subsequent textured draws to the given rectangle (layout coordinates). Only
+        // unrotated draws are clipped, by trimming their quad and texture coordinates.
+        void set_clip_rect(const Rectangle<int16_t> &rect) {
+            clip_enabled_ = true;
+            clip_rect_ = rect;
+        }
+
+        void clear_clip_rect() { clip_enabled_ = false; }
+
         // Create a layout for the text with the parameters specified.
         // Text::Layout create_layout(const std::string &text,
         //                            Text::Font font,
@@ -519,6 +528,9 @@ namespace ms {
         int16_t VWIDTH;
         int16_t VHEIGHT;
         Rectangle<int16_t> SCREEN;
+
+        bool clip_enabled_ = false;
+        Rectangle<int16_t> clip_rect_;
 
         static const GLshort ATLASW = 8192;
         static const GLshort ATLASH = 8192;

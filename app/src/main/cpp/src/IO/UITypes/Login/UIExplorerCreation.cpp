@@ -213,7 +213,7 @@ UIExplorerCreation::UIExplorerCreation() :
     version_ = Text(Text::Font::A11M,
                     Text::Alignment::LEFT,
                     Color::Name::LEMONGRASS,
-                    "Ver. " + version_text);
+                    UIStrings::Version::PREFIX + version_text);
     style_page_label_ = StrokeOutlinedText(Text::Font::A13B,
                                            Text::Font::A13B_OUTLINE,
                                            Text::Alignment::RIGHT,
@@ -2227,7 +2227,7 @@ const std::string &UIExplorerCreation::get_equipname(EquipSlot::Id slot) const {
         return ItemData::get(item_id).get_name();
     }
 
-    static const std::string &nullstr = "Missing name.";
+    static const std::string &nullstr = UIStrings::Login::UNKNOWN_EQUIP_NAME;
 
     return nullstr;
 }

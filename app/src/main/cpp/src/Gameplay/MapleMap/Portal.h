@@ -69,13 +69,19 @@ public:
            Point<int16_t> position,
            int32_t tomap,
            std::string toname,
-           bool scripted = false);
+           bool scripted = false,
+           bool underlay = false,
+           int8_t underlay_layer = 0);
 
     Portal();
 
     void update(Point<int16_t> playerpos);
 
     void draw(Point<int16_t> viewpos, float alpha) const;
+
+    bool is_underlay() const;
+
+    int8_t get_underlay_layer() const;
 
     std::string get_name() const;
 
@@ -96,5 +102,8 @@ private:
     bool touched_;
     // Current ring opacity of a hidden portal, ramped between 0 and 1 by the proximity state.
     float fade_;
+    // Drawn beneath the characters but above the map elements, on this layer.
+    bool underlay_;
+    int8_t underlay_layer_;
 };
 }  // namespace ms

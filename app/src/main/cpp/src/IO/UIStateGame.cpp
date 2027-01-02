@@ -34,6 +34,7 @@
 #include "UITypes/UIMiniMap.h"
 #include "UITypes/UIMonsterBook.h"
 #include "UITypes/UIPartyHP.h"
+#include "UITypes/UIQuestAlarm.h"
 #include "UITypes/UIQuestLog.h"
 #include "UITypes/UIQuit.h"
 #include "UITypes/UIShop.h"
@@ -44,6 +45,7 @@
 #include "UITypes/UINotice.h"
 #include "UITypes/UIUserList.h"
 #include "UITypes/UIWorldMap.h"
+#include "UIStrings.h"
 #include "../Net/Packets/MessagingPackets.h"
 
 namespace ms {
@@ -61,6 +63,7 @@ namespace ms {
                 case UIElement::Type::NOTICE:
                 case UIElement::Type::PARTY_HP:
                 case UIElement::Type::CHAR_INFO:
+                case UIElement::Type::QUEST_ALARM:
                     return true;
                 default:
                     return false;
@@ -123,6 +126,7 @@ namespace ms {
         emplace<UIMiniMap>(stats_);
         emplace<UIPartyHP>();
         emplace<UIBuffList>();
+        emplace<UIQuestAlarm>();
         emplace<UIShop>(look, inventory, Stage::get().get_player().get_skills());
         VirtualGamepad::get();
 
@@ -453,10 +457,10 @@ namespace ms {
                             break;
                         case KeyAction::Id::WHISPER:
                             emplace<UIEnterString>(
-                                "请输入对方角色名",
+                                UIStrings::Whisper::TARGET_PROMPT,
                                 [](std::string name) {
                                     UI::get().emplace<UIEnterString>(
-                                        "请输入悄悄话内容",
+                                        UIStrings::Whisper::MESSAGE_PROMPT,
                                         [name](std::string message) {
                                             WhisperPacket(name, message).dispatch();
                                         },
@@ -619,7 +623,10 @@ namespace ms {
         }
 
         if (!clicked) {
+            UIElement *released = dragged_;
+            const UIElement::Type released_type = dragged_type_;
             dragged_ = nullptr;
+            dragged_type_ = UIElement::Type::NONE;
 
             auto *front = get_front(cursorpos);
             UIElement::Type front_type =
@@ -631,6 +638,13 @@ namespace ms {
             if (tooltip_parent_ != Tooltip::Parent::NONE
                 && front_type != tooltip_owner(tooltip_parent_)) {
                 clear_tooltip(tooltip_parent_);
+            }
+
+            // The press went to a window, so the lift is its even when the finger travelled off
+            // the window before coming up: otherwise a drag - the world map pan, for one - would
+            // never be told the touch ended.
+            if (released && released == get(released_type) && released != front) {
+                released->send_cursor(false, cursorpos);
             }
 
             if (front) {
@@ -652,6 +666,8 @@ namespace ms {
                     break;
                 }
             }
+
+            dragged_type_ = drag_element_type;
 
             if (drag_element_type != UIElement::Type::NONE) {
                 element_order_.remove(drag_element_type);
@@ -707,6 +723,12 @@ namespace ms {
         // A swipe belongs to the window under the finger, not to every open window at once.
         if (auto *front = get_front(UI::get().get_cursor_position())) {
             front->send_scroll(yoffset);
+        }
+    }
+
+    void UIStateGame::send_pinch(Point<int16_t> focus, float scale, Point<int16_t> delta) {
+        if (auto *front = get_front(focus)) {
+            front->send_pinch(focus, scale, delta);
         }
     }
 
@@ -853,6 +875,7 @@ namespace ms {
                                int32_t mapid,
                                bool bolded,
                                Point<int16_t> anchor) {
+        ma_tooltip_.reset();
         ma_tooltip_.set_name(parent, name, bolded);
         ma_tooltip_.set_desc(description);
         ma_tooltip_.set_mapid(mapid);
@@ -876,6 +899,7 @@ namespace ms {
                                  UIElement::Type::MINI_MAP,
                                  UIElement::Type::PARTY_HP,
                                  UIElement::Type::BUFF_LIST,
+                                 UIElement::Type::QUEST_ALARM,
                                  UIElement::Type::NPC_TALK,
                                  UIElement::Type::SHOP};
 

@@ -61,6 +61,9 @@ public:
 
     UIElement::Type get_type() const override;
 
+    // Opens the detail page of a quest on the in-progress tab, used by the progress window.
+    void open_quest(int32_t qid);
+
 protected:
     Button::State button_pressed(uint16_t buttonid) override;
 
@@ -107,6 +110,8 @@ private:
 
     void refresh_detail();
 
+    void refresh_track_button(int8_t status);
+
     void change_detail_row(int16_t delta);
 
     void select_quest(int32_t qid);
@@ -129,7 +134,8 @@ private:
         SEARCH,
         ALL_LEVEL,
         MY_LOCATION,
-        DETAIL_CLOSE
+        DETAIL_CLOSE,
+        TRACK
     };
 
     const QuestLog &questlog_;
@@ -174,6 +180,7 @@ private:
     std::string query_;
     uint32_t questlog_revision_ = 0;
     uint32_t markers_revision_ = 0;
+    uint32_t alarm_revision_ = 0;
     Point<int16_t> bg_dimensions_;
 };
 }  // namespace ms

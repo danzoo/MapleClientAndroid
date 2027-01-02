@@ -137,6 +137,12 @@ class MonsterBookKillsHandler : public PacketHandler {
     void handle(InPacket &recv) const override;
 };
 
+// Delivers the drop list of one mob to the monster book
+// Opcode: MONSTER_BOOK_DROPS(420)
+class MonsterBookDropsHandler : public PacketHandler {
+    void handle(InPacket &recv) const override;
+};
+
 // Updates the auto MP potion item bound to key row 92
 // Opcode: AUTO_MP_POT(337)
 class AutoMpPotHandler : public PacketHandler {

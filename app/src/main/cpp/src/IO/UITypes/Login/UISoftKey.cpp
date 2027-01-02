@@ -19,6 +19,7 @@
 #include <utility>
 
 #include "../../Constants.h"
+#include "../../UIStrings.h"
 #include "../Components/MapleButton.h"
 #include "../Components/TwoSpriteButton.h"
 
@@ -155,7 +156,7 @@ Button::State UISoftKey::button_pressed(uint16_t buttonid) {
             }
         } else {
             clear_tooltip();
-            show_text("The PIC needs to be at least 6 characters long.");
+            show_text(UIStrings::Login::PIC_MIN_LENGTH);
         }
     } else if (buttonid >= Buttons::NUM0) {
         if (size < MAX_SIZE_) {

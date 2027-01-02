@@ -67,7 +67,6 @@ void CharInfoHandler::handle(InPacket &recv) const {
     recv.skip_int();  // monster_book_card_normal
     recv.skip_int();  // monster_book_card_special
     recv.skip_int();  // monster_book_cards_total
-    recv.skip_int();  // monster_book_cover
 
     recv.skip_int();  // medal
 

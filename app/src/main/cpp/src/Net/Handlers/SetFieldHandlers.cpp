@@ -37,16 +37,18 @@ auto fn_player_update = []<typename... T>(T && ...args) {
 };
 }  // namespace
 
-void SetFieldHandler::transition(int32_t mapid, uint8_t portalid) const {
+void SetFieldHandler::transition(int32_t mapid,
+                                 uint8_t portalid,
+                                 std::optional<Point<int16_t>> spawnpos) const {
     // The map is changing, so a dialog still waiting on an answer must not stand over the new one.
     UINpcTalk::dismiss();
     // The boss gauge belongs to the field being left; the destination resends it if it has one.
     UI::get().remove(UIElement::Type::GAUGE_BOSS);
 
-    Window::get().fadeout(Constants::SCREEN_FADE_MS, [mapid, portalid]() {
+    Window::get().fadeout(Constants::SCREEN_FADE_MS, [mapid, portalid, spawnpos]() {
         GraphicsGL::get().clear();
         GraphicsGL::get().begin_preload();
-        Stage::get().load(mapid, portalid);
+        Stage::get().load(mapid, portalid, spawnpos);
         Stage::get().start_preload();
     }, []() {
         if (!Stage::get().preload()) {
@@ -88,12 +90,22 @@ void SetFieldHandler::change_map(InPacket &recv, int32_t) const {
 
     int32_t mapid = recv.read_int();
     int8_t portalid = recv.read_byte();
+    recv.read_short();  // hp
+
+    // SET_FIELD carries an explicit spawn position when the warp is not tied to a portal
+    // (e.g. the return scroll's saved coordinates).
+    std::optional<Point<int16_t>> spawnpos;
+    if (recv.read_bool()) {
+        int32_t x = recv.read_int();
+        int32_t y = recv.read_int();
+        spawnpos = Point<int16_t>(static_cast<int16_t>(x), static_cast<int16_t>(y));
+    }
 
     // This is the map the server put the character on, so it is where the stats learn it; a channel
     // switch afterwards loads from here.
     Stage::get().get_player().get_stats().set_mapid(mapid);
 
-    transition(mapid, portalid);
+    transition(mapid, portalid, spawnpos);
 }
 
 void SetFieldHandler::set_field(InPacket &recv) const {

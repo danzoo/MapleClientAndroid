@@ -20,6 +20,7 @@
 #include "../Components/MapleButton.h"
 #include "../Data/ItemData.h"
 #include "../UI.h"
+#include "../UIStrings.h"
 
 namespace ms {
 UIEvent::UIEvent() : UIDragElement<PosEVENT>() {
@@ -226,47 +227,17 @@ void UIEvent::close() {
 }
 
 std::string UIEvent::get_event_title(uint8_t id) {
-    switch (id) {
-        case 0: return "LINE FRIENDS";
-        case 1: return "LINE FRIENDS Coin Shop";
-        case 2: return "[14th Street] Big Bang Store";
-        case 3: return "[14th Street] Override Fashion Marketing";
-        case 4: return "[14th Street] Dance Battle V";
-        case 5: return "MapleStory 14th Anniversary Appre..";
-        case 6: return "[14th Street] Big Bang Store Season..";
-        case 7: return "[14th Street] Maplelin Star Grub!";
-        case 8: return "[14th Street] Sub-Zero Hunt";
-        case 9: return "[14th Street] The Legends Return!";
-        case 10: return "[14th Street] Renegade Personal Training";
-        case 11: return "[14th Street] Round-We-Go Cafe Rising Heroes!";
-        case 12: return "[14th Street] Big Bang Attack!";
-        case 13: return "[14th Street] Spiegelmann's Art Retrieval";
-        case 14: return "[14th Street] 14th Street Sky";
-        case 15: return "[Sunny Sunday] Perks Abound!";
-        default: return "";
-    }
+    constexpr size_t COUNT =
+        sizeof(UIStrings::Event::TITLES) / sizeof(UIStrings::Event::TITLES[0]);
+
+    return id < COUNT ? UIStrings::Event::TITLES[id] : "";
 }
 
 std::string UIEvent::get_event_date(uint8_t id) {
-    switch (id) {
-        case 0:
-        case 1:
-        case 2: return "04/24/2019 - 05/21/2019, 23:59";
-        case 3: return "04/24/2019 - 05/07/2019, 23:59";
-        case 4: return "04/24/2019 - 06/11/2019, 23:59";
-        case 5: return "05/11/2019 - 05/11/2019, 23:59";
-        case 6:
-        case 10:
-        case 11:
-        case 12: return "05/22/2019 - 06/11/2019, 23:59";
-        case 7:
-        case 8: return "05/08/2019 - 05/21/2019, 23:59";
-        case 9: return "05/08/2019 - 06/11/2019, 23:59";
-        case 13:
-        case 14: return "05/29/2019 - 06/11/2019, 23:59";
-        case 15: return "05/05/2019 - 05/05/2019, 23:59";
-        default: return "";
-    }
+    constexpr size_t COUNT =
+        sizeof(UIStrings::Event::DATES) / sizeof(UIStrings::Event::DATES[0]);
+
+    return id < COUNT ? UIStrings::Event::DATES[id] : "";
 }
 
 int16_t UIEvent::row_by_position(int16_t y) {

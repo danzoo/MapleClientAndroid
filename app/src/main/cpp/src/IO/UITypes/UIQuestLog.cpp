@@ -22,6 +22,7 @@
 #include <set>
 #include <utility>
 
+#include "../../Character/QuestAlarm.h"
 #include "../../Character/QuestMarkers.h"
 #include "../../Data/ItemData.h"
 #include "../../Gameplay/Stage.h"
@@ -29,6 +30,7 @@
 #include "../../Util/GameInfo.h"
 #include "../Components/MapleButton.h"
 #include "../UIStrings.h"
+#include "UIStatusMessenger.h"
 
 namespace ms {
 namespace {
@@ -64,7 +66,7 @@ std::string quest_name(int32_t qid) {
     std::string name = info["name"];
 
     if (name.empty()) {
-        name = "Quest " + std::to_string(qid);
+        name = UIStrings::Quest::ENTRY_FALLBACK_PREFIX + std::to_string(qid);
     }
 
     return name;
@@ -414,6 +416,17 @@ UIQuestLog::UIQuestLog(const QuestLog &ql) :
         Point<int16_t>(bg_dimensions_.x(), 0));
     buttons_[Buttons::DETAIL_CLOSE]->set_active(false);
 
+    constexpr int16_t TRACK_BUTTON_RIGHT_MARGIN = 10;
+    Texture track_art(qinfo["BtArlim"]["normal"]["0"]);
+    const int16_t track_x = static_cast<int16_t>(
+        bg_dimensions_.x()
+        + (DETAIL_WIDTH - TRACK_BUTTON_RIGHT_MARGIN - track_art.width())
+        + track_art.get_origin().x());
+    buttons_[Buttons::TRACK] = std::make_unique<MapleButton>(
+        qinfo["BtArlim"],
+        Point<int16_t>(track_x, 0));
+    buttons_[Buttons::TRACK]->set_active(false);
+
     detail_title_ = Text(Text::Font::A13B,
                          Text::Alignment::LEFT,
                          Color::Name::WHITE,
@@ -454,7 +467,7 @@ UIQuestLog::UIQuestLog(const QuestLog &ql) :
     placeholder_ = Text(Text::Font::A11M,
                         Text::Alignment::LEFT,
                         Color::Name::BOULDER,
-                        "Enter the quest name.");
+                        UIStrings::Quest::SEARCH_PLACEHOLDER);
 
     for (Text &label : row_labels_) {
         label = Text(Text::Font::A15M,
@@ -483,6 +496,7 @@ UIQuestLog::UIQuestLog(const QuestLog &ql) :
 
     questlog_revision_ = questlog_.get_revision();
     markers_revision_ = QuestMarkers::get_revision();
+    alarm_revision_ = QuestAlarm::get_revision();
 
     change_tab(tab_);
 
@@ -735,12 +749,21 @@ void UIQuestLog::update() {
 
     const uint32_t questlog_revision = questlog_.get_revision();
     const uint32_t markers_revision = QuestMarkers::get_revision();
+    const uint32_t alarm_revision = QuestAlarm::get_revision();
 
     if (questlog_revision != questlog_revision_
         || markers_revision != markers_revision_) {
         questlog_revision_ = questlog_revision;
         markers_revision_ = markers_revision;
+        alarm_revision_ = alarm_revision;
         rebuild();
+    } else if (alarm_revision != alarm_revision_) {
+        alarm_revision_ = alarm_revision;
+
+        if (selected_qid_ >= 0) {
+            refresh_track_button(
+                questlog_.get_status(static_cast<int16_t>(selected_qid_)));
+        }
     }
 }
 
@@ -777,7 +800,7 @@ void UIQuestLog::send_key(int32_t keycode, bool pressed, bool escape) {
 }
 
 void UIQuestLog::send_scroll(double yoffset) {
-    if (detail_open_ && detail_slider_.isenabled()) {
+    if (detail_open_) {
         const Point<int16_t> cursor = UI::get().get_cursor_position();
         const Point<int16_t> detail_pos =
             position_ + Point<int16_t>(bg_dimensions_.x(), 0);
@@ -786,7 +809,10 @@ void UIQuestLog::send_scroll(double yoffset) {
             detail_pos + Point<int16_t>(DETAIL_WIDTH, bg_dimensions_.y()));
 
         if (detail_area.contains(cursor)) {
-            detail_slider_.send_scroll(yoffset);
+            if (detail_slider_.isenabled()) {
+                detail_slider_.send_scroll(yoffset);
+            }
+
             return;
         }
     }
@@ -847,6 +873,32 @@ Button::State UIQuestLog::button_pressed(uint16_t buttonid) {
         case Buttons::CLOSE: close(); break;
         case Buttons::SEARCH: rebuild(); break;
         case Buttons::DETAIL_CLOSE: close_detail(); break;
+        case Buttons::TRACK: {
+            if (selected_qid_ < 0) {
+                break;
+            }
+
+            const int16_t qid = static_cast<int16_t>(selected_qid_);
+
+            if (QuestAlarm::is_tracked(qid)) {
+                QuestAlarm::untrack(qid);
+
+                return Button::State::NORMAL;
+            }
+
+            if (!QuestAlarm::track(qid)) {
+                if (auto messenger =
+                        UI::get().get_element<UIStatusMessenger>()) {
+                    messenger->get().show_status(
+                        Color::Name::WHITE,
+                        UIStrings::Quest::HELPER_FULL);
+                }
+
+                return Button::State::NORMAL;
+            }
+
+            return Button::State::SELECTED;
+        }
         default: break;
     }
 
@@ -969,6 +1021,8 @@ void UIQuestLog::refresh_detail() {
     const std::string key = std::to_string(qid);
     img::node info = img::wz::quest["QuestInfo.img"][key];
     const int8_t status = questlog_.get_status(static_cast<int16_t>(qid));
+
+    refresh_track_button(status);
 
     detail_title_.change_text(quest_name(qid));
 
@@ -1344,6 +1398,39 @@ void UIQuestLog::change_detail_row(int16_t delta) {
         detail_max_scroll_);
 }
 
+void UIQuestLog::refresh_track_button(int8_t status) {
+    Button *button = buttons_.at(Buttons::TRACK).get();
+
+    if (!button) {
+        return;
+    }
+
+    const bool can_track =
+        detail_open_ && selected_qid_ >= 0 && status == 1;
+    button->set_active(can_track);
+
+    if (can_track) {
+        button->set_state(
+            QuestAlarm::is_tracked(static_cast<int16_t>(selected_qid_))
+                ? Button::State::SELECTED
+                : Button::State::NORMAL);
+    }
+}
+
+void UIQuestLog::open_quest(int32_t qid) {
+    query_.clear();
+    search_.change_text("");
+
+    if (tab_ != Buttons::TAB1) {
+        change_tab(Buttons::TAB1);
+    } else {
+        search_.set_state(Textfield::State::NORMAL);
+        rebuild();
+    }
+
+    select_quest(qid);
+}
+
 void UIQuestLog::select_quest(int32_t qid) {
     selected_qid_ = qid;
     detail_row_ = 0;
@@ -1366,6 +1453,12 @@ void UIQuestLog::set_detail_open(bool open) {
 
     if (auto *button = buttons_.at(Buttons::DETAIL_CLOSE).get(); button) {
         button->set_active(open);
+    }
+
+    if (!open) {
+        if (auto *button = buttons_.at(Buttons::TRACK).get(); button) {
+            button->set_active(false);
+        }
     }
 
     dimension_ = open ? bg_dimensions_ + Point<int16_t>(DETAIL_WIDTH, 0)
@@ -1405,27 +1498,32 @@ bool UIQuestLog::is_in_drag_range(Point<int16_t> cursorpos) const {
         return false;
     }
 
+    if (Rectangle<int16_t>(position_, position_ + drag_area_)
+            .contains(cursorpos)) {
+        return true;
+    }
+
     if (detail_open_) {
         const Point<int16_t> detail_pos =
             position_ + Point<int16_t>(bg_dimensions_.x(), 0);
         const Point<int16_t> detail_relative = cursorpos - detail_pos;
-
-        if (detail_slider_.isenabled()
-            && detail_slider_.contains(detail_relative)) {
-            return false;
-        }
-
         const Rectangle<int16_t> detail_area(
             detail_pos,
             detail_pos + Point<int16_t>(DETAIL_WIDTH, bg_dimensions_.y()));
 
         if (detail_area.contains(cursorpos)) {
-            return true;
+            // The blue header band above the body carries the window, like the title strip.
+            if (detail_relative.y() < DETAIL_BODY_TOP) {
+                return true;
+            }
+
+            // A swipe over a scrollable detail page belongs to that scroll, not to the window;
+            // with nothing to scroll the page is blank art and carries the window like the rest.
+            return !detail_slider_.isenabled();
         }
     }
 
-    return Rectangle<int16_t>(position_, position_ + drag_area_)
-        .contains(cursorpos);
+    return false;
 }
 
 void UIQuestLog::close() {

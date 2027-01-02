@@ -149,6 +149,7 @@ namespace ms {
         constexpr int kSizeMinPercent = 100;
         constexpr int kSizeMaxPercent = 200;
         constexpr int kClockLongPressMs = 500;
+        constexpr int kClockDoubleTapMs = 220;
         constexpr int kClockDragThreshold = 8;
         constexpr int kEditDragThreshold = 8;
         constexpr float kPopupWidth = 176.0f;
@@ -192,6 +193,37 @@ namespace ms {
             {542, 162, false},  // Pad 2
             {478, 98, false},   // Pad 3
             {542, 98, false},   // Pad 4
+        };
+
+        // What a character that has never saved a layout of its own starts with, in offsets from
+        // the table above and the stick constants: the controls sit low against the status bar and
+        // pushed out towards the screen sides. Stored as offsets so characters with a saved layout
+        // of their own do not move when this changes.
+        constexpr int16_t kInitialLayoutOffsets[][2] = {
+            { -158, 2 },    // D-Pad Up
+            { -136, -7 },   // D-Pad Right
+            { -152, 4 },    // D-Pad Down
+            { -170, 7 },    // D-Pad Left
+            { -328, -79 },  // L1
+            { -271, -127 }, // L2
+            { -74, -19 },   // R1
+            { -106, 71 },   // R2
+            { 45, 43 },     // X
+            { 6, 37 },      // Y
+            { 33, 66 },     // A
+            { -3, 37 },     // B
+            { -8, -20 },    // Select
+            { 39, 146 },    // Left Stick
+            { -80, -36 },   // Start
+            { -193, 32 },   // L3
+            { 114, 39 },    // R3
+            { 51, 42 },     // Right Stick
+            { 8, -2 },      // Clock
+            { -241, 263 },  // View
+            { -168, 171 },  // Pad 1
+            { -153, 172 },  // Pad 2
+            { -21, 97 },    // Pad 3
+            { -13, 92 },    // Pad 4
         };
 
         constexpr GamepadConfig::Slot kButtonSlots[VirtualGamepad::BUTTON_COUNT] = {
@@ -830,6 +862,11 @@ namespace ms {
         return control >= 0 && control < CONTROL_COUNT && control != CONTROL_CLOCK;
     }
 
+    bool VirtualGamepad::control_hidden(int control) const {
+        return control >= 0 && control < CONTROL_COUNT && hidden_[control]
+               && !reveal_all_;
+    }
+
     int VirtualGamepad::stick_index_for_control(int control) {
         if (control == CONTROL_LEFT_STICK) {
             return 0;
@@ -1340,6 +1377,10 @@ namespace ms {
         settings_loaded_ = false;
         visible_ = false;
         view_mode_ = false;
+        reveal_all_ = false;
+        clock_tap_pending_ = false;
+        clock_double_candidate_ = false;
+        clock_has_last_tap_ = false;
         clear_view_tooltip();
         stick_dir_fade_.fill(0.0f);
         reset_layout();
@@ -1448,6 +1489,10 @@ namespace ms {
     }
 
     void VirtualGamepad::finish_keymap() {
+        static_assert(sizeof(kInitialLayoutOffsets) / sizeof(kInitialLayoutOffsets[0])
+                          == CONTROL_COUNT,
+                      "initial layout has to cover every control");
+
         if (character_id_ == 0) {
             return;
         }
@@ -1491,6 +1536,17 @@ namespace ms {
                 update_clock_alpha_text();
                 send_layout();
                 send_style();
+            } else {
+                // A brand-new character starts on the built-in initial layout and uploads it, so
+                // from then on it belongs to the character like any layout dragged by hand.
+                reset_layout();
+
+                for (size_t control = 0; control < CONTROL_COUNT; ++control) {
+                    offsets_[control] = Point<int16_t>(kInitialLayoutOffsets[control][0],
+                                                       kInitialLayoutOffsets[control][1]);
+                }
+
+                send_layout();
             }
 
             if (clear_legacy) {
@@ -1684,7 +1740,15 @@ namespace ms {
             }
         }
 
-        if (!visible_) {
+        if (clock_tap_pending_ && clock_touch_ < 0
+            && std::chrono::steady_clock::now() - clock_pending_tap_time_
+                   >= std::chrono::milliseconds(kClockDoubleTapMs)) {
+            clock_tap_pending_ = false;
+            clock_has_last_tap_ = false;
+            save_style();
+        }
+
+        if (!visible_ && !reveal_all_) {
             stick_dir_fade_.fill(0.0f);
             return;
         }
@@ -1832,7 +1896,7 @@ namespace ms {
                              clock_cy,
                              half_w,
                              half_h,
-                             visible_ || clock_held_,
+                             visible_ || reveal_all_ || clock_held_,
                              opacity_[CONTROL_CLOCK]);
 
             const bool clock_dragging = dragging(CONTROL_CLOCK);
@@ -1868,7 +1932,7 @@ namespace ms {
                 static_cast<int16_t>(g.clock.y() + 9 + clock_latency_offset_)));
         }
 
-        if (!visible_) {
+        if (!visible_ && !reveal_all_) {
             return;
         }
 
@@ -1877,7 +1941,7 @@ namespace ms {
         const float right_stick_alpha =
             editing_ && hidden_[CONTROL_RIGHT_STICK] ? 0.30f : opacity_[CONTROL_RIGHT_STICK];
 
-        if (editing_ || !hidden_[CONTROL_LEFT_STICK]) {
+        if (editing_ || !control_hidden(CONTROL_LEFT_STICK)) {
             draw_stick(g.stick,
                        g.stick + thumb_offset_,
                        static_cast<float>(g.stick_radius),
@@ -1885,7 +1949,7 @@ namespace ms {
                        left_stick_alpha);
         }
 
-        if (editing_ || !hidden_[CONTROL_RIGHT_STICK]) {
+        if (editing_ || !control_hidden(CONTROL_RIGHT_STICK)) {
             draw_stick(g.right_stick,
                        g.right_stick + right_thumb_offset_,
                        static_cast<float>(g.right_stick_radius),
@@ -1999,7 +2063,7 @@ namespace ms {
             const uint8_t control = stick == 0 ? CONTROL_LEFT_STICK
                                                : CONTROL_RIGHT_STICK;
 
-            if (!editing_ && hidden_[control]) {
+            if (!editing_ && control_hidden(control)) {
                 continue;
             }
 
@@ -2046,7 +2110,7 @@ namespace ms {
         for (size_t i = 0; i < BUTTON_COUNT; ++i) {
             const uint8_t control = layout_control(static_cast<ButtonIndex>(i));
 
-            if (!editing_ && hidden_[control]) {
+            if (!editing_ && control_hidden(control)) {
                 continue;
             }
 
@@ -2059,6 +2123,8 @@ namespace ms {
                                    : static_cast<float>(button.radius);
             const float alpha =
                 editing_ && hidden_[control] ? 0.30f : opacity_[control];
+            const float mark_alpha =
+                editing_ && hidden_[control] ? 1.0f : alpha;
 
             draw_disc(cx, cy, r, active, alpha);
 
@@ -2071,17 +2137,17 @@ namespace ms {
             }
 
             if (const Icon *icon = button_icons_[i].get()) {
-                icon->draw(button.center - Point<int16_t>(16, 16), alpha);
+                icon->draw(button.center - Point<int16_t>(16, 16), mark_alpha);
             } else if (i <= BTN_DPAD_LEFT) {
                 draw_dpad_arrow(cx,
                                 cy,
                                 static_cast<int>(i),
                                 r,
-                                VectorPainter::fade(active ? kRule : kGlyph, alpha));
+                                VectorPainter::fade(active ? kRule : kGlyph, mark_alpha));
             } else {
                 const Text &label = active ? label_hot_[i] : label_normal_[i];
                 label.draw(DrawArgument(
-                    button.center + Point<int16_t>(0, label_offsets_[i]), alpha));
+                    button.center + Point<int16_t>(0, label_offsets_[i]), mark_alpha));
             }
 
             if (button_mapping_[i].type != KeyType::Id::NONE) {
@@ -2094,7 +2160,7 @@ namespace ms {
                         static_cast<int16_t>(std::lround(cx - reach)),
                         static_cast<int16_t>(std::lround(
                             cy - reach + badge_offsets_[i]))),
-                    alpha);
+                    mark_alpha);
             }
         }
 
@@ -2319,6 +2385,12 @@ namespace ms {
                             clock_touch_ = -1;
                             clock_held_ = false;
                             clock_long_fired_ = false;
+                            if (clock_tap_pending_) {
+                                clock_tap_pending_ = false;
+                                save_style();
+                            }
+                            clock_double_candidate_ = false;
+                            clock_has_last_tap_ = false;
                             touch.kind = TouchKind::DRAG;
                             touch.button = CONTROL_CLOCK;
                             move_drag(touch, position);
@@ -2326,9 +2398,11 @@ namespace ms {
                     } else if (touch.kind == TouchKind::DRAG && in_game()
                                && (editing_ || touch.button == CONTROL_CLOCK)) {
                         move_drag(touch, position);
-                    } else if (touch.kind == TouchKind::STICK && visible_ && in_game()) {
+                    } else if (touch.kind == TouchKind::STICK && (visible_ || reveal_all_)
+                               && in_game()) {
                         update_stick(geometry(), position);
-                    } else if (touch.kind == TouchKind::RSTICK && visible_ && in_game()) {
+                    } else if (touch.kind == TouchKind::RSTICK && (visible_ || reveal_all_)
+                               && in_game()) {
                         update_right_stick(geometry(), position);
                     }
                     break;
@@ -2476,10 +2550,22 @@ namespace ms {
             if (clock_touch_ >= 0) {
                 touches_[touch_id] = {TouchKind::IGNORE, 0};
             } else {
+                const auto now = std::chrono::steady_clock::now();
+                clock_double_candidate_ =
+                    clock_has_last_tap_ && !reveal_all_ && !editing_
+                    && now - clock_last_tap_time_
+                           <= std::chrono::milliseconds(kClockDoubleTapMs);
+                if (clock_tap_pending_ && !clock_double_candidate_
+                    && now - clock_pending_tap_time_
+                           >= std::chrono::milliseconds(kClockDoubleTapMs)) {
+                    clock_tap_pending_ = false;
+                    clock_has_last_tap_ = false;
+                    save_style();
+                }
                 clock_touch_ = touch_id;
                 clock_held_ = true;
                 clock_long_fired_ = false;
-                clock_press_time_ = std::chrono::steady_clock::now();
+                clock_press_time_ = now;
                 touches_[touch_id] = {
                     TouchKind::CLOCK,
                     0,
@@ -2526,7 +2612,7 @@ namespace ms {
             return true;
         }
 
-        if (!visible_) {
+        if (!visible_ && !reveal_all_) {
             return false;
         }
 
@@ -2603,7 +2689,7 @@ namespace ms {
     }
 
     bool VirtualGamepad::binding_target_active() const {
-        return visible_ && !editing_ && in_game();
+        return (visible_ || reveal_all_) && !editing_ && in_game();
     }
 
     bool VirtualGamepad::send_icon(const Icon &icon, Point<int16_t> position) {
@@ -2647,6 +2733,13 @@ namespace ms {
         release_inputs();
         view_mode_ = false;
         clear_view_tooltip();
+        reveal_all_ = false;
+        if (clock_tap_pending_) {
+            clock_tap_pending_ = false;
+            save_style();
+        }
+        clock_double_candidate_ = false;
+        clock_has_last_tap_ = false;
     }
 
     void VirtualGamepad::reset() {
@@ -2655,8 +2748,12 @@ namespace ms {
         view_mode_ = false;
         clear_view_tooltip();
         editing_ = false;
+        reveal_all_ = false;
         clock_held_ = false;
         clock_long_fired_ = false;
+        clock_tap_pending_ = false;
+        clock_double_candidate_ = false;
+        clock_has_last_tap_ = false;
         clock_touch_ = -1;
         popup_control_ = -1;
         character_id_ = 0;
@@ -2678,12 +2775,12 @@ namespace ms {
     }
 
     bool VirtualGamepad::hit_stick(const Geometry &g, Point<int16_t> pos) const {
-        return !hidden_[CONTROL_LEFT_STICK]
+        return !control_hidden(CONTROL_LEFT_STICK)
                && inside_circle(pos, g.stick, g.stick_radius + kHitPadding);
     }
 
     bool VirtualGamepad::hit_right_stick(const Geometry &g, Point<int16_t> pos) const {
-        return !hidden_[CONTROL_RIGHT_STICK]
+        return !control_hidden(CONTROL_RIGHT_STICK)
                && inside_circle(pos, g.right_stick, g.right_stick_radius + kHitPadding);
     }
 
@@ -2703,7 +2800,7 @@ namespace ms {
     int VirtualGamepad::hit_stick_direction(const Geometry &g,
                                             Point<int16_t> pos,
                                             bool drag_targets) const {
-        if (!visible_ || editing_) {
+        if ((!visible_ && !reveal_all_) || editing_) {
             return -1;
         }
 
@@ -2711,7 +2808,7 @@ namespace ms {
             const uint8_t control = stick == 0 ? CONTROL_LEFT_STICK
                                                : CONTROL_RIGHT_STICK;
 
-            if (hidden_[control]) {
+            if (control_hidden(control)) {
                 continue;
             }
 
@@ -2748,7 +2845,7 @@ namespace ms {
 
     int VirtualGamepad::hit_button(const Geometry &g, Point<int16_t> pos) const {
         for (size_t i = 0; i < BUTTON_COUNT; ++i) {
-            if (hidden_[layout_control(static_cast<ButtonIndex>(i))]) {
+            if (control_hidden(layout_control(static_cast<ButtonIndex>(i)))) {
                 continue;
             }
 
@@ -2808,8 +2905,6 @@ namespace ms {
             update();
             Sound(Sound::Name::MENU_UP).play();
         }
-
-        save_style();
     }
 
     void VirtualGamepad::toggle_view_mode() {
@@ -2851,6 +2946,10 @@ namespace ms {
 
     void VirtualGamepad::enter_edit_mode() {
         view_mode_ = false;
+        reveal_all_ = false;
+        clock_tap_pending_ = false;
+        clock_double_candidate_ = false;
+        clock_has_last_tap_ = false;
         clear_view_tooltip();
         editing_ = true;
         visible_ = true;
@@ -3113,16 +3212,41 @@ namespace ms {
                 clock_held_ = false;
                 clock_touch_ = -1;
                 const bool was_long = clock_long_fired_;
+                const bool double_tap = clock_double_candidate_;
+                const bool had_pending_commit = clock_tap_pending_;
                 clock_long_fired_ = false;
+                clock_double_candidate_ = false;
+                clock_tap_pending_ = false;
 
                 if (cancelled || was_long) {
+                    clock_has_last_tap_ = false;
+                    if (cancelled && had_pending_commit) {
+                        clock_tap_pending_ = true;
+                    }
                     break;
                 }
 
                 if (editing_) {
+                    clock_has_last_tap_ = false;
                     exit_edit_mode();
+                } else if (reveal_all_) {
+                    reveal_all_ = false;
+                    clock_has_last_tap_ = false;
+                    release_inputs();
+                } else if (double_tap) {
+                    clock_has_last_tap_ = false;
+                    visible_ = clock_pre_tap_visible_;
+                    reveal_all_ = true;
+                    view_mode_ = false;
+                    clear_view_tooltip();
+                    release_inputs();
                 } else {
+                    clock_pre_tap_visible_ = visible_;
                     toggle();
+                    clock_has_last_tap_ = true;
+                    clock_last_tap_time_ = std::chrono::steady_clock::now();
+                    clock_pending_tap_time_ = clock_last_tap_time_;
+                    clock_tap_pending_ = true;
                 }
                 break;
             }

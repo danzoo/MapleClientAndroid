@@ -58,6 +58,8 @@ public:
 
     void send_scroll(double yoffset) override;
 
+    void send_pinch(Point<int16_t> focus, float scale, Point<int16_t> delta) override;
+
     void send_close() override;
 
     void drag_icon(Icon *icon) override;
@@ -133,6 +135,7 @@ private:
     std::list<UIElement::Type> element_order_;
     UIElement::Type focused_;
     UIElement *dragged_;
+    UIElement::Type dragged_type_ = UIElement::Type::NONE;
 
     EquipTooltip eq_tooltip_;
     ItemTooltip it_tooltip_;

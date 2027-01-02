@@ -15,29 +15,15 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include "MapNpcs.h"
 
+#include <utility>
+
 #include "../Net/Packets/NpcInteractionPackets.h"
 #include "Npc.h"
-#include "UI.h"
-#include "UINpcTalk.h"
 
 namespace ms {
 namespace {
 auto fn_talk_to_npc = []<typename... T>(T && ...args) {
     TalkToNPCPacket(std::forward<T>(args)...).dispatch();
-};
-
-auto fn_show_npctalk = [](int id,
-                         int msgtype,
-                         int b0,
-                         int b1,
-                         int speaker,
-                         std::string str) {
-    UI::get().emplace<UINpcTalk>();
-
-    if (auto npctalk = UI::get().get_element<UINpcTalk>()) {
-        npctalk->get()
-            .change_text(id, msgtype, b0, b1, speaker, str);
-    }
 };
 }  // namespace
 
@@ -98,8 +84,6 @@ Cursor::State MapNpcs::send_cursor(bool pressed,
 
         if (npc && npc->is_active() && npc->inrange(position, viewpos)) {
             if (pressed) {
-                npc->talk(fn_show_npctalk);
-
                 fn_talk_to_npc(npc->get_oid());
 
                 return Cursor::State::IDLE;
@@ -138,7 +122,6 @@ void MapNpcs::talk_to_nearest(Point<int16_t> playerpos, int16_t range) {
         return;
     }
 
-    nearest->talk(fn_show_npctalk);
     fn_talk_to_npc(nearest->get_oid());
 }
 }  // namespace ms

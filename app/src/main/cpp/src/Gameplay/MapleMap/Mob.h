@@ -194,6 +194,13 @@ public:
     // Check if this mob is still alive.
     bool is_alive() const;
 
+    // True when the mob's info/revive lists mobid as the form it becomes after dying.
+    bool revives_into(int32_t mobid) const;
+    bool is_dying() const { return dying_; }
+    // The death pose has finished and is held on its last frame for the revived mob to replace.
+    bool is_death_hold() const { return death_hold_; }
+    bool is_death_finished() const { return dead_; }
+
     // 治疗术 (2301002) damages only undead monsters (Mob.wz `undead`).
     bool is_undead() const { return undead_; }
 
@@ -660,8 +667,13 @@ private:
     // first, so playing the copy again would show the same pose twice.
     bool die_starts_with_hit_ = false;
     bool die_sound_played_ = false;
+    // Mob ids this mob turns into after its death animation, from info/revive.
+    std::vector<int32_t> revives_;
+    // Death pose ended on its final frame and waits for the revived mob's spawn to take over.
+    bool death_hold_ = false;
+    int16_t death_hold_time_ = 0;
     // Volume for the latest blow's hurt/death voices; 0 for an attack echo from another player
-    // beyond REMOTE_ATTACK_SOUND_RANGE, fading with distance inside it.
+    // beyond earshot, fading with distance inside it.
     float sound_volume_ = 1.0f;
 
     EffectLayer effects_;

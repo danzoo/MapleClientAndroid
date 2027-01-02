@@ -72,15 +72,15 @@ void Stage::init() {
     drops_.init();
 }
 
-void Stage::load(int32_t mapid, int8_t portalid) {
+void Stage::load(int32_t mapid, int8_t portalid, std::optional<Point<int16_t>> spawnpos) {
     preload_load_start_ = std::chrono::steady_clock::now();
 
     switch (state_) {
         case State::INACTIVE:
             load_map(mapid);
-            respawn(portalid);
+            respawn(portalid, spawnpos);
             break;
-        case State::TRANSITION: respawn(portalid); break;
+        case State::TRANSITION: respawn(portalid, spawnpos); break;
         case State::ACTIVE:
         case State::PRELOADING: return;
     }
@@ -355,13 +355,14 @@ void Stage::load_map(int32_t mapid) {
                         physics_.get_fht().get_walls(),
                         physics_.get_fht().get_borders());
     physics_.set_cannot_jump_down(map_info_.cannot_jump_down());
-    portals_ = MapPortals(src["portal"], mapid);
+    portals_ = MapPortals(src["portal"], mapid, &physics_.get_fht());
 }
 
-void Stage::respawn(int8_t portalid) {
+void Stage::respawn(int8_t portalid, std::optional<Point<int16_t>> spawnpos) {
     Music(map_info_.get_bgm()).play();
 
-    Point<int16_t> spawnpoint = portals_.get_portal_by_id(portalid);
+    Point<int16_t> spawnpoint =
+        spawnpos ? *spawnpos : portals_.get_portal_by_id(portalid);
     Point<int16_t> startpos = physics_.get_y_below(spawnpoint);
     player_.respawn(startpos,
                     map_info_.is_underwater(),
@@ -389,6 +390,8 @@ void Stage::draw(float alpha) const {
         reactors_.draw(id, viewx, viewy, alpha);
         npcs_.draw(id, viewx, viewy, alpha);
         mobs_.draw(id, viewx, viewy, alpha);
+        // Ring portals sit above the map elements of their layer, beneath the characters.
+        portals_.draw_underlay(id, viewpos, alpha);
         chars_.draw(id, viewx, viewy, alpha);
         player_.draw(id, viewx, viewy, alpha);
         combat_.draw_projectiles(id, viewx, viewy, alpha);

@@ -23,6 +23,8 @@ class AreaButton : public Button {
 public:
     AreaButton(Point<int16_t> position, Point<int16_t> dimensions);
 
+    void set_dimensions(Point<int16_t> dimensions) { dimension_ = dimensions; }
+
     void draw(Point<int16_t>) const override {}
 
     void update() override {}

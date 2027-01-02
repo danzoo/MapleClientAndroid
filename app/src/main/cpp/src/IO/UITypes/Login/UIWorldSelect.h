@@ -15,8 +15,8 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include "../../../Graphics/Text.h"
 #include "../../Net/Login.h"
-#include "../Components/ChatBalloon.h"
 #include "../UIElement.h"
 
 namespace ms {
@@ -145,7 +145,6 @@ private:
     Texture channels_background_;
     Point<int16_t> world_src_pos_;
     Point<int16_t> channel_src_pos_;
-    ChatBalloonHorizontal chatballoon_;
 
     uint8_t worldid_;
     uint8_t recommended_worldid_;
@@ -163,7 +162,6 @@ private:
     bool world_selected_;
     bool use_recommended_;
     bool show_recommended_;
-    bool draw_chatballoon_;
     // Time left showing the go-to-channel button's pressed art before the request goes out. Touch
     // fires a button on the press edge, so without this held frame the click has no visible answer.
     uint16_t press_ms_ = 0;

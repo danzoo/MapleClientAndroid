@@ -52,6 +52,7 @@ Configuration::Configuration() {
     settings.emplace<PosINV>();
     settings.emplace<PosSKILL>();
     settings.emplace<PosQUEST>();
+    settings.emplace<PosQUESTALARM>();
     settings.emplace<PosMAP>();
     settings.emplace<PosUSERLIST>();
     settings.emplace<PosMINIMAP>();

@@ -18,9 +18,12 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Layer.h"
 #include "Portal.h"
 
 namespace ms {
+class FootholdTree;
+
 // Collection of portals on a map
 // Draws and updates portals
 // Also contains methods for using portals and obtaining spawn points
@@ -28,13 +31,17 @@ class MapPortals {
 public:
     static void init();
 
-    MapPortals(const img::node &source, int32_t mapid);
+    MapPortals(const img::node &source,
+               int32_t mapid,
+               const FootholdTree *footholds = nullptr);
 
     MapPortals();
 
     void update(Point<int16_t> playerpos);
 
     void draw(Point<int16_t> viewpos, float inter) const;
+
+    void draw_underlay(Layer::Id layer, Point<int16_t> viewpos, float inter) const;
 
     void collect_textures(std::vector<const Texture *> &textures) const;
 

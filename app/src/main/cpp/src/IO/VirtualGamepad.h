@@ -280,6 +280,7 @@ namespace ms {
         static int stick_index_for_control(int control);
         static bool is_stick_dir_popup(int control);
         bool is_popup_control(int control) const;
+        bool control_hidden(int control) const;
         static const char *control_name(int control);
         Point<int16_t> control_center(const Geometry &g, int control) const;
         int16_t base_control_radius(int control) const;
@@ -337,6 +338,11 @@ namespace ms {
         bool view_mode_ = false;
         bool clock_held_ = false;
         bool clock_long_fired_ = false;
+        bool reveal_all_ = false;
+        bool clock_pre_tap_visible_ = false;
+        bool clock_tap_pending_ = false;
+        bool clock_double_candidate_ = false;
+        bool clock_has_last_tap_ = false;
         bool editing_ = false;
         bool stick_held_ = false;
         bool right_stick_held_ = false;
@@ -345,6 +351,8 @@ namespace ms {
         uint16_t server_rows_ = 0;
         bool settings_loaded_ = false;
         std::chrono::steady_clock::time_point clock_press_time_{};
+        std::chrono::steady_clock::time_point clock_last_tap_time_{};
+        std::chrono::steady_clock::time_point clock_pending_tap_time_{};
         std::array<bool, BUTTON_COUNT> button_held_ = {};
         Point<int16_t> thumb_offset_ = Point<int16_t>(0, 0);
         Point<int16_t> right_thumb_offset_ = Point<int16_t>(0, 0);

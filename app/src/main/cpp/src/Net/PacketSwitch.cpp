@@ -339,7 +339,8 @@ static const std::unordered_map<uint16_t, std::string_view> op_name_map {
     { 416, "WILD_PET" },
     { 417, "NOTICE_BALLOON" },
     { 418, "CHAR_INFO_PART" },
-    { 419, "MONSTER_BOOK_KILLS" }
+    { 419, "MONSTER_BOOK_KILLS" },
+    { 420, "MONSTER_BOOK_DROPS" }
 };
 
 // Opcodes for InPackets
@@ -490,7 +491,10 @@ enum Opcode : uint16_t {
     CHAR_INFO_PART = 418,
 
     /// Monster book per-monster kill counts (replace or increment)
-    MONSTER_BOOK_KILLS = 419
+    MONSTER_BOOK_KILLS = 419,
+
+    /// Monster book drop list for one mob
+    MONSTER_BOOK_DROPS = 420
 };
 
 uint16_t packet_opcode(const int8_t *bytes, size_t length) {
@@ -539,6 +543,7 @@ PacketSwitch::PacketSwitch() {
     emplace<SET_FIELD, SetFieldHandler>();
     emplace<CHAR_INFO_PART, CharInfoPartHandler>();
     emplace<MONSTER_BOOK_KILLS, MonsterBookKillsHandler>();
+    emplace<MONSTER_BOOK_DROPS, MonsterBookDropsHandler>();
 
     // // MapObject handlers
     emplace<SPAWN_CHAR, SpawnCharHandler>();

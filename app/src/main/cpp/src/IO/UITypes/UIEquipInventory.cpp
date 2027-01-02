@@ -28,6 +28,7 @@
 #include "../Components/MapleButton.h"
 #include "../Keyboard.h"
 #include "../UI.h"
+#include "../UIStrings.h"
 #include "../Window.h"
 #include "../UITypes/UICharInfo.h"
 #include "../UITypes/UIItemInventory.h"
@@ -59,12 +60,7 @@ void prompt_autopot_setting(bool hp) {
     const int32_t row = hp ? 91 : 92;
     const int32_t current =
         UI::get().get_keyboard().get_maple_mapping(row).action;
-    std::string message =
-        std::string("设置自动恢复") + (hp ? "HP" : "MP") + "药水道具ID（输入0清除";
-    if (current > 0) {
-        message += "，当前:" + std::to_string(current);
-    }
-    message += "）";
+    const std::string message = UIStrings::AutoPotion::prompt(hp, current);
 
     UI::get().emplace<UIEnterString>(
         message,
@@ -82,7 +78,7 @@ void prompt_autopot_setting(bool hp) {
 
             if (!digits) {
                 UI::get().emplace<UIOk>(
-                    "请输入0或9位以内的道具ID。",
+                    UIStrings::AutoPotion::INVALID_ID,
                     [](bool) {});
                 return;
             }
@@ -91,8 +87,7 @@ void prompt_autopot_setting(bool hp) {
 
             if (item_id != 0 && !has_autopot_pack(hp)) {
                 UI::get().emplace<UIOk>(
-                    hp ? "请先在背包中启用自动服用HP药水包。"
-                       : "请先在背包中启用自动服用MP药水包。",
+                    UIStrings::AutoPotion::enable_pack(hp),
                     [](bool) {});
                 return;
             }
@@ -109,7 +104,7 @@ void prompt_autopot_setting(bool hp) {
                 if (item_id < 2000000 || item_id >= 3000000 || slot <= 0
                     || !ItemData::get(item_id).is_valid()) {
                     UI::get().emplace<UIOk>(
-                        "道具ID无效，或背包中没有该消耗品。",
+                        UIStrings::AutoPotion::INVALID_ITEM,
                         [](bool) {});
                     return;
                 }
@@ -331,7 +326,7 @@ Button::State UIEquipInventory::button_pressed(uint16_t id) {
         case Buttons::BT_CONSUMESETTING:
             if (!has_autopot_pack(true) && !has_autopot_pack(false)) {
                 UI::get().emplace<UIOk>(
-                    "请先启用自动服用HP药水包或MP药水包。",
+                    UIStrings::AutoPotion::NEED_PACK,
                     [](bool) {});
                 return Button::State::NORMAL;
             }
