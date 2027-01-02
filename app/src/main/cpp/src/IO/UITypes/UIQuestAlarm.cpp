@@ -28,7 +28,6 @@
 #include "../../Configuration.h"
 #include "../../Constants.h"
 #include "../../Gameplay/Stage.h"
-#include "../../Graphics/GraphicsGL.h"
 #include "../Components/MapleButton.h"
 #include "../UI.h"
 #include "../UIStrings.h"
@@ -36,6 +35,39 @@
 
 namespace ms {
 namespace {
+// Rows have a fixed height, so any line break the layout would honour has to be folded away
+// before the text is built.
+std::string single_line(std::string text) {
+    std::string out;
+    out.reserve(text.size());
+
+    for (size_t i = 0; i < text.size(); i++) {
+        const char c = text[i];
+
+        if (c == '\\' && i + 1 < text.size()
+            && (text[i + 1] == 'n' || text[i + 1] == 'r')) {
+            if (!out.empty() && out.back() != ' ') {
+                out += ' ';
+            }
+
+            i++;
+            continue;
+        }
+
+        if (c == '\r' || c == '\n') {
+            if (!out.empty() && out.back() != ' ') {
+                out += ' ';
+            }
+
+            continue;
+        }
+
+        out += c;
+    }
+
+    return out;
+}
+
 void trim_to_width(Text &label, int16_t max_width) {
     std::string text = label.get_text();
 
@@ -151,7 +183,7 @@ void UIQuestAlarm::refresh() {
             Text::Font::A12B,
             Text::Alignment::LEFT,
             completable ? Color::Name::SUPERNOVA : Color::Name::WHITE,
-            QuestMarkers::quest_name(qid));
+            single_line(QuestMarkers::quest_name(qid)));
         trim_to_width(title_row.text, TITLE_MAX_W);
         title_row.text_y = static_cast<int16_t>(
             centered_text_y(
@@ -195,7 +227,7 @@ void UIQuestAlarm::refresh() {
                 Text::Font::A11M,
                 Text::Alignment::LEFT,
                 line.done ? Color::Name::LIGHTGREEN : Color::Name::WHITE,
-                line.text);
+                single_line(line.text));
             trim_to_width(row.text, OBJECTIVE_MAX_W);
             row.text_y = static_cast<int16_t>(
                 centered_text_y(
@@ -270,45 +302,6 @@ void UIQuestAlarm::draw(float alpha) const {
         draw_buttons(alpha);
         return;
     }
-
-    // The row art is only a faint border over the world; a dark scrim keeps the progress
-    // text readable when bright map art scrolls behind it. It starts at the faint bottom
-    // 6px band of the title texture (so header and body match) and covers the bottom cap
-    // too (inset at its rounded corners).
-    constexpr int16_t HEADER_CLEAR_H = MAX_HEADER_H - 6;
-    const int16_t body_top =
-        static_cast<int16_t>(position_.y() + HEADER_CLEAR_H);
-    const int16_t body_height =
-        static_cast<int16_t>(MAX_HEADER_H - HEADER_CLEAR_H
-                             + rows_.size() * ROW_H + BOTTOM_H);
-
-    GraphicsGL::get().draw_rectangle(
-        position_.x() + 1,
-        body_top,
-        WIDTH - 2,
-        static_cast<int16_t>(body_height - 2),
-        0.04f,
-        0.05f,
-        0.07f,
-        0.55f);
-    GraphicsGL::get().draw_rectangle(
-        position_.x() + 1,
-        static_cast<int16_t>(body_top + body_height - 2),
-        WIDTH - 2,
-        1,
-        0.04f,
-        0.05f,
-        0.07f,
-        0.55f);
-    GraphicsGL::get().draw_rectangle(
-        position_.x() + 2,
-        static_cast<int16_t>(body_top + body_height - 1),
-        WIDTH - 4,
-        1,
-        0.04f,
-        0.05f,
-        0.07f,
-        0.55f);
 
     backgrnd_top_.draw(position_);
     title_.draw(position_

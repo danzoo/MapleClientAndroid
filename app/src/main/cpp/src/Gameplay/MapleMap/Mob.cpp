@@ -2050,7 +2050,12 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
             alpha);
 
         if (show_hp_) {
-            name_label_.draw_layered(absp);
+            // The name plate row (name plus level badge) rides three pixels above the sprite's
+            // foot anchor.
+            constexpr int16_t PLATE_RISE = 3;
+            const Point<int16_t> plate_pos = absp - Point<int16_t>(0, PLATE_RISE);
+
+            name_label_.draw_layered(plate_pos);
 
             // The level badge keeps a fixed two pixel gap from the name tag's plate. The plates wrap
             // each text's ink plus two pixels of padding and a one pixel ear per side, and the ink
@@ -2063,7 +2068,7 @@ void Mob::draw(double viewx, double viewy, float alpha) const {
             const int16_t shift =
                 PLATE_EDGE + GAP + PLATE_EDGE + level_ink.second() - name_ink.first();
 
-            level_label_.draw_layered(absp - Point<int16_t>(shift, 0));
+            level_label_.draw_layered(plate_pos - Point<int16_t>(shift, 0));
 
             // The bar stays up while the death is still waiting for the blow that caused it.
             if ((!dying_ || death_pending_) && hp_percent_ > 0) {

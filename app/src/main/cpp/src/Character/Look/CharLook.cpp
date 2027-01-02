@@ -88,113 +88,21 @@ namespace ms {
                 args + DrawArgument{faceshift, false, Point<int16_t>{}};
 
         if (Stance::Id::DEAD == interstance) {
-            Point<int16_t> faceshift =
-                    draw_info_.get_face_pos(Stance::Id::STAND1, 1);
-            DrawArgument faceargs =
-                    args + DrawArgument{faceshift, false, Point<int16_t>{}};
+            // 死态：幽灵身体 + 角色自己的完整头部（头发、帽子、脸都在）。本地玩家的墓碑与
+            // 绕墓碑飘动由 Player 的死亡表现逐帧调用 draw_ghost，这里给其他角色画静止一帧。
+            if (body_) {
+                const auto &frames =
+                    body_->ghost_frames(Body::GhostStance::STAND);
 
-            hair_->draw(interstance, Hair::Layer::BELOW_BODY, interframe, args);
-            equips_.draw(EquipSlot::Id::HAT,
-                         interstance,
-                         Clothing::Layer::BACK_CAP,
-                         interframe,
-                         args);
-            equips_.draw(EquipSlot::Id::HAT,
-                         interstance,
-                         Clothing::Layer::CAP_BELOW_BODY,
-                         interframe,
-                         args);
-            equips_.draw(EquipSlot::Id::HAT,
-                         interstance,
-                         Clothing::Layer::CAP_BACK_HAIR,
-                         interframe,
-                         args);
-            body_->draw(interstance, Body::Layer::BODY, interframe, args);
-            hair_->draw(interstance, Hair::Layer::DEFAULT, interframe, args);
-            body_->draw(Stance::Id::STAND1, Body::Layer::HEAD, 1, args);
-            hair_->draw(interstance, Hair::Layer::SHADE, interframe, args);
-
-            hair_->draw(interstance, Hair::Layer::DEFAULT, interframe, args);
-            body_->draw(interstance, Body::Layer::HEAD, interframe, args);
-            hair_->draw(interstance, Hair::Layer::SHADE, interframe, args);
-            face_->draw(interexpression, interexpframe, faceargs);
-            body_->draw(interstance, Body::Layer::EARS, interframe, args);
-            equips_.draw(EquipSlot::Id::HAT,
-                         interstance,
-                         Clothing::Layer::CAP_ACC_BELOW_FACE_ACC,
-                         interframe,
-                         args);
-            equips_.draw(EquipSlot::Id::FACE,
-                         interstance,
-                         Clothing::Layer::FACE_ACC,
-                         0,
-                         faceargs);
-            equips_.draw(EquipSlot::Id::EYE_ACC,
-                         interstance,
-                         Clothing::Layer::EYE_ACC,
-                         interframe,
-                         args);
-
-            switch (equips_.getcaptype()) {
-                case CharEquips::CapType::NONE:
-                    hair_->draw(interstance,
-                                Hair::Layer::OVER_HEAD,
-                                interframe,
-                                args);
-                    break;
-                case CharEquips::CapType::HEADBAND:
-                    equips_.draw(EquipSlot::Id::HAT,
-                                 Stance::Id::STAND1,
-                                 Clothing::Layer::CAP_BELOW_ACC,
-                                 1,
-                                 args);
-                    equips_.draw(EquipSlot::Id::HAT,
-                                 Stance::Id::STAND1,
-                                 Clothing::Layer::CAP,
-                                 1,
-                                 args);
-                    hair_->draw(Stance::Id::STAND1, Hair::Layer::DEFAULT, 1, args);
-                    hair_->draw(Stance::Id::STAND1,
-                                Hair::Layer::OVER_HEAD,
-                                1,
-                                args);
-                    equips_.draw(EquipSlot::Id::HAT,
-                                 Stance::Id::STAND1,
-                                 Clothing::Layer::CAP_OVER_HAIR,
-                                 1,
-                                 args);
-                    break;
-                case CharEquips::CapType::HALF_COVER:
-                    hair_->draw(Stance::Id::STAND1, Hair::Layer::DEFAULT, 1, args);
-                    equips_.draw(EquipSlot::Id::HAT,
-                                 Stance::Id::STAND1,
-                                 Clothing::Layer::CAP_BELOW_ACC,
-                                 1,
-                                 args);
-                    equips_.draw(EquipSlot::Id::HAT,
-                                 Stance::Id::STAND1,
-                                 Clothing::Layer::CAP,
-                                 1,
-                                 args);
-                    break;
-                case CharEquips::CapType::FULL_COVER:
-                    equips_.draw(EquipSlot::Id::HAT,
-                                 Stance::Id::STAND1,
-                                 Clothing::Layer::CAP_BELOW_ACC,
-                                 1,
-                                 args);
-                    equips_.draw(EquipSlot::Id::HAT,
-                                 Stance::Id::STAND1,
-                                 Clothing::Layer::CAP,
-                                 1,
-                                 args);
-                    break;
+                if (!frames.empty()) {
+                    draw_ghost(args.get_pos(),
+                               args.get_xscale() < 0.0f,
+                               frames[0],
+                               interexpression,
+                               interexpframe,
+                               args.get_color().a());
+                }
             }
-
-            body_->draw(interstance,
-                        Body::Layer::EARS_OVER_HAIR,
-                        interframe,
-                        args);
             return;
         }
 
@@ -682,6 +590,102 @@ namespace ms {
                         uint8_t frame) const {
         interstance = equips_.adjust_stance(interstance);
         draw({position, flipped}, interstance, interexpression, frame, 0);
+    }
+
+    void CharLook::draw_ghost(Point<int16_t> position,
+                              bool flipped,
+                              const Body::GhostFrame &ghost,
+                              Expression::Id expression,
+                              uint8_t expframe,
+                              float opacity) const {
+        if (!body_ || !hair_ || !face_) {
+            return;
+        }
+
+        const DrawArgument args{position, flipped, opacity};
+
+        // 幽灵身体：画布自带 origin，直接锚在给定位置。
+        ghost.texture.draw(args);
+
+        // 头部按站立姿态的几何位置画（头发/帽子/脸等都按该姿态的偏移排好），再把整套头部
+        // 平移到幽灵身体的脖子处，让角色的头接在幽灵身上。neck 是画布本地坐标的偏移，
+        // 镜像翻转时 x 分量也要反过来。
+        constexpr uint8_t HEAD_FRAME = 0;
+        const Stance::Id stance = equips_.adjust_stance(Stance::Id::STAND1);
+        Point<int16_t> delta =
+            ghost.neck - draw_info_.get_neck_position(stance, HEAD_FRAME);
+
+        if (flipped) {
+            delta.set_x(static_cast<int16_t>(-delta.x()));
+        }
+
+        draw_head_assembly(args + delta,
+                           stance,
+                           expression,
+                           HEAD_FRAME,
+                           expframe);
+    }
+
+    void CharLook::draw_head_assembly(const DrawArgument &args,
+                                      Stance::Id stance,
+                                      Expression::Id expression,
+                                      uint8_t frame,
+                                      uint8_t expframe) const {
+        const Point<int16_t> faceshift = draw_info_.get_face_pos(stance, frame);
+        const DrawArgument faceargs =
+            args + DrawArgument{faceshift, false, Point<int16_t>{}};
+
+        auto draw_head_equips = [&](Clothing::Layer layer) {
+            equips_.draw(EquipSlot::Id::HAT, stance, layer, frame, args);
+            equips_.draw(EquipSlot::Id::EARACC, stance, layer, frame, args);
+            equips_.draw(EquipSlot::Id::EYE_ACC, stance, layer, frame, args);
+            equips_.draw(EquipSlot::Id::FACE, stance, layer, 0, faceargs);
+        };
+
+        // 与普通绘制相同的由后到前顺序，只保留头部相关图层。
+        hair_->draw(stance, Hair::Layer::BACK_BELOW_HEAD, frame, args);
+        draw_head_equips(Clothing::Layer::BACK_CAP_ACCESSORY);
+        draw_head_equips(Clothing::Layer::BACK_EARRINGS);
+        hair_->draw(stance, Hair::Layer::BELOW_CAP, frame, args);
+        draw_head_equips(Clothing::Layer::CAP_BACK_HAIR_BELOW_CAP);
+        hair_->draw(stance, Hair::Layer::BACK, frame, args);
+        draw_head_equips(Clothing::Layer::CAP_BACK_HAIR);
+        draw_head_equips(Clothing::Layer::BACK_CAP);
+        draw_head_equips(Clothing::Layer::BACK_CAP_OVER_HAIR);
+        hair_->draw(stance, Hair::Layer::BACK_OVER_CAPE, frame, args);
+        draw_head_equips(Clothing::Layer::CAP_BACK_HAIR_OVER_CAPE);
+        hair_->draw(stance, Hair::Layer::BELOW_BODY, frame, args);
+        draw_head_equips(Clothing::Layer::CAP_BELOW_BODY);
+
+        body_->draw(stance, Body::Layer::HEAD, frame, args);
+        hair_->draw(stance, Hair::Layer::SHADE, frame, args);
+        // FACE_ACC 按表情而不是姿态索引，低于脸的图层要排到脸之前。
+        draw_head_equips(Clothing::Layer::FACE_ACC_BELOW_FACE);
+        if (body_->is_face_visible(stance, frame)) {
+            face_->draw(expression, expframe, faceargs);
+        }
+        body_->draw(stance, Body::Layer::EARS, frame, args);
+        draw_head_equips(Clothing::Layer::FACE_ACC_OVER_FACE_BELOW_CAP);
+        draw_head_equips(Clothing::Layer::CAP_BELOW_ACC);
+        draw_head_equips(Clothing::Layer::EARRINGS);
+        draw_head_equips(Clothing::Layer::CAP_ACC_BELOW_FACE_ACC);
+        draw_head_equips(Clothing::Layer::FACE_ACC);
+        draw_head_equips(Clothing::Layer::EYE_ACC);
+
+        const CharEquips::CapType captype = equips_.getcaptype();
+        if (captype != CharEquips::CapType::FULL_COVER) {
+            hair_->draw(stance, Hair::Layer::DEFAULT, frame, args);
+        }
+        draw_head_equips(Clothing::Layer::CAP);
+        draw_head_equips(Clothing::Layer::CAP_ACCESSORY);
+        draw_head_equips(Clothing::Layer::EYE_ACC_OVER_CAP);
+        if (captype == CharEquips::CapType::NONE
+            || captype == CharEquips::CapType::HEADBAND) {
+            hair_->draw(stance, Hair::Layer::OVER_HEAD, frame, args);
+        }
+        body_->draw(stance, Body::Layer::EARS_OVER_HAIR, frame, args);
+        draw_head_equips(Clothing::Layer::CAP_OVER_HAIR);
+        draw_head_equips(Clothing::Layer::FACE_ACC_OVER_CAP);
     }
 
     void CharLook::collect_textures(std::vector<const Texture *> &textures) const {
@@ -1255,6 +1259,16 @@ namespace ms {
         st_elapsed_ = 0;
     }
 
+    void CharLook::clear_action() {
+        loop_action_ = false;
+        action_ = nullptr;
+        actionstr_ = "";
+        actframe_ = 0;
+        action_move_.set(Point<int16_t>());
+        action_rotate_.set(0);
+        action_flip_.set(false);
+    }
+
     const std::string &CharLook::get_action() const {
         return actionstr_;
     }
@@ -1281,6 +1295,11 @@ namespace ms {
     }
 
     void CharLook::set_alerted(int64_t millis) {
+        if (millis <= 0) {
+            alerted_ = false;
+            return;
+        }
+
         alerted_.set_for(millis);
     }
 
@@ -1352,6 +1371,14 @@ namespace ms {
 
     Stance::Id CharLook::get_stance() const {
         return stance_.get();
+    }
+
+    Expression::Id CharLook::get_expression() const {
+        return expression_.get();
+    }
+
+    uint8_t CharLook::get_expression_frame() const {
+        return exp_frame_.get();
     }
 
     int32_t CharLook::get_body_height() const {

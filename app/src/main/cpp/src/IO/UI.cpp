@@ -133,6 +133,10 @@ namespace ms {
     void UI::change_state(State id) {
         pending_key_release_ = -1;
         pending_binding_release_.reset();
+        // The outgoing state owns every window about to be destroyed, including whichever text
+        // field still holds the keyboard focus; drop the reference before the old state goes or
+        // the next keystroke lands in freed memory.
+        remove_textfield();
 
         switch (id) {
             case State::LOGIN:

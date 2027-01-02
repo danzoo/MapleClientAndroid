@@ -539,8 +539,12 @@ namespace ms {
                         UI::get().send_cursor(false);
                         break;
                     }
-                    // A slider thumb or a plain held button: release it as before.
-                    UI::get().send_cursor(true);
+                    // Held without grabbing anything: the hold transition already sent the press the
+                    // control acts on, so releasing must not press it again (a second click sound on
+                    // plain buttons, and a second action on world-select buttons). Drag-style controls
+                    // (slider thumb, scroll strips) hold VSCROLL_IDLE, which move_cursor at the top of
+                    // this callback already re-sends as the release position; the send_cursor(false)
+                    // below then ends their drag.
                 } else {
                     // touch_mode == 0: never committed to a scroll, a window drag or a hold-move.
                     touch_mode = 0;

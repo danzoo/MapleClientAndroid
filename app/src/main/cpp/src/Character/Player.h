@@ -45,6 +45,9 @@ public:
     using Char::draw;
     void draw(Layer::Id layer, double viewx, double viewy, float alpha) const;
 
+    // Adds the character's textures plus the death tombstone frames to the scene preload set.
+    void collect_textures(std::vector<const Texture *> &textures) const override;
+
 #ifdef MS_DEBUG_HITBOXES
     void draw_debug_hurtbox(double viewx, double viewy) const;
     // The swept body frozen at the last climb knock-off decision, green when the climb
@@ -328,6 +331,12 @@ public:
 private:
     const Buff *find_buff(Buffstat::Id stat) const;
 
+    // 死亡表现（仅本地玩家，其余端看不到）：角色死亡时在死亡点落下墓碑并播放 Tombstone 音效，
+    // 人物变成幽灵绕墓碑缓慢飘动，直到回城重生。
+    void begin_death_presentation();
+    void update_death_presentation();
+    void draw_death_presentation(double viewx, double viewy, float alpha) const;
+
     void update_rope_cast();
 
     // Apply/release the placement prone pose around the attack action it rides on.
@@ -473,6 +482,19 @@ private:
     // cancels the ground damping at that speed or the body leaves the ground short of the hop.
     bool knockback_launch_ = false;
     double knockback_speed_ = 0.0;
+
+    // 死亡表现的状态：墓碑从上方落下的一次性动画（末帧即墓碑落定态），变幽灵时的 Transform
+    // 烟雾，以及幽灵在墓碑正上方缓慢上下飘动的计时；只影响绘制，不改 phobj_ 与服务端位置。
+    Animation tomb_fall_;
+    bool tomb_landed_ = false;
+    uint16_t tomb_elapsed_ms_ = 0;
+    Animation ghost_transform_;
+    bool ghost_transform_playing_ = false;
+    // 幽灵保持人物死亡前最后一刻的朝向，不一定和墓碑一致。
+    bool ghost_facing_right_ = true;
+    uint8_t ghost_frame_ = 0;
+    uint16_t ghost_frame_elapsed_ms_ = 0;
+    uint16_t ghost_hover_ms_ = 0;
 
     int32_t cid_;
     uint8_t wid_;

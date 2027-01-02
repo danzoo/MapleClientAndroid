@@ -79,6 +79,13 @@ public:
     // Send key input to the stage
     void send_key(KeyType::Id keytype, int32_t keycode, bool pressed);
 
+    // 死亡后开始 3 秒倒计时，时间到再弹出“你挂了！！！”确认框（见 prompt_death_return）。
+    void start_death_prompt_delay();
+
+    // 弹出只有一个 OK 按钮的“你挂了！！！”窗口：点 OK 才请求回城；关掉窗口则保持墓碑状态，
+    // 之后再按键或点地图可以再次弹出来。倒计时还没走完时不会弹。
+    void prompt_death_return();
+
     // Send mouse input to the stage.
     Cursor::State send_cursor(bool pressed, Point<int16_t> position);
 
@@ -230,6 +237,8 @@ private:
     uint16_t level_before_;
     int64_t exp_before_;
     bool magnet_active_ = false;
+    bool death_return_pending_ = false;
+    uint16_t death_prompt_delay_ms_ = 0;
     int32_t pet_ignore_inventory_revision_ = -1;
     std::vector<const Texture *> preload_textures_;
     size_t preload_texture_index_ = 0;

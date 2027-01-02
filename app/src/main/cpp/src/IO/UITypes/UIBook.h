@@ -30,6 +30,8 @@ public:
     static constexpr Type TYPE = UIElement::Type::BOOK;
     static constexpr bool FOCUSED = false;
     static constexpr bool TOGGLED = false;
+    // 新手指南 (Item.wz/Etc/0416.img): opened by the 指南 key action without an inventory item.
+    static constexpr int32_t GUIDE_ITEM_ID = 4161001;
 
     explicit UIBook(int32_t item_id);
 

@@ -106,12 +106,11 @@ bool ChangeStatsHandler::handle_stat(MapleStat::Id stat, InPacket &recv) const {
             int16_t current_hp = recv.read_short();
             player.get_stats().set_stat(stat, current_hp);
             recalculate = true;
-            if (current_hp <= 0) { 
+            // Dying stays on the map as a tombstone: ask whether to return instead of warping
+            // straight away, and only send the warp request when the player confirms.
+            if (current_hp <= 0 && !player.is_dead()) {
                 player.set_state(Char::State::DIED);
-                bool died = true;
-                int32_t targetid = 0;
-                ChangeMapPacket changeMap(died, targetid, "sp", false);
-                changeMap.dispatch();
+                Stage::get().start_death_prompt_delay();
             }
             break;
         }

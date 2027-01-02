@@ -134,6 +134,9 @@ inline constexpr const char *WHISPER = "悄悄话";
 inline constexpr const char *TOGGLE_CHAT = "聊天框";
 inline constexpr const char *SUMMON_PET = "召唤宠物";
 inline constexpr const char *MONSTER_BOOK = "图鉴";
+inline constexpr const char *GUIDE = "指南";
+inline constexpr const char *WORLD_MAP = "大地图";
+inline constexpr const char *MINI_MAP = "小地图";
 }  // namespace SystemButton
 
 namespace MonsterBook {
@@ -641,6 +644,7 @@ inline const char *enable_pack(bool hp) {
 namespace Dialog {
 inline constexpr const char *DIGITS_ONLY = "只能输入数字。";
 inline constexpr const char *MIN_ONE = "只能输入大于或等于 1 的数字。";
+inline constexpr const char *DEATH_RETURN = "你挂了！！！";
 inline constexpr const char *TRADE_REQUEST_PREFIX = "收到来自 ";
 inline constexpr const char *TRADE_REQUEST_SUFFIX = " 的交易请求";
 

@@ -40,7 +40,7 @@ auto fn_npc_shop_action = []<typename... T>(T && ...args) {
 // stops where the strip begins, so one press cannot both select the row and tick the box: the
 // window's button pass fires every control whose bounds hold the press.
 constexpr int16_t CHECK_ZONE = 24;
-constexpr int16_t CHECK_BOX = 12;
+constexpr int16_t CHECK_SHIFT = -20;
 
 // Left of the tick strip, the per-row recharge button of a star/bullet stack. The row button stops
 // short of it for the same reason: one press must reach either the row or the button, never both.
@@ -175,12 +175,13 @@ UIShop::UIShop(const CharLook &in_charlook,
 
     for (int i = Buttons::SELL0; i <= Buttons::SELL8; i++) {
         Point<int16_t> pos(sell_x_, item_y + 42 * (i - Buttons::SELL0));
-        Point<int16_t> dim(sell_width_ - CHECK_ZONE - RECHARGE_ZONE, item_height);
+        Point<int16_t> dim(sell_width_ - CHECK_ZONE - RECHARGE_ZONE + CHECK_SHIFT,
+                           item_height);
         buttons_[i] = std::make_unique<AreaButton>(pos, dim);
     }
 
     for (int i = Buttons::CHECK0; i <= Buttons::CHECK8; i++) {
-        Point<int16_t> pos(sell_x_ + sell_width_ - CHECK_ZONE,
+        Point<int16_t> pos(sell_x_ + sell_width_ - CHECK_ZONE + CHECK_SHIFT,
                            item_y + 42 * (i - Buttons::CHECK0));
         Point<int16_t> dim(CHECK_ZONE, item_height);
         buttons_[i] = std::make_unique<AreaButton>(pos, dim);
@@ -191,7 +192,7 @@ UIShop::UIShop(const CharLook &in_charlook,
     // whether it is still short of its limit.
     img::node row_recharge = src["RowRecharge"];
     const int16_t recharge_x = sell_x_ + sell_width_ - CHECK_ZONE - RECHARGE_ZONE
-                               + RECHARGE_SLACK;
+                               + RECHARGE_SLACK + CHECK_SHIFT;
 
     for (int i = Buttons::RECH0; i <= Buttons::RECH8; i++) {
         const int16_t row = i - Buttons::RECH0;
@@ -214,13 +215,13 @@ UIShop::UIShop(const CharLook &in_charlook,
     buy_slider_ = Slider(Slider::Type::DEFAULT_SILVER,
                          Range<int16_t>(123, 484),
                          257,
-                         5,
+                         LIST_ROWS,
                          1,
                          [&](bool upwards) {
                              int16_t shift = upwards ? -1 : 1;
                              bool above = buy_state_.offset + shift >= 0;
                              bool below = buy_state_.offset + shift
-                                          <= buy_state_.last_slot - 5;
+                                          <= buy_state_.last_slot - LIST_ROWS;
 
                              if (above && below) {
                                  buy_state_.offset += shift;
@@ -230,13 +231,13 @@ UIShop::UIShop(const CharLook &in_charlook,
     sell_slider_ = Slider(Slider::Type::DEFAULT_SILVER,
                           Range<int16_t>(123, 484),
                           574,
-                          5,
+                          LIST_ROWS,
                           1,
                           [&](bool upwards) {
                               int16_t shift = upwards ? -1 : 1;
                               bool above = sell_state_.offset + shift >= 0;
                               bool below = sell_state_.offset + shift
-                                           <= sell_state_.last_slot - 5;
+                                           <= sell_state_.last_slot - LIST_ROWS;
 
                               if (above && below) {
                                   sell_state_.offset += shift;
@@ -548,7 +549,7 @@ Cursor::State UIShop::send_cursor(bool clicked, Point<int16_t> cursorpos) {
     bool on_row = slot >= 0 && slot <= 8;
     bool on_buy = on_row && xoff >= buy_x_ && xoff <= buy_width_;
     bool on_sell = on_row && xoff >= sell_x_
-                   && xoff <= sell_x_ + sell_width_ - CHECK_ZONE - RECHARGE_ZONE;
+                   && xoff <= sell_x_ + sell_width_ - CHECK_ZONE - RECHARGE_ZONE + CHECK_SHIFT;
 
     if (clicked && (on_buy || on_sell)) {
         // The second click on a row sells the piece it stands on. That one leaves the preview down:
@@ -667,13 +668,13 @@ void UIShop::changeselltab(InventoryType::Id type) {
     // the player left it. The slider's own row is what the thumb is placed by, so it goes back to
     // the same row; a row that no longer exists (the list shrank) falls back to the last one the
     // slider would allow.
-    const int16_t row_max = sell_state_.last_slot - 5;
+    const int16_t row_max = sell_state_.last_slot - LIST_ROWS;
 
     if (sell_state_.offset > row_max) {
         sell_state_.offset = row_max > 0 ? row_max : 0;
     }
 
-    sell_slider_.setrows(sell_state_.offset, 5, sell_state_.last_slot);
+    sell_slider_.setrows(sell_state_.offset, LIST_ROWS, sell_state_.last_slot);
 
     // The refill price lives on the row's own subtitle line and is read off the count, which this
     // rebuild has just refreshed: a stack the refill has topped up loses both the price and (with
@@ -763,7 +764,7 @@ void UIShop::add_rechargable(int32_t id,
     auto buyitem = BuyItem(meso_, id, price, pitch, time, chargeprice, buyable);
     buy_state_.add(buyitem);
 
-    buy_slider_.setrows(5, buy_state_.last_slot);
+    buy_slider_.setrows(LIST_ROWS, buy_state_.last_slot);
 }
 
 int16_t UIShop::slot_by_position(int16_t y) {
@@ -1142,11 +1143,11 @@ void UIShop::SellState::draw(Point<int16_t> parentpos,
 
         items[slot].draw(parentpos + itempos, badges);
 
-        // The tick box sits at the right end of the row band, in the strip the row button gave up.
+        // The tick box sits in the strip the row button gave up, shifted left from the right end.
         // The sprite's own origin is the old control's anchor, so it is added back to place the box.
         const Texture &tick =
             checked_slots.count(items[slot].get_slot()) ? check_on : check_off;
-        tick.draw(parentpos + itempos + Point<int16_t>(307, 20) + tick.get_origin());
+        tick.draw(parentpos + itempos + Point<int16_t>(307 + CHECK_SHIFT, 20) + tick.get_origin());
     }
 }
 

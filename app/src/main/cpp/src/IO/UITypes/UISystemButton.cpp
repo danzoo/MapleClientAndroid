@@ -140,6 +140,9 @@ namespace ms {
 
             {Kind::TEXT, Action::SUMMON_PET, 7, 0},
             {Kind::TEXT, Action::MONSTER_BOOK, 7, 1},
+            {Kind::TEXT, Action::GUIDE, 7, 2},
+            {Kind::TEXT, Action::WORLD_MAP, 7, 3},
+            {Kind::TEXT, Action::MINI_MAP, 7, 4},
         };
 
         entries_.reserve(sizeof(specs) / sizeof(specs[0]));

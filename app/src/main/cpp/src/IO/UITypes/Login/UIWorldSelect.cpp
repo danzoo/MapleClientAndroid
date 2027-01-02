@@ -234,16 +234,14 @@ Cursor::State UIWorldSelect::send_cursor(bool clicked,
         }
 
         if (!clicked) {
-            ret = Cursor::State::CAN_CLICK;
-
-            continue;
+            return Cursor::State::CAN_CLICK;
         }
 
         Sound(Sound::Name::BUTTON_CLICK).play();
 
         button->set_state(button_pressed(btnid));
 
-        ret = Cursor::State::IDLE;
+        return Cursor::State::IDLE;
     }
 
     return ret;

@@ -7,6 +7,7 @@
 
 #include "img_internal.hpp"
 
+#include <atomic>
 #include <cstring>
 #include <vector>
 #include <zlib.h>
@@ -176,9 +177,16 @@ bitmap::bitmap(std::shared_ptr<std::vector<std::uint8_t>> pixels,
                std::uint16_t w, std::uint16_t h)
     : m_pixels(std::move(pixels)), m_width(w), m_height(h)
 {
-    // Canvas ids are raw pointers; the top bit keeps owned buffers apart from them.
+    // Canvas ids are raw pointers into mapped files, which live for the whole process, so the
+    // pointer stays unique. An owned buffer's address does not: once the last Texture holding it
+    // dies the vector is freed and the next same-sized tint can land on the same address. The
+    // atlas caches offsets by id forever, so a reused address would point the new bitmap at the
+    // old bitmap's texels (a face preview drawing a hair preview instead). A counter keeps
+    // owned ids unique for the process lifetime; the top bit still keeps them apart from canvas
+    // pointers.
+    static std::atomic<std::size_t> next_owned_id{1};
     m_id = (std::size_t(1) << (sizeof(std::size_t) * 8 - 1))
-           | reinterpret_cast<std::size_t>(m_pixels.get());
+           | next_owned_id.fetch_add(1, std::memory_order_relaxed);
 }
 
 namespace

@@ -224,6 +224,9 @@ public:
     // Display damage over the characters head.
     void show_damage(int32_t damage);
 
+    // 清掉受击留下的闪烁/硬直、受击表情和招架（警戒）姿态；回城复活后不应还带着这些。
+    void clear_hit_state();
+
     // A skill dodge (假动作) plays its own substitution animation instead of a MISS glyph, but
     // still gets the post-hit invincibility window that paces touch damage.
     void show_dodge();

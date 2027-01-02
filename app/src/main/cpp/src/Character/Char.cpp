@@ -1011,6 +1011,13 @@ void Char::show_dodge() {
     invincible_.set_for(get_hit_invincible_ms());
 }
 
+void Char::clear_hit_state() {
+    hit_reaction_ = false;
+    invincible_ = false;
+    look_.set_alerted(0);
+    look_.set_expression(Expression::Id::DEFAULT);
+}
+
 int32_t Char::get_hit_invincible_ms() const {
     return 2000;
 }

@@ -28,6 +28,9 @@
 #include "Party.h"
 #include "../Constants.h"
 #include "../IO/UI.h"
+#include "../IO/UIStateGame.h"
+#include "../IO/UIStrings.h"
+#include "../IO/UITypes/UINotice.h"
 #include "../IO/UITypes/UIStatusBar.h"
 #include "../Net/Packets/AttackAndSkillPackets.h"
 #include "../Net/Packets/GameplayPackets.h"
@@ -58,6 +61,9 @@ auto fn_change_channel = []<typename... T>(T && ...args) {
 auto fn_char_info_req = []<typename... T>(T && ...args) {
     CharInfoRequestPacket(std::forward<T>(args)...).dispatch();
 };
+
+// 死亡后等 3 秒再弹“你挂了！！！”确认框，别盖住墓碑落下和变幽灵的那一下。
+constexpr uint16_t DEATH_PROMPT_DELAY_MS = 3000;
 }  // namespace
 
 Stage::Stage() :
@@ -298,6 +304,8 @@ void Stage::clear() {
     // The next field re-sends its buffs; let the magnet edge fire again so the coin effect and
     // the pickup start time are both rebuilt on the new map.
     magnet_active_ = false;
+    death_return_pending_ = false;
+    death_prompt_delay_ms_ = 0;
     player_.remove_magnet_effect();
 
     combat_.clear();
@@ -360,6 +368,9 @@ void Stage::load_map(int32_t mapid) {
 
 void Stage::respawn(int8_t portalid, std::optional<Point<int16_t>> spawnpos) {
     Music(map_info_.get_bgm()).play();
+
+    death_return_pending_ = false;
+    death_prompt_delay_ms_ = 0;
 
     Point<int16_t> spawnpoint =
         spawnpos ? *spawnpos : portals_.get_portal_by_id(portalid);
@@ -444,6 +455,22 @@ void Stage::draw(float alpha) const {
 void Stage::update() {
     if (state_ != State::ACTIVE) {
         return;
+    }
+
+    if (death_prompt_delay_ms_ > 0) {
+        if (player_.is_dead() && !death_return_pending_) {
+            death_prompt_delay_ms_ =
+                death_prompt_delay_ms_ > Constants::TIMESTEP
+                    ? static_cast<uint16_t>(death_prompt_delay_ms_
+                                            - Constants::TIMESTEP)
+                    : 0;
+
+            if (death_prompt_delay_ms_ == 0) {
+                prompt_death_return();
+            }
+        } else {
+            death_prompt_delay_ms_ = 0;
+        }
     }
 
     combat_.update();
@@ -639,7 +666,7 @@ void Stage::check_ladders(bool up) {
 }
 
 void Stage::pick_up() {
-    if (state_ != State::ACTIVE) {
+    if (state_ != State::ACTIVE || player_.is_dead()) {
         return;
     }
     auto [drop_oid, drop_pos] = drops_.find_loot_at(player_.get_position(),
@@ -778,8 +805,41 @@ void Stage::check_dash(int32_t action) {
     dash_tap_time_ = now;
 }
 
+void Stage::start_death_prompt_delay() {
+    death_prompt_delay_ms_ = DEATH_PROMPT_DELAY_MS;
+}
+
+void Stage::prompt_death_return() {
+    if (death_return_pending_ || death_prompt_delay_ms_ > 0
+        || UI::get().get_state_type() != typeid(UIStateGame)) {
+        return;
+    }
+
+    // 窗口已经弹着的时候按键/点地图不要反复重建它。
+    if (auto notice = UI::get().get_element<UIDeathNotice>();
+        notice && notice->get().is_active()) {
+        return;
+    }
+
+    UI::get().emplace<UIDeathNotice>(
+        [this](bool ok) {
+            if (ok) {
+                death_return_pending_ = true;
+                fn_change_map(true, 0, "sp", false);
+            }
+        });
+}
+
 void Stage::send_key(KeyType::Id type, int32_t action, bool down) {
     if (state_ != State::ACTIVE || !playable_) {
+        return;
+    }
+
+    // 墓碑状态下不能行动，但还能做表情；按其他键会重新弹回城确认框。
+    if (player_.is_dead() && type != KeyType::Id::FACE) {
+        if (down) {
+            prompt_death_return();
+        }
         return;
     }
 
@@ -849,6 +909,7 @@ Cursor::State Stage::send_cursor(bool pressed, Point<int16_t> position) {
     if (state_ != State::ACTIVE) {
         return Cursor::State::IDLE;
     }
+
     auto statusbar = UI::get().get_element<UIStatusBar>();
 
     if (statusbar && statusbar->get().is_menu_active()) {
@@ -859,6 +920,14 @@ Cursor::State Stage::send_cursor(bool pressed, Point<int16_t> position) {
         if (statusbar->get().is_in_range(position)) {
             return statusbar->get().send_cursor(pressed, position);
         }
+    }
+
+    // A tap on the map while dead is another way to ask again whether to return.
+    if (player_.is_dead()) {
+        if (pressed) {
+            prompt_death_return();
+        }
+        return Cursor::State::IDLE;
     }
 
     // The cursor is measured on the screen the interface is laid out on; whatever of the map it

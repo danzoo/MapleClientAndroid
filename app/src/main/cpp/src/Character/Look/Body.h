@@ -72,6 +72,19 @@ public:
 
     static Layer layer_by_name(const std::string &name);
 
+    // Death ghost body from the skin's Body archive, ghoststand / ghostwalk group "1" (the
+    // human ghost; group "2" is the ride-shaped variant). `neck` is the body canvas' map/neck
+    // offset from its origin, where the character's own head is attached.
+    struct GhostFrame {
+        Texture texture;
+        Point<int16_t> neck;
+        uint16_t delay = 100;
+    };
+
+    enum class GhostStance : uint8_t { STAND, WALK, LENGTH };
+
+    const std::vector<GhostFrame> &ghost_frames(GhostStance stance) const;
+
 private:
     const Texture *get_texture(Stance::Id stance, Layer layer, uint8_t frame) const;
 
@@ -82,6 +95,10 @@ private:
 
     std::array<std::unordered_map<uint8_t, bool>, Stance::Id::LENGTH>
         face_visible_;
+
+    std::array<std::vector<GhostFrame>,
+               static_cast<size_t>(GhostStance::LENGTH)>
+        ghost_frames_;
 
     std::string name_;
 

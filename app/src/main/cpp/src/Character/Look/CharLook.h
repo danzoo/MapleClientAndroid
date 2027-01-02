@@ -57,6 +57,15 @@ public:
               Expression::Id expression,
               uint8_t frame) const;
 
+    // 死亡幽灵：幽灵身体（Body 的 ghoststand/ghostwalk 帧）配上角色自己的完整头部贴图
+    // （头、脸、头发、帽子、头饰/耳饰），头部按站立姿态的图层顺序画在幽灵身体脖子位置。
+    void draw_ghost(Point<int16_t> position,
+                    bool flipped,
+                    const Body::GhostFrame &ghost,
+                    Expression::Id expression,
+                    uint8_t expframe,
+                    float opacity) const;
+
     void collect_textures(std::vector<const Texture *> &textures) const;
 
     bool update(uint16_t timestep);
@@ -110,6 +119,10 @@ public:
     void set_looping_action(const std::string &action);
     void stop_looping_action();
 
+    // Drop any action playing right now (one-shot attack or looping pose) so the next
+    // set_stance takes over instead of being ignored while an action owns the look.
+    void clear_action();
+
     // The body action currently playing, empty for ordinary stances. The mount
     // reads it so cannon/torpedo and the other rider actions stay in step.
     const std::string &get_action() const;
@@ -145,6 +158,10 @@ public:
 
     Stance::Id get_stance() const;
 
+    // 当前表情与表情帧，死亡幽灵画脸时沿用（这样死后也能做表情）。
+    Expression::Id get_expression() const;
+    uint8_t get_expression_frame() const;
+
     int32_t get_body_height() const;
 
     const Body *get_body() const;
@@ -172,6 +189,13 @@ private:
               Expression::Id interexp,
               uint8_t interframe,
               uint8_t interfcframe) const;
+
+    // 只画角色头部相关的图层（头、脸、头发、帽子/头饰/耳饰），按普通绘制的图层顺序。
+    void draw_head_assembly(const DrawArgument &args,
+                            Stance::Id stance,
+                            Expression::Id expression,
+                            uint8_t frame,
+                            uint8_t expframe) const;
 
     Stance::Id getattackstance(uint8_t attack, bool degenerate) const;
 

@@ -123,6 +123,10 @@ void BodyDrawInfo::init() {
                                                      != bodyshifts.end()
                                                      ? bodyshifts.at("navel")
                                                      : Point<int16_t>{};
+                neck_positions_[stance][frame] = bodyshifts.find("neck")
+                                                     != bodyshifts.end()
+                                                     ? bodyshifts.at("neck")
+                                                     : Point<int16_t>{};
 
                 Point<int16_t> arm_position = body_positions_[stance][frame];
                 constexpr Body::Layer arm_layers[] = {
@@ -182,6 +186,17 @@ Point<int16_t> BodyDrawInfo::get_body_position(Stance::Id stance,
     auto iter = body_positions_[stance].find(frame);
 
     if (iter == body_positions_[stance].end()) {
+        return {};
+    }
+
+    return iter->second;
+}
+
+Point<int16_t> BodyDrawInfo::get_neck_position(Stance::Id stance,
+                                               uint8_t frame) const {
+    auto iter = neck_positions_[stance].find(frame);
+
+    if (iter == neck_positions_[stance].end()) {
         return {};
     }
 

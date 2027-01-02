@@ -76,8 +76,9 @@ namespace ms {
         using Action = KeyAction::Id;
 
         // The two rows as they are handed to a fresh character, laid out for the folded bar: only
-        // the ten leftmost columns show without opening the fold, so the seven faces go along the
-        // top from the left and the five windows he opens constantly go along the bottom.
+        // the ten leftmost columns show without opening the fold. The top row carries the seven
+        // faces then the codex, the guide and the escape key; the bottom row carries the bag,
+        // stats, equipment, skills and the windows he jumps between.
         static constexpr Action kTopRow[] = {
             Action::FACE1,
             Action::FACE2,
@@ -86,13 +87,21 @@ namespace ms {
             Action::FACE5,
             Action::FACE6,
             Action::FACE7,
+            Action::MONSTER_BOOK,
+            Action::GUIDE,
+            Action::ESCAPE,
         };
         static constexpr Action kBottomRow[] = {
             Action::ITEMS,
             Action::STATS,
             Action::EQUIPMENT,
             Action::SKILLS,
-            Action::MAIN_MENU,
+            Action::QUEST_LOG,
+            Action::FRIENDS,
+            Action::PARTY,
+            Action::CHANGE_CHANNEL,
+            Action::CHANGE_CHARACTER,
+            Action::QUICK_SLOTS,
         };
 
         constexpr int16_t top_row_length = static_cast<int16_t>(std::size(kTopRow));

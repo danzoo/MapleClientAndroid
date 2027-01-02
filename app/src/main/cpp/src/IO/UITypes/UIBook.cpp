@@ -29,7 +29,6 @@ namespace {
 // Text boxes of the two pages, worked out from the 478x353 backgrnd art: the cream paper runs
 // from x 25 to 231 and x 248 to 452, and from y 5 to 318.
 constexpr int16_t PAGE_WIDTH = 186;
-constexpr int16_t PAGE_HEIGHT = 292;
 constexpr int16_t PAGE_TOP_Y = 22;
 constexpr int16_t LEFT_PAGE_X = 36;
 constexpr int16_t RIGHT_PAGE_X = 258;
@@ -39,9 +38,15 @@ constexpr int16_t LINK_ASCENT = 13;
 constexpr int16_t LINK_DESCENT = 3;
 constexpr int16_t LINK_PAD = 2;
 
+constexpr int16_t BTN_HEIGHT = 24;
 constexpr int16_t BTN_BOTTOM_MARGIN = 6;
-constexpr int16_t BTN_CENTER_GAP = 6;
+constexpr int16_t BTN_SIDE_MARGIN = 36;
 constexpr int16_t BTN_WIDTH = 40;
+constexpr int16_t PAPER_BOTTOM = 318;
+constexpr int16_t BTN_TOP = PAPER_BOTTOM - BTN_HEIGHT - BTN_BOTTOM_MARGIN;
+// Keeps the page text clear of the flip buttons sitting in the bottom corners of the paper.
+constexpr int16_t TEXT_BOTTOM = BTN_TOP - 6;
+constexpr int16_t MAX_LINE_ADJ = 8;
 
 struct RawLink {
     int32_t page;
@@ -121,17 +126,16 @@ UIBook::UIBook(int32_t item_id) :
 
     buttons_[Buttons::BT_CLOSE] = std::make_unique<MapleButton>(
         book["BtClose"],
-        Point<int16_t>(dimensions.x() - 26, 6));
+        Point<int16_t>(dimensions.x() - 46, 7));
 
-    const int16_t button_x = static_cast<int16_t>(dimensions.x() / 2);
-    const int16_t button_y = static_cast<int16_t>(dimensions.y() - 24 - BTN_BOTTOM_MARGIN);
+    const int16_t button_y = BTN_TOP;
 
     buttons_[Buttons::BT_PREV] = std::make_unique<MapleButton>(
         book["BtPrev"],
-        Point<int16_t>(button_x - BTN_CENTER_GAP - BTN_WIDTH, button_y));
+        Point<int16_t>(BTN_SIDE_MARGIN, button_y));
     buttons_[Buttons::BT_NEXT] = std::make_unique<MapleButton>(
         book["BtNext"],
-        Point<int16_t>(button_x + BTN_CENTER_GAP, button_y));
+        Point<int16_t>(dimensions.x() - BTN_SIDE_MARGIN - BTN_WIDTH, button_y));
 
     dimension_ = dimensions;
     drag_area_ = dimensions;
@@ -147,7 +151,7 @@ void UIBook::draw(float inter) const {
     draw_sprites(inter);
 
     const Range<int16_t> clip(position_.y() + PAGE_TOP_Y - 4,
-                              position_.y() + PAGE_TOP_Y + PAGE_HEIGHT);
+                              position_.y() + BTN_TOP);
 
     for (const auto &side : texts_) {
         for (const PageText &entry : side) {
@@ -226,129 +230,146 @@ void UIBook::build_page(int32_t page_index,
                         int16_t page_x,
                         std::vector<PageText> &texts,
                         std::vector<PageLink> &links) const {
-    texts.clear();
-    links.clear();
-
     if (page_index < 0 || page_index >= static_cast<int32_t>(pages_.size())) {
+        texts.clear();
+        links.clear();
         return;
     }
 
-    int16_t y = PAGE_TOP_Y;
+    auto layout_page = [&](int16_t line_adj) -> int16_t {
+        texts.clear();
+        links.clear();
 
-    for (const ItemData::BookLine &line : pages_[page_index]) {
-        Text::Alignment alignment = Text::Alignment::LEFT;
-        int16_t anchor_x = page_x;
+        int16_t y = PAGE_TOP_Y;
 
-        switch (line.align) {
-            case 1:
-                alignment = Text::Alignment::CENTER;
-                anchor_x = static_cast<int16_t>(page_x + PAGE_WIDTH / 2);
-                break;
-            case 2:
-                alignment = Text::Alignment::RIGHT;
-                anchor_x = static_cast<int16_t>(page_x + PAGE_WIDTH);
-                break;
-            default: break;
-        }
+        for (const ItemData::BookLine &line : pages_[page_index]) {
+            Text::Alignment alignment = Text::Alignment::LEFT;
+            int16_t anchor_x = page_x;
 
-        Text text(Text::Font::A12M,
-                  alignment,
-                  Color::Name::DARKGREY,
-                  line.text,
-                  PAGE_WIDTH);
-        const Point<int16_t> origin(anchor_x, y);
-
-        for (const RawLink &raw : find_book_links(text.codepoints())) {
-            if (raw.page < 0 || raw.page >= static_cast<int32_t>(pages_.size())) {
-                continue;
+            switch (line.align) {
+                case 1:
+                    alignment = Text::Alignment::CENTER;
+                    anchor_x = static_cast<int16_t>(page_x + PAGE_WIDTH / 2);
+                    break;
+                case 2:
+                    alignment = Text::Alignment::RIGHT;
+                    anchor_x = static_cast<int16_t>(page_x + PAGE_WIDTH);
+                    break;
+                default: break;
             }
 
-            bool found = false;
-            int16_t left = 0;
-            int16_t top = 0;
-            int16_t right = 0;
-            int16_t bottom = 0;
+            Text text(Text::Font::A12M,
+                      alignment,
+                      Color::Name::DARKGREY,
+                      line.text,
+                      PAGE_WIDTH,
+                      true,
+                      line_adj);
+            const Point<int16_t> origin(anchor_x, y);
 
-            for (const Text::Layout::Line &layout_line : text.layout()) {
-                bool line_found = false;
-                int16_t line_left = 0;
-                int16_t line_right = 0;
-                size_t line_first = SIZE_MAX;
-                size_t line_last = 0;
-
-                for (const Text::Layout::Word &word : layout_line.words) {
-                    if (word.first < line_first) {
-                        line_first = word.first;
-                    }
-
-                    if (word.last > line_last) {
-                        line_last = word.last;
-                    }
-
-                    if (word.last <= raw.first || word.first >= raw.last) {
-                        continue;
-                    }
-
-                    const size_t from = std::max(word.first, raw.first);
-                    const size_t to = std::min(word.last, raw.last);
-                    const int16_t pen_from = static_cast<int16_t>(
-                        layout_line.position.x() + text.advance(from));
-                    const int16_t pen_to = static_cast<int16_t>(
-                        layout_line.position.x() + text.advance(to));
-
-                    if (!line_found || pen_from < line_left) {
-                        line_left = pen_from;
-                    }
-
-                    if (!line_found || pen_to > line_right) {
-                        line_right = pen_to;
-                    }
-
-                    line_found = true;
-                }
-
-                if (!line_found) {
+            for (const RawLink &raw : find_book_links(text.codepoints())) {
+                if (raw.page < 0 || raw.page >= static_cast<int32_t>(pages_.size())) {
                     continue;
                 }
 
-                // A line that is nothing but the link is clickable across the whole page
-                // column, so a thumb does not have to find the few words themselves.
-                const bool covers_line = raw.first <= line_first
-                    && raw.last >= line_last;
-                const int16_t lx1 = covers_line
-                                        ? page_x
-                                        : static_cast<int16_t>(origin.x() + line_left - LINK_PAD);
-                const int16_t lx2 = covers_line
-                                        ? static_cast<int16_t>(page_x + PAGE_WIDTH)
-                                        : static_cast<int16_t>(origin.x() + line_right + LINK_PAD);
-                const int16_t ly1 = static_cast<int16_t>(
-                    origin.y() + layout_line.position.y() - LINK_ASCENT);
-                const int16_t ly2 = static_cast<int16_t>(
-                    origin.y() + layout_line.position.y() + LINK_DESCENT);
+                bool found = false;
+                int16_t left = 0;
+                int16_t top = 0;
+                int16_t right = 0;
+                int16_t bottom = 0;
 
-                if (!found) {
-                    left = lx1;
-                    right = lx2;
-                    top = ly1;
-                    bottom = ly2;
-                    found = true;
-                } else {
-                    left = std::min(left, lx1);
-                    right = std::max(right, lx2);
-                    top = std::min(top, ly1);
-                    bottom = std::max(bottom, ly2);
+                for (const Text::Layout::Line &layout_line : text.layout()) {
+                    bool line_found = false;
+                    int16_t line_left = 0;
+                    int16_t line_right = 0;
+                    size_t line_first = SIZE_MAX;
+                    size_t line_last = 0;
+
+                    for (const Text::Layout::Word &word : layout_line.words) {
+                        if (word.first < line_first) {
+                            line_first = word.first;
+                        }
+
+                        if (word.last > line_last) {
+                            line_last = word.last;
+                        }
+
+                        if (word.last <= raw.first || word.first >= raw.last) {
+                            continue;
+                        }
+
+                        const size_t from = std::max(word.first, raw.first);
+                        const size_t to = std::min(word.last, raw.last);
+                        const int16_t pen_from = static_cast<int16_t>(
+                            layout_line.position.x() + text.advance(from));
+                        const int16_t pen_to = static_cast<int16_t>(
+                            layout_line.position.x() + text.advance(to));
+
+                        if (!line_found || pen_from < line_left) {
+                            line_left = pen_from;
+                        }
+
+                        if (!line_found || pen_to > line_right) {
+                            line_right = pen_to;
+                        }
+
+                        line_found = true;
+                    }
+
+                    if (!line_found) {
+                        continue;
+                    }
+
+                    // A line that is nothing but the link is clickable across the whole page
+                    // column, so a thumb does not have to find the few words themselves.
+                    const bool covers_line = raw.first <= line_first
+                        && raw.last >= line_last;
+                    const int16_t lx1 = covers_line
+                                            ? page_x
+                                            : static_cast<int16_t>(origin.x() + line_left - LINK_PAD);
+                    const int16_t lx2 = covers_line
+                                            ? static_cast<int16_t>(page_x + PAGE_WIDTH)
+                                            : static_cast<int16_t>(origin.x() + line_right + LINK_PAD);
+                    const int16_t ly1 = static_cast<int16_t>(
+                        origin.y() + layout_line.position.y() - LINK_ASCENT);
+                    const int16_t ly2 = static_cast<int16_t>(
+                        origin.y() + layout_line.position.y() + LINK_DESCENT);
+
+                    if (!found) {
+                        left = lx1;
+                        right = lx2;
+                        top = ly1;
+                        bottom = ly2;
+                        found = true;
+                    } else {
+                        left = std::min(left, lx1);
+                        right = std::max(right, lx2);
+                        top = std::min(top, ly1);
+                        bottom = std::max(bottom, ly2);
+                    }
+                }
+
+                if (found) {
+                    links.push_back({ Rectangle<int16_t>(Point<int16_t>(left, top),
+                                                         Point<int16_t>(right, bottom)),
+                                      raw.page });
                 }
             }
 
-            if (found) {
-                links.push_back({ Rectangle<int16_t>(Point<int16_t>(left, top),
-                                                     Point<int16_t>(right, bottom)),
-                                  raw.page });
-            }
+            y = static_cast<int16_t>(y + text.height());
+            texts.push_back(PageText{ std::move(text), origin });
         }
 
-        y = static_cast<int16_t>(y + text.height());
-        texts.push_back(PageText{ std::move(text), origin });
+        return y;
+    };
+
+    // Tighten the line pitch just enough for dense pages to stay above the corner buttons.
+    int16_t bottom = layout_page(0);
+
+    for (int16_t line_adj = 1;
+         bottom > TEXT_BOTTOM && line_adj <= MAX_LINE_ADJ;
+         ++line_adj) {
+        bottom = layout_page(line_adj);
     }
 }
 

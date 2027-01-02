@@ -150,6 +150,76 @@ int16_t oak_barrel_tail_offset(uint16_t elapsed_ms) {
     }
     return 0;
 }
+
+// 死亡表现：墓碑从上方落到死亡点（Effect/Tomb.img/fall 的前 12 帧 0..11 是翻滚下落的墓碑，
+// 第 12 帧起落地扬尘，末帧是落定墓碑），死亡瞬间播 Tombstone 音效，动画按 TOMB_FALL_SPEED
+// 加速播完；人物变成幽灵时播 BasicEff 的 Transform 烟雾；幽灵（官方幽灵身体 + 角色自己的
+// 完整头部贴图）在墓碑正上方绕小椭圆轨迹环绕飘浮（2 秒一圈）。
+constexpr int TOMB_DROP_FRAMES = 12;
+constexpr int16_t TOMB_DROP_HEIGHT = 180;
+constexpr uint16_t TOMB_FALL_SPEED = 2;           // 墓碑下落/扬尘动画整体倍速
+constexpr int16_t TOMB_GROUND_OFFSET_Y = 7;       // 墓碑画布底边没贴住平台，整体下移 7px
+constexpr int16_t GHOST_HOVER_OFFSET_Y = -20;     // 环绕飘浮的中心：相对墓碑落点的高度（负值向上）
+constexpr int16_t GHOST_FORWARD_OFFSET_X = -5;    // 幽灵整体沿朝向前移 5px（轨迹中心也带这个偏移）
+constexpr int16_t GHOST_ORBIT_RADIUS_X = 11;      // 环绕轨迹横半轴（像素）
+constexpr int16_t GHOST_ORBIT_RADIUS_Y = 9;       // 环绕轨迹纵半轴（像素）
+constexpr uint16_t GHOST_ORBIT_PERIOD_MS = 2000;  // 环绕一圈 2 秒（视频里约 60 帧@30fps）
+constexpr double GHOST_PI = 3.14159265358979323846;
+
+const Animation &tomb_fall_animation() {
+    static const Animation animation = [] {
+        img::node tomb = img::wz::effect["Tomb.img"];
+
+        if (tomb) {
+            img::node fall = tomb["fall"];
+
+            if (fall) {
+                return Animation(fall);
+            }
+        }
+
+        return Animation();
+    }();
+
+    return animation;
+}
+
+const Animation &ghost_transform_animation() {
+    static const Animation animation = [] {
+        img::node source = img::wz::effect["BasicEff.img"]["Transform"];
+
+        if (source) {
+            return Animation(source);
+        }
+
+        return Animation();
+    }();
+
+    return animation;
+}
+
+// 墓碑翻滚下落到开始扬尘（第 TOMB_DROP_FRAMES 帧之前）的总时长，用来把下落位移对齐到落地帧。
+uint16_t tomb_impact_ms() {
+    static const uint16_t duration = [] {
+        img::node fall = img::wz::effect["Tomb.img"]["fall"];
+        uint32_t total = 0;
+
+        for (int frame = 0; frame < TOMB_DROP_FRAMES; ++frame) {
+            img::node framenode = fall[frame];
+
+            if (!framenode) {
+                break;
+            }
+
+            const int64_t delay = framenode["delay"].get_integer(0);
+            total += static_cast<uint32_t>(delay > 0 ? delay : 100);
+        }
+
+        return total > 0 ? static_cast<uint16_t>(total) : uint16_t { 960 };
+    }();
+
+    return duration;
+}
 }  // namespace
 
 const PlayerNullState nullstate;
@@ -228,6 +298,9 @@ void Player::respawn(Point<int16_t> pos,
         Sound::stop_channel(wings_loop_channel_);
         wings_loop_channel_ = 0;
     }
+
+    // 死亡时受击留下的闪烁/硬直、受击表情和招架姿态在冻结期间没走完，复活回城时清掉。
+    clear_hit_state();
 
     nullstate.update_state(*this);
 }
@@ -412,12 +485,163 @@ void Player::draw(Layer::Id layer,
                   double viewy,
                   float alpha) const {
     if (layer == get_layer()) {
+        if (is_dead()) {
+            draw_death_presentation(viewx, viewy, alpha);
+            return;
+        }
+
         // The wing streaks sit behind the body, like the 影分身 silhouette does.
         draw_wings(viewx, viewy, alpha);
         draw_dash_special(viewx, viewy, alpha);
         Char::draw(viewx, viewy, alpha);
         draw_meso_guard_special(viewx, viewy, alpha);
         draw_shadow_shifter_special(viewx, viewy, alpha);
+    }
+}
+
+void Player::collect_textures(std::vector<const Texture *> &textures) const {
+    Char::collect_textures(textures);
+
+    // 墓碑和变幽灵的烟雾贴图也放进地图预加载，避免第一次死亡时才现场建纹理。
+    tomb_fall_animation().collect_textures(textures);
+    ghost_transform_animation().collect_textures(textures);
+}
+
+void Player::begin_death_presentation() {
+    // DIED 后物理不再推进；不把上一帧的插值状态收正的话，get_absolute 的 last/current 会随
+    // alpha 每帧来回切，整块死亡画面（墓碑和幽灵）就会一直抖。
+    phobj_.normalize();
+
+    tomb_fall_ = tomb_fall_animation();
+    tomb_fall_.reset();
+    tomb_landed_ = !tomb_fall_.is_animated();
+    tomb_elapsed_ms_ = 0;
+
+    // 变成幽灵时在死亡点播 BasicEff 的 Transform 烟雾。
+    ghost_transform_ = ghost_transform_animation();
+    ghost_transform_.reset();
+    ghost_transform_playing_ = ghost_transform_.get_total_delay() > 0;
+
+    ghost_facing_right_ = facing_right_;
+    ghost_frame_ = 0;
+    ghost_frame_elapsed_ms_ = 0;
+    ghost_hover_ms_ = 0;
+
+    Sound(Sound::Name::TOMBSTONE).play();
+}
+
+void Player::update_death_presentation() {
+    constexpr uint16_t dt = Constants::TIMESTEP;
+
+    // 死态下 Player::update 不再跑 Char::update，这里单独推进表情/招架等 look 计时，
+    // 这样墓碑状态下做表情会动、5 秒后也会自己收回默认表情。
+    get_look().update(dt);
+
+    if (!tomb_landed_) {
+        constexpr uint16_t fall_step = dt * TOMB_FALL_SPEED;
+        tomb_elapsed_ms_ = static_cast<uint16_t>(tomb_elapsed_ms_ + fall_step);
+
+        if (tomb_fall_.update(fall_step)) {
+            tomb_fall_.hold_last_frame();
+            tomb_landed_ = true;
+        }
+    }
+
+    if (ghost_transform_playing_ && ghost_transform_.update(dt)) {
+        ghost_transform_playing_ = false;
+    }
+
+    ghost_hover_ms_ = static_cast<uint16_t>(
+        (ghost_hover_ms_ + dt) % GHOST_ORBIT_PERIOD_MS);
+
+    // 幽灵身体播 Body 里的 ghoststand 帧（只上下飘，不再左右移动）。
+    const Body *body = get_look().get_body();
+
+    if (!body) {
+        return;
+    }
+
+    const auto &frames = body->ghost_frames(Body::GhostStance::STAND);
+
+    if (frames.empty()) {
+        ghost_frame_ = 0;
+        ghost_frame_elapsed_ms_ = 0;
+        return;
+    }
+
+    ghost_frame_ = static_cast<uint8_t>(ghost_frame_ % frames.size());
+    ghost_frame_elapsed_ms_ =
+        static_cast<uint16_t>(ghost_frame_elapsed_ms_ + dt);
+
+    while (ghost_frame_elapsed_ms_ >= frames[ghost_frame_].delay) {
+        ghost_frame_elapsed_ms_ = static_cast<uint16_t>(
+            ghost_frame_elapsed_ms_ - frames[ghost_frame_].delay);
+        ghost_frame_ = static_cast<uint8_t>((ghost_frame_ + 1) % frames.size());
+    }
+}
+
+void Player::draw_death_presentation(double viewx,
+                                     double viewy,
+                                     float alpha) const {
+    const Point<int16_t> anchor =
+        phobj_.get_absolute(viewx, viewy, alpha);
+
+    // 墓碑从上方翻滚落向死亡点：前 12 帧按缓入下落，落地后偏移归零，扬起尘烟并停在末帧。
+    int16_t drop_y = 0;
+
+    if (!tomb_landed_) {
+        const uint16_t impact = tomb_impact_ms();
+        const double progress =
+            impact > 0
+                ? std::min(1.0, static_cast<double>(tomb_elapsed_ms_)
+                                    / static_cast<double>(impact))
+                : 1.0;
+        const double remain = 1.0 - progress;
+        drop_y = static_cast<int16_t>(
+            -std::lround(static_cast<double>(TOMB_DROP_HEIGHT) * remain * remain));
+    }
+
+    const Point<int16_t> tomb_pos{
+        anchor.x(),
+        static_cast<int16_t>(anchor.y() + drop_y + TOMB_GROUND_OFFSET_Y)
+    };
+    tomb_fall_.draw(DrawArgument(tomb_pos), alpha);
+
+    // 幽灵：官方幽灵身体 + 角色自己的完整头部贴图（头发、帽子、脸），在墓碑正上方按
+    // 视频里的环绕轨迹飘浮：绕一个横向 11px、纵向 9px 的小椭圆顺时针转，2 秒一圈，
+    // 朝向保持死亡前最后一刻的朝向。
+    const double orbit_angle =
+        static_cast<double>(ghost_hover_ms_) * 2.0 * GHOST_PI
+        / static_cast<double>(GHOST_ORBIT_PERIOD_MS);
+    const Point<int16_t> ghost_pos{
+        static_cast<int16_t>(std::lround(
+            static_cast<double>(anchor.x()) + GHOST_FORWARD_OFFSET_X
+            + std::cos(orbit_angle) * GHOST_ORBIT_RADIUS_X)),
+        static_cast<int16_t>(std::lround(
+            static_cast<double>(anchor.y()) + GHOST_HOVER_OFFSET_Y
+            + std::sin(orbit_angle) * GHOST_ORBIT_RADIUS_Y))
+    };
+    const Body *body = get_look().get_body();
+
+    if (body) {
+        const auto &frames = body->ghost_frames(Body::GhostStance::STAND);
+
+        if (!frames.empty()) {
+            const auto frame =
+                static_cast<size_t>(ghost_frame_) % frames.size();
+            // 保持人物死亡前最后一刻的朝向。
+            get_look().draw_ghost(ghost_pos,
+                                  ghost_facing_right_,
+                                  frames[frame],
+                                  get_look().get_expression(),
+                                  get_look().get_expression_frame(),
+                                  1.0f);
+        }
+    }
+
+    // 变成幽灵时在死亡点播 BasicEff 的 Transform 烟雾。
+    if (ghost_transform_playing_) {
+        ghost_transform_.draw(DrawArgument(anchor), alpha);
     }
 }
 
@@ -488,6 +712,10 @@ int8_t Player::update(const Physics &physics) {
 #ifdef MS_DEBUG_HITBOXES
     debug_rope_hit_timer_.update();
 #endif
+
+    if (is_dead()) {
+        update_death_presentation();
+    }
 
     if (pst) {
         pst->update(*this);
@@ -629,12 +857,18 @@ void Player::set_state(State st) {
     }
 
     // Dying drops a held charge or channel immediately; every other posture waits for the release.
-    if (charging_ && st == State::DIED) {
+    // The tombstone pose also overrides an attack in progress, so the action is cleared first
+    // (otherwise set_stance would keep the swing frame) and held directions are let go.
+    if (st == State::DIED) {
+        attacking_ = false;
         charging_ = false;
-    }
-    if (channeling_ && st == State::DIED) {
         channeling_ = false;
-        look_.stop_looping_action();
+        look_.clear_action();
+        keys_down_.clear();
+
+        if (state_ != State::DIED) {
+            begin_death_presentation();
+        }
     }
 
     if (!attacking_ && !charging_ && !channeling_) {

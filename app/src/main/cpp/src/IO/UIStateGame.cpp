@@ -30,6 +30,7 @@
 #include "UITypes/UIChat.h"
 #include "UITypes/UIEquipInventory.h"
 #include "UITypes/UIEvent.h"
+#include "UITypes/UIBook.h"
 #include "UITypes/UIItemInventory.h"
 #include "UITypes/UIMiniMap.h"
 #include "UITypes/UIMonsterBook.h"
@@ -499,6 +500,9 @@ namespace ms {
                             break;
                         case KeyAction::Id::MONSTER_BOOK:
                             emplace<UIMonsterBook>();
+                            break;
+                        case KeyAction::Id::GUIDE:
+                            emplace<UIBook>(UIBook::GUIDE_ITEM_ID);
                             break;
                         case KeyAction::Id::CHANGE_CHANNEL:
                             emplace<UIChannel>(

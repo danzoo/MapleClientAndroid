@@ -1565,7 +1565,8 @@ Cursor::State UIMonsterBook::send_cursor(bool clicked,
             return Cursor::State::IDLE;
         }
 
-        if (const int right_tab = right_tab_at(cursorpos); right_tab >= 0) {
+        if (const int right_tab = right_tab_at(cursorpos);
+            right_tab >= 0 && !right_tab_locked(right_tab)) {
             if (right_tab_ != right_tab) {
                 Sound(Sound::Name::BUTTON_CLICK).play();
                 right_tab_ = right_tab;
@@ -1595,8 +1596,12 @@ Cursor::State UIMonsterBook::send_cursor(bool clicked,
             }
         }
     } else {
-        if (info_tab_at(cursorpos) || left_tab_at(cursorpos) >= 0
-            || right_tab_at(cursorpos) >= 0) {
+        if (info_tab_at(cursorpos) || left_tab_at(cursorpos) >= 0) {
+            return Cursor::State::CAN_CLICK;
+        }
+
+        if (const int right_tab = right_tab_at(cursorpos);
+            right_tab >= 0 && !right_tab_locked(right_tab)) {
             return Cursor::State::CAN_CLICK;
         }
 

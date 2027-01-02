@@ -64,6 +64,7 @@ Configuration::Configuration() {
     settings.emplace<PosJOYPAD>();
     settings.emplace<PosEVENT>();
     settings.emplace<PosBOOK>();
+    settings.emplace<PosMONSTERBOOK>();
     settings.emplace<PosSYSTEMBUTTON>();
     settings.emplace<VirtualGamepadLayout>();
     settings.emplace<VirtualGamepadStyle>();

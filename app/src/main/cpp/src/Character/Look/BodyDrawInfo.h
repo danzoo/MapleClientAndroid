@@ -81,6 +81,10 @@ public:
 
     Point<int16_t> get_body_position(Stance::Id stance, uint8_t frame) const;
 
+    // Offset from the frame's foot anchor to the body canvas' map/neck point, where the head
+    // assembly attaches. Used to seat the character's head on the death ghost's neck.
+    Point<int16_t> get_neck_position(Stance::Id stance, uint8_t frame) const;
+
     Point<int16_t> get_arm_position(Stance::Id stance, uint8_t frame) const;
 
     Point<int16_t> get_hand_position(Stance::Id stance, uint8_t frame) const;
@@ -108,6 +112,7 @@ private:
     using MapPoint = std::unordered_map<uint8_t, Point<int16_t>>;
 
     std::array<MapPoint, Stance::Id::LENGTH> body_positions_;
+    std::array<MapPoint, Stance::Id::LENGTH> neck_positions_;
     std::array<MapPoint, Stance::Id::LENGTH> arm_positions_;
     std::array<MapPoint, Stance::Id::LENGTH> hand_positions_;
     std::array<MapPoint, Stance::Id::LENGTH> head_positions_;

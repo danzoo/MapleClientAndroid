@@ -34,6 +34,10 @@ protected:
 
     UINotice(std::string message, NoticeType type);
 
+    // 对话框实际绘制高度比 dimension_ 大，按钮落在下沿外面；只按 dimension_ 判范围的话，
+    // 非聚焦（UIOkPassive）时按不到 OK 按钮，所以把按钮自身命中范围也算进来。
+    bool is_in_range(Point<int16_t> cursorpos) const override;
+
     // The whole dialog carries, not just its title band: what is left once the buttons and any
     // input field are taken out is blank plate.
     bool is_in_drag_range(Point<int16_t> cursorpos) const override;
@@ -165,6 +169,36 @@ protected:
 private:
     enum Buttons : int16_t { OK };
 
+    std::function<void(bool ok)> okhandler_;
+};
+
+// 死亡复活提示框：用 UIWindow2.img/Notice/0 的原画（墓碑+光环，印着 PRESS OK TO BE
+// REVIVED. / YOU WILL BE SENT TO A SAFE TOWN NEARBY.）和 Notice/btOK 按钮，不抢焦点，
+// 弹着时其它按钮、聊天、表情都能照常用。
+class UIDeathNotice : public UIDragElement<PosNOTICE> {
+public:
+    static constexpr Type TYPE = UIElement::Type::NOTICE;
+    static constexpr bool FOCUSED = false;
+    static constexpr bool TOGGLED = false;
+
+    explicit UIDeathNotice(std::function<void(bool ok)> okhandler);
+
+    void draw(float alpha) const override;
+
+    void send_key(int32_t keycode, bool pressed, bool escape) override;
+
+    UIElement::Type get_type() const override;
+
+protected:
+    Button::State button_pressed(uint16_t buttonid) override;
+
+    // 整个对话框都可以拖动（OK 按钮上除外，那里仍然点按钮）。
+    bool is_in_drag_range(Point<int16_t> cursorpos) const override;
+
+private:
+    enum Buttons : int16_t { OK };
+
+    Texture background_;
     std::function<void(bool ok)> okhandler_;
 };
 }  // namespace ms

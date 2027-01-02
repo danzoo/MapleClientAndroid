@@ -424,6 +424,18 @@ std::string plain_quest_text(const std::string &raw) {
             continue;
         }
 
+        // Quest strings store line breaks as the two-character escapes `\r`/`\n`, which the
+        // text layout would otherwise turn into real line breaks in the single-row tracker.
+        if (c == '\\' && pos + 1 < raw.size()
+            && (raw[pos + 1] == 'n' || raw[pos + 1] == 'r')) {
+            if (!out.empty() && out.back() != ' ') {
+                out += ' ';
+            }
+
+            pos += 2;
+            continue;
+        }
+
         if (c != '#') {
             out += c;
             ++pos;
@@ -437,6 +449,7 @@ std::string plain_quest_text(const std::string &raw) {
         const char kind = raw[pos + 1];
 
         if (kind == 'b' || kind == 'k' || kind == 'r' || kind == 'n'
+            || kind == 'e' || kind == 'g' || kind == 'l'
             || kind == 'B' || kind == 'K') {
             pos += 2;
             continue;

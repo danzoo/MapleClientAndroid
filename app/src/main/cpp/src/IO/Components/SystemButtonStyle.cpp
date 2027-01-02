@@ -241,6 +241,12 @@ namespace ms {
                 return UIStrings::SystemButton::SUMMON_PET;
             case KeyAction::Id::MONSTER_BOOK:
                 return UIStrings::SystemButton::MONSTER_BOOK;
+            case KeyAction::Id::GUIDE:
+                return UIStrings::SystemButton::GUIDE;
+            case KeyAction::Id::WORLD_MAP:
+                return UIStrings::SystemButton::WORLD_MAP;
+            case KeyAction::Id::MINI_MAP:
+                return UIStrings::SystemButton::MINI_MAP;
             default:
                 return nullptr;
         }

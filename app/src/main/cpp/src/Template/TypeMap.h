@@ -45,12 +45,14 @@ public:
 
     template<typename D>
     D *get() {
-        return static_cast<D *>(container_[typeid(D)].get());
+        auto it = container_.find(typeid(D));
+        return it == container_.end() ? nullptr : static_cast<D *>(it->second.get());
     }
 
     template<typename D>
     const D *get() const {
-        return static_cast<D *>(container_[typeid(D)].get());
+        auto it = container_.find(typeid(D));
+        return it == container_.end() ? nullptr : static_cast<D *>(it->second.get());
     }
 
     typename underlying_map::iterator begin() { return container_.begin(); }

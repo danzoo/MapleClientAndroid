@@ -19,6 +19,7 @@
 #include <array>
 #include <imgwz/wz.hpp>
 #include <string>
+#include <utility>
 
 #include "../../IO/UIStrings.h"
 #include "StringHandling.h"
@@ -125,6 +126,37 @@ Body::Body(int32_t skin, const BodyDrawInfo &drawinfo, uint8_t ear) {
         }
     }
 
+    // 死态幽灵的身体图挂在 Body 的 ghoststand / ghostwalk 下：第 1 组帧（0,1,2…）是人形幽灵身体，
+    // 每帧的 body 画布自带 origin 与 map/neck；外层子节点 delay 才是帧间隔。第 2 组是另一套
+    // 载具形幽灵，不取。
+    constexpr std::pair<GhostStance, const char *> GHOST_SOURCES[] = {
+        { GhostStance::STAND, "ghoststand" },
+        { GhostStance::WALK, "ghostwalk" },
+    };
+
+    for (const auto &[stance, name] : GHOST_SOURCES) {
+        img::node groupnode = bodynode[name]["1"];
+        auto &frames = ghost_frames_[static_cast<size_t>(stance)];
+
+        for (int frame = 0; img::node framenode = groupnode[frame]; ++frame) {
+            img::node bodycanvas = framenode["body"];
+
+            if (!bodycanvas) {
+                continue;
+            }
+
+            GhostFrame ghost;
+            ghost.texture = Texture(bodycanvas);
+            ghost.neck = bodycanvas["map"]["neck"];
+
+            const int64_t subdelay = framenode["delay"].get_integer(0);
+            const int64_t canvasdelay = bodycanvas["delay"].get_integer(0);
+            const int64_t delay = subdelay > 0 ? subdelay : canvasdelay;
+            ghost.delay = static_cast<uint16_t>(delay > 0 ? delay : 100);
+            frames.push_back(std::move(ghost));
+        }
+    }
+
     constexpr size_t skintype_count = sizeof(UIStrings::Skin::SKIN_COLORS)
                                       / sizeof(UIStrings::Skin::SKIN_COLORS[0]);
 
@@ -157,6 +189,19 @@ void Body::collect_textures(std::vector<const Texture *> &textures) const {
             }
         }
     }
+
+    for (const auto &frames : ghost_frames_) {
+        for (const auto &frame : frames) {
+            textures.push_back(&frame.texture);
+        }
+    }
+}
+
+const std::vector<Body::GhostFrame> &Body::ghost_frames(GhostStance stance) const {
+    static const std::vector<GhostFrame> empty;
+    const size_t index = static_cast<size_t>(stance);
+
+    return index < ghost_frames_.size() ? ghost_frames_[index] : empty;
 }
 
 bool Body::is_face_visible(Stance::Id stance, uint8_t frame) const {

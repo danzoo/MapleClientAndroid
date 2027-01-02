@@ -95,6 +95,12 @@ UINotice::UINotice(const std::string &message,
 UINotice::UINotice(std::string message, NoticeType t) :
     UINotice(std::move(message), t, Text::Alignment::CENTER) {}
 
+bool UINotice::is_in_range(Point<int16_t> cursorpos) const {
+    uint16_t buttonid = 0;
+    return UIElement::is_in_range(cursorpos)
+           || button_at(cursorpos, buttonid);
+}
+
 bool UINotice::is_in_drag_range(Point<int16_t> cursorpos) const {
     uint16_t buttonid;
 
@@ -516,5 +522,71 @@ Button::State UIOk::button_pressed(uint16_t buttonid) {
     }
 
     return Button::State::NORMAL;
+}
+
+UIDeathNotice::UIDeathNotice(std::function<void(bool ok)> oh) :
+    okhandler_(std::move(oh)) {
+    img::node src = img::wz::ui["UIWindow2.img"]["Notice"];
+    img::node frame = src["0"];
+    img::node okbutton = src["btOK"];
+
+    background_ = Texture(frame);
+    dimension_ = background_.get_dimensions();
+
+    // 按钮放在下方浅色槽的中间；按钮画布自带 origin，按钮位置要按 origin 反推，
+    // 这样 canvas 的左上角落到 (130, 100)。
+    const Point<int16_t> button_origin = okbutton["normal"]["0"]["origin"];
+    const Point<int16_t> button_tl{
+        static_cast<int16_t>((dimension_.x() - 40) / 2),
+        static_cast<int16_t>(100)
+    };
+    buttons_[Buttons::OK] = std::make_unique<MapleButton>(
+        okbutton, button_tl + button_origin);
+
+    if (Setting<PosNOTICE>::get().is_default()) {
+        position_ = Point<int16_t>(
+            Constants::Constants::get().get_ui_viewwidth() / 2 - dimension_.x() / 2,
+            Constants::Constants::get().get_ui_viewheight() / 2 - 8 - dimension_.y() / 2);
+    }
+
+    drag_area_ = Point<int16_t>(dimension_.x(), 20);
+
+    Sound(Sound::Name::DLG_NOTICE).play();
+}
+
+void UIDeathNotice::draw(float alpha) const {
+    background_.draw(position_);
+    UIElement::draw(alpha);
+}
+
+void UIDeathNotice::send_key(int32_t keycode, bool pressed, bool escape) {
+    if (keycode == KeyAction::Id::RETURN) {
+        okhandler_(true);
+        deactivate();
+    } else if (escape) {
+        okhandler_(false);
+        deactivate();
+    }
+}
+
+UIElement::Type UIDeathNotice::get_type() const {
+    return TYPE;
+}
+
+Button::State UIDeathNotice::button_pressed(uint16_t buttonid) {
+    deactivate();
+
+    switch (buttonid) {
+        case Buttons::OK: okhandler_(true); break;
+    }
+
+    return Button::State::NORMAL;
+}
+
+bool UIDeathNotice::is_in_drag_range(Point<int16_t> cursorpos) const {
+    uint16_t buttonid = 0;
+    return !button_at(cursorpos, buttonid)
+           && Rectangle<int16_t>(position_, position_ + dimension_)
+                  .contains(cursorpos);
 }
 }  // namespace ms
